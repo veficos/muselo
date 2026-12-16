@@ -31,6 +31,9 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
+# flutter_inappwebview_windows 仍用 <experimental/coroutine>（/await）；MSVC 14.52 起该头默认报错，
+# 用它自己给出的宏保持可编译，直到插件迁移到 C++20 <coroutine>。
+add_definitions(-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
 
 # Compilation settings that should be applied to most targets.
 #
