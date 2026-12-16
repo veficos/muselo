@@ -23,7 +23,7 @@ import '../../../event/state_event.dart';
 import '../../../lang/i18n.dart';
 import '../../../navigation/navigation.dart';
 import '../../play_detail/index.dart' show requestPlayDetailLyricPage;
-import '../desktop/player_bar.dart' show DesktopPlayerBar, kDesktopPlayerBarHeight, useDesktopChrome;
+import '../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../store/common/hook.dart';
 import '../../../store/common/state.dart';
 import '../../../store/player/state.dart';
@@ -201,13 +201,10 @@ class FloatingMiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => KeyboardBuilder(builder: (context, keyboard) {
-        if (keyboard.keyboardShown) return const SizedBox.shrink();
+        // 桌面版的播放控制常驻在窗口标题栏（desktop/shell/title_bar.dart），页面里不再叠迷你播放器。
+        if (keyboard.keyboardShown || isDesktopPlatform) return const SizedBox.shrink();
         return _HasMusicBuilder(builder: (context, hasMusic) {
           if (!hasMusic) return const SizedBox.shrink();
-          // 桌面宽窗口：与首页同一条完整播放栏
-          if (useDesktopChrome(context)) {
-            return const Padding(padding: EdgeInsets.fromLTRB(10, 0, 10, 10), child: DesktopPlayerBar());
-          }
           final m = HomeChromeMetrics.margin;
           return Padding(
             padding: EdgeInsetsDirectional.fromSTEB(m, 0, m, HomeChromeMetrics.bottomOf(context)),
@@ -232,8 +229,8 @@ class FloatingMiniPlayerOverlay extends StatelessWidget {
 }
 
 /// 叠了 [FloatingMiniPlayerOverlay] 的页面，滚动内容底部需要额外留出的高度（胶囊 + 到屏幕底边的距离）
-double floatingMiniPlayerInset(BuildContext context) => useDesktopChrome(context)
-    ? kDesktopPlayerBarHeight + 10 + 8
+double floatingMiniPlayerInset(BuildContext context) => isDesktopPlatform
+    ? 16
     : HomeChromeMetrics.player + HomeChromeMetrics.bottomOf(context) + scaleChromeH(8);
 
 /// 迷你播放器胶囊：封面、歌名/歌手、细进度条、播放/下一首。

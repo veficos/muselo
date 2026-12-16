@@ -309,7 +309,8 @@ void Function([List<dynamic>? args]) debounceBackgroundTimer(FutureOr<void> Func
 }
 
 /// 桌面版按可用宽度判断（窗口常是接近方形的），手机按横竖比。
-bool isHorizontalMode(double width, double height) => isDesktopPlatform ? width >= 720 : width / height > 1.2;
+/// 桌面版的页面都放在侧边栏右侧的内容区里，内容区再窄（最小窗口约 690）也按横屏排版。
+bool isHorizontalMode(double width, double height) => isDesktopPlatform ? width >= 560 : width / height > 1.2;
 
 class RowInfo {
   final int? rowNum;

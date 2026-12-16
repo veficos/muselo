@@ -69,6 +69,9 @@ dependencies:
   flutter_svg: ^2.3.3
   # 桌面端（Linux/Windows）的 sqflite 实现；Android/iOS 仍走原生 sqflite。
   sqflite_common_ffi: ^2.4.8
+  # 桌面端窗口：隐藏系统标题栏后由应用绘制标题栏（拖动、最小化/最大化/关闭、记住窗口位置）。
+  window_manager: ^0.5.1
+  screen_retriever: ^0.2.0
 
 # Pinned Android 2.4.1 fork: Room-compatible AsyncStorage journal policy.
 dependency_overrides:

@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
+import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
+
 import '../../../../../components/common/button.dart';
 import '../../../../../components/common/text.dart';
 import '../../../../../components/glass/glass.dart';
@@ -82,7 +84,8 @@ class HeaderBarState extends State<HeaderBar> {
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: MuseloSpace.sm),
             child: Row(children: [
-              GlassIconButton(
+              // 桌面版的返回在窗口标题栏里（与侧边栏导航配合），这里不再放一个。
+              if (!isDesktopPlatform) GlassIconButton(
                 '',
                 iconData: CupertinoIcons.chevron_back,
                 size: 34,

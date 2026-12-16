@@ -5,6 +5,8 @@ import '../../../../../components/common/badge.dart';
 import '../../../../../components/common/button.dart';
 import '../../../../../components/common/icon.dart';
 import '../../../../../components/ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
+import '../../../../../desktop/song_row.dart';
+import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../components/common/song_artwork.dart';
 import '../../../../../components/common/text.dart';
 import '../../../../../components/ios/ios_theme.dart';
@@ -96,6 +98,26 @@ class _MusicListItemState extends State<MusicListItem> {
   @override
   Widget build(BuildContext context) => _child ??= _build(context, _rendered);
 
+  /// 手机：点按播放、长按弹出带预览的菜单。桌面：单击选中、双击播放、右键在指针处弹出菜单（见 [DesktopSongRow]）。
+  Widget _pressable(MusicListItem props, MusicInfo item, Widget child) {
+    if (isDesktopPlatform) {
+      return DesktopSongRow(
+        item: item,
+        selectMode: props.selectMode,
+        onActivate: () => props.onPress(item, props.index),
+        onContextMenu: (anchor) => props.onShowMenu(item, props.index, anchor),
+        child: child,
+      );
+    }
+    return MuseloButton(
+      onPress: () => props.onPress(item, props.index),
+      onLongPress: props.selectMode
+          ? null
+          : () => props.onLongPress(item, props.index, _rowKey.currentContext == null ? null : iosMenuAnchorOf(_rowKey.currentContext!)),
+      child: child,
+    );
+  }
+
   Widget _build(BuildContext context, MusicListItem props) {
     final theme = context.theme;
     final item = props.item;
@@ -120,12 +142,10 @@ class _MusicListItemState extends State<MusicListItem> {
                 // 选中状态同时用行首的勾选圆圈和语义 selected 表达，不只靠底色。
                 child: Semantics(
                   selected: selectMode ? props.isSelected : null,
-                  child: MuseloButton(
-                    onPress: () => props.onPress(item, props.index),
-                    onLongPress: selectMode
-                        ? null
-                        : () => props.onLongPress(item, props.index, _rowKey.currentContext == null ? null : iosMenuAnchorOf(_rowKey.currentContext!)),
-                    child: Row(
+                  child: _pressable(
+                    props,
+                    item,
+                    Row(
                       children: [
                         AnimatedSize(
                           duration: MuseloMotion.of(context, MuseloMotion.fast),

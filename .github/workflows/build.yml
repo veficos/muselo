@@ -1,4 +1,4 @@
-# 全平台构建：Android（按架构拆分、正式签名）、iOS（未签名 IPA）、Windows、Linux。
+# 全平台构建：Android（按架构拆分、正式签名）、iOS（未签名 IPA）、macOS（ad-hoc 签名的 .app）、Windows、Linux。
 # 手动触发（可指定构建号）或推送 v* 标签触发；产物在本次运行的 Artifacts 里。
 #
 # 仓库 Secrets：
@@ -102,6 +102,38 @@ jobs:
         with:
           name: muselo-ios
           path: muselo-unsigned.ipa
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Defines
+        env:
+          DEFINES: ${{ secrets.MUSELO_DEFINES_JSON }}
+        run: |
+          if [ -n "$DEFINES" ]; then printf '%s' "$DEFINES" > "$RUNNER_TEMP/defines.json"; else echo '{}' > "$RUNNER_TEMP/defines.json"; fi
+      - run: flutter pub get
+      - name: Build
+        run: |
+          args=()
+          if [ -n "$BUILD_NUMBER" ]; then
+            [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::build_number must be digits"; exit 1; }
+            args+=(--build-number "$BUILD_NUMBER")
+          fi
+          flutter build macos --release --dart-define-from-file="$RUNNER_TEMP/defines.json" "${args[@]}"
+          rm -f "$RUNNER_TEMP/defines.json"
+      - name: Package
+        # ditto 保留 .app 里的符号链接与扩展属性（zip 命令会弄坏 Framework 结构）。
+        run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/Muselo.app muselo-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muselo-macos
+          path: muselo-macos.zip
 
   windows:
     runs-on: windows-latest

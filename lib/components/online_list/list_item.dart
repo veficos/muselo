@@ -13,6 +13,8 @@ import '../common/text.dart';
 import '../ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
 import '../ios/ios_theme.dart';
 import '../../theme/tokens/tokens.dart';
+import '../../desktop/song_row.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 
 double get onlineListItemHeight => scaleSizeH(listItemHeight);
 
@@ -103,6 +105,29 @@ class _OnlineListItemState extends State<OnlineListItem> {
   @override
   Widget build(BuildContext context) => _child ??= _build(context, _rendered);
 
+  /// 手机：点按播放、长按弹出带预览的菜单。桌面：单击选中、双击播放、右键在指针处弹出菜单（见 [DesktopSongRow]）。
+  Widget _pressable(OnlineListItem props, Map<String, dynamic> item, Widget child) {
+    if (isDesktopPlatform) {
+      return DesktopSongRow(
+        item: item,
+        selectMode: props.selectMode,
+        onActivate: () => props.onPress(item, props.index),
+        onContextMenu: (anchor) => props.onShowMenu(item, props.index, anchor),
+        child: child,
+      );
+    }
+    return MuseloButton(
+      onPress: () => props.onPress(item, props.index),
+      onLongPress: props.selectMode
+          ? null
+          : () {
+              final ctx = _rowKey.currentContext;
+              props.onLongPress(item, props.index, ctx == null ? null : iosMenuAnchorOf(ctx));
+            },
+      child: child,
+    );
+  }
+
   Widget _build(BuildContext context, OnlineListItem props) {
     final theme = context.theme;
     final item = props.item;
@@ -118,15 +143,10 @@ class _OnlineListItemState extends State<OnlineListItem> {
           // 选中状态同时用行首的勾选圆圈和语义 selected 表达，不只靠底色。
           child: Semantics(
             selected: selectMode ? props.isSelected : null,
-            child: MuseloButton(
-              onPress: () => props.onPress(item, props.index),
-              onLongPress: selectMode
-                  ? null
-                  : () {
-                      final ctx = _rowKey.currentContext;
-                      props.onLongPress(item, props.index, ctx == null ? null : iosMenuAnchorOf(ctx));
-                    },
-              child: Row(children: [
+            child: _pressable(
+              props,
+              item,
+              Row(children: [
                 AnimatedSize(
                   duration: MuseloMotion.of(context, MuseloMotion.fast),
                   curve: MuseloMotion.standardCurve,

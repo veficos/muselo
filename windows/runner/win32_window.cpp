@@ -187,12 +187,12 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
-    // 最小窗口：再小内容排不下（窄于 720 逻辑像素时回退手机竖屏布局）。
+    // 最小窗口：侧边栏收成图标栏后内容区仍放得下双栏页面（与 desktop/window.dart 的 minimumSize 一致）。
     case WM_GETMINMAXINFO: {
       auto info = reinterpret_cast<MINMAXINFO*>(lparam);
       double scale = FlutterDesktopGetDpiForHWND(hwnd) / 96.0;
-      info->ptMinTrackSize.x = static_cast<LONG>(400 * scale);
-      info->ptMinTrackSize.y = static_cast<LONG>(560 * scale);
+      info->ptMinTrackSize.x = static_cast<LONG>(760 * scale);
+      info->ptMinTrackSize.y = static_cast<LONG>(540 * scale);
       return 0;
     }
 

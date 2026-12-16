@@ -33,10 +33,10 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     return PageContent(
       bottomSafeArea: false,
-      // 桌面版窗口够宽时用侧边栏布局，窄窗口回退手机竖屏布局。
-      child: HorizontalModeBuilder(
+      // 桌面版：侧边栏与播放控制在窗口外壳里（desktop/shell），首页只放内容。
+      child: isDesktopPlatform ? const DesktopHome() : HorizontalModeBuilder(
         builder: (context, isHorizontalMode) => isHorizontalMode
-            ? (isDesktopPlatform ? const DesktopHome() : const Horizontal())
+            ? const Horizontal()
             : const Vertical(),
       ),
     );

@@ -1,0 +1,383 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../theme/theme.dart';
+import '../../theme/tokens/tokens.dart';
+
+/// 是否 macOS：快捷键用 ⌘ 符号，修饰键用 Command。
+bool get isMacDesktop => defaultTargetPlatform == TargetPlatform.macOS;
+
+/// 快捷键的显示文字：macOS 用 ⌃⌥⇧⌘ 符号（系统菜单的写法），Windows / Linux 用「Ctrl+Shift+K」。
+/// [primary] 为 true 时含主修饰键（macOS 的 ⌘，其它平台的 Ctrl）。
+String shortcutLabel(String key, {bool primary = true, bool shift = false, bool alt = false, bool control = false}) {
+  if (isMacDesktop) {
+    return '${control ? '⌃' : ''}${alt ? '⌥' : ''}${shift ? '⇧' : ''}${primary ? '⌘' : ''}$key';
+  }
+  return [
+    if (primary || control) 'Ctrl',
+    if (alt) 'Alt',
+    if (shift) 'Shift',
+    key,
+  ].join('+');
+}
+
+/// 主修饰键是否按下（macOS 为 Command，其它平台为 Ctrl）。
+bool get primaryModifierPressed =>
+    isMacDesktop ? HardwareKeyboard.instance.isMetaPressed : HardwareKeyboard.instance.isControlPressed;
+
+/// 指针悬停提示：图标按钮靠它说明用途和快捷键（悬停半秒后出现，与系统工具栏一致）。
+class DesktopTooltip extends StatelessWidget {
+  final String message;
+  final String? shortcut;
+  final Widget child;
+  const DesktopTooltip({super.key, required this.message, this.shortcut, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return Tooltip(
+      message: shortcut == null ? message : '$message  $shortcut',
+      waitDuration: const Duration(milliseconds: 500),
+      excludeFromSemantics: true,
+      preferBelow: true,
+      verticalOffset: 22,
+      textStyle: TextStyle(fontSize: 12, color: theme.tokens.label, height: 1.3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: theme.tokens.surface,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: theme.tokens.separator, width: 0.5),
+        boxShadow: [BoxShadow(color: theme.tokens.shadow, blurRadius: 8, offset: const Offset(0, 2))],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// 键盘焦点环：只在用键盘移动焦点时出现（鼠标点按不显示），颜色跟随强调色。
+class DesktopFocusRing extends StatelessWidget {
+  final bool visible;
+  final BorderRadius radius;
+  final Widget child;
+  const DesktopFocusRing({super.key, required this.visible, required this.radius, required this.child});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: visible ? Border.all(color: context.theme.tokens.accent, width: 2) : null,
+        ),
+        child: child,
+      );
+}
+
+/// 桌面图标按钮：悬停浅底、按下加深、禁用半透明；可用 Tab 聚焦、空格或回车触发；
+/// 悬停显示 [label] 与快捷键提示，屏幕阅读器读 [label]。
+class DesktopIconButton extends StatefulWidget {
+  final String label;
+  final String? shortcut;
+  final VoidCallback? onTap;
+  final Widget child;
+  final double size;
+  final double? width;
+
+  /// 实心按钮（播放 / 暂停）的底色；为空时是透明底的工具栏按钮。
+  final Color? background;
+
+  /// 处于开启状态（如侧边栏已收起、歌词已打开）时用强调色淡底。
+  final bool active;
+  final bool circle;
+  const DesktopIconButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.child,
+    this.shortcut,
+    this.size = 30,
+    this.width,
+    this.background,
+    this.active = false,
+    this.circle = false,
+  });
+
+  @override
+  State<DesktopIconButton> createState() => _DesktopIconButtonState();
+}
+
+class _DesktopIconButtonState extends State<DesktopIconButton> {
+  bool _hover = false;
+  bool _pressed = false;
+  bool _focus = false;
+
+  bool get _enabled => widget.onTap != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final bg = widget.background;
+    Color fill;
+    if (bg != null) {
+      fill = !_enabled
+          ? bg
+          : _pressed
+              ? Color.lerp(bg, const Color(0xFF000000), 0.12)!
+              : _hover
+                  ? Color.lerp(bg, const Color(0xFFFFFFFF), 0.12)!
+                  : bg;
+    } else if (_pressed && _enabled) {
+      fill = theme.tokens.pressHighlight;
+    } else if (widget.active) {
+      fill = theme.tokens.glassSelection;
+    } else if (_hover && _enabled) {
+      fill = theme.tokens.highlight;
+    } else {
+      fill = const Color(0x00000000);
+    }
+    final radius = BorderRadius.circular(widget.circle ? widget.size : 7);
+    final button = Semantics(
+      button: true,
+      enabled: _enabled,
+      toggled: widget.active ? true : null,
+      label: widget.label,
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        enabled: _enabled,
+        mouseCursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            widget.onTap?.call();
+            return null;
+          }),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: _enabled ? (_) => setState(() => _pressed = true) : null,
+          onTapUp: _enabled ? (_) => setState(() => _pressed = false) : null,
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onTap,
+          child: Opacity(
+            opacity: _enabled ? 1 : 0.38,
+            child: DesktopFocusRing(
+              visible: _focus,
+              radius: radius,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 110),
+                width: widget.width ?? widget.size,
+                height: widget.size,
+                decoration: BoxDecoration(color: fill, borderRadius: radius),
+                alignment: Alignment.center,
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return DesktopTooltip(message: widget.label, shortcut: widget.shortcut, child: button);
+  }
+}
+
+/// 指针用的细滑条：悬停时加粗并显示圆钮，点按直接跳到该位置，拖动时连续回调，松开时 [onChangeEnd]。
+/// 可用 Tab 聚焦后按左右方向键调整（每次 [keyStep]），滚轮也可调整（音量）。
+class DesktopSlider extends StatefulWidget {
+  final double value;
+  final bool enabled;
+  final String semanticLabel;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+  final double keyStep;
+  final bool wheel;
+  final double height;
+  const DesktopSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.onChangeEnd,
+    required this.semanticLabel,
+    this.enabled = true,
+    this.keyStep = 0.05,
+    this.wheel = false,
+    this.height = 18,
+  });
+  @override
+  State<DesktopSlider> createState() => _DesktopSliderState();
+}
+
+class _DesktopSliderState extends State<DesktopSlider> {
+  bool _hover = false;
+  bool _dragging = false;
+  bool _focus = false;
+  double _width = 1;
+  double? _dragValue;
+
+  double _at(Offset local) => (local.dx / _width).clamp(0.0, 1.0);
+
+  void _step(double delta) {
+    final v = (widget.value + delta).clamp(0.0, 1.0);
+    widget.onChanged(v);
+    widget.onChangeEnd(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final active = widget.enabled && (_hover || _dragging || _focus);
+    final v = widget.value.clamp(0.0, 1.0);
+    return Semantics(
+      slider: true,
+      label: widget.semanticLabel,
+      value: '${(v * 100).round()}%',
+      enabled: widget.enabled,
+      onIncrease: widget.enabled ? () => _step(widget.keyStep) : null,
+      onDecrease: widget.enabled ? () => _step(-widget.keyStep) : null,
+      child: FocusableActionDetector(
+        enabled: widget.enabled,
+        mouseCursor: widget.enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onShowHoverHighlight: (h) => setState(() => _hover = h),
+        onShowFocusHighlight: (f) => setState(() => _focus = f),
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.arrowLeft): _StepIntent(-1),
+          SingleActivator(LogicalKeyboardKey.arrowRight): _StepIntent(1),
+          SingleActivator(LogicalKeyboardKey.arrowDown): _StepIntent(-1),
+          SingleActivator(LogicalKeyboardKey.arrowUp): _StepIntent(1),
+        },
+        actions: {
+          _StepIntent: CallbackAction<_StepIntent>(onInvoke: (i) {
+            _step(i.direction * widget.keyStep);
+            return null;
+          }),
+        },
+        child: Listener(
+          onPointerSignal: widget.enabled && widget.wheel
+              ? (e) {
+                  if (e is PointerScrollEvent) _step(e.scrollDelta.dy > 0 ? -widget.keyStep : widget.keyStep);
+                }
+              : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: widget.enabled ? (d) => widget.onChangeEnd(_at(d.localPosition)) : null,
+            onHorizontalDragStart: widget.enabled
+                ? (d) {
+                    setState(() => _dragging = true);
+                    _dragValue = _at(d.localPosition);
+                    widget.onChanged(_dragValue!);
+                  }
+                : null,
+            onHorizontalDragUpdate: widget.enabled
+                ? (d) {
+                    _dragValue = _at(d.localPosition);
+                    widget.onChanged(_dragValue!);
+                  }
+                : null,
+            onHorizontalDragEnd: widget.enabled
+                ? (_) {
+                    setState(() => _dragging = false);
+                    widget.onChangeEnd(_dragValue ?? widget.value);
+                    _dragValue = null;
+                  }
+                : null,
+            child: SizedBox(
+              height: widget.height,
+              child: LayoutBuilder(builder: (context, c) {
+                _width = c.maxWidth <= 0 ? 1 : c.maxWidth;
+                final track = active ? 5.0 : 3.0;
+                const knob = 12.0;
+                return Stack(alignment: Alignment.centerLeft, clipBehavior: Clip.none, children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    height: track,
+                    decoration: BoxDecoration(color: theme.tokens.controlTrack, borderRadius: BorderRadius.circular(track)),
+                  ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    height: track,
+                    width: _width * v,
+                    decoration: BoxDecoration(
+                      color: widget.enabled ? theme.tokens.accent : theme.tokens.labelDisabled,
+                      borderRadius: BorderRadius.circular(track),
+                    ),
+                  ),
+                  if (active)
+                    Positioned(
+                      left: _width * v - knob / 2,
+                      child: Container(
+                        width: knob,
+                        height: knob,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFFFF),
+                          shape: BoxShape.circle,
+                          border: _focus ? Border.all(color: theme.tokens.accent, width: 2) : null,
+                          boxShadow: [BoxShadow(color: theme.tokens.shadow, blurRadius: 4, offset: const Offset(0, 1))],
+                        ),
+                      ),
+                    ),
+                ]);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepIntent extends Intent {
+  final int direction;
+  const _StepIntent(this.direction);
+}
+
+/// 悬停时回调状态的点按区域（标题栏的正在播放信息、侧边栏行等）。
+class DesktopHoverRegion extends StatefulWidget {
+  final VoidCallback? onTap;
+  final VoidCallback? onSecondaryTap;
+  final String? semanticLabel;
+  final Widget Function(BuildContext context, bool hover) builder;
+  const DesktopHoverRegion({super.key, required this.onTap, this.onSecondaryTap, this.semanticLabel, required this.builder});
+  @override
+  State<DesktopHoverRegion> createState() => _DesktopHoverRegionState();
+}
+
+class _DesktopHoverRegionState extends State<DesktopHoverRegion> {
+  bool _hover = false;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: widget.onTap != null,
+        label: widget.semanticLabel,
+        child: MouseRegion(
+          cursor: widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            onSecondaryTap: widget.onSecondaryTap,
+            child: widget.builder(context, _hover),
+          ),
+        ),
+      );
+}
+
+/// 桌面布局度量。
+class DesktopMetrics {
+  DesktopMetrics._();
+
+  /// 标题栏（兼工具栏）高度：macOS 统一工具栏的高度，红绿灯按钮垂直居中。
+  static const double titleBar = 52;
+  static const double sidebar = 232;
+  static const double sidebarCollapsed = 60;
+
+  /// 侧边栏浮在窗口里的外边距（Liquid Glass 的浮动侧边栏）。
+  static const double inset = 8;
+
+  /// 窗口窄于此宽度时侧边栏自动收成图标栏。
+  static const double sidebarAutoCollapse = 980;
+
+  /// macOS 红绿灯按钮占用的宽度（从窗口左缘算起）。
+  static const double trafficLights = 78;
+}

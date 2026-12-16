@@ -27,6 +27,9 @@ import 'utils/data.dart';
 import 'utils/error_handle.dart';
 import 'utils/fs.dart';
 import 'utils/index.dart';
+import 'desktop/shell/desktop_navigation.dart' show DesktopRouteObserver;
+import 'desktop/shell/desktop_shell.dart';
+import 'desktop/window.dart' show DesktopWindow;
 import 'utils/log.dart' as log;
 import 'utils/native_modules/utils.dart' show androidSdkInt, exitApp, initAndroidSdkInt;
 import 'utils/native_modules/app_state.dart';
@@ -71,6 +74,8 @@ Future<void> _startApp() async {
   try {
     if (Platform.isAndroid) await NativePaperEventDispatcher.initializeForCurrentScope();
     if (defaultTargetPlatform == TargetPlatform.android) await nativeAppState.initialize();
+    // 桌面窗口要在读取窗口尺寸前恢复上次的位置与大小（窗口在首帧后才显示，不会闪一下）。
+    if (isDesktopPlatform) await DesktopWindow.instance.init();
     final r = await Future.wait<dynamic>([getFontSize(), windowSizeTools.init(useStartupFrame: Platform.isAndroid).then((_) => windowSizeTools.getSize()), initFsPaths(), initStringCase(),
       if (Platform.isAndroid) initAndroidSdkInt(),
       if (Platform.isAndroid) initSystemProxy()]);
@@ -164,8 +169,11 @@ class _MuseloAppState extends State<MuseloApp> {
             debugShowCheckedModeBanner: false,
             scrollBehavior: const MuseloScrollBehavior(),
             navigatorKey: navigatorKey,
-            navigatorObservers: [navigation.museloNavigatorObserver],
-            builder: (context, child) => navigation.NavigationOverlayHost(child: child!),
+            navigatorObservers: [navigation.museloNavigatorObserver, if (isDesktopPlatform) DesktopRouteObserver()],
+            // 桌面版：侧边栏与标题栏（兼播放工具栏）常驻在导航器外面，页面只占内容区。
+            builder: (context, child) => isDesktopPlatform
+                ? DesktopShell(child: navigation.NavigationOverlayHost(child: child!))
+                : navigation.NavigationOverlayHost(child: child!),
             theme: ThemeData(
               useMaterial3: false,
               brightness: theme.isDark ? Brightness.dark : Brightness.light,
@@ -205,7 +213,10 @@ class MuseloScrollBehavior extends MaterialScrollBehavior {
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) => android
       ? super.getScrollPhysics(context)
-      : const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+      // Windows / Linux 用鼠标滚轮，到头即停（系统习惯）；macOS 触控板保留回弹。
+      : isDesktopPlatform && defaultTargetPlatform != TargetPlatform.macOS
+          ? const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
+          : const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 
   @override
   Widget buildOverscrollIndicator(

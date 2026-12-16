@@ -39,6 +39,9 @@ class MuseloModalHostState extends State<MuseloModalHost> with WidgetsBindingObs
   /// 最顶层的 Overlay（在所有 sheet / 弹窗之上），供 HUD 提示使用。
   static OverlayState? get rootOverlay => _current?._overlayKey.currentState;
 
+  /// 是否有可见的弹窗（桌面全局快捷键在弹窗打开时让位给弹窗）。
+  static bool get hasVisibleWindow => _current?._topWindow != null;
+
   final _overlayKey = GlobalKey<OverlayState>();
   final List<MuseloModalWindow> _windows = [];
   late final OverlayEntry _application = OverlayEntry(

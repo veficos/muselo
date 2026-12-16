@@ -7,7 +7,9 @@ list(APPEND FLUTTER_PLUGIN_LIST
   mpv_audio_kit
   permission_handler_windows
   quickjs_engine
+  screen_retriever_windows
   url_launcher_windows
+  window_manager
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

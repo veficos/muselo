@@ -1,9 +1,6 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
-#ifdef GDK_WINDOWING_X11
-#include <gdk/gdkx.h>
-#endif
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -25,38 +22,26 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  // Use a header bar when running in GNOME as this is the common style used
-  // by applications and is the setup most users will be using (e.g. Ubuntu
-  // desktop).
-  // If running on X and not using GNOME then just use a traditional title bar
-  // in case the window manager does more exotic layout, e.g. tiling.
-  // If running on Wayland assume the header bar will work (may need changing
-  // if future cases occur).
-  gboolean use_header_bar = TRUE;
-#ifdef GDK_WINDOWING_X11
-  GdkScreen* screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(screen)) {
-    const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
-    if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
-      use_header_bar = FALSE;
-    }
-  }
-#endif
-  if (use_header_bar) {
-    GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-    gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Muselo");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
-    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-  } else {
-    gtk_window_set_title(window, "Muselo");
-  }
+  // 标题栏由应用自己绘制（见 lib/desktop/shell/title_bar.dart）：放一个空的 titlebar，
+  // GTK 仍按客户端装饰画窗口阴影、圆角和可拖动调整大小的边缘，但不再显示系统标题栏。
+  // 窗口标题仍要设置：任务栏、窗口切换器和无障碍工具会读它。
+  GtkWidget* empty_titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  // 主题给 .titlebar 的最小高度、内边距和背景都要清掉，否则仍会露出一条空标题栏。
+  g_autoptr(GtkCssProvider) css = gtk_css_provider_new();
+  gtk_css_provider_load_from_data(
+      css, "* { min-height: 0; padding: 0; margin: 0; border: none; background: none; box-shadow: none; }", -1, nullptr);
+  gtk_style_context_add_provider(gtk_widget_get_style_context(empty_titlebar), GTK_STYLE_PROVIDER(css),
+                                 GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  gtk_widget_set_size_request(empty_titlebar, -1, 0);
+  gtk_widget_show(empty_titlebar);
+  gtk_window_set_titlebar(window, empty_titlebar);
+  gtk_window_set_title(window, "Muselo");
 
   gtk_window_set_default_size(window, 1280, 800);
-  // 最小窗口：再小内容排不下（窄于 720 逻辑像素时回退手机竖屏布局）。
+  // 最小窗口：与 lib/desktop/window.dart 的 minimumSize 一致。
   GdkGeometry hints = {};
-  hints.min_width = 400;
-  hints.min_height = 560;
+  hints.min_width = 760;
+  hints.min_height = 540;
   gtk_window_set_geometry_hints(window, nullptr, &hints, GDK_HINT_MIN_SIZE);
 
   // 窗口图标：用打包进 flutter_assets 的应用图标。

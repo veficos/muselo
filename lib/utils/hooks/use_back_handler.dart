@@ -13,6 +13,15 @@ class _BackObserver extends WidgetsBindingObserver {
   }
 }
 
+/// 依次（后注册的先）询问页面内的返回处理（收藏页的列表 → 网格、设置子页等），有一个处理了就返回 true。
+/// 桌面标题栏的返回按钮和 Esc 用它，不经过系统的返回路由（桌面上那会退出应用）。
+bool dispatchBackHandlers() {
+  for (final h in _handlers.reversed.toList()) {
+    if (h()) return true;
+  }
+  return false;
+}
+
 /// 命令式注册，返回取消函数
 void Function() addBackHandler(bool Function() handler) {
   if (!_installed) {

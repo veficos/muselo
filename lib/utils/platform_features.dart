@@ -4,7 +4,7 @@ bool get isIosPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
 
 bool get isAndroidPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-/// Windows / Linux 桌面版（macOS 暂不发布，但按桌面处理）。
+/// 桌面版：Windows、Linux 与 macOS（共用 lib/desktop 的窗口外壳）。
 /// 用 defaultTargetPlatform 而不是 dart:io 的 Platform：宿主测试默认按 Android，桌面分支不会误入测试。
 bool get isDesktopPlatform =>
     !kIsWeb &&

@@ -10,6 +10,18 @@ import 'list_grid.dart';
 import 'music_list/index.dart';
 import 'my_list/index.dart';
 
+/// 桌面侧边栏点某个列表时发出的请求：收藏页收到后直接打开该列表（收藏页尚未显示时，显示后再打开）。
+/// 值为 (列表 id, 序号)，序号保证同一个列表连点两次也会触发。
+final ValueNotifier<(Object?, int)?> myListOpenRequest = ValueNotifier(null);
+
+/// 收藏页当前打开的列表 id；显示网格或收藏页不在屏幕上时为 null。桌面侧边栏用它高亮对应的列表。
+final ValueNotifier<Object?> myListOpenedId = ValueNotifier(null);
+
+int _openSeq = 0;
+
+/// 打开收藏页里的某个列表（桌面侧边栏用）。调用方负责先切到收藏页。
+void requestOpenMyList(Object? id) => myListOpenRequest.value = (id, ++_openSeq);
+
 /// 收藏页：首屏是列表网格，点开某个列表后歌曲列表从右侧推入（可点返回或从左边缘右滑返回网格）。
 class Mylist extends StatefulWidget {
   const Mylist({super.key});
@@ -38,6 +50,7 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
 
   void _show(bool detail) {
     if (_detail != detail) setState(() => _detail = detail);
+    myListOpenedId.value = detail ? listState.activeListId : null;
     final reduce = MuseloMotion.reduceMotion(context);
     if (reduce) {
       _push.value = detail ? 1 : 0;
@@ -70,6 +83,7 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
     if (back) {
       _musicListKey.currentState?.reset();
       setState(() => _detail = false);
+      myListOpenedId.value = null;
       _push.animateTo(0, duration: MuseloMotion.fast, curve: Curves.easeOut);
     } else {
       _push.animateTo(1, duration: MuseloMotion.fast, curve: Curves.easeOut);
@@ -79,12 +93,29 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    myListOpenRequest.addListener(_handleOpenRequest);
+    if (myListOpenRequest.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handleOpenRequest());
+    }
     appEvent.on('jumpListPosition', _handleJumpListPosition);
     initListCovers().then((_) => pruneListCovers(listState.allList.map((l) => l['id'])));
   }
 
+  void _handleOpenRequest() {
+    final request = myListOpenRequest.value;
+    if (request == null || !mounted) return;
+    myListOpenRequest.value = null;
+    final info = listState.allList.where((l) => l['id'] == request.$1).firstOrNull;
+    if (info == null) return;
+    if (_detail && listState.activeListId == info['id']) return;
+    _musicListKey.currentState?.reset();
+    _open(info);
+  }
+
   @override
   void dispose() {
+    myListOpenRequest.removeListener(_handleOpenRequest);
+    if (myListOpenedId.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => myListOpenedId.value = null);
     appEvent.off('jumpListPosition', _handleJumpListPosition);
     _push.dispose();
     super.dispose();

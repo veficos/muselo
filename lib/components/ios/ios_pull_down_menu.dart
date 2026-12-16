@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
+import '../../utils/platform_features.dart' show isDesktopPlatform;
+
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/native_text.dart';
@@ -259,7 +261,8 @@ class _PullDownLayerState<T> extends State<_PullDownLayer<T>>
     final padding = MediaQuery.paddingOf(context);
     final margin = IosMetrics.groupInset;
     final gap = scaleSizeH(6);
-    final width = math.min(scaleSizeW(250), size.width - margin * 2);
+    // 桌面版：紧凑的系统菜单尺寸（13pt 文字、28pt 行高），更窄。
+    final width = math.min(isDesktopPlatform ? 230.0 : scaleSizeW(250), size.width - margin * 2);
     final a = widget.anchor;
     final alignEnd = a.center.dx > size.width / 2;
     final spaceBelow = size.height - padding.bottom - margin - (a.bottom + gap);
@@ -305,6 +308,15 @@ class _PullDownLayerState<T> extends State<_PullDownLayer<T>>
 
 /// 菜单的大致高度：每行 44pt、组间 8pt、组标题约 32pt。
 double _estimateMenuHeight<T>(List<IosMenuSection<T>> sections) {
+  if (isDesktopPlatform) {
+    var d = 10.0;
+    for (var i = 0; i < sections.length; i++) {
+      if (i > 0) d += 11;
+      if (sections[i].title.isNotEmpty) d += 24;
+      d += sections[i].items.length * _kDesktopRow;
+    }
+    return d;
+  }
   var h = 0.0;
   for (var i = 0; i < sections.length; i++) {
     if (i > 0) h += scaleSizeH(8);
@@ -315,6 +327,9 @@ double _estimateMenuHeight<T>(List<IosMenuSection<T>> sections) {
   }
   return h;
 }
+
+/// 桌面菜单行高（macOS 菜单约 22pt，留出一点给指针）。
+const double _kDesktopRow = 28;
 
 class _PullDownMenu<T> extends StatelessWidget {
   final List<IosMenuSection<T>> sections;
@@ -327,6 +342,7 @@ class _PullDownMenu<T> extends StatelessWidget {
     final hair = IosMetrics.hairline(context);
     // 只要有一项可以打勾，所有行都留出对勾列，文字才能对齐。
     final checkColumn = sections.any((s) => s.items.any((i) => i.checked));
+    if (isDesktopPlatform) return _buildDesktop(context, checkColumn);
     final children = <Widget>[];
     for (var si = 0; si < sections.length; si++) {
       final s = sections[si];
@@ -368,6 +384,44 @@ class _PullDownMenu<T> extends StatelessWidget {
   }
 }
 
+extension _DesktopMenu<T> on _PullDownMenu<T> {
+  /// 桌面菜单：和系统右键菜单一样紧凑——行间没有分隔线，组之间一条细线，悬停整行强调色高亮。
+  Widget _buildDesktop(BuildContext context, bool checkColumn) {
+    final theme = context.theme;
+    final children = <Widget>[];
+    for (var si = 0; si < sections.length; si++) {
+      final s = sections[si];
+      if (si > 0) {
+        children.add(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: SizedBox(height: 1, child: ColoredBox(color: IosColors.separator(theme))),
+        ));
+      }
+      if (s.title.isNotEmpty) {
+        children.add(Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
+          child: Semantics(
+            header: true,
+            child: MuseloText(nativeText(s.title), size: 11, fontWeight: FontWeight.w600, color: IosColors.secondaryLabel(theme), numberOfLines: 1),
+          ),
+        ));
+      }
+      for (final item in s.items) {
+        children.add(_MenuRow<T>(item: item, checkColumn: checkColumn, onSelect: onSelect));
+      }
+    }
+    return GlassSurface(
+      radius: 10,
+      tintAmount: GlassPanel.tintAmount,
+      ownLayer: true,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(5),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      ),
+    );
+  }
+}
+
 class _MenuRow<T> extends StatefulWidget {
   final IosMenuItem<T> item;
   final bool checkColumn;
@@ -380,6 +434,57 @@ class _MenuRow<T> extends StatefulWidget {
 
 class _MenuRowState<T> extends State<_MenuRow<T>> {
   bool _down = false;
+  bool _hover = false;
+
+  /// 桌面菜单行：悬停用强调色铺满整行、文字反白（macOS 菜单的高亮方式），指针离开即恢复。
+  Widget _buildDesktop(BuildContext context, VoidCallback select) {
+    final theme = context.theme;
+    final item = widget.item;
+    final enabled = !item.disabled;
+    final highlighted = enabled && _hover;
+    final color = highlighted
+        ? theme.tokens.onAccent
+        : item.destructive
+            ? IosColors.destructive(theme)
+            : IosColors.label(theme);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: item.checked,
+      label: nativeText(item.label),
+      onTap: enabled ? select : null,
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? select : null,
+          child: Opacity(
+            opacity: enabled ? 1 : 0.4,
+            child: Container(
+              height: _kDesktopRow,
+              padding: EdgeInsetsDirectional.only(start: widget.checkColumn ? 4 : 10, end: 10),
+              decoration: BoxDecoration(
+                color: highlighted ? theme.tokens.accent : MuseloColors.transparent,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(children: [
+                if (widget.checkColumn)
+                  SizedBox(width: 20, child: item.checked ? Icon(CupertinoIcons.checkmark_alt, size: 13, color: color) : null),
+                Expanded(child: MuseloText(nativeText(item.label), size: 13, color: color, numberOfLines: 1)),
+                if (item.icon != null) ...[
+                  const SizedBox(width: 10),
+                  Icon(item.icon, size: 14, color: highlighted ? color : IosColors.secondaryLabel(theme)),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -391,6 +496,8 @@ class _MenuRowState<T> extends State<_MenuRow<T>> {
       IosHaptics.selection();
       widget.onSelect(item.id);
     }
+
+    if (isDesktopPlatform) return _buildDesktop(context, select);
 
     // excludeSemantics 会丢掉 GestureDetector 的点按动作，这里把它直接挂在语义节点上（VoiceOver 激活）。
     return Semantics(

@@ -6,6 +6,7 @@ import '../../../../../components/common/input.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../config/legacy_values.dart';
 import '../../../components/search_field.dart';
+import '../../../../../desktop/shell/desktop_navigation.dart' show consumeDesktopSearchFocus, desktopSearchFocusRequest;
 
 class SearchInput extends StatefulWidget {
   final void Function(String text) onChangeText;
@@ -41,8 +42,24 @@ class SearchInputState extends State<SearchInput> {
     widget.onSubmit('');
   }
 
+  /// 桌面版：侧边栏搜索框或 ⌘F / Ctrl+F 进入搜索页时直接把光标放进输入框。
+  void _handleFocusRequest() {
+    if (!consumeDesktopSearchFocus()) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputKey.currentState?.focus();
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    desktopSearchFocusRequest.addListener(_handleFocusRequest);
+    _handleFocusRequest();
+  }
+
   @override
   void dispose() {
+    desktopSearchFocusRequest.removeListener(_handleFocusRequest);
     _controller.dispose();
     super.dispose();
   }

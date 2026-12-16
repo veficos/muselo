@@ -1,0 +1,191 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:screen_retriever/screen_retriever.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../utils/platform_features.dart';
+
+/// 桌面窗口：系统标题栏隐藏后由应用自己绘制（见 desktop/shell/title_bar.dart），这里负责
+/// 窗口操作（拖动、最小化、最大化、关闭、全屏）、窗口状态通知，以及记住上次的窗口位置与大小。
+///
+/// 各平台隐藏标题栏的方式不同：
+/// - Windows：window_manager 的 TitleBarStyle.hidden，保留系统边框阴影与边缘拖动调整大小；
+/// - Linux：原生 runner 给 GtkWindow 设一个空的 titlebar，GTK 仍画客户端装饰的阴影与可调整大小的边缘；
+/// - macOS：原生 runner 用透明标题栏 + 全尺寸内容 + 统一工具栏，系统红绿灯按钮保留在左上角。
+class DesktopWindow with WindowListener {
+  DesktopWindow._();
+  static final DesktopWindow instance = DesktopWindow._();
+
+  /// 最小窗口：侧边栏收成图标栏后，内容区仍能放下双栏页面（排行榜、设置）。
+  static const Size minimumSize = Size(760, 540);
+
+  final ValueNotifier<bool> maximized = ValueNotifier(false);
+  final ValueNotifier<bool> fullScreen = ValueNotifier(false);
+
+  /// 窗口是否为活动窗口（接收键盘输入）。非活动时标题栏按钮与强调色变灰，和系统窗口一致。
+  final ValueNotifier<bool> focused = ValueNotifier(true);
+
+  bool _ready = false;
+  Timer? _saveTimer;
+
+  Future<void> init() async {
+    if (!isDesktopPlatform || _ready) return;
+    await windowManager.ensureInitialized();
+    if (isWindowsPlatform) {
+      await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: false);
+    }
+    await windowManager.setMinimumSize(minimumSize);
+    await _restore();
+    maximized.value = await windowManager.isMaximized();
+    fullScreen.value = await windowManager.isFullScreen();
+    windowManager.addListener(this);
+    _ready = true;
+  }
+
+  // —— 窗口操作 ——
+
+  void startDragging() {
+    if (_ready) unawaited(windowManager.startDragging());
+  }
+
+  void minimize() {
+    if (_ready) unawaited(windowManager.minimize());
+  }
+
+  Future<void> toggleMaximize() async {
+    if (!_ready) return;
+    if (await windowManager.isMaximized()) {
+      await windowManager.unmaximize();
+    } else {
+      await windowManager.maximize();
+    }
+  }
+
+  Future<void> toggleFullScreen() async {
+    if (!_ready) return;
+    await windowManager.setFullScreen(!await windowManager.isFullScreen());
+  }
+
+  /// 右键标题栏：弹出系统的窗口菜单（还原、移动、大小、最小化、最大化、关闭）。
+  void popUpWindowMenu() {
+    if (_ready) unawaited(windowManager.popUpWindowMenu());
+  }
+
+  void close() {
+    if (_ready) unawaited(windowManager.close());
+  }
+
+  // —— 窗口状态 ——
+
+  @override
+  void onWindowMaximize() {
+    maximized.value = true;
+    _scheduleSave();
+  }
+
+  @override
+  void onWindowUnmaximize() {
+    maximized.value = false;
+    _scheduleSave();
+  }
+
+  @override
+  void onWindowEnterFullScreen() => fullScreen.value = true;
+
+  @override
+  void onWindowLeaveFullScreen() => fullScreen.value = false;
+
+  @override
+  void onWindowFocus() => focused.value = true;
+
+  @override
+  void onWindowBlur() => focused.value = false;
+
+  // Windows / macOS 在拖动结束时发 resized / moved；Linux 只发过程中的 resize / move，保存都做了防抖。
+  @override
+  void onWindowResized() => _scheduleSave();
+
+  @override
+  void onWindowMoved() => _scheduleSave();
+
+  @override
+  void onWindowResize() => _scheduleSave();
+
+  @override
+  void onWindowMove() => _scheduleSave();
+
+  // —— 记住窗口位置 ——
+
+  Future<File> _stateFile() async => File('${(await getApplicationSupportDirectory()).path}/window_state.json');
+
+  Future<void> _restore() async {
+    try {
+      final file = await _stateFile();
+      if (!await file.exists()) return;
+      final data = jsonDecode(await file.readAsString());
+      if (data is! Map) return;
+      double? n(String key) => (data[key] as num?)?.toDouble();
+      final w = n('width'), h = n('height'), x = n('x'), y = n('y');
+      if (w != null && h != null && w >= minimumSize.width && h >= minimumSize.height) {
+        final rect = x != null && y != null ? Rect.fromLTWH(x, y, w, h) : null;
+        // 上次所在的显示器已拔掉时只恢复大小，位置交给系统，免得窗口落在屏幕外。
+        if (rect != null && await _onSomeDisplay(rect)) {
+          await windowManager.setBounds(rect);
+        } else {
+          await windowManager.setSize(Size(w, h));
+          await windowManager.center();
+        }
+      }
+      if (data['maximized'] == true) await windowManager.maximize();
+    } catch (err) {
+      debugPrint('restore window state failed: $err');
+    }
+  }
+
+  Future<bool> _onSomeDisplay(Rect rect) async {
+    try {
+      final displays = await screenRetriever.getAllDisplays();
+      // 标题栏中段至少有一块落在某个显示器上，才能被拖回来。
+      final grip = Rect.fromLTWH(rect.left + rect.width / 4, rect.top, rect.width / 2, 40);
+      for (final d in displays) {
+        final origin = d.visiblePosition ?? Offset.zero;
+        final size = d.visibleSize ?? d.size;
+        if ((origin & size).overlaps(grip)) return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 600), () => unawaited(_save()));
+  }
+
+  Future<void> _save() async {
+    try {
+      if (await windowManager.isMinimized() || await windowManager.isFullScreen()) return;
+      final isMax = await windowManager.isMaximized();
+      final file = await _stateFile();
+      Map<String, dynamic> data = {};
+      if (await file.exists()) {
+        final old = jsonDecode(await file.readAsString());
+        if (old is Map<String, dynamic>) data = old;
+      }
+      // 最大化时只记标记，保留还原后的大小与位置。
+      if (!isMax) {
+        final b = await windowManager.getBounds();
+        data.addAll({'x': b.left, 'y': b.top, 'width': b.width, 'height': b.height});
+      }
+      data['maximized'] = isMax;
+      await file.writeAsString(jsonEncode(data));
+    } catch (err) {
+      debugPrint('save window state failed: $err');
+    }
+  }
+}

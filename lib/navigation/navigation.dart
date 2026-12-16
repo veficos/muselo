@@ -313,6 +313,9 @@ List<Route<dynamic>> get _activePages => _routes.values.where((route) {
   return route.isActive && args is _RouteArgs && args.stackId == _stackId;
 }).toList();
 
+/// 根栈里首页之上是否还有页面（桌面标题栏的返回按钮据此决定是否先关页面）。
+bool get canPopAppPage => _activePages.length > 1;
+
 /// 当前根栈 id；首页推入前为 null。
 String? get currentStackId => _stackId;
 
