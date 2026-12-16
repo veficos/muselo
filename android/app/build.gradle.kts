@@ -71,8 +71,8 @@ android {
         // 「针对旧版 Android 开发，不包含隐私保护功能」，因此升到 35；Android 11+ 上的整盘
         // 文件读写改由「所有文件访问权限」（MANAGE_EXTERNAL_STORAGE）保证。
         targetSdk = 35
-        versionCode = 82
-        versionName = "1.0.0"
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
     }
 
     buildFeatures {
