@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Generate every Muselo platform icon from the single brand source.
+
+Source of truth: assets/images/muselo-logo.png (1024x1024 RGBA, rounded square
+with a light lavender gradient background and the headphones + M glyph).
+
+Run from the project root:
+    uv run --with pillow --with numpy python -I tool/generate_brand_icons.py
+
+Outputs (all derived from the source, nothing else is used):
+  Android
+    mipmap-*/ic_launcher.png              legacy icon (source, rounded corners kept)
+    mipmap-*/ic_launcher_round.png        legacy round icon (full-bleed, circle mask)
+    drawable-*/ic_launcher_background.png adaptive background (source gradient, extended)
+    drawable-*/ic_launcher_foreground.png adaptive foreground (glyph un-blended from gradient)
+    drawable-*/ic_launcher_monochrome.png adaptive themed icon (glyph silhouette)
+    drawable-*/muselo_notification_play.png notification small icon (white silhouette)
+  iOS
+    Runner/Assets.xcassets/AppIcon.appiconset/*.png  full-bleed, opaque (no alpha)
+"""
+import json
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+SRC = os.path.join(ROOT, 'assets/images/muselo-logo.png')
+RES = os.path.join(ROOT, 'android/app/src/main/res')
+APPICON = os.path.join(ROOT, 'ios/Runner/Assets.xcassets/AppIcon.appiconset')
+
+DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
+
+src = Image.open(SRC).convert('RGBA')
+if src.size[0] != src.size[1]:
+    sys.exit('muselo-logo.png must be square')
+N = src.size[0]
+px = np.asarray(src).astype(np.float64) / 255.0
+rgb, alpha = px[..., :3], px[..., 3]
+
+yy, xx = np.mgrid[0:N, 0:N] / (N - 1)
+design = np.stack([np.ones_like(xx), xx, yy], -1)
+outside = np.ones((N, N), bool)
+outside[int(N * 0.14):int(N * 0.86), int(N * 0.14):int(N * 0.86)] = False
+cand = (alpha > 0.999) & outside
+coef = None
+for _ in range(4):
+    A = design[cand]
+    coef = np.linalg.lstsq(A, rgb[cand], rcond=None)[0]
+    resid = np.abs(design @ coef - rgb).max(-1)
+    cand = (alpha > 0.999) & (resid < 3 / 255)
+
+
+def plane(u, v):
+    """Background colour at normalised source coords (may extrapolate)."""
+    d = np.stack([np.ones_like(u), u, v], -1)
+    return np.clip(d @ coef, 0, 1)
+
+
+bg = plane(xx, yy)
+
+eps = 1e-6
+TOL = 2 / 255
+up = np.where(rgb - bg > TOL, (rgb - bg) / np.maximum(1 - bg, TOL), 0)
+down = np.where(bg - rgb > TOL, (bg - rgb) / np.maximum(bg, eps), 0)
+ga = np.clip(np.maximum(up, down).max(-1), 0, 1)
+inner = np.asarray(src.getchannel('A').filter(ImageFilter.MinFilter(25))) == 255
+ga[~inner] = 0
+gf = np.where(ga[..., None] > eps, (rgb - (1 - ga[..., None]) * bg) / np.maximum(ga[..., None], eps), 0)
+gf = np.clip(gf, 0, 1)
+glyph = Image.fromarray(np.dstack([gf, ga]).__mul__(255).round().astype(np.uint8), 'RGBA')
+
+sil_a = np.clip((ga - 0.4) / 0.2, 0, 1)
+silhouette = Image.fromarray(np.dstack([np.ones_like(rgb), sil_a]).__mul__(255).round().astype(np.uint8), 'RGBA')
+
+full = Image.fromarray((np.dstack([bg, np.ones_like(alpha)]) * 255).round().astype(np.uint8), 'RGBA')
+full.alpha_composite(src)
+
+
+def resized(img, size):
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def save(img, path, mode=None):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if mode:
+        img = img.convert(mode)
+    img.save(path, optimize=True)
+    print(os.path.relpath(path, ROOT))
+
+
+yy_c, xx_c = np.mgrid[0:N, 0:N] + 0.5
+r = np.hypot(xx_c - N / 2, yy_c - N / 2)
+circle = np.clip(N / 2 - r + 0.5, 0, 1)
+round_px = np.asarray(full).copy()
+round_px[..., 3] = (circle * 255).round().astype(np.uint8)
+round_icon = Image.fromarray(round_px, 'RGBA')
+for d, s in DENSITIES.items():
+    px48 = round(48 * s)
+    save(resized(src, px48), f'{RES}/mipmap-{d}/ic_launcher.png')
+    save(resized(round_icon, px48), f'{RES}/mipmap-{d}/ic_launcher_round.png')
+
+CANVAS = 1536
+off = (CANVAS - N) // 2
+cy, cx = np.mgrid[0:CANVAS, 0:CANVAS] + 0.5
+bg_canvas = plane((cx - off - 0.5) / (N - 1), (cy - off - 0.5) / (N - 1))
+bg_layer = Image.fromarray((bg_canvas * 255).round().astype(np.uint8), 'RGB')
+fg_layer = Image.new('RGBA', (CANVAS, CANVAS))
+fg_layer.paste(glyph, (off, off))
+mono_layer = Image.new('RGBA', (CANVAS, CANVAS))
+mono_layer.paste(silhouette, (off, off))
+for d, s in DENSITIES.items():
+    px108 = round(108 * s)
+    save(resized(bg_layer, px108), f'{RES}/drawable-{d}/ic_launcher_background.png')
+    save(resized(fg_layer, px108), f'{RES}/drawable-{d}/ic_launcher_foreground.png')
+    save(resized(mono_layer, px108), f'{RES}/drawable-{d}/ic_launcher_monochrome.png')
+
+ys, xs = np.nonzero(sil_a > 0)
+x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+side = max(x1 - x0, y1 - y0)
+content = silhouette.crop((x0 + (x1 - x0 - side) // 2, y0 + (y1 - y0 - side) // 2,
+                           x0 + (x1 - x0 - side) // 2 + side, y0 + (y1 - y0 - side) // 2 + side))
+pad = round(side * 2 / 20)
+note = Image.new('RGBA', (side + 2 * pad, side + 2 * pad))
+note.paste(content, (pad, pad))
+for d, s in DENSITIES.items():
+    small = resized(note, round(24 * s))
+    a = small.getchannel('A')
+    save(Image.merge('LA', (Image.new('L', small.size, 255), a)), f'{RES}/drawable-{d}/muselo_notification_play.png')
+
+with open(os.path.join(APPICON, 'Contents.json')) as f:
+    images = json.load(f)['images']
+for item in images:
+    size = float(item['size'].split('x')[0]) * float(item['scale'].rstrip('x'))
+    save(resized(full, round(size)), os.path.join(APPICON, item['filename']), 'RGB')

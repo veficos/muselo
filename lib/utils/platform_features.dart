@@ -1,0 +1,39 @@
+import 'package:flutter/foundation.dart';
+
+bool get isIosPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+bool get isAndroidPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// Windows / Linux 桌面版（macOS 暂不发布，但按桌面处理）。
+/// 用 defaultTargetPlatform 而不是 dart:io 的 Platform：宿主测试默认按 Android，桌面分支不会误入测试。
+bool get isDesktopPlatform =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS);
+
+bool get isLinuxPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+
+bool get isWindowsPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+/// 桌面歌词（Android 悬浮窗）。
+bool get supportsDesktopLyric => isAndroidPlatform;
+
+/// 应用内下载并安装新版本（Android APK）。iOS 与桌面只检查版本并打开发布页。
+bool get supportsInAppUpdate => isAndroidPlatform;
+
+/// 写入本地音频文件的标签、封面、歌词（Android 原生实现）。
+bool get supportsTagWrite => isAndroidPlatform;
+
+/// 播放详情里的 AirPlay / 音频输出选择按钮（iOS 原生 AVRoutePickerView）。
+bool get supportsRoutePicker => isIosPlatform;
+
+/// 只在 Android 上有意义的设置项（返回桌面按钮、状态栏高度、系统文件选择器、音频焦点、音频卸载）。
+/// iOS 与桌面没有这些系统概念，设置里不显示。
+bool get showsAndroidOnlySettings => isAndroidPlatform;
+
+/// 手机触屏布局才有的设置（键盘弹出隐藏播放栏、竖屏首页横滑、拖动迷你播放器调进度）。
+bool get showsTouchLayoutSettings => !isDesktopPlatform;
+
+/// 应用内网页（网盘网页登录等）。Linux 版不带 WebView（上游实现依赖 WPE WebKit），这类入口隐藏。
+bool get supportsInAppWebView => !isLinuxPlatform;

@@ -1,0 +1,88 @@
+import 'package:flutter/services.dart' show TextInputAction, TextInputType;
+import 'package:flutter/widgets.dart';
+
+import '../../lang/i18n.dart';
+import '../../theme/theme.dart';
+import '../../theme/tokens/tokens.dart';
+import '../../utils/pixel_ratio.dart';
+import '../common/input.dart';
+import 'ios_alert.dart';
+
+/// 返回确认时输入框里的原始文字；取消或点遮罩关闭时返回 null。
+Future<String?> showIosTextPrompt({
+  required BuildContext context,
+  required String title,
+  String message = '',
+  String initialText = '',
+  String? placeholder,
+  int? maxLength,
+  String? confirmLabel,
+  TextInputType? keyboardType,
+
+  /// 返回 false 时确认按钮不可用（例如必须是数字）
+  bool Function(String text)? validator,
+}) async {
+  final controller = TextEditingController(text: initialText);
+  controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+  try {
+    final result = await showIosAlert(
+      context: context,
+      title: title,
+      message: message,
+      content: _PromptField(controller: controller, placeholder: placeholder, maxLength: maxLength, keyboardType: keyboardType),
+      actions: [
+        IosAlertAction(i18n.t('cancel'), cancel: true),
+        IosAlertAction(confirmLabel ?? i18n.t('confirm'), preferred: true),
+      ],
+    );
+    if (result != 1) return null;
+    if (validator != null && !validator(controller.text)) return null;
+    return controller.text;
+  } finally {
+    controller.dispose();
+  }
+}
+
+class _PromptField extends StatefulWidget {
+  final TextEditingController controller;
+  final String? placeholder;
+  final int? maxLength;
+  final TextInputType? keyboardType;
+  const _PromptField({required this.controller, this.placeholder, this.maxLength, this.keyboardType});
+  @override
+  State<_PromptField> createState() => _PromptFieldState();
+}
+
+class _PromptFieldState extends State<_PromptField> {
+  final _inputKey = GlobalKey<MuseloInputState>();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputKey.currentState?.focus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    return MuseloInput(
+      key: _inputKey,
+      controller: widget.controller,
+      autoFocus: true,
+      size: 15,
+      height: scaleSizeH(36),
+      maxLength: widget.maxLength,
+      keyboardType: widget.keyboardType,
+      clearBtn: true,
+      placeholder: widget.placeholder,
+      placeholderColor: theme.tokens.labelTertiary,
+      backgroundColor: theme.tokens.inputFill,
+      borderRadius: BorderRadius.circular(MuseloRadius.scaled(scaleSizeW(10))),
+      padding: EdgeInsets.symmetric(horizontal: MuseloSpace.sm + 2),
+      returnKeyType: TextInputAction.done,
+      onSubmitEditing: (_) => dismissIosOverlay(context, 1),
+    );
+  }
+}

@@ -1,0 +1,65 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../components/ios/ios_list.dart';
+import '../../theme/theme.dart';
+import '../../theme/tokens/tokens.dart';
+import '../../utils/pixel_ratio.dart';
+
+/// 网盘、网络存储与媒体服务器的品牌图标（assets/images/cloud/<网盘 id>）。
+/// 图标文件取自 boxplayer 的 source-icons，品牌标识归各服务商所有，仅用于标示对应服务。
+const _svg = {
+  'aliyunweb', 'quark', 'guangya', 'cloud139', 'cloud189', 'cloud115', 'cloud123', 'baidu', 'pikpak', //
+  'google', 'onedrive', 'dropbox', 'box', 'alist', 'ftp', 'plex', 'emby', 'jellyfin',
+};
+const _png = {'smb', 'nfs', 'webdav'};
+
+/// 图标自带圆角底色，铺满整块；其余放在白色圆角底板上
+const _fullBleed = {'quark', 'guangya', 'cloud139', 'cloud189', 'plex', 'ftp'};
+
+bool hasCloudProviderIcon(String providerId) => _svg.contains(providerId) || _png.contains(providerId);
+
+/// 与 [IosIconTile] 同尺寸同形状的品牌图标；没有图标时退回 [fallback] 符号图块。
+class CloudProviderIcon extends StatelessWidget {
+  final String providerId;
+  final IconData fallback;
+  final bool muted;
+  final double size;
+  const CloudProviderIcon(this.providerId, {super.key, required this.fallback, this.muted = false, this.size = 29});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!hasCloudProviderIcon(providerId)) return IosIconTile(fallback, muted: muted, size: size);
+    final d = scaleSizeW(size);
+    final radius = BorderRadius.circular(MuseloRadius.scaled(d * 0.24));
+    final full = _fullBleed.contains(providerId);
+    final pad = full ? 0.0 : d * 0.14;
+    final path = 'assets/images/cloud/$providerId.${_png.contains(providerId) ? 'png' : 'svg'}';
+    final inner = d - pad * 2;
+    final image = SizedBox(
+      width: inner,
+      height: inner,
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: _png.contains(providerId)
+            ? Image.asset(path, width: inner, height: inner, filterQuality: FilterQuality.medium)
+            : SvgPicture.asset(path, width: inner),
+      ),
+    );
+    final tile = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: context.theme.tokens.providerTile,
+        // 全部图标砖共用同一条发丝描边，满底与白底图标读成同一族
+        shape: RoundedSuperellipseBorder(
+          borderRadius: radius,
+          side: BorderSide(color: context.theme.tokens.providerTileBorder, width: 0.5),
+        ),
+      ),
+      child: ClipRSuperellipse(
+        borderRadius: radius,
+        child: SizedBox(width: d, height: d, child: Center(child: image)),
+      ),
+    );
+    return muted ? Opacity(opacity: 0.55, child: tile) : tile;
+  }
+}

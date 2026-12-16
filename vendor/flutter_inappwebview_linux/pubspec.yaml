@@ -1,0 +1,23 @@
+name: flutter_inappwebview_linux
+description: >-
+  Muselo stub for flutter_inappwebview on Linux. The upstream Linux
+  implementation needs WPE WebKit (not packaged on most distributions), so
+  Muselo ships without an in-app web view on Linux; web-based cloud logins are
+  hidden there.
+version: 0.1.0-beta.1
+publish_to: none
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+  flutter: '>=3.32.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: flutter_inappwebview
+    platforms:
+      linux:
+        dartPluginClass: LinuxInAppWebViewPlatform

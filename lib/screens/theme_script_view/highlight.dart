@@ -1,0 +1,162 @@
+/// 主题脚本（JavaScript）的轻量语法着色：按行切成带类别的片段，供代码查看页渲染。
+///
+/// 只区分注释、字符串（含模板字符串）、数字、关键字与普通文本，够读代码用；不做完整词法
+/// （正则字面量按普通文本处理）。纯函数，可放进后台 isolate 跑。
+library;
+
+/// 片段类别；用 int 便于跨 isolate 传递。
+abstract final class JsTok {
+  static const plain = 0;
+  static const comment = 1;
+  static const string = 2;
+  static const number = 3;
+  static const keyword = 4;
+  static const literal = 5;
+
+  /// 超长行被截断时的提示片段。
+  static const truncated = 6;
+}
+
+/// 一行里的一段文字及其类别。
+typedef JsRun = (String text, int kind);
+
+/// 每行最多渲染的字符数：内嵌 base64 图片之类的单行可能有几百 KB，整行排版会卡死界面。
+const maxLineChars = 2000;
+
+const _keywords = {
+  'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default',
+  'delete', 'do', 'else', 'export', 'extends', 'finally', 'for', 'from', 'function', 'get', 'if',
+  'import', 'in', 'instanceof', 'let', 'new', 'of', 'return', 'set', 'static', 'super', 'switch',
+  'this', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield',
+};
+
+const _literals = {'true', 'false', 'null', 'undefined', 'NaN', 'Infinity'};
+
+bool _isIdentStart(int c) =>
+    (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x24 || c == 0x5F || c > 0x7F;
+
+bool _isIdentPart(int c) => _isIdentStart(c) || (c >= 0x30 && c <= 0x39);
+
+bool _isDigit(int c) => c >= 0x30 && c <= 0x39;
+
+/// 把脚本切成按行的着色片段。换行符统一按 \n 处理（\r 去掉）。
+List<List<JsRun>> highlightJs(String source) {
+  final src = source.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final lines = <List<JsRun>>[[]];
+  final lineLen = <int>[0];
+
+  void emit(String text, int kind) {
+    if (text.isEmpty) return;
+    final parts = text.split('\n');
+    for (var i = 0; i < parts.length; i++) {
+      if (i > 0) {
+        lines.add([]);
+        lineLen.add(0);
+      }
+      var part = parts[i];
+      if (part.isEmpty) continue;
+      final used = lineLen.last;
+      if (used >= maxLineChars) {
+        lineLen[lineLen.length - 1] = used + part.length;
+        continue;
+      }
+      if (used + part.length > maxLineChars) part = part.substring(0, maxLineChars - used);
+      lines.last.add((part, kind));
+      lineLen[lineLen.length - 1] = used + parts[i].length;
+    }
+  }
+
+  final n = src.length;
+  var i = 0;
+  var plainStart = 0;
+  void flushPlain(int end) {
+    if (end > plainStart) emit(src.substring(plainStart, end), JsTok.plain);
+  }
+
+  while (i < n) {
+    final c = src.codeUnitAt(i);
+    final next = i + 1 < n ? src.codeUnitAt(i + 1) : -1;
+    int? end;
+    int? kind;
+    if (c == 0x2F && next == 0x2F) {
+      // 行注释
+      var j = src.indexOf('\n', i);
+      if (j < 0) j = n;
+      end = j;
+      kind = JsTok.comment;
+    } else if (c == 0x2F && next == 0x2A) {
+      // 块注释
+      final j = src.indexOf('*/', i + 2);
+      end = j < 0 ? n : j + 2;
+      kind = JsTok.comment;
+    } else if (c == 0x22 || c == 0x27 || c == 0x60) {
+      // 字符串 / 模板字符串（模板里的 ${} 不再细分）
+      var j = i + 1;
+      while (j < n) {
+        final d = src.codeUnitAt(j);
+        if (d == 0x5C) {
+          j += 2;
+          continue;
+        }
+        if (d == c) {
+          j++;
+          break;
+        }
+        // 普通引号字符串不跨行
+        if (d == 0x0A && c != 0x60) break;
+        j++;
+      }
+      end = j > n ? n : j;
+      kind = JsTok.string;
+    } else if (_isDigit(c) || (c == 0x2E && next >= 0 && _isDigit(next))) {
+      final prev = i > 0 ? src.codeUnitAt(i - 1) : -1;
+      if (prev < 0 || !_isIdentPart(prev)) {
+        var j = i + 1;
+        while (j < n) {
+          final d = src.codeUnitAt(j);
+          if (_isIdentPart(d) || d == 0x2E) {
+            j++;
+          } else {
+            break;
+          }
+        }
+        end = j;
+        kind = JsTok.number;
+      }
+    } else if (_isIdentStart(c)) {
+      var j = i + 1;
+      while (j < n && _isIdentPart(src.codeUnitAt(j))) {
+        j++;
+      }
+      final word = src.substring(i, j);
+      final prev = i > 0 ? src.codeUnitAt(i - 1) : -1;
+      // obj.default 之类的属性名不当关键字
+      if (prev != 0x2E && _keywords.contains(word)) {
+        end = j;
+        kind = JsTok.keyword;
+      } else if (prev != 0x2E && _literals.contains(word)) {
+        end = j;
+        kind = JsTok.literal;
+      } else {
+        i = j;
+        continue;
+      }
+    }
+    if (end == null || kind == null) {
+      i++;
+      continue;
+    }
+    flushPlain(i);
+    emit(src.substring(i, end), kind);
+    i = end;
+    plainStart = end;
+  }
+  flushPlain(n);
+
+  // 被截断的行补一个「还有多少字符」的提示片段。
+  for (var l = 0; l < lines.length; l++) {
+    final hidden = lineLen[l] - maxLineChars;
+    if (hidden > 0) lines[l].add(('… +$hidden', JsTok.truncated));
+  }
+  return lines;
+}

@@ -1,0 +1,177 @@
+import '../store/leaderboard/action.dart';
+import '../store/leaderboard/state.dart' hide ListDetailInfo;
+import '../store/leaderboard/state.dart' as st show ListDetailInfo;
+import '../utils/index.dart' show deduplicationList, toNewMusicInfo;
+import '../utils/music_sdk/index.dart' show musicSdk;
+
+export '../store/leaderboard/state.dart' show leaderboardState, Board, BoardItem;
+
+/// 排行榜详情数据：{total, list(新格式), limit, page, source}
+typedef ListDetailInfo = Map<String, dynamic>;
+
+/// 设置列表加载前的基本信息
+/// [id] 排行榜id  {source}__{bangId}
+void setListDetailInfo(String id) {
+  clearListDetail();
+  final source = id.split('__')[0];
+  leaderboardActions.setListDetailInfo(source, id);
+}
+
+st.ListDetailInfo setListDetail(ListDetailInfo result, String id, int page) {
+  return leaderboardActions.setListDetail(result, id, page);
+}
+
+void clearListDetail() {
+  leaderboardActions.clearListDetail();
+}
+
+class _PageCache {
+  final ListDetailInfo data;
+  final int sourcePage;
+  _PageCache(this.data, this.sourcePage);
+}
+
+typedef _CacheValue = Map<String, Object>;
+
+final Map<String, _CacheValue> _cache = {};
+const _listLoadLimit = 30;
+
+int _int(dynamic v) {
+  if (v is int) return v;
+  if (v is num) return v.isFinite ? v.toInt() : 0;
+  return num.tryParse(v?.toString() ?? '')?.toInt() ?? 0;
+}
+
+(String, String) _splitId(String id) {
+  final arr = id.split('__');
+  return (arr[0], arr.length > 1 ? arr[1] : '');
+}
+
+/// 获取排行榜列表 [{id, name, bangid}]
+Future<List<BoardItem>> getBoardsList(String source) async {
+  final b = leaderboardState.boards[source];
+  if (b != null) return (b['list'] as List).cast<BoardItem>();
+  final api = musicSdk[source]?.leaderboard;
+  if (api == null) throw Exception('source not found: $source');
+  final board = await api.getBoards();
+  leaderboardActions.setBoard(board, source);
+  return (leaderboardState.boards[source]!['list'] as List).cast<BoardItem>();
+}
+
+/// 获取排行榜内单页分页歌曲（用于在本地控制每页大小）
+Future<ListDetailInfo> _getListLimit(String source, String bangId, int page) async {
+  final listKey = '${source}__$bangId';
+  final prevPageKey = '${source}__${bangId}__${page - 1}';
+  final tempListKey = '${source}__${bangId}__temp';
+
+  var listCache = _cache[listKey];
+  if (listCache == null) _cache[listKey] = listCache = <String, Object>{};
+  var sourcePage = 0;
+  {
+    final prevPageData = listCache[prevPageKey];
+    if (prevPageData is _PageCache) sourcePage = prevPageData.sourcePage;
+  }
+
+  final api = musicSdk[source]?.leaderboard;
+  if (api == null) throw Exception('source not found');
+  final result = Map<String, dynamic>.from(await api.getList(bangId, sourcePage + 1));
+  if (!identical(listCache, _cache[listKey])) throw StateError('list cache expired');
+  final resultList = deduplicationList((result['list'] as List).map((m) => toNewMusicInfo(Map<String, dynamic>.from(m as Map))).toList());
+  result['list'] = resultList;
+  final total = _int(result['total']);
+  final limit = _int(result['limit']);
+  var p = page;
+  final tempList = listCache[tempListKey];
+  if (tempList is List<Map<String, dynamic>>) {
+    listCache.remove(tempListKey);
+    final n = (_listLoadLimit - tempList.length).clamp(0, resultList.length);
+    final part = resultList.sublist(0, n);
+    resultList.removeRange(0, n);
+    listCache['${source}__${bangId}__$p'] = _PageCache({
+      ...result,
+      'list': [...tempList, ...part],
+      'page': p,
+      'limit': _listLoadLimit,
+    }, sourcePage);
+    p++;
+  }
+  sourcePage++;
+  do {
+    final n = _listLoadLimit.clamp(0, resultList.length);
+    if (resultList.length < _listLoadLimit && sourcePage < (limit == 0 ? 0 : (total / limit).ceil())) {
+      listCache[tempListKey] = resultList.sublist(0, n);
+      resultList.removeRange(0, n);
+      break;
+    }
+    final part = resultList.sublist(0, n);
+    resultList.removeRange(0, n);
+    listCache['${source}__${bangId}__$p'] = _PageCache({
+      ...result,
+      'list': part,
+      'page': p,
+      'limit': _listLoadLimit,
+    }, sourcePage);
+    p++;
+  } while (resultList.isNotEmpty);
+  final pageCache = listCache['${source}__${bangId}__$page'];
+  if (pageCache is! _PageCache) throw StateError('list page not found');
+  return pageCache.data;
+}
+
+/// 获取排行榜内单页歌曲
+/// [id] 排行榜id  {source}__{bangId}  [isRefresh] 是否跳过缓存
+Future<ListDetailInfo> getListDetail(String id, int page, [bool isRefresh = false]) async {
+  final (source, bangId) = _splitId(id);
+  final listKey = '${source}__$bangId';
+  final pageKey = '${source}__${bangId}__$page';
+
+  var listCache = _cache[listKey];
+  if (listCache == null || isRefresh) {
+    _cache[listKey] = listCache = <String, Object>{};
+  }
+
+  final pageCache = listCache[pageKey];
+  if (pageCache is _PageCache) return pageCache.data;
+
+  return _getListLimit(source, bangId, page);
+}
+
+/// 获取排行榜内全部歌曲
+/// [id] 排行榜id  {source}__{bangId}  [isRefresh] 是否跳过缓存
+Future<List<Map<String, dynamic>>> getListDetailAll(String id, [bool isRefresh = false]) async {
+  final (source, bangId) = _splitId(id);
+  final listKey = '${source}__$bangId';
+  var listCache = _cache[listKey];
+  if (listCache == null || isRefresh) {
+    _cache[listKey] = listCache = <String, Object>{};
+  }
+  final lc = listCache;
+
+  Future<ListDetailInfo> loadData(int page) async {
+    final pageKey = '${source}__${bangId}__$page';
+    final pageCache = lc[pageKey];
+    if (pageCache is _PageCache) return pageCache.data;
+    return _getListLimit(source, bangId, page);
+  }
+
+  List<Map<String, dynamic>> listOf(ListDetailInfo r) => (r['list'] as List).cast<Map<String, dynamic>>();
+
+  final result = await loadData(1);
+  final total = _int(result['total']);
+  final limit = _int(result['limit']);
+  List<Map<String, dynamic>> list;
+  if (total <= limit) {
+    list = listOf(result);
+  } else {
+    final maxPage = (total / limit).ceil();
+    Future<List<Map<String, dynamic>>> loadDetail([int loadPage = 2]) async {
+      if (loadPage == maxPage) return listOf(await loadData(loadPage));
+      final result1 = await loadData(loadPage);
+      final result2 = await loadDetail(++loadPage);
+      return [...listOf(result1), ...result2];
+    }
+
+    list = [...listOf(result), ...await loadDetail()];
+  }
+  return deduplicationList(list);
+}

@@ -1,0 +1,333 @@
+import '../../config/legacy_values.dart';
+import '../legacy_undefined.dart';
+import '../legacy_string.dart' show legacyString, legacyJsonEqual;
+import '../native_modules/locale.dart' as native_locale;
+import 'base.dart';
+import 'kg/index.dart';
+import 'kw/index.dart';
+import 'mg/index.dart';
+import 'tx/index.dart';
+import 'version_chars.dart';
+import 'wy/index.dart';
+import 'xm.dart';
+
+export 'base.dart';
+
+class SourceInfo {
+  final String id;
+  const SourceInfo(this.id);
+}
+
+const sources = [
+  SourceInfo('kw'),
+  SourceInfo('kg'),
+  SourceInfo('tx'),
+  SourceInfo('wy'),
+  SourceInfo('mg'),
+];
+
+final Map<String, MusicSource> musicSdk = {
+  'kw': kw,
+  'kg': kg,
+  'tx': tx,
+  'wy': wy,
+  'mg': mg,
+  'xm': xm,
+};
+
+String? getMusicDetailPageUrl(String source, Map<String, dynamic> songInfo) =>
+    musicSdk[source]?.getMusicDetailPageUrl(songInfo);
+
+Future<void> init() async {
+  await Future.wait([
+    for (final s in sources)
+      if (musicSdk[s.id] != null) musicSdk[s.id]!.init(),
+  ]);
+}
+
+Future<List<Map<String, dynamic>>> searchMusic({
+  required dynamic name,
+  dynamic singer = legacyUndefined,
+  dynamic source = legacyUndefined,
+  int limit = 25,
+}) async {
+  final musicName = name is String ? legacyTrim(name) : name;
+  final tasks = <Future<Map<String, dynamic>?>>[];
+  const excludeSource = ['xm'];
+  for (final s in sources) {
+    final sdk = musicSdk[s.id];
+    if (sdk?.musicSearch == null ||
+        legacyJsonEqual(s.id, source) ||
+        excludeSource.contains(s.id)) {
+      continue;
+    }
+    tasks.add(
+      sdk!.musicSearch!
+          .search(
+            legacyTrim(
+              '${legacyString(musicName)} ${legacyTruthy(singer) ? legacyString(singer) : ''}',
+            ),
+            1,
+            limit,
+          )
+          .then<Map<String, dynamic>?>((v) => v)
+          .catchError((_) => null),
+    );
+  }
+  return (await Future.wait(tasks)).whereType<Map<String, dynamic>>().toList();
+}
+
+/// 逐源搜索：每个可搜索的源各返回一个 Future（结果为旧格式歌曲列表，失败时抛出），
+/// 换源面板据此先显示先返回的源，不用等最慢的那个源。
+Map<String, Future<List<Map<String, dynamic>>>> searchMusicEachSource({
+  required String name,
+  String singer = '',
+  int limit = 25,
+  String? only,
+}) {
+  final keyword = legacyTrim('${legacyTrim(name)} $singer');
+  return {
+    for (final s in sources)
+      if (musicSdk[s.id]?.musicSearch != null && (only == null || only == s.id))
+        s.id: musicSdk[s.id]!.musicSearch!.search(keyword, 1, limit).then((v) {
+          final list = v['list'];
+          return list is List ? [for (final item in list) Map<String, dynamic>.from(item as Map)] : <Map<String, dynamic>>[];
+        }),
+  };
+}
+
+/// 对应 findMusic：在其他源中查找同一首歌（返回旧格式 musicInfo 列表）
+Future<List<Map<String, dynamic>>> findMusic(
+  Map<String, dynamic> musicInfo,
+) async {
+  final name = legacyProperty(musicInfo, 'name');
+  final singer = legacyProperty(musicInfo, 'singer');
+  final albumName = legacyProperty(musicInfo, 'albumName');
+  final interval = legacyProperty(musicInfo, 'interval');
+  final sourceId = legacyProperty(musicInfo, 'source');
+  final lists = await searchMusic(
+    name: name,
+    singer: singer,
+    source: sourceId,
+    limit: 25,
+  );
+
+  final singersRxp = RegExp(r'、|&|;|；|/|,|，|\|');
+  final sortedSingers = <String, Future<String>>{};
+  Future<dynamic> sortSingle(dynamic value) async {
+    if (!singersRxp.hasMatch(legacyString(value))) {
+      return legacyTruthy(value) ? value : '';
+    }
+    if (value is! String) throw ArgumentError('singer.split is not a function');
+    return sortedSingers.putIfAbsent(value, () async {
+      final parts = value.split(singersRxp);
+      final order = await native_locale.sortOrder(
+        parts,
+        preserveCodeUnits: true,
+      );
+      return order.map((i) => parts[i]).join('、');
+    });
+  }
+
+  final lowered = <String, Future<String>>{};
+  Future<String> lower(String value) => lowered.putIfAbsent(value, () async {
+    if (value.codeUnits.every((unit) => unit < 128)) return value.toLowerCase();
+    return (await native_locale.lowerCase([value])).single;
+  });
+  num getIntv(dynamic value) {
+    if (!legacyTruthy(value)) return 0;
+    if (value is! String)
+      throw ArgumentError('interval.split is not a function');
+    final parts = value.split(':');
+    double interval = 0, unit = 1;
+    while (parts.isNotEmpty) {
+      interval += legacyParseInt(parts.removeLast()) * unit;
+      unit *= 60;
+    }
+    return interval;
+  }
+
+  dynamic trimStr(dynamic value) =>
+      value is String ? legacyTrim(value) : (legacyTruthy(value) ? value : '');
+  final filterRxp = RegExp(
+    r"""\s|'|\.|,|，|&|"|、|\(|\)|（|）|`|~|-|<|>|\||/|\]|\[|!|！""",
+  );
+  String filterStr(dynamic value) => value is String
+      ? value.replaceAll(filterRxp, '')
+      : legacyString(legacyTruthy(value) ? value : '');
+
+  final fMusicName = await lower(filterStr(name));
+  final fSinger = await lower(filterStr(await sortSingle(singer)));
+  final fAlbumName = await lower(filterStr(albumName));
+  final fInterval = getIntv(interval);
+  bool isEqualsInterval(num intv) =>
+      ((legacyTruthy(fInterval) ? fInterval : intv) -
+              (legacyTruthy(intv) ? intv : fInterval))
+          .abs() <=
+      5;
+
+  bool isEqualsVersionMusicNameChar(String name) {
+    for (final char in versionChars) {
+      if (name.contains(char) != fMusicName.contains(char)) return false;
+    }
+    return true;
+  }
+
+  bool isIncludesName(String name) =>
+      (fMusicName.contains(name) || name.contains(fMusicName)) &&
+      isEqualsVersionMusicNameChar(name);
+  bool isIncludesSinger(String singer) => fSinger.isNotEmpty
+      ? (fSinger.contains(singer) || singer.contains(fSinger))
+      : true;
+  bool isEqualsAlbum(String album) =>
+      fAlbumName.isNotEmpty ? fAlbumName == album : true;
+
+  final result = <Map<String, dynamic>>[];
+  for (final source in lists) {
+    final rawList = legacyProperty(source, 'list');
+    final List list;
+    if (rawList is List) {
+      list = rawList;
+    } else if (rawList is String) {
+      list = [];
+    } else {
+      throw ArgumentError('source.list is not a song collection');
+    }
+    Map<String, dynamic>? found;
+    for (final entry in list) {
+      final item = entry as Map<String, dynamic>;
+      item['name'] = trimStr(legacyProperty(item, 'name'));
+      item['singer'] = trimStr(legacyProperty(item, 'singer'));
+      item['fSinger'] = filterStr(
+        await lower(await sortSingle(item['singer']) as String),
+      );
+      item['fMusicName'] = filterStr(
+        await lower(
+          legacyString(legacyNullish(item['name']) ? '' : item['name']),
+        ),
+      );
+      final album = legacyProperty(item, 'albumName');
+      item['fAlbumName'] = filterStr(
+        await lower(legacyString(legacyNullish(album) ? '' : album)),
+      );
+      item['fInterval'] = getIntv(legacyProperty(item, 'interval'));
+      if (!isEqualsInterval(item['fInterval'] as num)) {
+        item['name'] = null;
+        continue;
+      }
+      if (item['fMusicName'] == fMusicName &&
+          isIncludesSinger(item['fSinger'] as String)) {
+        found = item;
+        break;
+      }
+    }
+    if (found == null) {
+      for (final item in list) {
+        if (item['name'] == null) continue;
+        if (item['fSinger'] == fSinger &&
+            isIncludesName(item['fMusicName'] as String)) {
+          found = item;
+          break;
+        }
+      }
+    }
+    if (found == null) {
+      for (final item in list) {
+        if (item['name'] == null) continue;
+        if (isEqualsAlbum(item['fAlbumName'] as String) &&
+            isIncludesSinger(item['fSinger'] as String) &&
+            isIncludesName(item['fMusicName'] as String)) {
+          found = item;
+          break;
+        }
+      }
+    }
+    if (found != null) result.add(found);
+  }
+
+  void clean(Map<String, dynamic> item) {
+    item.remove('fSinger');
+    item.remove('fMusicName');
+    item.remove('fAlbumName');
+    item.remove('fInterval');
+  }
+
+  List<Map<String, dynamic>> sortMusic(
+    List<Map<String, dynamic>> arr,
+    bool Function(Map<String, dynamic>) callback,
+  ) {
+    final tempResult = <Map<String, dynamic>>[];
+    for (var i = arr.length - 1; i > -1; i--) {
+      final item = arr[i];
+      if (callback(item)) {
+        clean(item);
+        tempResult.add(item);
+        arr.removeAt(i);
+      }
+    }
+    return tempResult.reversed.toList();
+  }
+
+  final newResult = <Map<String, dynamic>>[];
+  if (result.isNotEmpty) {
+    newResult.addAll(
+      sortMusic(
+        result,
+        (item) =>
+            item['fSinger'] == fSinger &&
+            item['fMusicName'] == fMusicName &&
+            legacyJsonEqual(legacyProperty(item, 'interval'), interval),
+      ),
+    );
+    newResult.addAll(
+      sortMusic(
+        result,
+        (item) =>
+            item['fMusicName'] == fMusicName &&
+            item['fSinger'] == fSinger &&
+            item['fAlbumName'] == fAlbumName,
+      ),
+    );
+    newResult.addAll(
+      sortMusic(
+        result,
+        (item) =>
+            item['fSinger'] == fSinger && item['fMusicName'] == fMusicName,
+      ),
+    );
+    newResult.addAll(
+      sortMusic(
+        result,
+        (item) =>
+            item['fMusicName'] == fMusicName &&
+            legacyJsonEqual(legacyProperty(item, 'interval'), interval),
+      ),
+    );
+    newResult.addAll(
+      sortMusic(
+        result,
+        (item) =>
+            item['fSinger'] == fSinger &&
+            legacyJsonEqual(legacyProperty(item, 'interval'), interval),
+      ),
+    );
+    newResult.addAll(
+      sortMusic(
+        result,
+        (item) => legacyJsonEqual(legacyProperty(item, 'interval'), interval),
+      ),
+    );
+    newResult.addAll(
+      sortMusic(result, (item) => item['fMusicName'] == fMusicName),
+    );
+    newResult.addAll(sortMusic(result, (item) => item['fSinger'] == fSinger));
+    newResult.addAll(
+      sortMusic(result, (item) => item['fAlbumName'] == fAlbumName),
+    );
+    for (final item in result) {
+      clean(item);
+    }
+    newResult.addAll(result);
+  }
+  return newResult;
+}

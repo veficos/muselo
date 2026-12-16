@@ -1,0 +1,410 @@
+{
+  "schema": 1,
+  "scope": "explicitCopiedSourceAndAndroidRuntimeNotices",
+  "entries": [
+    {
+      "name": "flutter",
+      "document": "docs/licenses/flutter.txt",
+      "asset": "assets/licenses/flutter.txt",
+      "sha256": "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20",
+      "bytes": 1519,
+      "source": {
+        "kind": "existingAuditedLicense",
+        "review": "docs/RELEASE_VALIDATION_GATE_REVIEW_2026-11-15.md"
+      }
+    },
+    {
+      "name": "hermes",
+      "document": "docs/licenses/hermes.txt",
+      "asset": "assets/licenses/hermes.txt",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "bytes": 1088,
+      "source": {
+        "kind": "existingAuditedLicense",
+        "review": "docs/RELEASE_VALIDATION_GATE_REVIEW_2026-11-15.md"
+      }
+    },
+    {
+      "name": "he",
+      "document": "docs/licenses/he.txt",
+      "asset": "assets/licenses/he.txt",
+      "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a",
+      "bytes": 1077,
+      "source": {
+        "kind": "lockedPackageDerivedTableAttribution",
+        "package": "he",
+        "version": "1.2.0",
+        "url": "https://registry.npmjs.org/he/-/he-1.2.0.tgz",
+        "lockIntegrity": "sha512-F/1DnUGPopORZi0ni+CvrCgHQ5FyEAHRLSApuYWMmrbSwoN2Mn/7k+Gl38gJnR7yyDZk6WLXwiGod1JOWNDKGw==",
+        "tarballIntegrityVerified": true,
+        "tarballSha256": "777a7c030c1b6c0bbe8638136dcc5cedbb36b1082f821b06648de5d7d11c1b68",
+        "licenseEntry": "package/LICENSE-MIT.txt",
+        "licenseSha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a",
+        "originalSource": "package/he.js",
+        "originalSourceSha256": "76c554d5bbfd032fe620595076a50abea5124b9cbd4e9ffe6ac94a4f855aeceb",
+        "generatedSource": "lib/utils/legacy_html_entities.dart",
+        "generatedSourceSha256": "851ec1a526ee1d58fd77be95a65371c5f53b12c5f9ceaa661989235a6be3723d",
+        "generator": "tool/generate_legacy_html_entities.mjs",
+        "generatorSha256": "589b92d528df4f962e9c19414436e4190da509d3d022aefa3a82f314b289f8ed",
+        "scope": "Exact original MIT copyright/license for the shipped derived HTML entity table; not whole he API behavior or legal certification"
+      }
+    },
+    {
+      "name": "lrc-file-parser",
+      "document": "docs/licenses/lrc-file-parser.txt",
+      "asset": "assets/licenses/lrc-file-parser.txt",
+      "sha256": "99feaa133d4339c951c559c16b657c47d8afe7f84c3c53c89146530d7ac8a096",
+      "bytes": 1064,
+      "source": {
+        "kind": "lockedPackageDartPortAttribution",
+        "package": "lrc-file-parser",
+        "version": "2.4.2",
+        "url": "https://registry.npmjs.org/lrc-file-parser/-/lrc-file-parser-2.4.2.tgz",
+        "lockIntegrity": "sha512-XfIDWn94NpgLhDHN2Zi8J7NvSzDTdd4MbT/+2NLgbduFa+TzdjrHhp/AoSR+QUEIMY7UBNuzigShOYgcmLIo7Q==",
+        "tarballIntegrityVerified": true,
+        "tarballSha256": "25b97cd1bf15fca8cbd0c1aee80b98801f14273b5d754968da9280746d6854c2",
+        "licenseEntry": "package/LICENSE",
+        "licenseSha256": "99feaa133d4339c951c559c16b657c47d8afe7f84c3c53c89146530d7ac8a096",
+        "originalSource": "package/dist/lrc-file-parser.esm.js",
+        "originalSourceSha256": "70ceb1abcad61061318ddb656833267033cd9e8be1829f04755245bf307e4088",
+        "portedSource": "lib/plugins/lrc_file_parser.dart",
+        "portedSourceSha256": "b65de2f8a03f028d2064d8085c20ac4282e40f319f7eddf7003debe43f8d5dd4",
+        "scope": "Exact original full MIT text and 2018 lyswhut copyright for the Dart port; attribution only, not complete dependency behavior"
+      }
+    },
+    {
+      "name": "message2call",
+      "document": "docs/licenses/message2call.txt",
+      "asset": "assets/licenses/message2call.txt",
+      "sha256": "99feaa133d4339c951c559c16b657c47d8afe7f84c3c53c89146530d7ac8a096",
+      "bytes": 1064,
+      "source": {
+        "kind": "lockedPackageDartPortAttribution",
+        "package": "message2call",
+        "version": "0.1.3",
+        "url": "https://registry.npmjs.org/message2call/-/message2call-0.1.3.tgz",
+        "lockIntegrity": "sha512-jOOPKWTE5LMfuxz8D1o186ex+kJl7FgRz033Z371kvyfZDyCn+qhtrsIvgf4kPUf4zYAWM2SU4GFWbA7F2U+Ag==",
+        "tarballIntegrityVerified": true,
+        "tarballSha256": "d8480b0b39983b6cea4fe8415464346317616027306a9106b2a2622cbe3f034b",
+        "licenseEntry": "package/LICENSE",
+        "licenseSha256": "99feaa133d4339c951c559c16b657c47d8afe7f84c3c53c89146530d7ac8a096",
+        "originalSource": "package/dist/message2call.esm.js",
+        "originalSourceSha256": "cb629613d4a42a0410fe5c384bfa2128e9e6eedf30e693b49b00076d3a495e07",
+        "portedSource": "lib/plugins/sync/message2call.dart",
+        "portedSourceSha256": "25d451cf9f6054370d37b77db428acb83da02d217a3ad6a1e2bef756cc0b484d",
+        "scope": "Exact original full MIT text and 2018 lyswhut copyright for the Dart port; attribution only, not complete dependency behavior"
+      }
+    },
+    {
+      "name": "react-native-file-system",
+      "document": "docs/licenses/react-native-file-system.txt",
+      "asset": "assets/licenses/react-native-file-system.txt",
+      "sha256": "2c2ff96179b7bcd99e80bf1199c0a93bf7ac9dbaf72ff830bb1cc4658e0b49e0",
+      "bytes": 1063,
+      "source": {
+        "kind": "existingAuditedLicense",
+        "review": "docs/RELEASE_VALIDATION_GATE_REVIEW_2026-11-15.md"
+      }
+    },
+    {
+      "name": "react-native-background-timer",
+      "document": "docs/licenses/react-native-background-timer.txt",
+      "asset": "assets/licenses/react-native-background-timer.txt",
+      "sha256": "c62a8ff3638fb978c1b07dd62c48488a58d1077cf91fd252e55665822cc56c2b",
+      "bytes": 1082,
+      "source": {
+        "kind": "existingAuditedLicense",
+        "review": "docs/RELEASE_VALIDATION_GATE_REVIEW_2026-11-15.md"
+      }
+    },
+    {
+      "name": "react-native-fs",
+      "document": "docs/licenses/react-native-fs.txt",
+      "asset": "assets/licenses/react-native-fs.txt",
+      "sha256": "dfe12f43d1cbdf76693fc48c203f8d4d29b2c00be2c1f30c0fc6401bc1e76a3e",
+      "bytes": 1081,
+      "source": {
+        "package": "react-native-fs",
+        "version": "2.20.0",
+        "url": "https://registry.npmjs.org/react-native-fs/-/react-native-fs-2.20.0.tgz",
+        "lockIntegrity": "sha512-VkTBzs7fIDUiy/XajOSNk0XazFE9l+QlMAce7lGuebZcag5CnjszB+u4BdqzwaQOdcYb5wsJIsqq4kxInIRpJQ==",
+        "tarballIntegrityVerified": true,
+        "tarballSha256": "66d5492149acc536a283da6cf2e573eec2fda841135a51d104625c7c81ad75b0",
+        "licenseSha256": "dfe12f43d1cbdf76693fc48c203f8d4d29b2c00be2c1f30c0fc6401bc1e76a3e"
+      }
+    },
+    {
+      "name": "react-native-exception-handler",
+      "document": "docs/licenses/react-native-exception-handler.txt",
+      "asset": "assets/licenses/react-native-exception-handler.txt",
+      "sha256": "5eaeeb7df416720e2b2622c84caa0ac2f5455cb03e026381ca55c75d469e2fa9",
+      "bytes": 1071,
+      "source": {
+        "package": "react-native-exception-handler",
+        "version": "2.10.10",
+        "url": "https://registry.npmjs.org/react-native-exception-handler/-/react-native-exception-handler-2.10.10.tgz",
+        "lockIntegrity": "sha512-otAXGoZDl1689OoUJWN/rXxVbdoZ3xcmyF1uq/CsizdLwwyZqVGd6d+p/vbYvnF996FfEyAEBnHrdFxulTn51w==",
+        "tarballIntegrityVerified": true,
+        "tarballSha256": "90e9ab142a4777c84246bf849e8cb8ccc222311130b6d0f4df9aed135272f429",
+        "licenseSha256": "5eaeeb7df416720e2b2622c84caa0ac2f5455cb03e026381ca55c75d469e2fa9"
+      }
+    },
+    {
+      "name": "react-native-clipboard",
+      "document": "docs/licenses/react-native-clipboard.txt",
+      "asset": "assets/licenses/react-native-clipboard.txt",
+      "sha256": "212dbf14b113759356207347826f21ac3c81151943fdb89ce25da5dc6214831c",
+      "bytes": 1079,
+      "source": {
+        "package": "@react-native-clipboard/clipboard",
+        "version": "1.16.3",
+        "url": "https://registry.npmjs.org/@react-native-clipboard/clipboard/-/clipboard-1.16.3.tgz",
+        "lockIntegrity": "sha512-cMIcvoZKIrShzJHEaHbTAp458R9WOv0fB6UyC7Ek4Qk561Ow/DrzmmJmH/rAZg21Z6ixJ4YSdFDC14crqIBmCQ==",
+        "tarballIntegrityVerified": true,
+        "tarballSha256": "7be9a28c1fcd7743a458438f2c0b676f4cae6009c11beef37913052af6bce137",
+        "licenseSha256": "212dbf14b113759356207347826f21ac3c81151943fdb89ce25da5dc6214831c"
+      }
+    },
+    {
+      "name": "jaudiotagger-lgpl-2.1",
+      "document": "docs/licenses/jaudiotagger-lgpl-2.1.txt",
+      "asset": "assets/licenses/jaudiotagger-lgpl-2.1.txt",
+      "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+      "bytes": 26419,
+      "source": {
+        "kind": "officialLicenseText",
+        "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt",
+        "sourceLicense": "LGPL-2.1-or-later",
+        "lockedContainerCommit": "1b5be310d112afce0df598d3e9c7521c3311049c"
+      }
+    },
+    {
+      "name": "jaudiotagger-notice",
+      "document": "docs/licenses/jaudiotagger-notice.txt",
+      "asset": "assets/licenses/jaudiotagger-notice.txt",
+      "sha256": "739be7212e659f592207d5d6912bd16c9ee4a6b19be148152b1301f34492daac",
+      "bytes": 3890,
+      "source": {
+        "kind": "pinnedSourceAttribution",
+        "commit": "1b5be310d112afce0df598d3e9c7521c3311049c",
+        "treeSha256": "c0f38ba7da119d5bcb20886d0045f6e23c374eac26067e27333951047c0b1f8f",
+        "files": [
+          {
+            "path": "LICENSE",
+            "gitBlob": "d773bb3b7afb082f1ce93d2d7bb102c2c676fd3d",
+            "sha256": "2c2ff96179b7bcd99e80bf1199c0a93bf7ac9dbaf72ff830bb1cc4658e0b49e0"
+          },
+          {
+            "path": "android/src/main/java/org/jaudiotagger/README.md",
+            "gitBlob": "a6373c7b32b403b96cd5ae2dbbb085e82d90702a",
+            "sha256": "48c6cfd299c4070bd611fdee85205e8ce8aaf3c36b2fc8d0851e6ec49be599ae"
+          },
+          {
+            "path": "android/src/main/java/org/jaudiotagger/tag/id3/ID3v23Tag.java",
+            "gitBlob": "0316ab3a784b2f6037bfe1b01bbf0ce8d9878135",
+            "sha256": "385b5fdd31369eff171c670b4cf3b8839ee234937159fe9d145fe812e98f0ded"
+          }
+        ],
+        "licenseFullTextSource": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt"
+      }
+    },
+    {
+      "name": "quickjs",
+      "document": "docs/licenses/quickjs.txt",
+      "asset": "assets/licenses/quickjs.txt",
+      "sha256": "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d",
+      "bytes": 1130,
+      "source": {
+        "submoduleCommit": "c46516996da53eaf2f9aca516264870e25719d76",
+        "licenseGitBlob": "2cf449dd3eea4291da7470bd322211b61981ccd8",
+        "licenseSha256": "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d",
+        "wrapperTag": "2.4.0",
+        "wrapperCommit": "d561f7b99a09bbf9ff5017a4152eca5359eccfa3",
+        "scope": "source tag to submodule license; not proof Maven binary is reproducibly built from tag"
+      }
+    },
+    {
+      "name": "quickjs-wrapper",
+      "document": "docs/licenses/quickjs-wrapper.txt",
+      "asset": "assets/licenses/quickjs-wrapper.txt",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357,
+      "source": {
+        "kind": "taggedSourceLicense",
+        "version": "2.4.0",
+        "commit": "d561f7b99a09bbf9ff5017a4152eca5359eccfa3",
+        "repository": "https://github.com/HarlonWang/quickjs-wrapper",
+        "gitBlob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+      }
+    },
+    {
+      "name": "juniversalchardet-mpl-1.1",
+      "document": "docs/licenses/juniversalchardet-mpl-1.1.txt",
+      "asset": "assets/licenses/juniversalchardet-mpl-1.1.txt",
+      "sha256": "f849fc26a7a99981611a3a370e83078deb617d12a45776d6c4cada4d338be469",
+      "bytes": 25755,
+      "source": {
+        "kind": "officialLicenseText",
+        "url": "https://www.mozilla.org/media/MPL/1.1/index.txt",
+        "component": "com.github.albfernandez:juniversalchardet:2.5.0"
+      }
+    },
+    {
+      "name": "juniversalchardet-notice",
+      "document": "docs/licenses/juniversalchardet-notice.txt",
+      "asset": "assets/licenses/juniversalchardet-notice.txt",
+      "sha256": "42fac192edd3437741742eea188bb6577d90d1fb1c5fcdc345fc94d6ca5e20f7",
+      "bytes": 1986,
+      "source": {
+        "kind": "versionedSourceHeader",
+        "component": "com.github.albfernandez:juniversalchardet:2.5.0",
+        "url": "https://repo.maven.apache.org/maven2/com/github/albfernandez/juniversalchardet/2.5.0/juniversalchardet-2.5.0-sources.jar",
+        "sourceArchiveSha256": "d7a88c2b8b420b5d3e4b90f6896196a6767db5ede18bd6f500a0b44357669857",
+        "entry": "org/mozilla/universalchardet/UniversalDetector.java",
+        "note": "Preserves original MPL/GPL/LGPL alternative notices; POM and source version labels are recorded separately."
+      }
+    },
+    {
+      "name": "public-suffix-list-mpl-2.0",
+      "document": "docs/licenses/public-suffix-list-mpl-2.0.txt",
+      "asset": "assets/licenses/public-suffix-list-mpl-2.0.txt",
+      "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "bytes": 16726,
+      "source": {
+        "kind": "officialLicenseText",
+        "url": "https://www.mozilla.org/media/MPL/2.0/index.txt",
+        "component": "com.squareup.okhttp3:okhttp:4.9.2",
+        "datasetSha256": "a1ef3d0e4ec2cbce14c1884ab0f3a4fef46e258de83530dc562ebb805bdb12fd"
+      }
+    },
+    {
+      "name": "public-suffix-list-notice",
+      "document": "docs/licenses/public-suffix-list-notice.txt",
+      "asset": "assets/licenses/public-suffix-list-notice.txt",
+      "sha256": "8a9c58fbded5ea3474315e4a9824ca8b1486098a1a03e897e0b19419d5e1876a",
+      "bytes": 218,
+      "source": {
+        "kind": "resolvedArtifactNotice",
+        "component": "com.squareup.okhttp3:okhttp:4.9.2",
+        "artifactSha256": "3b2ee1b768c1df28c30d2fe6b38dda4d2c519210e30ca3d27950618c563c92de",
+        "datasetSha256": "a1ef3d0e4ec2cbce14c1884ab0f3a4fef46e258de83530dc562ebb805bdb12fd",
+        "noticeSha256": "8a9c58fbded5ea3474315e4a9824ca8b1486098a1a03e897e0b19419d5e1876a",
+        "rules": 8845,
+        "exceptions": 8,
+        "payloadRoundTrip": true,
+        "matchesPriorCandidate": true,
+        "sourceForm": "Exact UTF-8 rule and exception sets recovered losslessly from the shipped resource; upstream comments are not reconstructed"
+      }
+    },
+    {
+      "name": "commons-io",
+      "document": "docs/licenses/commons-io.txt",
+      "asset": "assets/licenses/commons-io.txt",
+      "sha256": "c1d1a38c99c48ccad170890ade6066e2e240bb6ce59861d4eb7f672eddd2a4c6",
+      "bytes": 11360,
+      "source": {
+        "kind": "resolvedArtifactNotice",
+        "component": "commons-io:commons-io:2.20.0",
+        "artifactSha256": "df90bba0fe3cb586b7f164e78fe8f8f4da3f2dd5c27fa645f888100ccc25dd72",
+        "entry": "META-INF/LICENSE.txt"
+      }
+    },
+    {
+      "name": "commons-io-notice",
+      "document": "docs/licenses/commons-io-notice.txt",
+      "asset": "assets/licenses/commons-io-notice.txt",
+      "sha256": "b54b0db6c617273efff79ba193bb01b05eadcddfff55c24063b38b2acef714c3",
+      "bytes": 172,
+      "source": {
+        "kind": "resolvedArtifactNotice",
+        "component": "commons-io:commons-io:2.20.0",
+        "artifactSha256": "df90bba0fe3cb586b7f164e78fe8f8f4da3f2dd5c27fa645f888100ccc25dd72",
+        "entry": "META-INF/NOTICE.txt"
+      }
+    },
+    {
+      "name": "tika",
+      "document": "docs/licenses/tika.txt",
+      "asset": "assets/licenses/tika.txt",
+      "sha256": "9798f8a331a824364d0507bc2e8ccf58ded9204f6839f48ec4f10556116e40ac",
+      "bytes": 21531,
+      "source": {
+        "kind": "resolvedArtifactNotice",
+        "component": "org.apache.tika:tika-core:3.2.3",
+        "artifactSha256": "4b697ae09a76b50102750816e9bd3ad26d89161ba65ddabdeee7ef3830428fd1",
+        "entry": "META-INF/LICENSE"
+      }
+    },
+    {
+      "name": "tika-notice",
+      "document": "docs/licenses/tika-notice.txt",
+      "asset": "assets/licenses/tika-notice.txt",
+      "sha256": "d4fc95518b2d570faa040236106e26bc60510a463566e1e1f6a1b8190bb258e7",
+      "bytes": 171,
+      "source": {
+        "kind": "resolvedArtifactNotice",
+        "component": "org.apache.tika:tika-core:3.2.3",
+        "artifactSha256": "4b697ae09a76b50102750816e9bd3ad26d89161ba65ddabdeee7ef3830428fd1",
+        "entry": "META-INF/NOTICE"
+      }
+    },
+    {
+      "name": "slf4j",
+      "document": "docs/licenses/slf4j.txt",
+      "asset": "assets/licenses/slf4j.txt",
+      "sha256": "4e7f90c86ab51278228bce153122f1d8df30149d13ce9ef524c8444a84c32dcc",
+      "bytes": 1178,
+      "source": {
+        "kind": "resolvedArtifactNotice",
+        "component": "org.slf4j:slf4j-api:2.0.17",
+        "artifactSha256": "7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832",
+        "entry": "META-INF/LICENSE.txt"
+      }
+    },
+    {
+      "name": "android-runtime-attribution",
+      "document": "docs/licenses/android-runtime-attribution.txt",
+      "asset": "assets/licenses/android-runtime-attribution.txt",
+      "sha256": "74aa1bc938fa3ee65905892d4c45be25baf8cb852201bec5c1bda44e2eb9f9d5",
+      "bytes": 11744,
+      "source": {
+        "kind": "resolvedRuntimePomInventory",
+        "components": 81,
+        "resolvedReportSha256": "9ee5e97bd8ff58da61123706d53ae456baca1fd5c545b0dc1825043e5ae33d36",
+        "unresolvedComponents": []
+      }
+    }
+  ],
+  "originalApplication": {
+    "repository": "https://github.com/lyswhut/lx-music-mobile",
+    "revision": "0669d1b6d419967822ff52ec06e50b9613bfd136",
+    "licenseSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "licenseAsset": "assets/licenses/quickjs-wrapper.txt"
+  },
+  "dependencyDeclarations": {
+    "pubspec.lock": "9aa7544ba78f32237a94f9a0af0096639fd0f8e8d782a0a902fea69e4ad3e247",
+    "android/app/build.gradle.kts": "906001fd8aaf932f8d062549a8f1d46dc7fa289de40c50031e8786ca2e3041a5"
+  },
+  "existingAdditionalNotices": [
+    {
+      "component": "React Native 0.73.11",
+      "asset": "assets/react-native-websocket-LICENSE.txt",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+    },
+    {
+      "component": "React Native Buffer",
+      "asset": "assets/react-native-buffer-LICENSE.txt",
+      "sha256": "ed2e878b5cbcda860c7640ce99838e3d83d7cf5e8ad31fc57c11f313b685ae00"
+    },
+    {
+      "component": "Hermes sort",
+      "asset": "assets/hermes-sort-LICENSE.txt",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+    }
+  ],
+  "limitations": [
+    "This notice inventory is not a complete legal compliance or source-distribution certification.",
+    "LGPL corresponding-source delivery and relinking/rebuild arrangements require release review.",
+    "Original application/assets attribution and the source-file responsibility matrix remain separate work."
+  ]
+}

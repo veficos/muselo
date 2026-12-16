@@ -1,0 +1,332 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:pointycastle/export.dart';
+
+import '../drive.dart';
+import '../http.dart';
+import '../models.dart';
+
+/// 阿里云盘（网页登录）：在应用内打开阿里云盘官方登录页，拦截登录回调取得授权码，换取网页版
+/// 令牌后用网页版接口浏览与取直链，不需要开发者应用。
+///
+/// 网页版接口要求设备会话：登录时在本机生成 secp256k1 设备密钥（只保存在账号凭据里），
+/// 用公钥创建会话；之后每个请求都带设备 id 与对 `:<设备 id>:<用户 id>:0` 的签名。
+/// 会话约 30 分钟失效，失效或签名被拒时重新创建。
+const _api = 'https://api.aliyundrive.com';
+const _authorizeUrl = 'https://auth.aliyundrive.com/v2/oauth/authorize';
+const _refreshUrl = 'https://auth.aliyundrive.com/v2/account/token';
+const _userUrl = 'https://user.aliyundrive.com/v2/user/get';
+const _site = 'https://www.aliyundrive.com';
+const _referer = '$_site/';
+
+/// 阿里云盘官网网页版自己的客户端 id（公开写在官网登录页的配置里，不是开发者应用凭据）
+const _webClientId = '25dzX3vbYqktVxyX';
+
+/// 官网登录回调；新域名 alipan.com 与旧域名都可能出现
+const _callbackHosts = {'www.aliyundrive.com', 'www.alipan.com'};
+const _callbackPath = '/sign/callback';
+
+/// 设备会话的有效期按 29 分钟计（服务端约 30 分钟）
+const _sessionLifetime = Duration(minutes: 29);
+
+final aliyunWebProvider = CloudProviderInfo(
+  id: 'aliyunweb',
+  supportsBackup: true,
+  login: WebLogin(
+    startUrlFor: (nonce) => Uri.parse(_authorizeUrl).replace(queryParameters: {
+      'login_type': 'custom',
+      'response_type': 'code',
+      'redirect_uri': '$_site$_callbackPath',
+      'client_id': _webClientId,
+      // 官网要求 state 是带 origin 的 JSON，回调时原样带回；放入随机串用于校验
+      'state': jsonEncode({'origin': _referer, 'muselo': nonce}),
+    }).toString(),
+    intercept: _interceptCallback,
+  ),
+  create: AliyunWebDrive.new,
+);
+
+Future<CloudLoginResult>? _interceptCallback(Uri url, String nonce) {
+  if (url.scheme != 'https' || !_callbackHosts.contains(url.host) || url.path != _callbackPath) return null;
+  final q = url.queryParameters;
+  String? returned;
+  try {
+    final state = jsonDecode(q['state'] ?? '');
+    if (state is Map) returned = str(state['muselo']);
+  } catch (_) {}
+  if (returned != nonce) return Future.error(const CloudException('state mismatch'));
+  final code = q['code'] ?? '';
+  if (code.isEmpty) return Future.error(CloudException(q['error_description'] ?? q['error'] ?? 'no code'));
+  return _login(code);
+}
+
+Future<CloudLoginResult> _login(String code) async {
+  final r = await cloudRequest('POST', '$_api/token/get', json: {'client_id': _webClientId, 'code': code});
+  final token = _tokenAuth(_tokenInfo(r));
+  final userId = str(token['userId']);
+  if (userId.isEmpty) throw const CloudException('no user id');
+  final device = AliyunDevice.create();
+  final auth = <String, dynamic>{...token, 'deviceId': _newDeviceId(), 'deviceKey': device.privateHex};
+  await _createSession(auth);
+  final user = await cloudRequest('POST', _userUrl, headers: _signedHeaders(auth), json: {});
+  final info = _check(user);
+  auth['driveId'] = str(info['default_drive_id']).isNotEmpty ? str(info['default_drive_id']) : str(token['driveId']);
+  auth['resourceDriveId'] = str(info['resource_drive_id']);
+  if (str(auth['driveId']).isEmpty) throw const CloudException('no drive id');
+  final name = str(info['nick_name']).isNotEmpty ? str(info['nick_name']) : str(info['user_name']);
+  return CloudLoginResult(auth, userId: userId, name: name);
+}
+
+/// 令牌响应可能把字段放在 token_info 里，也可能用驼峰命名
+Map<String, dynamic> _tokenInfo(CloudResponse r) {
+  final m = r.map;
+  if (!r.ok || m['code'] != null && m['access_token'] == null) {
+    throw CloudException(str(m['message']).isNotEmpty ? str(m['message']) : str(m['code'] ?? 'HTTP ${r.status}'));
+  }
+  final nested = m['token_info'] ?? m['tokenInfo'];
+  return nested is Map ? Map<String, dynamic>.from(nested) : m;
+}
+
+dynamic _field(Map<String, dynamic> m, String snake, String camel) => m[snake] ?? m[camel];
+
+/// 令牌响应 → 账号凭据里的令牌字段
+Map<String, dynamic> _tokenAuth(Map<String, dynamic> m) {
+  final access = str(_field(m, 'access_token', 'accessToken'));
+  if (access.isEmpty) throw const CloudException('no access token');
+  return {
+    'accessToken': access,
+    if (str(_field(m, 'refresh_token', 'refreshToken')).isNotEmpty) 'refreshToken': str(_field(m, 'refresh_token', 'refreshToken')),
+    'expiresAt': expiresAtFrom(_field(m, 'expires_in', 'expiresIn'), fallbackSeconds: 7200),
+    'userId': str(_field(m, 'user_id', 'userId')),
+    'driveId': str(_field(m, 'default_drive_id', 'defaultDriveId')),
+  };
+}
+
+/// 随机设备 id（UUID 格式）
+String _newDeviceId() {
+  final h = randomHex(16);
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+}
+
+Map<String, String> _signedHeaders(Map<String, dynamic> auth) {
+  final device = AliyunDevice.fromHex(str(auth['deviceKey']));
+  final deviceId = str(auth['deviceId']);
+  return {
+    'Authorization': 'Bearer ${auth['accessToken']}',
+    'x-device-id': deviceId,
+    'x-signature': device.sign(deviceId, str(auth['userId'])),
+    'x-request-id': _newDeviceId(),
+  };
+}
+
+/// 用设备公钥创建（或续期）设备会话
+Future<void> _createSession(Map<String, dynamic> auth) async {
+  final device = AliyunDevice.fromHex(str(auth['deviceKey']));
+  final r = await cloudRequest('POST', '$_api/users/v1/users/device/create_session',
+      headers: _signedHeaders(auth), json: {'deviceName': 'Muselo', 'modelName': 'Muselo', 'pubKey': device.publicHex});
+  if (_authError(r)) throw const CloudAuthExpired();
+  _check(r);
+}
+
+bool _authError(CloudResponse r) {
+  final code = r.map['code'];
+  return r.status == 401 || code == 'AccessTokenExpired' || code == 'InvalidAccessToken' || code == 'AccessTokenInvalid';
+}
+
+/// 设备会话失效或签名被拒，需要重新创建会话
+bool _sessionError(CloudResponse r) {
+  final code = r.map['code'];
+  return code == 'UserDeviceOffline' || code == 'UserDeviceIllegality' || code == 'DeviceSessionSignatureInvalid';
+}
+
+Map<String, dynamic> _check(CloudResponse r) {
+  final m = r.map;
+  if (!r.ok || m['code'] != null && m['items'] == null && m['file_id'] == null && m['success'] != true) {
+    throw CloudException(str(m['message']).isNotEmpty ? str(m['message']) : str(m['code'] ?? 'HTTP ${r.status}'));
+  }
+  return m;
+}
+
+/// 网页版账号。id 形如 `<drive_id>:<file_id>`；根目录列出默认盘内容，另有「资源库」虚拟文件夹。
+class AliyunWebDrive extends CloudDrive {
+  AliyunWebDrive(super.account);
+
+  static const _resourceRoot = 'resource';
+
+  /// 本进程内设备会话的有效期限；为 null 表示还没有创建
+  DateTime? _sessionUntil;
+
+  @override
+  String get rootId => 'root';
+
+  String get _driveId => str(account.auth['driveId']);
+  String get _resourceDriveId => str(account.auth['resourceDriveId']);
+
+  (String, String) _split(String id) {
+    if (id == rootId) return (_driveId, 'root');
+    if (id == _resourceRoot) return (_resourceDriveId, 'root');
+    final idx = id.indexOf(':');
+    return idx < 0 ? (_driveId, id) : (id.substring(0, idx), id.substring(idx + 1));
+  }
+
+  @override
+  Future<List<CloudFile>> listRaw(String folderId) async {
+    final (driveId, parent) = _split(folderId);
+    final out = <CloudFile>[
+      if (folderId == rootId && _resourceDriveId.isNotEmpty && _resourceDriveId != driveId)
+        const CloudFile(id: _resourceRoot, name: '资源库', isDir: true),
+    ];
+    var marker = '';
+    do {
+      final m = await _post('/adrive/v3/file/list', {
+        'drive_id': driveId,
+        'parent_file_id': parent,
+        'marker': marker,
+        'limit': 100,
+        'order_by': 'name',
+        'order_direction': 'ASC',
+        'all': false,
+        'fields': '*',
+        'url_expire_sec': 14400,
+      });
+      for (final e in (m['items'] as List? ?? const [])) {
+        if (e is! Map) continue;
+        out.add(CloudFile(
+          id: '$driveId:${e['file_id']}',
+          name: str(e['name']),
+          isDir: e['type'] == 'folder',
+          size: intOf(e['size']),
+        ));
+      }
+      final next = str(m['next_marker']);
+      // 游标不变说明服务端在原地打转，停止以免死循环
+      marker = next == marker ? '' : next;
+    } while (marker.isNotEmpty);
+    return out;
+  }
+
+  @override
+  Future<CloudLink> linkRaw(String fileId) async {
+    final (driveId, id) = _split(fileId);
+    final m = await _post('/v2/file/get_download_url', {'drive_id': driveId, 'file_id': id});
+    final url = str(m['cdn_url']).isNotEmpty ? str(m['cdn_url']) : str(m['url']);
+    if (url.isEmpty) throw CloudException(str(m['message'] ?? m['code'] ?? 'no download url'));
+    return CloudLink(url,
+        headers: {'Referer': _referer},
+        expires: parseTime(m['expiration']) ?? DateTime.now().add(const Duration(hours: 3)));
+  }
+
+  @override
+  Future<String> createFolderRaw(String parentId, String name) async {
+    final (driveId, parent) = _split(parentId);
+    final m = await _post('/adrive/v2/file/createWithFolders',
+        {'drive_id': driveId, 'parent_file_id': parent, 'name': name, 'type': 'folder', 'check_name_mode': 'refuse'});
+    return '$driveId:${m['file_id']}';
+  }
+
+  @override
+  Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) async {
+    final (driveId, parent) = _split(parentId);
+    final created = await _post('/adrive/v2/file/createWithFolders', {
+      'drive_id': driveId,
+      'parent_file_id': parent,
+      'name': name,
+      'type': 'file',
+      'check_name_mode': 'overwrite',
+      'size': bytes.length,
+      'part_info_list': [
+        {'part_number': 1},
+      ],
+    });
+    if (created['rapid_upload'] == true) return;
+    final parts = created['part_info_list'];
+    final url = parts is List && parts.isNotEmpty ? str(dig(parts.first, ['upload_url'])) : '';
+    if (url.isEmpty) throw const CloudException('no upload url');
+    // 预签名地址：不带授权头，Content-Type 留空
+    final put = await cloudRequest('PUT', url, bytes: bytes, contentType: '');
+    if (!put.ok && put.status != 409) throw CloudException('upload HTTP ${put.status}');
+    await _post('/v2/file/complete', {'drive_id': driveId, 'file_id': created['file_id'], 'upload_id': created['upload_id']});
+  }
+
+  Future<void> _ensureSession({bool force = false}) async {
+    final until = _sessionUntil;
+    if (!force && until != null && DateTime.now().isBefore(until)) return;
+    await _createSession(account.auth);
+    _sessionUntil = DateTime.now().add(_sessionLifetime);
+  }
+
+  /// 发送已签名的接口请求，返回响应 JSON；令牌失效时抛 [CloudAuthExpired]。
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
+    await _ensureSession();
+    var r = await cloudRequest('POST', '$_api$path', headers: _signedHeaders(account.auth), json: body);
+    if (_sessionError(r)) {
+      await _ensureSession(force: true);
+      r = await cloudRequest('POST', '$_api$path', headers: _signedHeaders(account.auth), json: body);
+    }
+    if (_authError(r)) throw const CloudAuthExpired();
+    return _check(r);
+  }
+
+  @override
+  Future<void> refreshRaw() async {
+    final rt = account.auth['refreshToken'];
+    if (rt is! String || rt.isEmpty) throw const CloudAuthExpired();
+    final r = await cloudRequest('POST', _refreshUrl, json: {'grant_type': 'refresh_token', 'refresh_token': rt});
+    final Map<String, dynamic> token;
+    try {
+      token = _tokenAuth(_tokenInfo(r));
+    } on CloudException {
+      throw const CloudAuthExpired();
+    }
+    // 刷新回来的必须是同一个账号；盘 id 以登录时 user/get 的结果为准
+    final userId = str(token.remove('userId'));
+    if (userId.isNotEmpty && userId != str(account.auth['userId'])) throw const CloudAuthExpired();
+    token.remove('driveId');
+    account.auth = {...account.auth, ...token};
+    // 新令牌需要重新创建设备会话
+    _sessionUntil = null;
+  }
+}
+
+/// 网页版设备密钥：secp256k1 私钥，签名为 r‖s（低 S）的十六进制再加恢复位 `01`。
+class AliyunDevice {
+  AliyunDevice._(this._d);
+  final BigInt _d;
+
+  static final _curve = ECCurve_secp256k1();
+
+  factory AliyunDevice.create() {
+    final random = Random.secure();
+    while (true) {
+      final bytes = List<int>.generate(32, (_) => random.nextInt(256));
+      final d = _toBigInt(bytes);
+      if (d > BigInt.zero && d < _curve.n) return AliyunDevice._(d);
+    }
+  }
+
+  factory AliyunDevice.fromHex(String hex) {
+    final d = BigInt.tryParse(hex, radix: 16);
+    if (d == null || d <= BigInt.zero || d >= _curve.n) throw const CloudAuthExpired();
+    return AliyunDevice._(d);
+  }
+
+  String get privateHex => _d.toRadixString(16).padLeft(64, '0');
+
+  /// 未压缩公钥（04‖x‖y）的十六进制
+  String get publicHex => _hex((_curve.G * _d)!.getEncoded(false));
+
+  String sign(String deviceId, String userId) {
+    final digest = Uint8List.fromList(sha256.convert(utf8.encode(':$deviceId:$userId:0')).bytes);
+    // 摘要已算好：不再哈希；k 按 RFC 6979 确定性生成
+    final signer = ECDSASigner(null, HMac(SHA256Digest(), 64))..init(true, PrivateKeyParameter(ECPrivateKey(_d, _curve)));
+    final sig = (signer.generateSignature(digest) as ECSignature).normalize(_curve);
+    return '${sig.r.toRadixString(16).padLeft(64, '0')}${sig.s.toRadixString(16).padLeft(64, '0')}01';
+  }
+
+  static BigInt _toBigInt(List<int> bytes) => bytes.fold(BigInt.zero, (v, b) => (v << 8) | BigInt.from(b));
+
+  static String _hex(List<int> bytes) => bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+}

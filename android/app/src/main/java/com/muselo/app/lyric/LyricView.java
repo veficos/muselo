@@ -1,0 +1,562 @@
+package com.muselo.app.lyric;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Point;
+import android.hardware.SensorManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.DisplayMetrics;
+import android.util.Log;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.OrientationEventListener;
+import android.view.View;
+import android.view.WindowManager;
+
+import com.facebook.react.bridge.Arguments;
+import com.facebook.react.bridge.ReactApplicationContext;
+import com.facebook.react.bridge.WritableMap;
+
+import java.util.ArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.muselo.app.R;
+
+public class LyricView extends Activity implements View.OnTouchListener {
+  LyricSwitchView textView = null;
+  WindowManager windowManager = null;
+  WindowManager.LayoutParams layoutParams = null;
+  final private ReactApplicationContext reactContext;
+  final private LyricEvent lyricEvent;
+
+  private float lastX;
+  private float lastY;
+  private float nowX;
+  private float nowY;
+  private float tranX;
+  private float tranY;
+  private float prevViewPercentageX = 0;
+  private float prevViewPercentageY = 0;
+  private float widthPercentage = 1f;
+
+  private float preY = 0;
+
+  private boolean isLock = false;
+  private boolean isSingleLine = false;
+  private boolean isShowToggleAnima = false;
+  private String unplayColor = "rgba(255, 255, 255, 1)";
+  private String playedColor = "rgba(7, 197, 86, 1)";
+  private String shadowColor = "rgba(0, 0, 0, 0.15)";
+  private String textX = "LEFT";
+  private String textY = "TOP";
+  private float alpha = 1f;
+  private float textSize = 18f;
+  private int maxWidth = 0;
+  private int maxHeight = 0;
+
+  private int maxLineNum = 5;
+  private String currentLyric = "Muselo ^-^";
+  private ArrayList<String> currentExtendedLyrics = new ArrayList<>();
+
+  private int mLastRotation;
+  private OrientationEventListener orientationEventListener = null;
+
+  final Handler fixViewPositionHandler;
+  final Runnable fixViewPositionRunnable = this::updateViewPosition;
+  private boolean viewAttached;
+  private boolean disposed;
+  private Handler windowOwner;
+
+  LyricView(ReactApplicationContext reactContext, LyricEvent lyricEvent) {
+    this.reactContext = reactContext;
+    this.lyricEvent = lyricEvent;
+    fixViewPositionHandler = new Handler();
+  }
+
+  private void listenOrientationEvent() {
+    if (orientationEventListener == null) {
+      orientationEventListener = new OrientationEventListener(reactContext, SensorManager.SENSOR_DELAY_NORMAL) {
+        @Override
+        public void onOrientationChanged(int orientation) {
+          synchronized (LyricView.this) {
+            if (disposed) return;
+            Display display = windowManager.getDefaultDisplay();
+            int rotation = display.getRotation();
+            if(rotation != mLastRotation){
+              fixViewPositionHandler.postDelayed(fixViewPositionRunnable, 300);
+            }
+            mLastRotation = rotation;
+          }
+        }
+      };
+    }
+    if (orientationEventListener.canDetectOrientation()) {
+      orientationEventListener.enable();
+    }
+  }
+  private void removeOrientationEvent() {
+    if (orientationEventListener == null) return;
+    orientationEventListener.disable();
+  }
+
+  private int getLayoutParamsFlags() {
+    int flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+      WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
+      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
+      WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+
+    if (isLock) {
+      flag = flag | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+    }
+
+    return flag;
+  }
+
+  /**
+   * update screen width and height
+   * @return has updated
+   */
+  private boolean updateWH() {
+    Display display = windowManager.getDefaultDisplay();
+    Point size = new Point();
+    display.getRealSize(size);
+    if (maxWidth == size.x && maxHeight == size.y) return false;
+    maxWidth = size.x;
+    maxHeight = size.y;
+    return true;
+  }
+
+  private void setLayoutParamsHeight() {
+    if (textView == null) return;
+    int height = textView.getPaint().getFontMetricsInt(null) * maxLineNum;
+    if (height > maxHeight - 100) height = maxHeight - 100;
+    layoutParams.height = height;
+    textView.setHeight(height);
+  }
+
+  private void fixViewPosition() {
+    int maxX = maxWidth - layoutParams.width;
+    int x = (int)(maxWidth * prevViewPercentageX);
+    if (x < 0) x = 0;
+    else if (x > maxX) x = maxX;
+    if (layoutParams.x != x) layoutParams.x = x;
+
+    setLayoutParamsHeight();
+
+    int maxY = maxHeight - layoutParams.height;
+    int y = (int)(maxHeight * prevViewPercentageY);
+    if (y < 0) y = 0;
+    else if (y > maxY) y = maxY;
+    if (layoutParams.y != y) layoutParams.y = y;
+  }
+
+  private synchronized void updateViewPosition() {
+    if (disposed) return;
+    if (!updateWH()) return;
+
+    int width = (int)(maxWidth * widthPercentage);
+    if (layoutParams.width != width) {
+      layoutParams.width = width;
+      if (textView != null) textView.setWidth(width);
+    }
+
+    fixViewPosition();
+
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  public void sendPositionEvent(float x, float y) {
+    WritableMap params = Arguments.createMap();
+    params.putDouble("x", x);
+    params.putDouble("y", y);
+    lyricEvent.sendEvent(lyricEvent.SET_VIEW_POSITION, params);
+  }
+
+  public void showLyricView(Bundle options) {
+    isLock = options.getBoolean("isLock", isLock);
+    isSingleLine = options.getBoolean("isSingleLine", isSingleLine);
+    isShowToggleAnima = options.getBoolean("isShowToggleAnima", isShowToggleAnima);
+    unplayColor = options.getString("unplayColor", unplayColor);
+    playedColor = options.getString("playedColor", playedColor);
+    shadowColor = options.getString("shadowColor", shadowColor);
+    prevViewPercentageX = (float) options.getDouble("lyricViewX", 0f) / 100f;
+    prevViewPercentageY = (float) options.getDouble("lyricViewY", 0f) / 100f;
+    textX = options.getString("textX", textX);
+    textY = options.getString("textY", textY);
+    alpha = (float) options.getDouble("alpha", alpha);
+    textSize = (float) options.getDouble("textSize", textSize);
+    widthPercentage = (float) options.getDouble("width", 100) / 100f;
+    maxLineNum = (int) options.getDouble("maxLineNum", maxLineNum);
+    handleShowLyric();
+    listenOrientationEvent();
+  }
+  public void showLyricView() {
+    try {
+      handleShowLyric();
+    } catch (Exception e) {
+      Log.e("Lyric", e.getMessage());
+      return;
+    }
+    listenOrientationEvent();
+  }
+  public static int parseColor(String input) {
+    if (input.startsWith("#")) return Color.parseColor(input);
+    Pattern c = Pattern.compile("rgba? *\\( *(\\d+), *(\\d+), *(\\d+)(?:, *([\\d.]+))? *\\)");
+    Matcher m = c.matcher(input);
+    if (m.matches()) {
+      int red = Integer.parseInt(m.group(1));
+      int green = Integer.parseInt(m.group(2));
+      int blue = Integer.parseInt(m.group(3));
+      float a = 1;
+      if (m.group(4) != null) a = Float.parseFloat(m.group(4));
+      return Color.argb((int) (a * 255), red, green, blue);
+    }
+    return Color.parseColor("#000000");
+  }
+
+  private void createTextView() {
+    textView = new LyricSwitchView(reactContext, isSingleLine, isShowToggleAnima);
+    textView.setText("");
+    textView.setText(currentLyric);
+
+    textView.setTextColor(parseColor(playedColor));
+    textView.setShadowColor(parseColor(shadowColor));
+    textView.setAlpha(alpha);
+    textView.setTextSize(textSize);
+
+    textView.setOnTouchListener(this);
+
+    int textPositionX;
+    int textPositionY;
+    switch (textX) {
+      case "CENTER":
+        textPositionX = Gravity.CENTER;
+        break;
+      case "RIGHT":
+        textPositionX = Gravity.END;
+        break;
+      case "Left":
+      default:
+        textPositionX = Gravity.START;
+        break;
+    }
+    switch (textY) {
+      case "CENTER":
+        textPositionY = Gravity.CENTER;
+        break;
+      case "BOTTOM":
+        textPositionY = Gravity.BOTTOM;
+        break;
+      case "TOP":
+      default:
+        textPositionY = Gravity.TOP;
+        break;
+    }
+    textView.setGravity(textPositionX | textPositionY);
+
+    if (!isSingleLine) {
+      textView.setMaxLines(maxLineNum);
+    }
+  }
+  private void handleShowLyric() {
+    if (windowManager == null) {
+      windowManager = (WindowManager) reactContext.getSystemService(Context.WINDOW_SERVICE);
+      layoutParams = new WindowManager.LayoutParams();
+
+      DisplayMetrics outMetrics = new DisplayMetrics();
+      windowManager.getDefaultDisplay().getMetrics(outMetrics);
+    }
+
+    if (textView != null) {
+      windowManager.removeView(textView);
+      viewAttached = false;
+    }
+
+    createTextView();
+
+    layoutParams.type = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ?
+      WindowManager.LayoutParams.TYPE_SYSTEM_ALERT :
+      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+
+    layoutParams.flags = getLayoutParamsFlags();
+    if (isLock) {
+      textView.setBackgroundColor(Color.TRANSPARENT);
+
+      if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+        layoutParams.alpha = 0.8f;
+      }
+    } else {
+      textView.setBackgroundResource(R.drawable.rounded_corner);
+
+      if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+        layoutParams.alpha = 1.0f;
+      }
+    }
+
+    layoutParams.gravity = Gravity.TOP | Gravity.START;
+
+    updateWH();
+
+    layoutParams.width = (int)(maxWidth * widthPercentage);
+    textView.setWidth(layoutParams.width);
+    setLayoutParamsHeight();
+
+    layoutParams.x = (int)(maxWidth * prevViewPercentageX);
+    layoutParams.y = (int)(maxHeight * prevViewPercentageY);
+
+    fixViewPosition();
+
+    layoutParams.format = PixelFormat.TRANSPARENT;
+
+    windowManager.addView(textView, layoutParams);
+    viewAttached = true;
+    reactContext.markDesktopLyricSessionStarted();
+    windowOwner = new Handler(Looper.myLooper());
+  }
+
+  public void setLyric(String text, ArrayList<String> extendedLyrics) {
+    if (text.equals("") && text.equals(currentLyric) && extendedLyrics.size() == 0) return;
+    currentLyric = text;
+    currentExtendedLyrics = extendedLyrics;
+    if (textView == null) return;
+    if (extendedLyrics.size() > 0 && maxLineNum > 1 && !isSingleLine) {
+      int num = maxLineNum - 1;
+      StringBuilder textBuilder = new StringBuilder(text);
+      for (String lrc : extendedLyrics) {
+        textBuilder.append("\n").append(lrc);
+        if (--num < 1) break;
+      }
+      text = textBuilder.toString();
+    }
+    if (textView == null) return;
+    textView.setText(text);
+  }
+
+  public void setMaxLineNum(int maxLineNum) {
+    this.maxLineNum = maxLineNum;
+    if (textView == null) return;
+    if (!isSingleLine) textView.setMaxLines(maxLineNum);
+    setLayoutParamsHeight();
+
+    int maxY = maxHeight - layoutParams.height;
+    int y = layoutParams.y;
+    if (y < 0) y = 0;
+    else if (y > maxY) y = maxY;
+    if (layoutParams.y != y) layoutParams.y = y;
+
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  public void setWidth(int width) {
+    if (textView == null) return;
+    widthPercentage = width / 100f;
+    layoutParams.width = (int)(maxWidth * widthPercentage);
+    textView.setWidth(layoutParams.width);
+
+    int maxX = maxWidth - layoutParams.width;
+    int x = layoutParams.x;
+    if (x < 0) x = 0;
+    else if (x > maxX) x = maxX;
+    if (layoutParams.x != x) layoutParams.x = x;
+
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  @Override
+  public boolean onTouch(View v, MotionEvent event) {
+    int maxX = maxWidth - layoutParams.width;
+    int maxY = maxHeight - layoutParams.height;
+
+    switch (event.getAction()){
+      case MotionEvent.ACTION_DOWN:
+        lastX = event.getRawX();
+        lastY = event.getRawY();
+
+        preY = lastY;
+        break;
+      case MotionEvent.ACTION_MOVE:
+        nowX = event.getRawX();
+        nowY = event.getRawY();
+        if (preY == 0){
+          preY = nowY;
+        }
+        tranX = nowX - lastX;
+        tranY = nowY - lastY;
+
+        int x = layoutParams.x + (int)tranX;
+        if (x < 0) x = 0;
+        else if (x > maxX) x = maxX;
+        int y = layoutParams.y + (int)tranY;
+        if (y < 0) y = 0;
+        else if (y > maxY) y = maxY;
+
+        layoutParams.x = x;
+        layoutParams.y = y;
+        windowManager.updateViewLayout(textView, layoutParams);
+        lastX = nowX;
+        lastY = nowY;
+        break;
+      case MotionEvent.ACTION_UP:
+        tranY = 0;
+        float percentageX = (float)layoutParams.x / (float) maxWidth * 100f;
+        float percentageY = (float)layoutParams.y / (float) maxHeight * 100f;
+        if (percentageX != prevViewPercentageX || percentageY != prevViewPercentageY) {
+          prevViewPercentageX = percentageX / 100f;
+          prevViewPercentageY = percentageY / 100f;
+          sendPositionEvent(percentageX, percentageY);
+        }
+        break;
+    }
+    return true;
+  }
+
+  public void lockView() {
+    isLock = true;
+    if (windowManager == null || textView == null) return;
+    layoutParams.flags = getLayoutParamsFlags();
+
+    if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+      layoutParams.alpha = 0.8f;
+    }
+    textView.setBackgroundColor(Color.TRANSPARENT);
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  public void unlockView() {
+    isLock = false;
+    if (windowManager == null || textView == null) return;
+    layoutParams.flags = getLayoutParamsFlags();
+
+    if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+      layoutParams.alpha = 1.0f;
+    }
+    textView.setBackgroundResource(R.drawable.rounded_corner);
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  public void setColor(String unplayColor, String playedColor, String shadowColor) {
+    this.unplayColor = unplayColor;
+    this.playedColor = playedColor;
+    this.shadowColor = shadowColor;
+    if (textView == null) return;
+    textView.setTextColor(parseColor(playedColor));
+    textView.setShadowColor(parseColor(shadowColor));
+  }
+
+  public void setLyricTextPosition(String textX, String textY) {
+    this.textX = textX;
+    this.textY = textY;
+    if (windowManager == null || textView == null) return;
+    int textPositionX;
+    int textPositionY;
+    switch (textX) {
+      case "CENTER":
+        textPositionX = Gravity.CENTER_HORIZONTAL;
+        break;
+      case "RIGHT":
+        textPositionX = Gravity.END;
+        break;
+      case "LEFT":
+      default:
+        textPositionX = Gravity.START;
+        break;
+    }
+    switch (textY) {
+      case "CENTER":
+        textPositionY = Gravity.CENTER_VERTICAL;
+        break;
+      case "BOTTOM":
+        textPositionY = Gravity.BOTTOM;
+        break;
+      case "TOP":
+      default:
+        textPositionY = Gravity.TOP;
+        break;
+    }
+    textView.setGravity(textPositionX | textPositionY);
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  public void setAlpha(float alpha) {
+    this.alpha = alpha;
+    if (textView == null) return;
+    textView.setAlpha(alpha);
+  }
+
+  public void setSingleLine(boolean isSingleLine) {
+    this.isSingleLine = isSingleLine;
+    if (textView == null) return;
+    windowManager.removeView(textView);
+    viewAttached = false;
+    createTextView();
+    textView.setWidth(layoutParams.width);
+    textView.setHeight(layoutParams.height);
+    windowManager.addView(textView, layoutParams);
+    viewAttached = true;
+    reactContext.markDesktopLyricSessionStarted();
+    windowOwner = new Handler(Looper.myLooper());
+
+    if (isLock) lockView();
+    else unlockView();
+
+    setLyric(currentLyric, currentExtendedLyrics);
+  }
+
+  public void setShowToggleAnima(boolean showToggleAnima) {
+    isShowToggleAnima = showToggleAnima;
+    if (textView == null) return;
+    textView.setShowAnima(showToggleAnima);
+  }
+
+  public void setTextSize(float size) {
+    this.textSize = size;
+    if (windowManager == null || textView == null) return;
+    textView.setTextSize(size);
+    setLayoutParamsHeight();
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
+  public void destroyView() {
+    if (textView == null || windowManager == null) return;
+    windowManager.removeView(textView);
+    viewAttached = false;
+    textView = null;
+    removeOrientationEvent();
+  }
+
+  public synchronized void destroy() {
+    disposed = true;
+    fixViewPositionHandler.removeCallbacks(fixViewPositionRunnable);
+    destroyView();
+    windowManager = null;
+    layoutParams = null;
+  }
+
+  /** Engine teardown also owns partially constructed, never attached views. */
+  public synchronized void dispose() {
+    disposed = true;
+    fixViewPositionHandler.removeCallbacks(fixViewPositionRunnable);
+    removeOrientationEvent();
+    if (viewAttached) {
+      if (Looper.myLooper() != windowOwner.getLooper()) {
+        if (!windowOwner.post(this::dispose)) {
+          throw new IllegalStateException("Lyric window owner has already stopped");
+        }
+        return;
+      }
+      windowManager.removeViewImmediate(textView);
+      viewAttached = false;
+    }
+    textView = null;
+    windowManager = null;
+    layoutParams = null;
+    windowOwner = null;
+  }
+}

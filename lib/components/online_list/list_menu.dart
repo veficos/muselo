@@ -1,0 +1,122 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/widgets.dart';
+
+import '../../core/dislike_list.dart';
+import '../../screens/cloud_drive/actions.dart' show handleSongDownload;
+import '../../lang/i18n.dart';
+import '../../utils/data.dart';
+import '../ios/ios_pull_down_menu.dart';
+
+class OnlineListSelectInfo {
+  final Map<String, dynamic> musicInfo;
+  final List<Map<String, dynamic>> selectedList;
+  const OnlineListSelectInfo({required this.musicInfo, required this.selectedList});
+}
+
+typedef SelectInfoCallback = void Function(OnlineListSelectInfo info);
+
+/// 在线列表单首歌的菜单：轻点行尾「⋯」是下拉菜单，长按歌曲是带预览的上下文菜单，两者内容相同。
+/// 分组：〔稍后播放、添加到、下载〕〔分享、换源、评论〕〔选择、清理缓存〕〔不喜欢〕；
+/// 做不了的操作直接隐藏。轻点歌曲本身就是播放，菜单里不再重复「播放」。
+class OnlineListMenu extends StatefulWidget {
+  final SelectInfoCallback onPlayLater;
+  final SelectInfoCallback onAdd;
+  final SelectInfoCallback onToggleSource;
+  final SelectInfoCallback onCopyName;
+  final SelectInfoCallback onMusicSourceDetail;
+  final SelectInfoCallback onRemoveCache;
+  final SelectInfoCallback onDislikeMusic;
+
+  /// 「选择」：以这首歌为第一首进入多选。
+  final SelectInfoCallback onSelect;
+  const OnlineListMenu({
+    super.key,
+    required this.onPlayLater,
+    required this.onAdd,
+    required this.onToggleSource,
+    required this.onCopyName,
+    required this.onMusicSourceDetail,
+    required this.onRemoveCache,
+    required this.onDislikeMusic,
+    required this.onSelect,
+  });
+  @override
+  State<OnlineListMenu> createState() => OnlineListMenuState();
+}
+
+class OnlineListMenuState extends State<OnlineListMenu> {
+  bool _showing = false;
+
+  /// [anchor] 为触发控件（「⋯」或整行）的屏幕矩形；给了 [preview] 时按上下文菜单展示。
+  Future<void> show(OnlineListSelectInfo selectInfo, {Rect? anchor, Widget? preview}) async {
+    if (_showing || !mounted) return;
+    _showing = true;
+    try {
+      final sections = await _sections(selectInfo.musicInfo);
+      if (!mounted) return;
+      final action = preview != null && anchor != null
+          ? await showIosContextMenu<String>(context: context, sections: sections, anchor: anchor, preview: preview)
+          : await showIosPullDownMenu<String>(context: context, sections: sections, anchor: anchor);
+      if (!mounted || action == null) return;
+      _handleMenuPress(selectInfo, action);
+    } finally {
+      _showing = false;
+    }
+  }
+
+  /// 「清理缓存」要有缓存的播放地址：先查好再弹出菜单（最多等 300ms，查不到就不显示）。
+  Future<List<IosMenuSection<String>>> _sections(Map<String, dynamic> musicInfo) async {
+    final isLocal = musicInfo['source'] == 'local';
+    var hasCache = false;
+    try {
+      hasCache = await hasMusicUrlByMusic(musicInfo).timeout(const Duration(milliseconds: 300));
+    } catch (_) {}
+    return [
+      IosMenuSection([
+        IosMenuItem('playLater', i18n.t('play_later'), icon: CupertinoIcons.clock),
+        IosMenuItem('add', i18n.t('add_to'), icon: CupertinoIcons.folder_badge_plus),
+        if (!isLocal) IosMenuItem('download', i18n.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
+      ]),
+      IosMenuSection([
+        IosMenuItem('copyName', i18n.t('copy_name'), icon: CupertinoIcons.square_arrow_up),
+        if (!isLocal) IosMenuItem('toggleSource', i18n.t('list_menu_toggle_source'), icon: CupertinoIcons.arrow_2_circlepath),
+        if (!isLocal) IosMenuItem('musicSourceDetail', i18n.t('music_source_comment'), icon: CupertinoIcons.bubble_left),
+      ]),
+      IosMenuSection([
+        IosMenuItem('select', i18n.t('list_select'), icon: CupertinoIcons.checkmark_circle),
+        if (hasCache) IosMenuItem('removeCache', i18n.t('list_remove_cache'), icon: CupertinoIcons.clear),
+      ]),
+      IosMenuSection([
+        if (!hasDislike(musicInfo)) IosMenuItem('dislike', i18n.t('dislike'), icon: CupertinoIcons.hand_thumbsdown, destructive: true),
+      ]),
+    ];
+  }
+
+  void _handleMenuPress(OnlineListSelectInfo info, String action) {
+    switch (action) {
+      case 'playLater':
+        widget.onPlayLater(info);
+      case 'add':
+        widget.onAdd(info);
+      case 'download':
+        handleSongDownload(info.musicInfo);
+      case 'toggleSource':
+        widget.onToggleSource(info);
+      case 'copyName':
+        widget.onCopyName(info);
+      case 'musicSourceDetail':
+        widget.onMusicSourceDetail(info);
+      case 'select':
+        widget.onSelect(info);
+      case 'removeCache':
+        widget.onRemoveCache(info);
+      case 'dislike':
+        widget.onDislikeMusic(info);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}

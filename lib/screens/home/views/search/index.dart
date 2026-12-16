@@ -1,0 +1,152 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../../../../components/glass/glass.dart';
+
+import '../../../../core/search/search.dart';
+import '../../../../event/app_event.dart';
+import '../../../../store/search/music/state.dart';
+import '../../../../store/search/songlist/state.dart';
+import '../../../../utils/data.dart';
+import '../../../../utils/legacy_undefined.dart';
+import 'header_bar/index.dart';
+import 'list.dart';
+import 'tip_list.dart';
+
+class Search extends StatefulWidget {
+  const Search({super.key});
+  @override
+  State<Search> createState() => _SearchState();
+}
+
+class _SearchState extends State<Search> {
+  final _headerBarKey = GlobalKey<HeaderBarState>();
+  final _tipListKey = GlobalKey<TipListState>();
+  final _listKey = GlobalKey<SearchListState>();
+  final _edge = ScrollEdgeController();
+  double _layoutHeight = 0;
+  dynamic _source = 'kw';
+  dynamic _searchType = 'music';
+  Timer? _timeout;
+
+  void _handleTypeChange(String type) {
+    _searchType = type;
+    saveSearchSetting({'type': type});
+    _listKey.currentState?.loadList(searchState.searchText, _source, type);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    getSearchSetting().then((info) {
+      if (!mounted) return;
+      _source = legacyProperty(info, 'source');
+      _searchType = legacyProperty(info, 'type');
+      switch (_searchType) {
+        case 'music':
+          _headerBarKey.currentState?.setSourceList(
+            searchMusicState.sources,
+            _source,
+          );
+          break;
+        case 'songlist':
+          _headerBarKey.currentState?.setSourceList(
+            searchSonglistState.sources,
+            _source,
+          );
+          break;
+      }
+      _headerBarKey.currentState?.setText(searchState.searchText);
+      _listKey.currentState?.loadList(
+        searchState.searchText,
+        _source,
+        _searchType,
+      );
+    });
+    appEvent.on('searchTypeChanged', _handleTypeChange);
+  }
+
+  @override
+  void dispose() {
+    appEvent.off('searchTypeChanged', _handleTypeChange);
+    _timeout?.cancel();
+    _edge.dispose();
+    super.dispose();
+  }
+
+  void _handleSourceChange(String source) {
+    _source = source;
+    saveSearchSetting({'source': source});
+    _listKey.currentState?.loadList(
+      searchState.searchText,
+      source,
+      _searchType,
+    );
+  }
+
+  void _handleTipSearch(String text) {
+    Timer(
+      const Duration(milliseconds: 500),
+      () => _tipListKey.currentState?.search(text, _layoutHeight),
+    );
+  }
+
+  void _handleHideTipList() {
+    _timeout?.cancel();
+    _timeout = null;
+    _tipListKey.currentState?.hide();
+  }
+
+  void _handleSearch(dynamic text) {
+    _handleHideTipList();
+    _tipListKey.currentState?.search(text, _layoutHeight);
+    _headerBarKey.currentState?.setText(text);
+    _headerBarKey.currentState?.blur();
+    addHistoryWord(text);
+    _listKey.currentState?.loadList(text, _source, _searchType);
+  }
+
+  void _handleShowTipList() {
+    _timeout?.cancel();
+    _timeout = Timer(
+      const Duration(milliseconds: 500),
+      () => _tipListKey.currentState?.show(_layoutHeight),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ScrollEdgeHeader(
+          controller: _edge,
+          child: HeaderBar(
+            key: _headerBarKey,
+            onSourceChange: _handleSourceChange,
+            onTipSearch: _handleTipSearch,
+            onSearch: _handleSearch,
+            onHideTipList: _handleHideTipList,
+            onShowTipList: _handleShowTipList,
+          ),
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              _layoutHeight = constraints.maxHeight;
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: ScrollEdgeBody(controller: _edge, child: SearchList(key: _listKey, onSearch: _handleSearch)),
+                  ),
+                  TipList(key: _tipListKey, onSearch: _handleSearch),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}

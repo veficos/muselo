@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import '../drive.dart';
+import '../http.dart';
+import '../models.dart';
+
+/// Box（API 2.0）。需要在 Box 开发者控制台创建 OAuth 2.0 应用的 client id 与 client secret。
+const _envClientId = String.fromEnvironment('MUSELO_BOX_CLIENT_ID');
+const _envClientSecret = String.fromEnvironment('MUSELO_BOX_CLIENT_SECRET');
+const _envRedirect = String.fromEnvironment('MUSELO_BOX_REDIRECT_URI', defaultValue: 'http://localhost');
+const _api = 'https://api.box.com/2.0';
+
+/// 开发者应用参数，只来自编译时 --dart-define
+const _config = <String, String>{clientIdField: _envClientId, clientSecretField: _envClientSecret, redirectUriField: _envRedirect};
+
+final boxProvider = CloudProviderInfo(
+  id: 'box',
+  supportsBackup: true,
+  config: _config,
+  requiredConfig: const [clientIdField, clientSecretField, redirectUriField],
+  login: OAuthLogin(
+    authorizeUrl: (cfg, state, pkce) => Uri.parse('https://account.box.com/api/oauth2/authorize').replace(queryParameters: {
+      'client_id': cfg[clientIdField]!,
+      'response_type': 'code',
+      'redirect_uri': cfg[redirectUriField]!,
+      'state': state,
+    }),
+    exchange: (cfg, code, pkce) async {
+      final auth = await _token(cfg, {'grant_type': 'authorization_code', 'code': code, 'redirect_uri': cfg[redirectUriField]!});
+      final r = await cloudRequest('GET', '$_api/users/me', headers: {'Authorization': 'Bearer ${auth['accessToken']}'});
+      if (!r.ok) throw CloudException(_error(r));
+      final m = r.map;
+      return CloudLoginResult(auth, userId: str(m['id']), name: str(m['name'] ?? m['login']));
+    },
+  ),
+  create: (a) => BoxDrive(a, _config),
+);
+
+String _error(CloudResponse r) {
+  final m = r.map;
+  return str(m['message'] ?? m['error_description'] ?? m['error'] ?? 'HTTP ${r.status}');
+}
+
+Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String> form) async {
+  final r = await cloudRequest('POST', 'https://api.box.com/oauth2/token', form: {
+    'client_id': cfg[clientIdField]!,
+    'client_secret': cfg[clientSecretField] ?? '',
+    ...form,
+  });
+  final m = r.map;
+  if (!r.ok || m['access_token'] == null) {
+    if (form['grant_type'] == 'refresh_token') throw CloudAuthExpired(_error(r));
+    throw CloudException(_error(r));
+  }
+  return {
+    'accessToken': m['access_token'],
+    'refreshToken': m['refresh_token'] ?? form['refresh_token'],
+    'expiresAt': expiresAtFrom(m['expires_in']),
+  };
+}
+
+class BoxDrive extends CloudDrive {
+  BoxDrive(super.account, super.config);
+
+  @override
+  String get rootId => '0';
+
+  Map<String, String> get _auth => {'Authorization': 'Bearer ${account.auth['accessToken']}'};
+
+  @override
+  Future<void> refreshRaw() async {
+    final rt = account.auth['refreshToken'];
+    if (rt is! String || rt.isEmpty) throw const CloudAuthExpired();
+    account.auth = await _token(config, {'grant_type': 'refresh_token', 'refresh_token': rt});
+  }
+
+  CloudResponse _check(CloudResponse r) {
+    if (r.status == 401) throw const CloudAuthExpired();
+    if (!r.ok) throw CloudException(_error(r));
+    return r;
+  }
+
+  @override
+  Future<List<CloudFile>> listRaw(String folderId) async {
+    final out = <CloudFile>[];
+    var offset = 0;
+    while (true) {
+      final m = _check(await cloudRequest('GET', '$_api/folders/$folderId/items', headers: _auth, query: {
+        'limit': '1000',
+        'offset': '$offset',
+        'fields': 'id,type,name,size,modified_at',
+      })).map;
+      final entries = m['entries'] as List? ?? const [];
+      for (final e in entries) {
+        if (e is! Map || (e['type'] != 'file' && e['type'] != 'folder')) continue;
+        out.add(CloudFile(
+          id: str(e['id']),
+          name: str(e['name']),
+          isDir: e['type'] == 'folder',
+          size: intOf(e['size']),
+        ));
+      }
+      offset += entries.length;
+      if (entries.isEmpty || offset >= intOf(m['total_count'])) break;
+    }
+    return out;
+  }
+
+  @override
+  Future<CloudLink> linkRaw(String fileId) async {
+    // 返回 302，Location 是无需授权的临时下载地址
+    var r = await cloudRequest('GET', '$_api/files/$fileId/content', headers: _auth, followRedirects: false);
+    // 202：文件还没准备好，按 Retry-After 等待后重试（最多 3 次）
+    for (var i = 0; i < 3 && r.status == 202; i++) {
+      final wait = int.tryParse(r.headers.value('retry-after') ?? '') ?? 2;
+      await Future<void>.delayed(Duration(seconds: wait.clamp(1, 10)));
+      r = await cloudRequest('GET', '$_api/files/$fileId/content', headers: _auth, followRedirects: false);
+    }
+    if (r.status == 401) throw const CloudAuthExpired();
+    final location = r.headers.value('location');
+    if (location == null) throw CloudException(_error(r));
+    return CloudLink(location, expires: DateTime.now().add(const Duration(minutes: 10)));
+  }
+
+  @override
+  Future<String> createFolderRaw(String parentId, String name) async {
+    final r = await cloudRequest('POST', '$_api/folders', headers: _auth, json: {'name': name, 'parent': {'id': parentId}});
+    if (r.status == 409) {
+      final conflicts = dig(r.map, ['context_info', 'conflicts']);
+      final id = conflicts is List && conflicts.isNotEmpty ? dig(conflicts[0], ['id']) : null;
+      if (id != null) return str(id);
+    }
+    return str(_check(r).map['id']);
+  }
+
+  @override
+  Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) async {
+    final part = buildMultipart(
+      existing == null ? {'attributes': jsonEncode({'name': name, 'parent': {'id': parentId}})} : {},
+      {'file': (name, bytes)},
+    );
+    final url = existing == null
+        ? 'https://upload.box.com/api/2.0/files/content'
+        : 'https://upload.box.com/api/2.0/files/${existing.id}/content';
+    _check(await cloudRequest('POST', url, headers: _auth, bytes: part.body, contentType: part.contentType));
+  }
+}

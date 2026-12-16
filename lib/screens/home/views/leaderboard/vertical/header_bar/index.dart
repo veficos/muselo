@@ -1,0 +1,38 @@
+import 'package:flutter/widgets.dart';
+
+import 'active_list_name.dart';
+import 'source_selector.dart';
+
+class LeaderboardHeaderBar extends StatefulWidget {
+  final VoidCallback onShowBound;
+  final void Function(String source) onSourceChange;
+  final VoidCallback onPlay;
+  final void Function(Rect? anchor) onMore;
+  const LeaderboardHeaderBar({
+    super.key,
+    required this.onShowBound,
+    required this.onSourceChange,
+    required this.onPlay,
+    required this.onMore,
+  });
+  @override
+  State<LeaderboardHeaderBar> createState() => LeaderboardHeaderBarState();
+}
+
+class LeaderboardHeaderBarState extends State<LeaderboardHeaderBar> {
+  final _nameKey = GlobalKey<ActiveListNameState>();
+  final _sourceKey = GlobalKey<LeaderboardSourceSelectorState>();
+
+  void setBound(String source, String id, String name) {
+    _sourceKey.currentState?.setSource(source);
+    _nameKey.currentState?.setBound(id, name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ActiveListName(key: _nameKey, onShowBound: widget.onShowBound, onPlay: widget.onPlay, onMore: widget.onMore),
+      LeaderboardSourceSelector(key: _sourceKey, onSourceChange: widget.onSourceChange),
+    ]);
+  }
+}

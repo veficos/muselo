@@ -1,0 +1,100 @@
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/widgets.dart';
+
+import '../../theme/theme.dart';
+import '../../utils/pixel_ratio.dart';
+import '../common/text.dart';
+import 'glass.dart';
+import '../../theme/tokens/tokens.dart';
+
+class GlassSegmented<T> extends StatelessWidget {
+  final List<T> values;
+  final T? selected;
+  final String Function(T value) labelOf;
+  final ValueChanged<T> onChanged;
+  final double height;
+  final double itemMinWidth;
+  final bool shadow;
+
+  /// 撑满父级宽度，各段等分（iOS 搜索范围栏样式）。
+  final bool expand;
+  const GlassSegmented({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.labelOf,
+    required this.onChanged,
+    this.height = 34,
+    this.itemMinWidth = 58,
+    this.shadow = false,
+    this.expand = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (!expand) return _build(context, scaleSizeW(itemMinWidth));
+    return LayoutBuilder(
+      builder: (context, c) => _build(context, (c.maxWidth - scaleSizeW(3) * 2) / values.length),
+    );
+  }
+
+  Widget _build(BuildContext context, double itemW) {
+    final theme = context.theme;
+    final h = scaleSizeH(height);
+    final pad = scaleSizeW(3);
+    final index = values.indexOf(selected as T);
+    return GlassSurface(
+      radius: h / 2,
+      shadow: shadow,
+      child: SizedBox(
+        height: h,
+        width: itemW * values.length + pad * 2,
+        child: Padding(
+          padding: EdgeInsets.all(pad),
+          child: Stack(children: [
+            if (index >= 0)
+              AnimatedPositioned(
+                duration: MuseloMotion.of(context, MuseloMotion.indicator),
+                curve: MuseloMotion.indicatorCurve,
+                left: itemW * index,
+                top: 0,
+                bottom: 0,
+                width: itemW,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: MuseloGlass.accentWash(theme), borderRadius: BorderRadius.circular((h - pad * 2) / 2)),
+                ),
+              ),
+            Row(children: [
+              for (final v in values)
+                SizedBox(
+                  width: itemW,
+                  child: Semantics(
+                    button: true,
+                    selected: v == selected,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: v == selected
+                          ? null
+                          : () {
+                              HapticFeedback.selectionClick();
+                              onChanged(v);
+                            },
+                      child: Center(
+                        child: MuseloText(
+                          labelOf(v),
+                          size: MuseloType.ptLabel,
+                          numberOfLines: 1,
+                          fontWeight: v == selected ? FontWeight.w600 : null,
+                          color: v == selected ? MuseloGlass.accent(theme) : MuseloGlass.foreground(theme),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}

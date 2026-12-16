@@ -1,0 +1,205 @@
+import 'package:flutter/widgets.dart';
+import '../../../../../../config/legacy_values.dart';
+import '../../../../../../utils/legacy_string.dart';
+
+import '../../../../../../core/common.dart';
+import '../../../../../../core/sync.dart';
+import '../../../../../../event/state_event.dart';
+import '../../../../../../lang/i18n.dart';
+import '../../../../../../plugins/sync/constants.dart';
+import '../../../../../../plugins/sync/index.dart';
+import '../../../../../../store/setting/hook.dart';
+import '../../../../../../store/sync/hook.dart';
+import '../../../../../../store/sync/state.dart' as sync_store;
+import '../../../../../../utils/data.dart';
+import '../../../../../../utils/native_modules/utils.dart';
+import '../../../../../../utils/tools.dart';
+import '../../components/check_box_item.dart';
+import '../../components/input_item.dart';
+import '../../../../../../components/ios/ios_list.dart';
+import '../../../../../../components/ios/ios_text_prompt.dart';
+import '../other/_rows.dart';
+import '../../../../../../utils/frame.dart';
+
+final _addressRxp = RegExp(r'^https?://\S+', caseSensitive: false);
+
+class _HostInput extends StatefulWidget {
+  final void Function(String host) setHost;
+  final dynamic host;
+  final bool disabled;
+  const _HostInput({
+    required this.setHost,
+    required this.host,
+    this.disabled = false,
+  });
+  @override
+  State<_HostInput> createState() => _HostInputState();
+}
+
+class _HostInputState extends State<_HostInput> {
+  /// 地址不合法时的说明；保留用户输入、不保存（原先会清空输入并只弹一个 toast）。
+  String? _error;
+
+  void _setHostAddress(String value, void Function(String host) callback) {
+    final trimmed = legacyTrim(value);
+    if (trimmed.isNotEmpty && !_addressRxp.hasMatch(trimmed)) {
+      setState(() => _error = i18n.t('setting_sync_host_value_error_tip'));
+      return;
+    }
+    if (_error != null) setState(() => _error = null);
+    callback(trimmed);
+    if (legacyJsonEqual(widget.host, trimmed)) return;
+    widget.setHost(trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final host = widget.host;
+    final hostAddress = _addressRxp.hasMatch(legacyString(host)) ? host : '';
+    return InputItem(
+      editable: !widget.disabled,
+      value: hostAddress,
+      label: context.t('setting_sync_host_label'),
+      onChanged: _setHostAddress,
+      keyboardType: TextInputType.url,
+      placeholder: context.t('setting_sync_host_value_tip'),
+      error: _error,
+    );
+  }
+}
+
+class IsEnable extends StatefulWidget {
+  final dynamic host;
+  final void Function(dynamic host) setHost;
+  const IsEnable({super.key, required this.host, required this.setHost});
+  @override
+  State<IsEnable> createState() => _IsEnableState();
+}
+
+class _IsEnableState extends State<IsEnable> {
+  bool _prompting = false;
+  String _address = '';
+  String? _lastMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    getSyncHost().then((host) {
+      if (!mounted) return;
+      widget.setHost(host);
+    }).ignore();
+    getWIFIIPV4Address().then((address) {
+      if (!mounted) return;
+      setState(() => _address = address);
+    }).ignore();
+    stateEvent.on('syncStatusUpdated', _handleSyncStatusUpdated);
+    requestAnimationFrame(() => _handleSyncStatusUpdated());
+  }
+
+  @override
+  void dispose() {
+    stateEvent.off('syncStatusUpdated', _handleSyncStatusUpdated);
+    super.dispose();
+  }
+
+  void _handleSyncStatusUpdated([dynamic status]) {
+    final message =
+        (status is SyncStatus ? status : sync_store.state.status).message;
+    if (message == _lastMessage) return;
+    _lastMessage = message;
+    if (!mounted) return;
+    switch (message) {
+      case SyncCode.authFailed:
+        toast(i18n.t('setting_sync_code_fail'));
+        _promptCode();
+        break;
+      case SyncCode.missingAuthCode:
+        _promptCode();
+        break;
+      case SyncCode.msgBlockedIp:
+        toast(i18n.t('setting_sync_code_blocked_ip'));
+        break;
+      default:
+        break;
+    }
+  }
+
+  void _setIsEnableSync(bool enable) {
+    updateSetting({'sync.enable': enable});
+  }
+
+  void _handleSetEnableSync(bool enable) {
+    _setIsEnableSync(enable);
+    if (enable) addSyncHostHistory(widget.host).ignore();
+    (enable ? connectServer(widget.host) : disconnectServer()).ignore();
+  }
+
+  void _handleUpdateHost(String h) {
+    if (legacyJsonEqual(h, widget.host)) return;
+    setSyncHost(h).ignore();
+    widget.setHost(h);
+  }
+
+  String _getStatus(BuildContext context, SyncStatus syncStatus) {
+    switch (syncStatus.message) {
+      case SyncCode.msgBlockedIp:
+        return context.t('setting_sync_code_blocked_ip');
+      case SyncCode.authFailed:
+        return context.t('setting_sync_code_fail');
+      default:
+        return syncStatus.message?.isNotEmpty == true
+            ? syncStatus.message!
+            : syncStatus.status
+            ? context.t('setting_sync_status_enabled')
+            : context.t('sync_status_disabled');
+    }
+  }
+
+  /// 连接码：iOS 文本输入提示框（取消则清掉同步消息，确认则带码重连）。
+  Future<void> _promptCode() async {
+    if (_prompting) return;
+    _prompting = true;
+    final code = await showIosTextPrompt(
+      context: context,
+      title: i18n.t('setting_sync_code_label'),
+      placeholder: i18n.t('setting_sync_code_input_tip'),
+    );
+    _prompting = false;
+    if (code == null) {
+      setSyncMessage('');
+      return;
+    }
+    if (!mounted) return;
+    connectServer(widget.host, code).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingValueBuilder<bool>(
+      settingKey: 'sync.enable',
+      builder: (context, isEnableSync) => IosRowDivided(children: [
+            CheckBoxItem(
+              disabled: !legacyTruthy(widget.host),
+              check: isEnableSync,
+              label: context.t('setting_sync_enable'),
+              onChange: _handleSetEnableSync,
+            ),
+            SettingInfoRow(
+              title: context.t('setting_sync_address', {'address': ''}),
+              value: _address,
+            ),
+            SyncStatusBuilder(
+              builder: (context, syncStatus) => SettingInfoRow(
+                title: context.t('setting_sync_status', {'status': ''}),
+                value: _getStatus(context, syncStatus),
+              ),
+            ),
+            _HostInput(
+              setHost: _handleUpdateHost,
+              host: widget.host,
+              disabled: isEnableSync,
+            ),
+      ]),
+    );
+  }
+}

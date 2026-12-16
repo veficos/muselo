@@ -1,0 +1,265 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/widgets.dart';
+
+import '../../config/constant.dart';
+import '../../core/list.dart';
+import '../../screens/home/components/bottom_chrome.dart' show HomeToolbar, HomeToolbarAction;
+import '../../store/common/hook.dart' show StatusbarHeightBuilder;
+import '../../store/setting/state.dart';
+import '../../utils/tools.dart';
+import '../ios/ios_pull_down_menu.dart';
+import '../music_add_modal/index.dart';
+import '../music_multi_add_modal/index.dart';
+import '../music_toggle_sheet.dart';
+import '../../lang/i18n.dart';
+import 'list.dart';
+import 'list_action.dart';
+import 'list_menu.dart';
+import 'multiple_mode_bar.dart';
+
+export 'list.dart' show ListStatus;
+
+class OnlineList extends StatefulWidget {
+  final Future<void> Function()? onRefresh;
+  final VoidCallback onLoadMore;
+  final void Function(int index)? onPlayList;
+  final double? progressViewOffset;
+
+  /// 列表头（对应 ListHeaderComponent）
+  final Widget? listHeader;
+  final bool checkHomePagerIdle;
+
+  /// 'full' | 'medium'
+  final String? rowType;
+
+  /// 排行榜：行首显示名次。
+  final bool showRank;
+
+  /// false 时不显示时长（排行榜）。
+  final bool showInterval;
+
+  /// 多选时底部工具栏的去处：首页里是 homeBottomToolbar（取代标签栏），歌单详情页是它自己的底部栏位。
+  final ValueNotifier<Widget?> toolbarHost;
+
+  /// 列表铺到状态栏下面（歌单详情）：多选顶栏要让出状态栏。
+  final bool underStatusBar;
+  const OnlineList({
+    super.key,
+    this.onRefresh,
+    required this.onLoadMore,
+    this.onPlayList,
+    this.progressViewOffset,
+    this.listHeader,
+    this.checkHomePagerIdle = false,
+    this.rowType,
+    this.showRank = false,
+    this.showInterval = true,
+    required this.toolbarHost,
+    this.underStatusBar = false,
+  });
+  @override
+  State<OnlineList> createState() => OnlineListState();
+}
+
+class OnlineListState extends State<OnlineList> {
+  final _listKey = GlobalKey<OnlineListViewState>();
+  final _barKey = GlobalKey<MultipleModeBarState>();
+  final _addKey = GlobalKey<MusicAddModalState>();
+  final _multiAddKey = GlobalKey<MusicMultiAddModalState>();
+  final _menuKey = GlobalKey<OnlineListMenuState>();
+  final _toggleKey = GlobalKey<MusicToggleSheetState>();
+  final _moreKey = GlobalKey();
+  final _selectedCount = ValueNotifier(0);
+  SelectMode _selectMode = 'single';
+  bool _selecting = false;
+  Widget? _toolbar;
+
+  void setList(List<Map<String, dynamic>> list, {bool isAppend = false, bool showSource = false}) {
+    _listKey.currentState?.setList(list, isAppend, showSource);
+    _barKey.currentState?.setIsSelectAll(false);
+  }
+
+  void setStatus(ListStatus val) => _listKey.currentState?.setStatus(val);
+
+  /// 进入多选（一首都没选），例如排行榜顶栏「⋯ › 选择歌曲」。
+  void enterSelectMode() => _listKey.currentState?.enterSelectMode();
+
+  @override
+  void dispose() {
+    _releaseToolbar();
+    _selectedCount.dispose();
+    super.dispose();
+  }
+
+  void _releaseToolbar() {
+    if (_toolbar != null && identical(widget.toolbarHost.value, _toolbar)) widget.toolbarHost.value = null;
+    _toolbar = null;
+  }
+
+  void _handleMultiSelect() {
+    if (_selecting) return;
+    setState(() => _selecting = true);
+    _barKey.currentState?.show();
+    _listKey.currentState?.setIsMultiSelectMode(true);
+    widget.toolbarHost.value = _toolbar = _selectionToolbar();
+  }
+
+  void _handleSwitchSelectMode(SelectMode mode) {
+    _selectMode = mode;
+    _listKey.currentState?.setSelectMode(mode);
+  }
+
+  void _handleExitSelect() {
+    if (!_selecting) return;
+    if (mounted) setState(() => _selecting = false);
+    _barKey.currentState?.exitSelectMode();
+    _listKey.currentState?.setIsMultiSelectMode(false);
+    _handleSwitchSelectMode('single');
+    _releaseToolbar();
+  }
+
+  List<Map<String, dynamic>> get _selected => [...?_listKey.currentState?.getSelectedList()];
+
+  /// 多选时取代标签栏的底部工具栏：稍后播放、添加到、加入播放列表，以及「⋯」（区间选择）。
+  Widget _selectionToolbar() => ValueListenableBuilder<int>(
+        valueListenable: _selectedCount,
+        builder: (context, n, _) {
+          VoidCallback? when(VoidCallback f) => n == 0 ? null : f;
+          return HomeToolbar(actions: [
+            HomeToolbarAction(CupertinoIcons.clock, context.t('play_later'), when(() {
+              final list = _selected;
+              if (list.isNotEmpty) handlePlayLater(list.first, list, _handleExitSelect);
+            })),
+            HomeToolbarAction(CupertinoIcons.folder_badge_plus, context.t('add_to'), when(() {
+              _handleAddMusic(OnlineListSelectInfo(musicInfo: const {}, selectedList: _selected));
+            })),
+            HomeToolbarAction(CupertinoIcons.music_note_list, context.t('list_select_add_play_list'), when(_handleAddSelectedToPlayList)),
+            HomeToolbarAction(CupertinoIcons.ellipsis, context.t('list_more'), _showSelectionMore, anchorKey: _moreKey),
+          ]);
+        },
+      );
+
+  Future<void> _showSelectionMore() async {
+    final ctx = _moreKey.currentContext;
+    final id = await showIosPullDownMenu<String>(
+      context: ctx ?? context,
+      anchor: ctx == null ? null : iosMenuAnchorOf(ctx),
+      sections: [
+        IosMenuSection([
+          IosMenuItem('range', context.t('list_select_range_mode'), icon: CupertinoIcons.arrow_up_arrow_down, checked: _selectMode == 'range'),
+        ]),
+      ],
+    );
+    if (!mounted || id != 'range') return;
+    _handleSwitchSelectMode(_selectMode == 'range' ? 'single' : 'range');
+  }
+
+  /// 「加入播放列表」：把已选歌曲加入默认列表（播放列表）。
+  void _handleAddSelectedToPlayList() {
+    final list = _selected;
+    if (list.isEmpty) return;
+    addListMusics(ListIds.defaultList, list, settingState.setting['list.addMusicLocationType']).then<void>((_) {
+      if (mounted) _handleExitSelect();
+      toast(i18n.t('list_select_add_play_list_tip', {'num': list.length}));
+    }).catchError((_) => toast(i18n.t('list_edit_action_tip_add_failed')));
+  }
+
+  void _showMenu(Map<String, dynamic> musicInfo, int index, Rect? anchor, Widget? preview) {
+    _menuKey.currentState?.show(
+      OnlineListSelectInfo(musicInfo: musicInfo, selectedList: const []),
+      anchor: anchor,
+      preview: preview,
+    );
+  }
+
+  void _handleAddMusic(OnlineListSelectInfo info) {
+    if (info.selectedList.isNotEmpty) {
+      _multiAddKey.currentState?.show(MusicMultiAddSelectInfo(selectedList: info.selectedList, listId: '', isMove: false));
+    } else {
+      _addKey.currentState?.show(MusicAddSelectInfo(musicInfo: info.musicInfo, listId: '', isMove: false));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 返回键 / 返回手势：多选中先退出多选。用 PopScope 而不是全局返回处理：歌单详情是推入的页面，
+    // 全局处理排在导航之后，返回会直接关掉页面
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleExitSelect();
+      },
+      child: ClipRect(
+        child: Stack(children: [
+          Positioned.fill(
+            child: StatusbarHeightBuilder(builder: (context, statusBarHeight) {
+              final topInset = widget.underStatusBar ? statusBarHeight : 0.0;
+              return Stack(children: [
+                Positioned.fill(
+                  child: OnlineListView(
+                    key: _listKey,
+                    onShowMenu: _showMenu,
+                    onMuiltSelectMode: _handleMultiSelect,
+                    onSelectAll: (isAll) => _barKey.currentState?.setIsSelectAll(isAll),
+                    onSelectionChanged: (count) => _selectedCount.value = count,
+                    onRefresh: widget.onRefresh,
+                    onLoadMore: widget.onLoadMore,
+                    onPlayList: widget.onPlayList,
+                    progressViewOffset: widget.progressViewOffset,
+                    listHeader: widget.listHeader,
+                    checkHomePagerIdle: widget.checkHomePagerIdle,
+                    rowType: widget.rowType,
+                    showRank: widget.showRank,
+                    showInterval: widget.showInterval,
+                    selectBarTopInset: topInset,
+                  ),
+                ),
+                MultipleModeBar(
+                  key: _barKey,
+                  selectedCount: _selectedCount,
+                  onSelectAll: (isAll) => _listKey.currentState?.selectAll(isAll),
+                  onExitSelectMode: _handleExitSelect,
+                  topInset: topInset,
+                ),
+              ]);
+            }),
+          ),
+          MusicAddModal(key: _addKey, onAdded: _handleExitSelect),
+          MusicMultiAddModal(key: _multiAddKey, onAdded: _handleExitSelect),
+          OnlineListMenu(
+            key: _menuKey,
+            onPlayLater: (info) => handlePlayLater(info.musicInfo, info.selectedList, _handleExitSelect),
+            onCopyName: (info) => handleShare(info.musicInfo),
+            onAdd: _handleAddMusic,
+            onToggleSource: (info) => _toggleKey.currentState?.show(info.musicInfo),
+            onMusicSourceDetail: (info) => handleShowMusicComment(info.musicInfo),
+            onRemoveCache: (info) => clearMusicUrl(info.musicInfo),
+            onDislikeMusic: (info) => handleDislikeMusic(info.musicInfo),
+            onSelect: (info) => _listKey.currentState?.enterSelectMode(info.musicInfo),
+          ),
+          // 在线歌单不属于用户，换源不改动列表：选中其他源的版本后添加到我的列表或直接播放。
+          MusicToggleSheet(
+            key: _toggleKey,
+            actions: [
+              MusicToggleAction(
+                label: context.t('music_toggle__add'),
+                onPress: (picked) async {
+                  _addKey.currentState?.show(MusicAddSelectInfo(musicInfo: picked, listId: '', isMove: false));
+                  return true;
+                },
+              ),
+              MusicToggleAction(
+                label: context.t('music_toggle__play'),
+                primary: true,
+                onPress: (picked) async {
+                  handlePlay(picked);
+                  return true;
+                },
+              ),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+}

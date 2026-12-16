@@ -1,0 +1,259 @@
+Muselo Flutter source and Android dependency attribution
+
+Application port based on lx-music-mobile by lyswhut and contributors.
+Upstream: https://github.com/lyswhut/lx-music-mobile
+Audited source revision: 0669d1b6d419967822ff52ec06e50b9613bfd136
+Upstream LICENSE is the Apache 2.0 text included byte-for-byte in quickjs-wrapper.txt.
+The port attribution and upstream agreement remain visible in the About/license screens.
+
+This inventory names resolved release runtime components; shrinking may remove some code.
+License labels below come from the component POM or its cached parent POM.
+Flutter/Dart bundled notices are in assets/flutter_assets/NOTICES.Z.
+Apache 2.0 full text is also supplied in quickjs-wrapper.txt; component-specific notices remain separate.
+Source-derived MIT/LGPL notices are listed in manifest.json.
+
+androidx.activity:activity:1.8.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.annotation:annotation-experimental:1.4.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.annotation:annotation-jvm:1.9.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.appcompat:appcompat-resources:1.6.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.appcompat:appcompat:1.6.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.arch.core:core-common:2.2.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.arch.core:core-runtime:2.2.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.browser:browser:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.collection:collection-jvm:1.4.2
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.concurrent:concurrent-futures:1.1.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.coordinatorlayout:coordinatorlayout:1.1.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.core:core-ktx:1.16.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.core:core-viewtree:1.0.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.core:core:1.16.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.cursoradapter:cursoradapter:1.0.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.customview:customview:1.0.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.documentfile:documentfile:1.1.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.drawerlayout:drawerlayout:1.0.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.emoji2:emoji2-views-helper:1.2.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.emoji2:emoji2:1.2.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.exifinterface:exifinterface:1.3.6
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.fragment:fragment:1.7.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.interpolator:interpolator:1.0.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-common-java8:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-common-jvm:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-livedata-core-ktx:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-livedata-core:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-livedata:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-process:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-runtime-android:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-viewmodel-android:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.lifecycle:lifecycle-viewmodel:2.8.7
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.loader:loader:1.0.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-common:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-container:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-database:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-datasource:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-decoder:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-exoplayer-dash:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-exoplayer-hls:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-exoplayer-smoothstreaming:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-exoplayer:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media3:media3-extractor:1.8.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.media:media:1.7.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.profileinstaller:profileinstaller:1.3.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.resourceinspection:resourceinspection-annotation:1.0.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.savedstate:savedstate:1.2.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.startup:startup-runtime:1.1.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.tracing:tracing:1.2.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.vectordrawable:vectordrawable-animated:1.1.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.vectordrawable:vectordrawable:1.1.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.versionedparcelable:versionedparcelable:1.1.1
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.viewpager:viewpager:1.0.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.window.extensions.core:core:1.0.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.window:window-java:1.2.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+androidx.window:window:1.2.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+com.getkeepsafe.relinker:relinker:1.4.5
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+com.github.albfernandez:juniversalchardet:2.5.0
+  Mozilla Public License Version 1.1: https://www.mozilla.org/en-US/MPL/1.1/
+  GENERAL PUBLIC LICENSE, version 3 (GPL-3.0): http://www.gnu.org/licenses/gpl.txt
+  GNU LESSER GENERAL PUBLIC LICENSE, version 3 (LGPL-3.0): http://www.gnu.org/licenses/lgpl.txt
+
+com.google.guava:failureaccess:1.0.2
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+com.google.guava:guava:33.3.1-android
+  Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+com.squareup.okhttp3:okhttp-urlconnection:4.9.2
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+com.squareup.okhttp3:okhttp:4.9.2
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+com.squareup.okio:okio:2.9.0
+  The Apache Software License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+commons-io:commons-io:2.20.0
+  Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+io.flutter:arm64_v8a_release:1.0.0-ef0cd000916d64fa0c5d09cc809fa7ad244a5767
+  Flutter BSD-3-Clause and engine bundled notices: https://github.com/flutter/engine
+
+io.flutter:armeabi_v7a_release:1.0.0-ef0cd000916d64fa0c5d09cc809fa7ad244a5767
+  Flutter BSD-3-Clause and engine bundled notices: https://github.com/flutter/engine
+
+io.flutter:flutter_embedding_release:1.0.0-ef0cd000916d64fa0c5d09cc809fa7ad244a5767
+  Flutter BSD-3-Clause and engine bundled notices: https://github.com/flutter/engine
+
+io.flutter:x86_64_release:1.0.0-ef0cd000916d64fa0c5d09cc809fa7ad244a5767
+  Flutter BSD-3-Clause and engine bundled notices: https://github.com/flutter/engine
+
+org.apache.tika:tika-core:3.2.3
+  Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.20
+  The Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.20
+  The Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+org.jetbrains.kotlin:kotlin-stdlib:2.1.0
+  The Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3
+  The Apache Software License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3
+  The Apache Software License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+org.jetbrains:annotations:23.0.0
+  The Apache Software License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+org.jspecify:jspecify:1.0.0
+  The Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+org.slf4j:slf4j-api:2.0.17
+  MIT: https://opensource.org/license/mit
+
+wang.harlon.quickjs:wrapper-android:2.4.0
+  The Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+
+wang.harlon.quickjs:wrapper-java:2.4.0
+  The Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0.txt
+

@@ -1,0 +1,68 @@
+import 'package:flutter/widgets.dart';
+
+import '../../../../theme/theme.dart';
+import '../../../../utils/locale_date.dart';
+import '../../../../utils/pixel_ratio.dart';
+import '../../button.dart';
+import '../../icon.dart';
+import '../../text.dart';
+import '../../../../theme/tokens/tokens.dart';
+
+class PathItem {
+  final String name;
+  final String path;
+  final bool isDir;
+  final DateTime? mtime;
+  final String? desc;
+  final String? sizeText;
+  final bool disabled;
+  const PathItem({required this.name, required this.path, required this.isDir, this.mtime, this.desc, this.sizeText, this.disabled = false});
+}
+
+class ChoosePathListItem extends StatelessWidget {
+  final PathItem item;
+  final void Function(PathItem item) onPress;
+
+  /// 0..1
+  final double rowWidth;
+  const ChoosePathListItem({super.key, required this.item, required this.onPress, this.rowWidth = 1});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final descText = item.mtime != null ? localeDateString(item.mtime!) : (item.desc ?? '');
+    final info = Expanded(
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: scaleSizeH(10)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          MuseloText(item.name),
+          Padding(padding: EdgeInsets.only(top: scaleSizeH(2)), child: MuseloText(descText, size: MuseloType.ptCaption, color: theme.tokens.labelSecondary, numberOfLines: 1)),
+        ]),
+      ),
+    );
+    final sizeText = Padding(
+      padding: EdgeInsets.only(bottom: scaleSizeH(10)),
+      child: MuseloText(item.sizeText ?? '', size: MuseloType.ptCaption, color: theme.tokens.labelSecondary),
+    );
+    final bottomSize = Column(mainAxisAlignment: MainAxisAlignment.end, children: [sizeText]);
+    final row = Padding(
+      padding: EdgeInsets.symmetric(horizontal: scaleSizeW(10)),
+      child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        info,
+        if (item.disabled)
+          if (item.isDir) const SizedBox.shrink() else bottomSize
+        else if (item.isDir)
+          MuseloIcon('chevron-right', color: theme.tokens.labelTertiary, size: 18)
+        else
+          bottomSize,
+      ])),
+    );
+    return FractionallySizedBox(
+      widthFactor: rowWidth,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: scaleSizeW(10)),
+        child: item.disabled ? Opacity(opacity: 0.3, child: row) : MuseloTouchableOpacity(onPress: () => onPress(item), child: row),
+      ),
+    );
+  }
+}

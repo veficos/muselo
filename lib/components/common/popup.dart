@@ -1,0 +1,108 @@
+import '../../utils/system_bar_insets.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../store/common/hook.dart';
+import '../../theme/theme.dart';
+import '../../utils/pixel_ratio.dart';
+import '../glass/glass.dart';
+import '../ios/ios_sheet.dart';
+import '../ios/ios_theme.dart';
+import 'modal.dart';
+import '../../theme/tokens/tokens.dart';
+
+class MuseloPopup extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onHide;
+  final bool keyHide;
+  final bool bgHide;
+  final bool closeBtn;
+  final String position;
+  final String title;
+
+  /// 底部/顶部 sheet 的最大宽度；横屏或大屏时居中，不铺满整个宽度。
+  final double? maxWidth;
+
+  /// 玻璃着色量；内容密集的 sheet 用更厚的材质（接近 iOS 的 thick material），避免底下内容透出干扰阅读。
+  final double tintAmount;
+  const MuseloPopup({
+    super.key,
+    required this.child,
+    this.onHide,
+    this.keyHide = true,
+    this.bgHide = true,
+    this.closeBtn = true,
+    this.position = 'bottom',
+    this.title = '',
+    this.maxWidth,
+    this.tintAmount = GlassPanel.tintAmount,
+  });
+
+  @override
+  State<MuseloPopup> createState() => MuseloPopupState();
+}
+
+class MuseloPopupState extends State<MuseloPopup> {
+  final _modalKey = GlobalKey<MuseloModalState>();
+
+  void setVisible(bool visible) => _modalKey.currentState?.setVisible(visible);
+
+  @override
+  Widget build(BuildContext context) {
+    return MuseloModal(
+      key: _modalKey,
+      onHide: widget.onHide,
+      keyHide: widget.keyHide,
+      bgHide: widget.bgHide,
+      bgColor: context.theme.tokens.sheetScrim,
+      child: StatusbarHeightBuilder(builder: (context, statusBarHeight) {
+        final mq = MediaQuery.of(context);
+        final size = mq.size;
+        final isVertical = widget.position == 'top' || widget.position == 'bottom';
+        final header = IosSheetHeader(title: widget.title, onClose: widget.closeBtn ? () => setVisible(false) : null);
+        final grabber = widget.position == 'bottom' ? const IosGrabber() : null;
+        final content = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IosSheetDrag.handle(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [if (grabber != null) grabber, header])),
+            Flexible(child: widget.child),
+            SizedBox(height: scaleSizeH(8)),
+          ],
+        );
+        final gap = scaleSizeW(8);
+        var panelWidth = size.width - gap * 2;
+        final maxWidth = widget.maxWidth;
+        if (maxWidth != null && panelWidth > maxWidth) panelWidth = maxWidth;
+        final panel = Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: gap,
+            end: gap,
+            bottom: gap,
+            top: widget.position == 'bottom' ? gap : statusBarHeight + gap,
+          ),
+          child: MuseloStopTap(
+            child: ConstrainedBox(
+              constraints: isVertical
+                  ? BoxConstraints(minWidth: panelWidth, maxWidth: panelWidth, maxHeight: size.height * 0.78, minHeight: size.height * 0.2)
+                  : BoxConstraints(minWidth: size.width * 0.45, maxWidth: size.width * 0.78),
+              child: GlassSurface(
+                radius: IosMetrics.sheetRadius,
+                tintAmount: widget.tintAmount,
+                ownLayer: true,
+                child: isVertical ? content : IntrinsicWidth(child: content),
+              ),
+            ),
+          ),
+        );
+        final bottomPanel = SafeArea(top: false, minimum: EdgeInsets.only(bottom: scaleSizeH(2)), child: panel);
+        final aligned = switch (widget.position) {
+          'top' => Align(alignment: Alignment.topCenter, child: panel),
+          'left' => Align(alignment: Alignment.centerLeft, child: SizedBox(height: double.infinity, child: panel)),
+          'right' => Align(alignment: Alignment.centerRight, child: SizedBox(height: double.infinity, child: panel)),
+          _ => Align(alignment: Alignment.bottomCenter, child: IosSheetRise(child: IosSheetDrag(onDismiss: widget.bgHide ? () => setVisible(false) : null, child: bottomPanel))),
+        };
+        return Padding(padding: EdgeInsets.only(bottom: keyboardOverlap(context)), child: aligned);
+      }),
+    );
+  }
+}

@@ -1,0 +1,11 @@
+import 'package:flutter/widgets.dart';
+
+import '../../../../components/common/text.dart';
+import '../../../../store/player/hook.dart';
+import '../../../../theme/tokens/tokens.dart';
+
+class Status extends StatelessWidget {
+  const Status({super.key});
+  @override
+  Widget build(BuildContext context) => StatusTextBuilder(builder: (context, statusText) => MuseloText(statusText, numberOfLines: 1, size: MuseloType.ptLabel));
+}

@@ -1,0 +1,647 @@
+import '../components/common/view_measurement.dart';
+import '../utils/system_bar_insets.dart';
+import 'dart:async';
+import 'package:flutter/services.dart' show SystemNavigator;
+
+import 'package:flutter/cupertino.dart' show CupertinoRouteTransitionMixin;
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform, TargetPlatform;
+import '../utils/native_modules/app_state.dart';
+
+import '../core/common.dart' show removeComponentId;
+import '../components/ios/ios_theme.dart';
+import '../theme/theme.dart';
+import 'navigator_key.dart';
+import 'register_screens.dart';
+import 'screen_names.dart';
+import '../utils/frame.dart';
+import '../event/microtasks.dart' show reportEventError;
+import '../utils/legacy_error.dart';
+
+export 'navigator_key.dart';
+export 'screen_names.dart';
+
+int _idCounter = 0;
+String? _stackId;
+String _genId(String name) => '${name}_${++_idCounter}';
+
+final Map<String, Route<dynamic>> _routes = {};
+final Map<String, List<void Function()>> _dismissHandlers = {};
+final Map<String, List<void Function()>> _appearHandlers = {};
+final Map<String, void Function()> _pendingAppear = {};
+
+String? _idOf(Route<dynamic>? route) {
+  final args = route?.settings.arguments;
+  return args is _RouteArgs ? args.componentId : null;
+}
+
+class _RouteArgs {
+  final String componentId;
+  final String? stackId;
+  _RouteArgs(this.componentId) : stackId = _stackId;
+}
+
+void _emit(Map<String, List<void Function()>> map, String? id) {
+  if (id == null) return;
+  final list = map[id];
+  if (list == null) return;
+  for (final h in [...list]) {
+    h();
+  }
+}
+
+void _scheduleAppear(Route<dynamic>? route, {Route<dynamic>? exiting}) {
+  final id = _idOf(route);
+  if (id == null || route == null) return;
+  _pendingAppear.remove(id)?.call();
+  final transition = exiting ?? route;
+  final animation = transition is TransitionRoute<dynamic>
+      ? transition.animation
+      : null;
+  final target = exiting == null
+      ? AnimationStatus.completed
+      : AnimationStatus.dismissed;
+  bool finished() =>
+      animation == null ||
+      (animation.status == target &&
+          !(transition is ModalRoute<dynamic> && transition.offstage));
+  var cancelled = false;
+  late final void Function(AnimationStatus) listener;
+  void cancel() {
+    cancelled = true;
+    animation?.removeStatusListener(listener);
+  }
+
+  void deliver() {
+    animation?.removeStatusListener(listener);
+    requestLayoutFrame(() {
+      if (cancelled) return;
+      _pendingAppear.remove(id);
+      if (route.isActive && route.isCurrent) _emit(_appearHandlers, id);
+    });
+  }
+
+  listener = (status) {
+    if (status == target && finished()) deliver();
+  };
+  _pendingAppear[id] = cancel;
+  requestLayoutFrame(() {
+    if (cancelled) return;
+    if (finished()) {
+      deliver();
+    } else {
+      animation?.addStatusListener(listener);
+    }
+  });
+}
+
+void _handleRemoved(Route<dynamic> route) {
+  final id = _idOf(route);
+  if (id == null) return;
+  _pendingAppear.remove(id)?.call();
+  _routes.remove(id);
+  _appearHandlers.remove(id);
+}
+
+/// 挂到 MaterialApp.navigatorObservers
+class MuseloNavigatorObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _scheduleAppear(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _handleRemoved(route);
+    final id = _idOf(route);
+    if (id != null) {
+      if (route is TransitionRoute<dynamic>) {
+        unawaited(route.completed.then((_) => removeComponentId(id)));
+      } else {
+        removeComponentId(id);
+      }
+    }
+    if (route is PageRoute) _scheduleAppear(previousRoute, exiting: route);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _handleRemoved(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (oldRoute != null) _handleRemoved(oldRoute);
+    _scheduleAppear(newRoute);
+  }
+}
+
+final museloNavigatorObserver = MuseloNavigatorObserver();
+
+NavigatorState? get _nav => navigatorKey.currentState;
+
+Widget _buildScreen(String name, String id, Map<String, dynamic> props) {
+  final builder = screens[name];
+  if (builder == null) throw Exception('Screen not registered: $name');
+  return ViewMeasurementRoot(child: builder(id, props));
+}
+
+/// 页面根：以 c-content-background 填底的 Material 提供 DefaultTextStyle，避免 Text 显示“黄色双下划线”的调试样式。
+/// 原版仅状态栏 drawBehind，导航栏为实色（c-content-background），内容不延伸到导航栏下方。
+/// Muselo：页面背景延伸到导航栏下方（edge-to-edge），底部 SafeArea 移到 PageContent
+/// 的背景之上；首页由底部玻璃胶囊自行避让（见 HomeChromeInset）。
+Widget _screenRoot(BuildContext context, Widget child) => Material(
+  type: MaterialType.canvas,
+  color: context.theme.color('c-content-background'),
+  child: child,
+);
+
+/// iOS 页面路由：左右视差转场 + 从左边缘滑动返回（CupertinoRouteTransitionMixin
+/// 同时提供两者，返回手势由它内部的 back gesture detector 处理）。
+///
+/// [modal] 为 true 时按 iOS 的「全屏模态」呈现：从下往上推入，底层页面不做视差，
+/// 并且不启用边缘返回手势——播放详情、首次启动的音乐仓库引导用它。
+class _IosPageRoute<T> extends PageRoute<T>
+    with CupertinoRouteTransitionMixin<T> {
+  _IosPageRoute({
+    required String name,
+    required this.id,
+    required this.props,
+    required this.duration,
+    bool modal = false,
+  }) : super(
+         settings: RouteSettings(name: name, arguments: _RouteArgs(id)),
+         fullscreenDialog: modal,
+       );
+
+  final String id;
+  final Map<String, dynamic> props;
+  final Duration duration;
+
+  @override
+  Duration get transitionDuration => duration;
+
+  @override
+  Duration get reverseTransitionDuration => duration;
+
+  @override
+  String? get title => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Widget buildContent(BuildContext context) =>
+      _screenRoot(context, _buildScreen(settings.name!, id, props));
+}
+
+/// 普通页面路由（iOS：右侧推入 + 边缘返回）。
+Route<T> _pageRoute<T>(
+  String name,
+  String id,
+  Map<String, dynamic> props, {
+  Duration? duration,
+  bool modal = false,
+}) {
+  return _IosPageRoute<T>(
+    name: name,
+    id: id,
+    props: props,
+    duration: duration ?? IosMotion.page,
+    modal: modal,
+  );
+}
+
+/// Overlays (version / sync-mode modals) live above the root stack and survive
+/// root replacement.
+class NavigationOverlayEntry {
+  final String componentId;
+  final String name;
+  const NavigationOverlayEntry(this.componentId, this.name);
+}
+
+final _activityViewRevision = ValueNotifier<int>(0);
+ValueListenable<int> get activityViewRevision => _activityViewRevision;
+int _mountedActivityViewRevision = 0;
+
+/// Retire the old owner's UI on destruction or transfer to a new Activity.
+void destroyActivityViews(int generation) {
+  if (generation <= _activityViewRevision.value) return;
+  for (final cancel in List<void Function()>.of(_pendingAppear.values)) {
+    cancel();
+  }
+  _pendingAppear.clear();
+  final destroyedIds = {
+    ..._routes.keys,
+    for (final overlay in _overlays.value) overlay.componentId,
+  };
+  for (final id in destroyedIds) {
+    _appearHandlers.remove(id);
+    _dismissHandlers.remove(id);
+  }
+  _routes.clear();
+  _stackId = null;
+  _overlays.value = const [];
+  retireNavigatorKey();
+  _activityViewRevision.value = generation;
+}
+
+/// The whole replacement MaterialApp tree has completed layout.
+void activityViewsMounted(int revision) {
+  if (revision == activityViewRevision.value)
+    _mountedActivityViewRevision = revision;
+}
+
+final _overlays = ValueNotifier<List<NavigationOverlayEntry>>(const []);
+ValueListenable<List<NavigationOverlayEntry>> get navigationOverlays =>
+    _overlays;
+
+class NavigationOverlayHost extends StatefulWidget {
+  final Widget child;
+  const NavigationOverlayHost({super.key, required this.child});
+  @override
+  State<NavigationOverlayHost> createState() => _NavigationOverlayHostState();
+}
+
+class _NavigationOverlayHostState extends State<NavigationOverlayHost> {
+  @override
+  void dispose() {
+    _overlays.value = const [];
+    super.dispose();
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => ValueListenableBuilder<List<NavigationOverlayEntry>>(
+    valueListenable: navigationOverlays,
+    builder: (context, entries, child) => Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        for (final entry in entries)
+          Positioned.fill(
+            key: ValueKey(entry.componentId),
+            child: Padding(
+              padding: systemBarOverlayInsets(context),
+              child: Material(
+                type: MaterialType.transparency,
+                child: _buildScreen(entry.name, entry.componentId, const {}),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+void _showOverlay(String name, String id) {
+  if (_nav == null) return;
+  _overlays.value = List.unmodifiable([
+    ..._overlays.value,
+    NavigationOverlayEntry(id, name),
+  ]);
+  requestLayoutFrame(() {
+    if (!_overlays.value.any((entry) => entry.componentId == id)) return;
+    _emit(_appearHandlers, id);
+  });
+}
+
+List<Route<dynamic>> get _activePages => _routes.values.where((route) {
+  final args = route.settings.arguments;
+  return route.isActive && args is _RouteArgs && args.stackId == _stackId;
+}).toList();
+
+/// 当前根栈 id；首页推入前为 null。
+String? get currentStackId => _stackId;
+
+bool _hasStack(String? source) {
+  if (_overlays.value.any((entry) => entry.componentId == source)) return false;
+  final route = _routes[source];
+  if ((source != null && source == _stackId) ||
+      (route != null && _activePages.contains(route)))
+    return true;
+  throw LegacyError('Failed to execute stack command. Stack $source not found.');
+}
+
+Future<String> _pushOnStack(String? source, Route<void> route) async {
+  if (!_hasStack(source)) return Completer<String>().future;
+  unawaited(_push(route));
+  final transition = route as TransitionRoute<void>;
+  final animation = transition.animation;
+  if (animation != null && animation.status != AnimationStatus.completed) {
+    final ready = Completer<void>();
+    late AnimationStatusListener listener;
+    listener = (status) {
+      if (status != AnimationStatus.completed &&
+          status != AnimationStatus.dismissed)
+        return;
+      animation.removeStatusListener(listener);
+      ready.complete();
+    };
+    animation.addStatusListener(listener);
+    await ready.future;
+  }
+  return _idOf(route)!;
+}
+
+Future<T?> _push<T>(Route<T> route) {
+  final nav = _nav;
+  if (nav == null) return Future.value(null);
+  final id = _idOf(route);
+  if (id != null) _routes[id] = route;
+  return nav.push(route);
+}
+
+/// 设置根页面为 Home（对应 Navigation.setRoot）
+Future<String> pushHomeScreen() async {
+  final nav = _nav;
+  if (nav == null) throw Exception('Navigator not ready');
+  _stackId = _genId('stack');
+  final id = _genId(homeScreen);
+  final route = PageRouteBuilder<void>(
+    settings: RouteSettings(
+      name: homeScreen,
+      arguments: _RouteArgs(id),
+    ),
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (context, a, s) =>
+        _screenRoot(context, _buildScreen(homeScreen, id, const {})),
+  );
+  _routes[id] = route;
+  unawaited(nav.pushAndRemoveUntil(route, (_) => false));
+  return _stackId!;
+}
+
+/// 播放详情页。iOS：作为全屏模态从底部推入（对应 Apple Music 的 Now Playing），
+/// 封面仍是 Hero 共享元素（tag 'playDetail_pic'）；skipAnimation 无动画。
+void pushPlayDetailScreen([String? componentId, bool skipAnimation = false]) {
+  requestAnimationFrame(() {
+    final id = _genId(playDetailScreen);
+    unawaited(
+      _pushOnStack(
+        componentId,
+        _pageRoute<void>(
+          playDetailScreen,
+          id,
+          const {},
+          modal: true,
+          duration: skipAnimation ? Duration.zero : IosMotion.page,
+        ),
+      ),
+    );
+  });
+}
+
+/// 歌单详情页（iOS：右侧推入 + 边缘返回）。info：歌单信息 Map（Muselo ListInfoItem：id/name/source/img/desc/author/play_count...）
+/// 共享元素 Hero tag：'songlistDetail_pic_from_${info['id']}'
+void pushSonglistDetailScreen(String? componentId, Map<String, dynamic> info) {
+  requestAnimationFrame(() {
+    final id = _genId(songlistDetailScreen);
+    unawaited(
+      _pushOnStack(
+        componentId,
+        _pageRoute<void>(songlistDetailScreen, id, {'info': info}),
+      ),
+    );
+  });
+}
+
+/// 评论页。musicInfo 可选（默认由 Comment 屏幕读取 playerState.playMusicInfo）
+void pushCommentScreen([String? componentId, Map<String, dynamic>? musicInfo]) {
+  requestAnimationFrame(() {
+    final id = _genId(commentScreen);
+    unawaited(
+      _pushOnStack(
+        componentId,
+        _pageRoute<void>(commentScreen, id, {'musicInfo': musicInfo}),
+      ),
+    );
+  });
+}
+
+/// Muselo：从任意列表（首页、歌单详情、搜索结果…）打开指定歌曲的评论页。
+/// 以根栈为来源推入，不依赖调用方所在页面的 componentId。
+void pushCommentScreenFor(Map<String, dynamic> musicInfo) {
+  final stack = _stackId;
+  if (stack == null) return;
+  pushCommentScreen(stack, musicInfo);
+}
+
+/// 在 [componentId] 所在栈上推入一个页面；栈不存在时什么也不做。返回的 Future 在页面出栈后完成。
+Future<void> _pushPage(String? componentId, String name, [Map<String, dynamic> props = const {}, bool modal = false]) {
+  if (!_hasStack(componentId)) return Future.value();
+  final id = _genId(name);
+  return _push<void>(_pageRoute<void>(name, id, props, modal: modal)).then((_) {});
+}
+
+/// 自定义源导入页（iOS：右侧推入 + 边缘返回）。
+/// 返回的 Future 在页面出栈后完成，调用方可据此恢复自己的界面。
+Future<void> pushUserApiImportScreen([String? componentId]) => _pushPage(componentId, userApiImportScreen);
+
+Future<void> pushUserApiDocScreen([String? componentId]) => _pushPage(componentId, userApiDocScreen);
+
+/// 主题设置页：[dark] 表示按深色一侧渲染与预览。
+Future<void> pushThemeConfigScreen(String? componentId, String themeId, bool dark) =>
+    _pushPage(componentId, themeConfigScreen, {'themeId': themeId, 'dark': dark});
+
+/// 主题脚本代码查看页。
+Future<void> pushThemeScriptViewScreen(String? componentId, String themeId) =>
+    _pushPage(componentId, themeScriptViewScreen, {'themeId': themeId});
+
+/// 音乐源脚本代码查看页。
+Future<void> pushUserApiScriptViewScreen(String? componentId, String apiId) =>
+    _pushPage(componentId, userApiScriptViewScreen, {'apiId': apiId});
+
+Future<void> pushThemeManageScreen([String? componentId]) => _pushPage(componentId, themeManageScreen);
+
+/// 「查看日志」页。
+Future<void> pushLogViewerScreen([String? componentId]) => _pushPage(componentId, logViewerScreen);
+
+/// 「许可协议」页。
+Future<void> pushLicenseScreen([String? componentId]) => _pushPage(componentId, licenseScreen);
+
+Future<void> pushThemeScriptDocScreen([String? componentId]) => _pushPage(componentId, themeScriptDocScreen);
+
+/// 首次启动的音乐仓库引导：全屏模态从底部推入，不启用边缘返回。
+Future<void> pushMusicRepoGuideScreen([String? componentId]) => _pushPage(componentId, musicRepoGuideScreen, const {}, true);
+
+/// 关闭指定覆盖层。页面 ID 不属于覆盖层登记表。
+Future<String> dismissOverlay(String compId) async {
+  if (!_overlays.value.any((entry) => entry.componentId == compId)) {
+    throw LegacyError(
+      'Could not dismiss Overlay. Overlay with id $compId was not found.',
+    );
+  }
+  _overlays.value = List.unmodifiable(
+    _overlays.value.where((entry) => entry.componentId != compId),
+  );
+  _appearHandlers.remove(compId);
+  return compId;
+}
+
+/// Explicit default-back request (bypasses hardware-back subscriptions): pop an
+/// app stack page, or request the platform default back action at its root.
+/// Overlays are outside that stack and must not consume this request.
+Future<void> invokeDefaultBackPressHandler() async {
+  if (_activePages.length > 1) {
+    await _popStackTop();
+    return;
+  }
+  await SystemNavigator.pop();
+}
+
+Future<String> _popStackTop() async {
+  final pages = _activePages;
+  if (pages.length < 2) throw const LegacyError('Nothing to pop');
+  final route = pages.last;
+  final id = _idOf(route)!;
+  route.navigator!.pop();
+  if (route is TransitionRoute<dynamic>) await route.completed;
+  return id;
+}
+
+/// componentId 定位所属栈，然后弹出栈顶。
+Future<String> pop([String? compId]) async {
+  if (!_hasStack(compId)) return Completer<String>().future;
+  return _popStackTop();
+}
+
+String? _versionModalId;
+void showVersionModal() {
+  final id = _versionModalId = _genId(versionModal);
+  _showOverlay(versionModal, id);
+}
+
+/// 关闭版本弹窗（core/version.dart hideModal 调用）
+void dismissVersionModal() {
+  final id = _versionModalId;
+  if (id == null) return;
+  _versionModalId = null;
+  unawaited(dismissOverlay(id));
+}
+
+void showSyncModeModal() {
+  final id = _genId(syncModeModal);
+  _showOverlay(syncModeModal, id);
+}
+
+/// 订阅原版独立的 ModalDismissed；普通页面和 showOverlay 的移除不触发。
+/// 当前应用没有 showModal 入口，不从 NavigatorObserver 合成该原生事件。
+void Function() onModalDismissed(String id, void Function() handler) {
+  (_dismissHandlers[id] ??= []).add(handler);
+  return () => _dismissHandlers[id]?.remove(handler);
+}
+
+/// 对应 useNavigationComponentDidAppear：页面显示（push 完成 / 上层页面关闭）时回调
+void Function() onNavigationComponentDidAppear(
+  String componentId,
+  void Function() callback,
+) {
+  (_appearHandlers[componentId] ??= []).add(callback);
+  return () => _appearHandlers[componentId]?.remove(callback);
+}
+
+bool _launched = false;
+final List<void Function()> _launchHandlers = [];
+
+class _LaunchDelivery {
+  final void Function() callback;
+  final Zone zone;
+  bool ready = false;
+  _LaunchDelivery(this.callback) : zone = Zone.current;
+}
+
+final List<_LaunchDelivery> _pendingLaunchDeliveries = [];
+bool _launchFramePending = false;
+
+void _deliverLaunchCallback(_LaunchDelivery delivery) {
+  delivery.ready = true;
+  if (_pendingLaunchDeliveries.isEmpty ||
+      !identical(_pendingLaunchDeliveries.first, delivery))
+    return;
+  if (_mountedActivityViewRevision != activityViewRevision.value) {
+    if (!_launchFramePending) {
+      _launchFramePending = true;
+      requestLayoutFrame(() {
+        _launchFramePending = false;
+        delivery.zone.scheduleMicrotask(() => _deliverLaunchCallback(delivery));
+      });
+    }
+    return;
+  }
+  _pendingLaunchDeliveries.removeAt(0);
+  try {
+    delivery.callback();
+  } catch (error, stack) {
+    reportEventError(error, stack);
+  } finally {
+    if (_pendingLaunchDeliveries.isNotEmpty) {
+      final next = _pendingLaunchDeliveries.first;
+      if (next.ready) {
+        next.zone.scheduleMicrotask(() => _deliverLaunchCallback(next));
+      }
+    }
+  }
+}
+
+void _queueLaunchCallback(void Function() callback) {
+  final delivery = _LaunchDelivery(callback);
+  _pendingLaunchDeliveries.add(delivery);
+  scheduleMicrotask(() => _deliverLaunchCallback(delivery));
+}
+
+/// MaterialApp 首帧渲染后调用（对应 registerAppLaunchedListener）
+void listenLaunchEvent({NativeAppState? appState}) {
+  requestLayoutFrame(() {
+    void launch() {
+      _launched = true;
+      _queueLaunchCallback(() {
+        for (var index = 0; index < _launchHandlers.length; index++) {
+          _launchHandlers[index]();
+        }
+      });
+    }
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      (appState ?? nativeAppState).onActivityLaunch(launch);
+    } else {
+      launch();
+    }
+  });
+}
+
+void onAppLaunched(void Function() handler) {
+  _launchHandlers.add(handler);
+  if (_launched) _queueLaunchCallback(handler);
+}
+
+/// 对应 navigation/index.ts init
+void init(FutureOr<void> Function() callback) {
+  registerScreens();
+  onAppLaunched(() {
+    // ignore: avoid_print
+    print('Register app launched listener');
+    callback();
+  });
+}
+
+/// 下载列表（收藏页右上角）
+Future<void> pushDownloadsScreen(String? componentId) => _pushPage(componentId, downloadsScreen);
+
+/// 本地音乐歌曲列表：[folderPath] 为 null 时列出全部歌曲。
+Future<void> pushLocalMusicScreen(String? componentId, [String? folderPath]) =>
+    _pushPage(componentId, localMusicScreen, {'folderPath': ?folderPath});
+
+/// 网盘：添加网盘（选择网盘类型）
+Future<void> pushCloudAddScreen(String? componentId) => _pushPage(componentId, cloudAddScreen);
+
+/// 网盘：登录页（网页登录 / 扫码 / 服务器连接）
+Future<void> pushCloudLoginScreen(String? componentId, String providerId) =>
+    _pushPage(componentId, cloudLoginScreen, {'providerId': providerId});
+
+/// 网盘：浏览账号中的文件夹；[folderId] 为 null 时打开根目录
+Future<void> pushCloudBrowserScreen(String? componentId, String accountId, {String? folderId, String? folderName}) =>
+    _pushPage(componentId, cloudBrowserScreen, {'accountId': accountId, 'folderId': folderId, 'folderName': folderName});

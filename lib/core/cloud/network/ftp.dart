@@ -1,0 +1,281 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../models.dart';
+import 'share_client.dart';
+
+/// 只读 FTP 客户端（RFC 959、RFC 3659 的 MLSD/SIZE/REST、RFC 2428 的 EPSV）。
+/// 被动模式，二进制传输，文件名按 UTF-8。路径相对于登录后的初始目录。
+/// 每个 [FtpClient] 一条控制连接，命令串行执行；播放流单独建立客户端，读完或取消时直接断开。
+class FtpClient implements ShareClient {
+  FtpClient._(this._host, this._socket, this._timeout) {
+    _lines = StreamIterator(_socket.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()));
+  }
+
+  final String _host;
+  final Socket _socket;
+  final Duration _timeout;
+  late final StreamIterator<String> _lines;
+  Future<void> _queue = Future.value();
+  bool _closed = false;
+  bool? _mlsd;
+
+  static Future<FtpClient> connect({
+    required String host,
+    int port = 21,
+    String username = '',
+    String password = '',
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final Socket socket;
+    try {
+      socket = await Socket.connect(host, port, timeout: timeout);
+    } on SocketException catch (e) {
+      throw CloudException('FTP: ${e.osError?.message ?? e.message}');
+    }
+    final c = FtpClient._(host, socket, timeout);
+    try {
+      final hello = await c._reply();
+      if (hello.code != 220) throw CloudException('FTP: ${hello.text}');
+      final user = username.isEmpty ? 'anonymous' : username;
+      var r = await c._cmd('USER $user');
+      if (r.code == 331 || r.code == 332) r = await c._cmd('PASS ${username.isEmpty && password.isEmpty ? 'anonymous@' : password}');
+      if (r.code == 530) throw const CloudAuthExpired('FTP: login incorrect');
+      if (r.code != 230 && r.code != 202) throw CloudException('FTP: ${r.text}');
+      final feat = await c._cmd('FEAT');
+      c._mlsd = feat.code == 211 && feat.lines.any((l) => l.trim().toUpperCase().startsWith('MLST'));
+      if (feat.code == 211 && feat.lines.any((l) => l.trim().toUpperCase() == 'UTF8')) await c._cmd('OPTS UTF8 ON');
+      final t = await c._cmd('TYPE I');
+      if (t.code != 200) throw CloudException('FTP: ${t.text}');
+      return c;
+    } catch (_) {
+      await c.close();
+      rethrow;
+    }
+  }
+
+  /// 读取一条（可能多行的）应答
+  Future<_Reply> _reply() async {
+    final lines = <String>[];
+    String? code;
+    while (true) {
+      if (!await _lines.moveNext().timeout(_timeout, onTimeout: () => throw const CloudException('FTP: timeout'))) {
+        throw const CloudException('FTP: connection closed');
+      }
+      final line = _lines.current;
+      lines.add(line);
+      if (code == null) {
+        if (line.length < 3 || int.tryParse(line.substring(0, 3)) == null) continue;
+        code = line.substring(0, 3);
+        if (line.length == 3 || line[3] != '-') break;
+      } else if (line.startsWith('$code ') || line == code) {
+        break;
+      }
+    }
+    final last = lines.last;
+    return _Reply(int.parse(code), last.length > 4 ? last.substring(4) : '', lines);
+  }
+
+  Future<T> _locked<T>(Future<T> Function() action) {
+    if (_closed) return Future.error(const CloudException('FTP: closed'));
+    final next = _queue.then((_) => action());
+    _queue = next.then((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  Future<_Reply> _cmd(String command) {
+    _socket.write('$command\r\n');
+    return _reply();
+  }
+
+  /// 打开被动数据连接
+  Future<Socket> _data() async {
+    var r = await _cmd('EPSV');
+    int? port;
+    if (r.code == 229) {
+      final m = RegExp(r'\(([^\d\s])\1\1(\d+)\1\)').firstMatch(r.text);
+      if (m != null) port = int.parse(m.group(2)!);
+    }
+    if (port == null) {
+      r = await _cmd('PASV');
+      final m = RegExp(r'(\d+),(\d+),(\d+),(\d+),(\d+),(\d+)').firstMatch(r.text);
+      if (r.code != 227 || m == null) throw CloudException('FTP: ${r.text}');
+      // 不使用应答里的地址（NAT 后常是内网地址），只取端口
+      port = int.parse(m.group(5)!) * 256 + int.parse(m.group(6)!);
+    }
+    try {
+      return await Socket.connect(_host, port, timeout: _timeout);
+    } on SocketException catch (e) {
+      throw CloudException('FTP: ${e.osError?.message ?? e.message}');
+    }
+  }
+
+  Future<List<int>> _readAll(Socket data) async {
+    final out = BytesBuilder(copy: false);
+    await data.forEach(out.add).timeout(const Duration(minutes: 2));
+    return out.takeBytes();
+  }
+
+  static String _arg(String path) => path.isEmpty ? '.' : path;
+
+  @override
+  Future<List<ShareEntry>> list(String path) => _locked(() async {
+    final mlsd = _mlsd ?? false;
+    final data = await _data();
+    final r = await _cmd(mlsd ? 'MLSD ${_arg(path)}' : (path.isEmpty ? 'LIST -a' : 'LIST -a $path'));
+    if (r.code != 150 && r.code != 125) {
+      data.destroy();
+      if (r.code == 550) throw CloudException('FTP: ${r.text}');
+      throw CloudException('FTP: ${r.text}');
+    }
+    final bytes = await _readAll(data);
+    final done = await _reply();
+    if (done.code != 226 && done.code != 250) throw CloudException('FTP: ${done.text}');
+    final text = utf8.decode(bytes, allowMalformed: true);
+    final out = <ShareEntry>[];
+    for (final line in const LineSplitter().convert(text)) {
+      final e = mlsd ? parseMlsdLine(line) : parseListLine(line);
+      if (e == null || e.name == '.' || e.name == '..') continue;
+      out.add(e);
+    }
+    return out;
+  });
+
+  @override
+  Future<int> size(String path) => _locked(() async {
+    final r = await _cmd('SIZE $path');
+    if (r.code == 213) {
+      final n = int.tryParse(r.text.trim());
+      if (n != null) return n;
+    }
+    if (_mlsd ?? false) {
+      final m = await _cmd('MLST $path');
+      if (m.code == 250) {
+        for (final l in m.lines.skip(1)) {
+          final e = parseMlsdLine(l.trimLeft());
+          if (e != null && !e.isDir) return e.size;
+        }
+      }
+    }
+    throw CloudException('FTP: ${r.text}');
+  });
+
+  /// 读取区间；FTP 的数据连接只能顺序读到结束，读够后直接断开整个会话，因此每个客户端只能读一次。
+  @override
+  Stream<List<int>> read(String path, int start, int end) {
+    late StreamController<List<int>> controller;
+    Socket? data;
+    StreamSubscription<List<int>>? sub;
+    controller = StreamController<List<int>>(
+      onListen: () async {
+        try {
+          await _locked(() async {
+            data = await _data();
+            if (start > 0) {
+              final rest = await _cmd('REST $start');
+              if (rest.code != 350) throw CloudException('FTP: ${rest.text}');
+            }
+            final r = await _cmd('RETR $path');
+            if (r.code != 150 && r.code != 125) throw CloudException('FTP: ${r.text}');
+          });
+          var remaining = end - start;
+          final done = Completer<void>();
+          sub = data!.listen(
+            (chunk) {
+              if (remaining <= 0) return;
+              final part = chunk.length > remaining ? chunk.sublist(0, remaining) : chunk;
+              remaining -= part.length;
+              controller.add(part);
+              if (remaining <= 0 && !done.isCompleted) done.complete();
+            },
+            onError: (Object e) {
+              if (!done.isCompleted) done.completeError(CloudException('FTP: $e'));
+            },
+            onDone: () {
+              if (done.isCompleted) return;
+              remaining <= 0 ? done.complete() : done.completeError(const CloudException('FTP: unexpected end of file'));
+            },
+          );
+          await done.future;
+        } catch (e) {
+          if (!controller.isClosed) controller.addError(e);
+        }
+        await sub?.cancel();
+        data?.destroy();
+        await close();
+        if (!controller.isClosed) await controller.close();
+      },
+      onPause: () => sub?.pause(),
+      onResume: () => sub?.resume(),
+      onCancel: () async {
+        await sub?.cancel();
+        data?.destroy();
+        await close();
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    try {
+      _socket.write('QUIT\r\n');
+      await _socket.flush().timeout(const Duration(seconds: 1));
+    } catch (_) {}
+    _socket.destroy();
+    await _lines.cancel().catchError((Object _) {});
+  }
+}
+
+class _Reply {
+  final int code;
+  final String text;
+  final List<String> lines;
+  const _Reply(this.code, this.text, this.lines);
+}
+
+/// 解析一行 MLSD/MLST 输出：`type=file;size=123;modify=...; name`
+ShareEntry? parseMlsdLine(String line) {
+  final sp = line.indexOf(' ');
+  if (sp <= 0) return null;
+  final facts = <String, String>{};
+  for (final f in line.substring(0, sp).split(';')) {
+    final eq = f.indexOf('=');
+    if (eq > 0) facts[f.substring(0, eq).toLowerCase()] = f.substring(eq + 1);
+  }
+  final name = line.substring(sp + 1);
+  final type = (facts['type'] ?? '').toLowerCase();
+  if (type == 'cdir' || type == 'pdir') return null;
+  final isDir = type == 'dir';
+  // 符号链接无法得知指向文件还是目录，按文件处理
+  if (!isDir && type != 'file' && !type.startsWith('os.unix=symlink') && !type.startsWith('os.unix=slink')) return null;
+  return ShareEntry(name, isDir: isDir, size: int.tryParse(facts['size'] ?? '') ?? 0);
+}
+
+final _unixList = RegExp(r'^([\-dlbcps])[\w\-+@.]{9,10}\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4})\s(.+)$');
+final _dosList = RegExp(r'^\d{2}-\d{2}-\d{2,4}\s+\d{1,2}:\d{2}(?:[AP]M)?\s+(<DIR>|\d+)\s+(.+)$', caseSensitive: false);
+
+/// 解析一行 LIST 输出（Unix `ls -l` 或 IIS 的 DOS 格式）。
+ShareEntry? parseListLine(String line) {
+  final u = _unixList.firstMatch(line);
+  if (u != null) {
+    final kind = u.group(1)!;
+    var name = u.group(3)!;
+    if (kind == 'l') {
+      final arrow = name.indexOf(' -> ');
+      if (arrow > 0) name = name.substring(0, arrow);
+    }
+    if (kind != '-' && kind != 'd' && kind != 'l') return null;
+    return ShareEntry(name, isDir: kind == 'd', size: int.tryParse(u.group(2)!) ?? 0);
+  }
+  final d = _dosList.firstMatch(line.trim());
+  if (d != null) {
+    final dir = d.group(1)!.toUpperCase() == '<DIR>';
+    return ShareEntry(d.group(2)!, isDir: dir, size: dir ? 0 : int.tryParse(d.group(1)!) ?? 0);
+  }
+  return null;
+}

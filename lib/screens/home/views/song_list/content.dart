@@ -1,0 +1,127 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../../../components/glass/chrome_inset.dart';
+import '../../../../components/glass/glass.dart';
+
+import '../../../../store/songlist/state.dart';
+import '../../../../utils/data.dart';
+import 'header_bar/index.dart';
+import 'list.dart';
+
+class Content extends StatefulWidget {
+  const Content({super.key});
+  @override
+  State<Content> createState() => _ContentState();
+}
+
+class _ContentState extends State<Content> {
+  final _headerBarKey = GlobalKey<HeaderBarState>();
+  final _listKey = GlobalKey<SongListListState>();
+  String _source = 'kw';
+  String _sortId = '5';
+  String _tagId = '';
+
+  /// 顶栏实际高度：排序一行可能隐藏（平台只有一种排序，或显示数量设为 0），所以按布局结果测量。
+  double _headerHeight = 0;
+
+  /// 列表是否已经滚到顶栏下面：决定顶栏材质是否显现。
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    final scrolled = n.metrics.pixels > 0.5;
+    if (scrolled != _scrolled && mounted) setState(() => _scrolled = scrolled);
+    return false;
+  }
+
+  void _onHeaderSize(Size size) {
+    if (!mounted || size.height == _headerHeight) return;
+    setState(() => _headerHeight = size.height);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    getSongListSetting().then((info) {
+      if (!mounted) return;
+      _source = info['source']?.toString() ?? 'kw';
+      _sortId = info['sortId']?.toString() ?? '';
+      _tagId = info['tagId']?.toString() ?? '';
+      _headerBarKey.currentState?.setSource(_source, _sortId, info['tagName']?.toString() ?? '', _tagId);
+      _listKey.currentState?.loadList(_source, _sortId, _tagId);
+    });
+  }
+
+  void _handleSortChange(String id) {
+    _sortId = id;
+    saveSongListSetting({'sortId': id});
+    _listKey.currentState?.loadList(_source, id, _tagId);
+  }
+
+  void _handleTagChange(String name, String id) {
+    _tagId = id;
+    saveSongListSetting({'tagName': name, 'tagId': id});
+    _listKey.currentState?.loadList(_source, _sortId, id);
+  }
+
+  void _handleSourceChange(String source) {
+    _source = source;
+    _tagId = '';
+    _sortId = songlistState.sortList[source]!.first['id'].toString();
+    saveSongListSetting({'sortId': _sortId, 'source': source, 'tagId': '', 'tagName': ''});
+    _headerBarKey.currentState?.setSource(source, _sortId, '', _tagId);
+    _listKey.currentState?.loadList(source, _sortId, _tagId);
+  }
+
+  /// 顶栏浮在列表上方：静止在顶部时透明，列表滚到下面时才淡入模糊材质与渐隐边缘（iOS 滚动边缘效果）。
+  @override
+  Widget build(BuildContext context) {
+    return Stack(children: [
+      Positioned.fill(
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: ChromeTopInset(top: _headerHeight, child: SongListList(key: _listKey)),
+        ),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        child: _SizeReporter(
+          onSize: _onHeaderSize,
+          child: GlassScrollEdgeBar(
+            scrolled: _scrolled,
+            child: HeaderBar(key: _headerBarKey, onSortChange: _handleSortChange, onTagChange: _handleTagChange, onSourceChange: _handleSourceChange),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _SizeReporter extends SingleChildRenderObjectWidget {
+  final ValueChanged<Size> onSize;
+  const _SizeReporter({required this.onSize, required super.child});
+  @override
+  RenderObject createRenderObject(BuildContext context) => _SizeReporterBox(onSize);
+  @override
+  void updateRenderObject(BuildContext context, covariant _SizeReporterBox renderObject) => renderObject.onSize = onSize;
+}
+
+class _SizeReporterBox extends RenderProxyBox {
+  ValueChanged<Size> onSize;
+  Size? _last;
+  _SizeReporterBox(this.onSize);
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size == _last) return;
+    _last = size;
+    final measured = size;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (attached) onSize(measured);
+    });
+  }
+}
