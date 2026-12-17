@@ -170,6 +170,12 @@ class _DesktopShellState extends State<DesktopShell> {
     );
 
     shell = Material(type: MaterialType.transparency, child: shell);
+    // 指定了行高的文字，多出来的行距上下平分（默认按字体上下伸比例分，文字会偏下）。
+    // 配合随包字体重设过的垂直度量，按钮、行、输入框里的文字都上下居中。
+    shell = DefaultTextHeightBehavior(
+      textHeightBehavior: const TextHeightBehavior(leadingDistribution: TextLeadingDistribution.even),
+      child: shell,
+    );
     if (isMacDesktop) {
       shell = PlatformMenuBar(
         menus: buildMacMenus(context, sidebarCollapsed: _collapsed, toggleSidebar: _toggleSidebar),

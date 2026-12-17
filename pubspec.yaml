@@ -109,6 +109,9 @@ flutter:
     - assets/medias/
     - assets/themes/
     - assets/s2t.json
+    # 桌面版统一界面字体（见 lib/desktop/desktop_font.dart），只打进 Windows / Linux / macOS 包。
+    - path: assets/fonts/desktop/
+      platforms: [linux, macos, windows]
   fonts:
     - family: icomoon
       fonts:

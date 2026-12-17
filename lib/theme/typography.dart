@@ -38,12 +38,22 @@ const defaultTypeSizes = <String, double>{
 
 final museloTypography = MuseloTypographyState();
 
+/// 「系统字体」在当前平台实际对应的字体族：桌面版加载随包字体后设为它（见 desktop/desktop_font.dart），
+/// 其余平台为 null（交给系统）。
+String? platformDefaultFamily;
+
+/// 设置平台默认字体族；当前主题用的是系统字体时立即生效。
+void setPlatformDefaultFamily(String? family) {
+  platformDefaultFamily = family;
+  if (museloTypography.familyKey == 'system' || museloTypography.familyKey.isEmpty) museloTypography.family = family;
+}
+
 /// 抽象字体族到平台字体名：安卓走系统字体别名，iOS 选中文覆盖较好的系统字体。
 String? resolveFontFamily(String key) {
   switch (key) {
     case '':
     case 'system':
-      return null;
+      return platformDefaultFamily;
     case 'serif':
       return Platform.isIOS ? 'Songti SC' : 'serif';
     case 'monospace':

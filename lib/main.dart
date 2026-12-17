@@ -13,6 +13,8 @@ import 'components/common/native_paper_event_dispatcher.dart';
 import 'config/global_data.dart';
 import 'event/microtasks.dart';
 import 'core/init/index.dart' as core_init;
+import 'desktop/desktop_font.dart';
+import 'theme/typography.dart' show platformDefaultFamily, setPlatformDefaultFamily;
 import 'desktop/native_host.dart';
 import 'lang/i18n.dart';
 import 'navigation/navigation.dart' as navigation;
@@ -76,6 +78,8 @@ Future<void> _startApp() async {
     if (defaultTargetPlatform == TargetPlatform.android) await nativeAppState.initialize();
     // 桌面窗口要在读取窗口尺寸前恢复上次的位置与大小（窗口在首帧后才显示，不会闪一下）。
     if (isDesktopPlatform) await DesktopWindow.instance.init();
+    // 桌面三平台统一界面字体（随包附带），在任何文字排版之前加载。
+    if (isDesktopPlatform && await loadDesktopFont()) setPlatformDefaultFamily(desktopFontFamily);
     final r = await Future.wait<dynamic>([getFontSize(), windowSizeTools.init(useStartupFrame: Platform.isAndroid).then((_) => windowSizeTools.getSize()), initFsPaths(), initStringCase(),
       if (Platform.isAndroid) initAndroidSdkInt(),
       if (Platform.isAndroid) initSystemProxy()]);
@@ -176,6 +180,11 @@ class _MuseloAppState extends State<MuseloApp> {
                 : navigation.NavigationOverlayHost(child: child!),
             theme: ThemeData(
               useMaterial3: false,
+              // 桌面版统一字体：没经过 MuseloText 的文字（Material 组件、普通 Text）也用同一套。
+              fontFamily: platformDefaultFamily,
+              // Material 在桌面默认 compact 密度，InputDecorator 会把输入文字往下推 4px（框里文字偏下）；
+              // 尺寸由各组件自己定，这里统一用标准密度。
+              visualDensity: VisualDensity.standard,
               brightness: theme.isDark ? Brightness.dark : Brightness.light,
               primaryColor: primary,
               colorScheme: (theme.isDark ? const ColorScheme.dark() : const ColorScheme.light()).copyWith(primary: primary, secondary: primary),

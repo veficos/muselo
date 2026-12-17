@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import '../../lang/i18n.dart';
 import '../../theme/theme.dart';
 import '../../theme/typography.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../utils/pixel_ratio.dart';
 import '../../utils/native_text.dart';
 import 'button.dart';
@@ -258,7 +259,8 @@ class MuseloInputState extends State<MuseloInput> {
         color: widget.color ?? theme.tokens.label,
         fontSize: fs,
         fontFamily: museloTypography.family,
-        height: widget.multiline ? null : 1.2,
+        // 桌面：用随包字体自带的行度量（已让文字在行框里上下居中），不另设行高。
+        height: widget.multiline || isDesktopPlatform ? null : 1.2,
       ),
       decoration: InputDecoration(
         isDense: true,
