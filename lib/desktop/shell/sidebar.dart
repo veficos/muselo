@@ -8,7 +8,7 @@ import '../../components/glass/glass.dart';
 import '../../config/constant.dart';
 import '../../core/common.dart' show setNavActiveId;
 import '../../lang/i18n.dart';
-import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList;
+import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
 import '../../store/common/hook.dart';
 import '../../store/list/hook.dart';
 import '../../theme/theme.dart';
@@ -16,6 +16,7 @@ import '../../theme/tokens/tokens.dart';
 import '../window.dart';
 import 'controls.dart';
 import 'desktop_navigation.dart' show openDesktopSearch;
+import 'settings_window.dart';
 
 const _navIcons = <String, (IconData, IconData)>{
   'nav_search': (CupertinoIcons.search, CupertinoIcons.search),
@@ -26,7 +27,6 @@ const _navIcons = <String, (IconData, IconData)>{
 };
 
 /// 打开设置页（侧边栏底部、⌘, / Ctrl+,、macOS 应用菜单共用）。
-void openDesktopSettings() => setNavActiveId('nav_setting');
 
 /// 桌面侧边栏：浮在主题背景上的玻璃面板（Liquid Glass 的浮动侧边栏）。
 ///
@@ -51,23 +51,31 @@ class DesktopSidebar extends StatelessWidget {
             final listOpen = activeId == 'nav_love' && openedListId != null;
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _TopStrip(collapsed: collapsed, onToggle: onToggle),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: collapsed ? 10 : 10),
-                child: _SearchField(collapsed: collapsed, active: activeId == 'nav_search'),
-              ),
-              const SizedBox(height: 10),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
                   children: [
-                    for (final (i, m) in navMenus.where((m) => m.id != 'nav_setting').indexed)
+                    // 搜索是一个页面入口（搜索框在搜索页里），不在侧边栏再放一个输入框，免得出现两个搜索框。
+                    _SidebarRow(
+                      icon: _navIcons['nav_search']!,
+                      label: context.t('nav_search'),
+                      shortcut: shortcutLabel('F'),
+                      active: activeId == 'nav_search',
+                      collapsed: collapsed,
+                      onTap: openDesktopSearch,
+                    ),
+                    for (final (i, m) in navMenus.where((m) => m.id != 'nav_setting' && m.id != 'nav_search').indexed)
                       _SidebarRow(
                         icon: _navIcons[m.id]!,
                         label: context.t(m.id),
                         shortcut: shortcutLabel('${i + 1}'),
                         active: m.id == activeId && !(m.id == 'nav_love' && listOpen),
                         collapsed: collapsed,
-                        onTap: () => setNavActiveId(m.id),
+                        onTap: () {
+                          // 列表打开时再点「收藏」：回到列表网格。
+                          if (m.id == 'nav_love' && listOpen) requestCloseMyList();
+                          setNavActiveId(m.id);
+                        },
                       ),
                     if (!collapsed)
                       MyListsBuilder(
@@ -76,7 +84,7 @@ class DesktopSidebar extends StatelessWidget {
                             padding: const EdgeInsetsDirectional.fromSTEB(10, 16, 10, 6),
                             child: MuseloText(
                               context.t('desktop_sidebar_lists'),
-                              size: 11,
+                              size: 12,
                               fontWeight: MuseloType.semibold,
                               color: theme.tokens.labelTertiary,
                               numberOfLines: 1,
@@ -101,13 +109,16 @@ class DesktopSidebar extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
-                child: _SidebarRow(
-                  icon: _navIcons['nav_setting']!,
-                  label: context.t('nav_setting'),
-                  shortcut: shortcutLabel(','),
-                  active: activeId == 'nav_setting',
-                  collapsed: collapsed,
-                  onTap: openDesktopSettings,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: desktopSettingsVisible,
+                  builder: (context, open, _) => _SidebarRow(
+                    icon: _navIcons['nav_setting']!,
+                    label: context.t('nav_setting'),
+                    shortcut: shortcutLabel(','),
+                    active: open,
+                    collapsed: collapsed,
+                    onTap: openDesktopSettings,
+                  ),
                 ),
               ),
             ]);
@@ -183,74 +194,6 @@ class DesktopDragArea extends StatelessWidget {
       );
 }
 
-/// 搜索框外观的入口：点按（或 ⌘F / Ctrl+F）进入搜索页并把光标放进搜索框。
-class _SearchField extends StatefulWidget {
-  final bool collapsed;
-  final bool active;
-  const _SearchField({required this.collapsed, required this.active});
-  @override
-  State<_SearchField> createState() => _SearchFieldState();
-}
-
-class _SearchFieldState extends State<_SearchField> {
-  bool _hover = false;
-  bool _focus = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final label = context.t('nav_search');
-    final shortcut = shortcutLabel('F');
-    if (widget.collapsed) {
-      return DesktopIconButton(
-        label: label,
-        shortcut: shortcut,
-        size: 36,
-        active: widget.active,
-        onTap: openDesktopSearch,
-        child: Icon(CupertinoIcons.search, size: 17, color: widget.active ? theme.tokens.accent : theme.tokens.labelSecondary),
-      );
-    }
-    final radius = BorderRadius.circular(8);
-    return Semantics(
-      button: true,
-      selected: widget.active,
-      label: label,
-      hint: shortcut,
-      excludeSemantics: true,
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.text,
-        onShowHoverHighlight: (v) => setState(() => _hover = v),
-        onShowFocusHighlight: (v) => setState(() => _focus = v),
-        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => openDesktopSearch())},
-        child: GestureDetector(
-          onTap: openDesktopSearch,
-          child: DesktopFocusRing(
-            visible: _focus,
-            radius: radius,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              decoration: BoxDecoration(
-                color: _hover ? Color.alphaBlend(theme.tokens.highlight, theme.tokens.searchField) : theme.tokens.searchField,
-                borderRadius: radius,
-                border: widget.active ? Border.all(color: theme.tokens.accent.withValues(alpha: 0.6)) : null,
-              ),
-              child: Row(children: [
-                Icon(CupertinoIcons.search, size: 14, color: theme.tokens.labelSecondary),
-                const SizedBox(width: 6),
-                Expanded(child: MuseloText(label, size: 13, color: theme.tokens.labelTertiary, numberOfLines: 1)),
-                MuseloText(shortcut, size: 11, color: theme.tokens.labelTertiary, numberOfLines: 1),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SidebarRow extends StatefulWidget {
   final (IconData, IconData) icon;
   final Color? iconColor;
@@ -281,7 +224,8 @@ class _SidebarRowState extends State<_SidebarRow> {
     final theme = context.theme;
     final active = widget.active;
     final accent = theme.tokens.accent;
-    final textColor = active ? accent : theme.tokens.label;
+    // macOS 侧边栏：选中行是浅色底，文字仍是标签色，只有图标用强调色。
+    final textColor = theme.tokens.label;
     final iconColor = active ? accent : widget.iconColor ?? theme.tokens.labelSecondary;
     final background = active
         ? theme.tokens.glassSelection
@@ -326,7 +270,7 @@ class _SidebarRowState extends State<_SidebarRow> {
                       Expanded(
                         child: MuseloText(
                           widget.label,
-                          size: 13,
+                          size: 14,
                           color: textColor,
                           numberOfLines: 1,
                           fontWeight: active ? MuseloType.semibold : MuseloType.regular,

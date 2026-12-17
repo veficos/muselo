@@ -1,4 +1,8 @@
 import 'package:flutter/widgets.dart';
+import '../../../../../components/ios/ios_tab_header.dart';
+import '../../../../../components/source_selector.dart';
+import '../../../../../lang/i18n.dart';
+import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 
 import '../../../../../utils/data.dart';
 import '../music_list.dart';
@@ -31,11 +35,30 @@ class _LeaderboardHorizontalState extends State<LeaderboardHorizontal> {
     });
   }
 
+  final _sourceKey = GlobalKey<SourceSelectorState>();
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          LeftBar(key: _leftBarKey, onChangeList: _handleChangeBound, parentWidth: constraints.maxWidth),
-          Expanded(child: LeaderboardMusicList(key: _musicListKey)),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final body = LayoutBuilder(
+      builder: (context, constraints) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        LeftBar(
+          key: _leftBarKey,
+          onChangeList: _handleChangeBound,
+          parentWidth: constraints.maxWidth,
+          sourceKey: isDesktopPlatform ? _sourceKey : null,
+        ),
+        Expanded(child: LeaderboardMusicList(key: _musicListKey)),
+      ]),
+    );
+    if (!isDesktopPlatform) return body;
+    // 桌面：与其他页面一致的大标题栏，平台选择在右侧；下面是榜单列与歌曲表格。
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      IosTabHeader(
+        title: context.t('nav_top'),
+        semanticLabel: context.t('nav_top'),
+        trailing: SourceSelector(key: _sourceKey, onSourceChange: (s) => _leftBarKey.currentState?.changeSource(s)),
+      ),
+      Expanded(child: body),
+    ]);
+  }
 }

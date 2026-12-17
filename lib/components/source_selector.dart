@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import '../utils/platform_features.dart' show isDesktopPlatform;
 
 import '../lang/i18n.dart';
 import '../utils/legacy_string.dart';
@@ -112,7 +113,8 @@ class SourceSelectorState extends State<SourceSelector> {
                   child: MuseloText(
                     context.t('source_${sourceNameType}_${legacyString(_source)}'),
                     numberOfLines: 1,
-                    size: MuseloType.ptTitle2,
+                    // 桌面与其他一级页面的大标题同号（26pt）。
+                    size: isDesktopPlatform ? MuseloType.ptDisplay : MuseloType.ptTitle2,
                     fontWeight: MuseloType.bold,
                     color: theme.tokens.label,
                   ),

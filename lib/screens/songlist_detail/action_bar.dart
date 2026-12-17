@@ -1,5 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import '../../desktop/shell/controls.dart' show DesktopButton;
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 
 import '../../components/glass/glass.dart';
 import '../../lang/i18n.dart';
@@ -28,6 +30,28 @@ class ActionBar extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: scaleSizeW(8)),
           ),
         );
+    if (isDesktopPlatform) {
+      void play() {
+        if ((songlistState.listDetailInfo.info['name']?.toString() ?? '').isEmpty) return;
+        handlePlay(info['id'].toString(), info['source'].toString(), songlistState.listDetailInfo.list);
+      }
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        DesktopButton(label: context.t('play_all'), icon: CupertinoIcons.play_fill, primary: true, onTap: play),
+        const SizedBox(width: 10),
+        MyListsBuilder(builder: (context, allList) {
+          final collected = findCollectedList(info['id'].toString(), info['source'].toString(), allList) != null;
+          return DesktopButton(
+            label: context.t(collected ? 'collect_songlist_collected' : 'collect_songlist'),
+            icon: collected ? CupertinoIcons.heart_fill : CupertinoIcons.heart,
+            color: collected ? context.theme.tokens.favorite : null,
+            onTap: () {
+              final name = songlistState.listDetailInfo.info['name']?.toString() ?? '';
+              if (name.isNotEmpty) handleCollect(info['id'].toString(), info['source'].toString(), name);
+            },
+          );
+        }),
+      ]);
+    }
     return GlassLayer(
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(MuseloSpace.gutter, MuseloSpace.sm, MuseloSpace.gutter, MuseloSpace.lg),

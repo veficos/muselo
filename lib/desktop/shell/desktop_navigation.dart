@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import 'settings_window.dart' show desktopSettingsVisible;
+
 import '../../core/common.dart' show setNavActiveId;
 import '../../event/state_event.dart';
 import '../../navigation/navigation.dart' show canPopAppPage, invokeDefaultBackPressHandler;
@@ -76,7 +78,11 @@ class DesktopRouteObserver extends NavigatorObserver {
   void _changed() => WidgetsBinding.instance.addPostFrameCallback((_) => DesktopNavigation.instance.routesChanged());
 
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _changed();
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // 设置里打开了新页面（主题管理、导入音源等）：关掉设置窗口，让页面显示在主窗口里。
+    if (route is PageRoute) desktopSettingsVisible.value = false;
+    _changed();
+  }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _changed();

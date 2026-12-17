@@ -12,6 +12,8 @@ import 'constant.dart';
 import 'lyric.dart';
 import 'more_btn/index.dart';
 import 'pic.dart';
+import 'desktop.dart';
+import '../../../utils/platform_features.dart' show isDesktopPlatform;
 import 'player/index.dart';
 
 class Horizontal extends StatefulWidget {
@@ -81,6 +83,7 @@ class _HorizontalState extends State<Horizontal> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return DesktopNowPlaying(componentId: widget.componentId);
     return StatusbarHeightBuilder(
       builder: (context, statusBarHeight) => Padding(
         padding: EdgeInsets.only(top: statusBarHeight),

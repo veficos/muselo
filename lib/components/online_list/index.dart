@@ -1,5 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import '../../utils/hooks/use_back_handler.dart' show addBackHandler;
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 
 import '../../config/constant.dart';
 import '../../core/list.dart';
@@ -86,6 +88,7 @@ class OnlineListState extends State<OnlineList> {
 
   @override
   void dispose() {
+    _removeDesktopBack?.call();
     _releaseToolbar();
     _selectedCount.dispose();
     super.dispose();
@@ -96,8 +99,20 @@ class OnlineListState extends State<OnlineList> {
     _toolbar = null;
   }
 
+  /// 桌面：首页里的列表不在推入的页面上，窗口的返回（Esc / 返回键）走全局返回处理，
+  /// 多选时在这里登记一个，先退出多选而不是切回上一个页面。
+  void Function()? _removeDesktopBack;
+
   void _handleMultiSelect() {
     if (_selecting) return;
+    if (isDesktopPlatform) {
+      _removeDesktopBack?.call();
+      _removeDesktopBack = addBackHandler(() {
+        if (!_selecting) return false;
+        _handleExitSelect();
+        return true;
+      });
+    }
     setState(() => _selecting = true);
     _barKey.currentState?.show();
     _listKey.currentState?.setIsMultiSelectMode(true);
@@ -110,6 +125,8 @@ class OnlineListState extends State<OnlineList> {
   }
 
   void _handleExitSelect() {
+    _removeDesktopBack?.call();
+    _removeDesktopBack = null;
     if (!_selecting) return;
     if (mounted) setState(() => _selecting = false);
     _barKey.currentState?.exitSelectMode();

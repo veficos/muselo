@@ -8,6 +8,8 @@ import '../common/button.dart';
 import '../common/text.dart';
 import '../glass/glass.dart';
 import 'ios_theme.dart';
+import '../../desktop/shell/controls.dart' show DesktopIconButton;
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 
 /// 顶栏右侧的一个操作。
 class IosHeaderAction {
@@ -58,10 +60,12 @@ class IosTabHeader extends StatelessWidget {
     this.backLabel,
   });
 
-  static double get height => scaleSizeH(52);
+  /// 桌面：标题更大（26pt）、上下留白更多，左边与歌曲表格对齐。
+  static double get height => isDesktopPlatform ? 64 : scaleSizeH(52);
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _buildDesktop(context);
     final theme = context.theme;
     final style = theme.controls;
     return SizedBox(
@@ -129,6 +133,49 @@ class IosTabHeader extends StatelessWidget {
   }
 }
 
+extension on IosTabHeader {
+  /// 桌面版顶栏：没有页内返回（窗口标题栏的返回键与 Esc / Alt+← 统一负责），
+  /// 大标题 26pt 与表格左边对齐，操作是工具栏式的方形悬停按钮而不是玻璃圆钮。
+  Widget _buildDesktop(BuildContext context) {
+    final theme = context.theme;
+    final static = onTitlePress == null;
+    final titleRow = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (theme.controls.headerTiles && tile != null) ...[tile!, const SizedBox(width: 12)],
+      Flexible(child: MuseloText(title, numberOfLines: 1, size: MuseloType.ptDisplay, fontWeight: MuseloType.bold, color: theme.tokens.label)),
+      if (!static || indicator != null) ...[
+        const SizedBox(width: 6),
+        indicator ?? Icon(CupertinoIcons.chevron_down, size: 14, color: theme.tokens.labelSecondary),
+      ],
+    ]);
+    return SizedBox(
+      height: IosTabHeader.height,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 20, end: 16),
+        child: Row(children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: static
+                  ? Semantics(header: true, label: semanticLabel, excludeSemantics: true, child: titleRow)
+                  : Semantics(
+                      button: true,
+                      label: semanticLabel,
+                      excludeSemantics: true,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: MuseloTouchableOpacity(activeOpacity: 0.6, onPress: onTitlePress!, onLongPress: onTitleLongPress, child: titleRow),
+                      ),
+                    ),
+            ),
+          ),
+          ?trailing,
+          if (actions.isNotEmpty) IosHeaderButtons(actions: actions),
+        ]),
+      ),
+    );
+  }
+}
+
 /// 顶栏按钮组：玻璃圆钮（共享一次背景拷贝）或纯主色图标，按主题 controls.headerButtons。
 class IosHeaderButtons extends StatelessWidget {
   final List<IosHeaderAction> actions;
@@ -142,6 +189,18 @@ class IosHeaderButtons extends StatelessWidget {
       a.onPress();
     }
 
+    if (isDesktopPlatform) {
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        for (final a in actions)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 4),
+            child: Stack(clipBehavior: Clip.none, children: [
+              DesktopIconButton(label: a.label, size: 30, onTap: a.onPress, child: Icon(a.icon, size: 16, color: theme.tokens.labelSecondary)),
+              if (a.badge != null) PositionedDirectional(top: 0, end: 0, child: IgnorePointer(child: a.badge!)),
+            ]),
+          ),
+      ]);
+    }
     Widget badged(IosHeaderAction a, Widget button) => a.badge == null
         ? button
         : Stack(clipBehavior: Clip.none, children: [

@@ -15,6 +15,8 @@ import 'list_item.dart';
 import 'multiple_mode_bar.dart';
 import '../../utils/frame.dart';
 import '../glass/chrome_inset.dart';
+import '../../desktop/song_table.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 
 /// 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
 typedef ListStatus = String;
@@ -230,6 +232,18 @@ class OnlineListViewState extends State<OnlineListView> {
     );
   }
 
+  /// 桌面：⌘/Ctrl + 单击加选 / 取消，Shift + 单击连选；不在多选模式时先进入多选并选中这一首。
+  void _handleModifierTap(Map<String, dynamic> item, int index, bool range) {
+    if (!_isMultiSelectMode) {
+      enterSelectMode(item);
+      return;
+    }
+    final prev = _selectMode;
+    _selectMode = range ? 'range' : 'single';
+    _handleSelect(item, index, _currentList, widget.onSelectAll);
+    _selectMode = prev;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -272,6 +286,24 @@ class OnlineListViewState extends State<OnlineListView> {
         builder: (context, isShowAlbumName) => SettingValueBuilder<bool>(
           settingKey: 'list.isShowInterval',
           builder: (context, isShowInterval) {
+            Widget desktopItem(int i, DesktopTrackColumns columns) {
+              final it = _currentList[i];
+              return DesktopTrackRow(
+                key: ValueKey(it['id']),
+                item: it,
+                index: i,
+                columns: columns,
+                rank: widget.showRank,
+                showSource: _showSource,
+                quality: qualityTag(context, it),
+                selectMode: _visibleMultiSelect,
+                isSelected: _selectedList.contains(it),
+                onActivate: () => _handlePress(it, i, renderList, onSelectAll, checkHomePagerIdle, onPlayList),
+                onContextMenu: (anchor) => widget.onShowMenu(it, i, anchor, null),
+                onMore: (anchor) => widget.onShowMenu(it, i, anchor, null),
+                onModifierTap: (range) => _handleModifierTap(it, i, range),
+              );
+            }
             Widget item(int i) => OnlineListItem(
               key: ValueKey(_currentList[i]['id']),
               item: _currentList[i],
@@ -309,6 +341,23 @@ class OnlineListViewState extends State<OnlineListView> {
                       SliverToBoxAdapter(
                         child: ViewClippingCell(child: widget.listHeader!),
                       ),
+                    if (isDesktopPlatform)
+                      SliverLayoutBuilder(builder: (context, c) {
+                        final columns = DesktopTrackColumns.of(c.crossAxisExtent - desktopTableInset * 2, time: widget.showInterval && isShowInterval);
+                        return SliverMainAxisGroup(slivers: [
+                          SliverToBoxAdapter(child: DesktopTrackHeader(columns: columns, rank: widget.showRank)),
+                          VirtualizedSliverList(
+                            extent: onlineListItemHeight,
+                            endThreshold: 0.5,
+                            onWindowChanged: _endReached.schedule,
+                            delegate: virtualListDelegate(
+                              rowKeys: virtualListRowKeys(_currentList, 1),
+                              itemBuilder: (context, i) => ViewClippingCell(child: desktopItem(i, columns)),
+                            ),
+                          ),
+                        ]);
+                      })
+                    else
                     VirtualizedSliverList(
                       extent: onlineListItemHeight,
                       endThreshold: 0.5,

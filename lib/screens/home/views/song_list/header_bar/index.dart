@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 
 import '../../../../../components/ios/ios_pull_down_menu.dart';
 import '../../../../../components/ios/ios_tab_header.dart';
@@ -89,7 +90,9 @@ class HeaderBarState extends State<HeaderBar> {
       SizedBox(
         height: IosTabHeader.height,
         child: Padding(
-          padding: EdgeInsetsDirectional.only(start: IosMetrics.groupInset, end: MuseloSpace.sm),
+          padding: isDesktopPlatform
+              ? const EdgeInsetsDirectional.only(start: 20, end: 16)
+              : EdgeInsetsDirectional.only(start: IosMetrics.groupInset, end: MuseloSpace.sm),
           child: Row(children: [
             Expanded(
               child: Align(

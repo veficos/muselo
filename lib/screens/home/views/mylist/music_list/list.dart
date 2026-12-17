@@ -23,6 +23,10 @@ import '../../../../../utils/data.dart'
     show getListPosition, getListPrevSelectId, saveListPosition;
 import '../../../../../utils/tools.dart';
 import 'list_item.dart';
+import '../index.dart' show myListOpenedId;
+import '../../../../../desktop/song_table.dart';
+import '../../../../../store/common/hook.dart' show AssertApiSupportBuilder;
+import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import 'list_action.dart' as music_action;
 import '../../../../../components/ios/ios_swipe_actions.dart';
 import '../../../../../store/setting/state.dart';
@@ -151,6 +155,10 @@ class MusicListViewState extends State<MusicListView>
     }
   }
 
+  /// 首次挂载时恢复上次的列表；桌面侧边栏已经要求打开某个列表时以当前列表为准
+  /// （异步读到的旧 id 晚到会把刚打开的列表换掉）。
+  void _restoreList(dynamic prevId) => _updateList(myListOpenedId.value != null ? listState.activeListId : prevId);
+
   void _updateList(dynamic id) {
     if (legacyJsonEqual(_currentListId, id)) return;
     _isUpdatingList = true;
@@ -249,10 +257,10 @@ class MusicListViewState extends State<MusicListView>
         _waitJumpListPosition = true;
         _updateList(listId);
       } else {
-        getListPrevSelectId().then(_updateList);
+        getListPrevSelectId().then(_restoreList);
       }
     } else {
-      getListPrevSelectId().then(_updateList);
+      getListPrevSelectId().then(_restoreList);
     }
     _controller.addListener(_handleScroll);
     stateEvent.on('mylistToggled', _updateList);
@@ -358,6 +366,20 @@ class MusicListViewState extends State<MusicListView>
     });
   }
 
+  /// 桌面：⌘/Ctrl + 单击加选 / 取消，Shift + 单击连选；不在多选模式时先进入多选并选中这一首。
+  void _handleModifierTap(MusicInfo item, int index, bool range) {
+    if (!_isMultiSelectMode) {
+      widget.onMuiltSelectMode();
+      _prevSelectIndex = index;
+      _handleUpdateSelectedList([item]);
+      return;
+    }
+    final prev = _selectMode;
+    _selectMode = range ? 'range' : 'single';
+    _handleSelect(item, index, _list, widget.onSelectAll);
+    _selectMode = prev;
+  }
+
   /// 长按歌曲：弹出带预览的上下文菜单（多选模式下不响应）。进入多选改由「⋯ › 选择」。
   void _handleLongPress(MusicInfo item, int index, Rect? rowRect, bool isShowAlbumName) {
     if (_isMultiSelectMode || rowRect == null) return;
@@ -393,6 +415,7 @@ class MusicListViewState extends State<MusicListView>
     bool isShowInterval,
     Set<MusicInfo> selectedSet,
   ) {
+    if (isDesktopPlatform) return _buildDesktopTable(renderList, onSelectAll, onShowMenu, isShowInterval, selectedSet);
     return LayoutBuilder(
       builder: (context, constraints) {
         final itemWidth = constraints.maxWidth * _rowInfo.rowWidth;
@@ -444,6 +467,58 @@ class MusicListViewState extends State<MusicListView>
         );
       },
     );
+  }
+}
+
+extension _DesktopTable on MusicListViewState {
+  /// 桌面：固定表头 + 多列歌曲表格（lists-and-tables.md › macOS）。表头不随列表滚动。
+  Widget _buildDesktopTable(
+    List<MusicInfo> renderList,
+    void Function(bool) onSelectAll,
+    dynamic onShowMenu,
+    bool isShowInterval,
+    Set<MusicInfo> selectedSet,
+  ) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, time: isShowInterval);
+      return Column(children: [
+        DesktopTrackHeader(columns: columns),
+        Expanded(
+          child: ViewClippingViewport(
+            scrollController: _controller,
+            child: VirtualizedListView(
+              padding: EdgeInsets.only(top: 4, bottom: ChromeInset.bottomOf(context)),
+              controller: _controller,
+              rowKeys: virtualListRowKeys(_list, 1),
+              extent: musicItemHeight,
+              itemBuilder: (context, i) {
+                final item = _list[i];
+                return ViewClippingCell(
+                  key: ValueKey(item['id']),
+                  child: AssertApiSupportBuilder(
+                    source: item.source,
+                    builder: (context, isSupported) => DesktopTrackRow(
+                      item: item,
+                      index: i,
+                      columns: columns,
+                      active: legacyJsonEqual(_activeIndex, i),
+                      showSource: _mixedSources,
+                      dimmed: !isSupported,
+                      selectMode: _isMultiSelectMode,
+                      isSelected: selectedSet.contains(item),
+                      onActivate: () => _handlePress(item, i, renderList, onSelectAll),
+                      onContextMenu: (anchor) => onShowMenu(item, i, anchor, null),
+                      onMore: (anchor) => onShowMenu(item, i, anchor, null),
+                      onModifierTap: (range) => _handleModifierTap(item, i, range),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ]);
+    });
   }
 }
 

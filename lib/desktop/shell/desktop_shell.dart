@@ -8,6 +8,7 @@ import 'content_frame.dart';
 import 'controls.dart';
 import 'desktop_navigation.dart';
 import 'shortcuts.dart';
+import 'settings_window.dart';
 import 'sidebar.dart';
 import 'title_bar.dart';
 
@@ -123,6 +124,8 @@ class _DesktopShellState extends State<DesktopShell> {
             width: sidebarWidth,
             child: DesktopSidebar(collapsed: _collapsed, onToggle: _toggleSidebar),
           ),
+          // 设置窗口：自身不占位置，打开时画在根 Overlay 上。
+          const DesktopSettingsWindow(),
         ]),
       ),
     );

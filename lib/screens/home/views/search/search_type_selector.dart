@@ -6,6 +6,8 @@ import '../../../../lang/i18n.dart';
 import '../../../../utils/data.dart';
 import '../../../../utils/legacy_string.dart' show legacyJsonEqual;
 import '../../../../utils/legacy_undefined.dart' show legacyProperty;
+import '../../../../desktop/shell/controls.dart' show DesktopSegmented;
+import '../../../../utils/platform_features.dart' show isDesktopPlatform;
 
 const searchTypeList = ['music', 'songlist'];
 
@@ -33,6 +35,14 @@ class _SearchTypeSelectorState extends State<SearchTypeSelector> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) {
+      return DesktopSegmented<String>(
+        values: searchTypeList,
+        selected: searchTypeList.firstWhere((id) => legacyJsonEqual(_type, id), orElse: () => 'music'),
+        labelOf: (id) => context.t('search_type_$id'),
+        onChanged: _handleTypeChange,
+      );
+    }
     return GlassSegmented<String>(
       values: searchTypeList,
       selected: searchTypeList.firstWhere((id) => legacyJsonEqual(_type, id), orElse: () => ''),

@@ -13,7 +13,7 @@ import '../../store/player/state.dart';
 import '../window.dart';
 import 'controls.dart';
 import 'desktop_navigation.dart';
-import 'sidebar.dart' show openDesktopSettings;
+import 'settings_window.dart' show openDesktopSettings;
 import 'title_bar.dart' show changeDesktopVolume, openDesktopLyrics;
 
 bool get _hasMusic => legacyTruthy(playerState.musicInfo['id']);

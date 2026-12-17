@@ -54,7 +54,32 @@ double getTextSize(num size) {
 }
 
 /// 文字尺寸：设计稿 pt → 逻辑像素，叠加用户字号设置与当前主题的文字缩放。
-double setSpText(num size) => getTextSize(size) * muselo.fontSize * museloTypography.scale;
+/// 桌面版先把手机字号折算成桌面字号（见 [desktopTextSize]）。
+double setSpText(num size) =>
+    getTextSize(isDesktopPlatform ? desktopTextSize(size.toDouble()) : size) * muselo.fontSize * museloTypography.scale;
+
+/// 手机字号 → 桌面字号。macOS 正文是 13pt、iOS 是 17pt（typography.md › Specifications），
+/// 鼠标操作的界面信息更密；中文笔画多，正文取 14 而不是 13。分段线性、单调，主题脚本给的字号比例保持不变。
+const _desktopTextCurve = <(double, double)>[
+  (0, 0),
+  (10, 10),
+  (13, 12),
+  (17, 14),
+  (22, 17),
+  (34, 26),
+  (80, 60),
+];
+
+double desktopTextSize(double size) {
+  for (var i = 1; i < _desktopTextCurve.length; i++) {
+    final (x1, y1) = _desktopTextCurve[i];
+    if (size <= x1) {
+      final (x0, y0) = _desktopTextCurve[i - 1];
+      return y0 + (size - x0) * (y1 - y0) / (x1 - x0);
+    }
+  }
+  return size * 0.75;
+}
 
 /// 设置高度
 double scaleSizeH(num size) =>

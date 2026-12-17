@@ -320,6 +320,8 @@ class RowInfo {
 }
 
 RowInfo getRowInfo([String type = 'full']) {
+  // 桌面歌曲列表是多列表格，始终单列（见 lib/desktop/song_table.dart）。
+  if (isDesktopPlatform) return RowInfo(null, 1);
   final win = windowSizeTools.getSize();
   var isMultiRow = isHorizontalMode(win.width, win.height);
   if (type == 'medium' && win.width / win.height < 1.8) isMultiRow = false;

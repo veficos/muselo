@@ -22,6 +22,9 @@ int _openSeq = 0;
 /// 打开收藏页里的某个列表（桌面侧边栏用）。调用方负责先切到收藏页。
 void requestOpenMyList(Object? id) => myListOpenRequest.value = (id, ++_openSeq);
 
+/// 回到「我的列表」网格（桌面侧边栏在列表打开时点「收藏」）。
+void requestCloseMyList() => requestOpenMyList(null);
+
 /// 收藏页：首屏是列表网格，点开某个列表后歌曲列表从右侧推入（可点返回或从左边缘右滑返回网格）。
 class Mylist extends StatefulWidget {
   const Mylist({super.key});
@@ -105,6 +108,10 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
     final request = myListOpenRequest.value;
     if (request == null || !mounted) return;
     myListOpenRequest.value = null;
+    if (request.$1 == null) {
+      _close();
+      return;
+    }
     final info = listState.allList.where((l) => l['id'] == request.$1).firstOrNull;
     if (info == null) return;
     if (_detail && listState.activeListId == info['id']) return;

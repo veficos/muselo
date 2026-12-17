@@ -381,3 +381,130 @@ class DesktopMetrics {
   /// macOS 红绿灯按钮占用的宽度（从窗口左缘算起）。
   static const double trafficLights = 78;
 }
+
+/// 桌面分段控件：28pt 高、文字 12pt，选中段为实底浮起，悬停浅底。用于在同一视图的几种内容间切换
+/// （segmented-controls.md），比手机上整行宽的玻璃分段紧凑。
+class DesktopSegmented<T> extends StatelessWidget {
+  final List<T> values;
+  final T selected;
+  final String Function(T value) labelOf;
+  final ValueChanged<T> onChanged;
+  const DesktopSegmented({super.key, required this.values, required this.selected, required this.labelOf, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.theme.tokens;
+    return Container(
+      height: 28,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(color: tokens.searchField, borderRadius: BorderRadius.circular(8), border: Border.all(color: tokens.separator, width: 0.5)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (final v in values)
+          DesktopHoverRegion(
+            onTap: v == selected ? null : () => onChanged(v),
+            semanticLabel: labelOf(v),
+            builder: (context, hover) => AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: v == selected ? tokens.glassSelection : hover ? tokens.highlight : const Color(0x00000000),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                labelOf(v),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: v == selected ? FontWeight.w600 : FontWeight.w400,
+                  color: v == selected ? tokens.label : tokens.labelSecondary,
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// 桌面按钮：30pt 高、文字 13pt。[primary] 为强调色实底（每处最多一个，主要操作），
+/// 其余为浅底描边按钮（buttons.md › Style）。悬停变亮、按下变暗，可 Tab 聚焦、回车 / 空格触发。
+class DesktopButton extends StatefulWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final bool primary;
+
+  /// 图标与文字的颜色（如已收藏时的红心）；只对非 primary 按钮生效。
+  final Color? color;
+  const DesktopButton({super.key, required this.label, this.icon, required this.onTap, this.primary = false, this.color});
+
+  @override
+  State<DesktopButton> createState() => _DesktopButtonState();
+}
+
+class _DesktopButtonState extends State<DesktopButton> {
+  bool _hover = false;
+  bool _pressed = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.theme.tokens;
+    final enabled = widget.onTap != null;
+    final base = widget.primary ? tokens.accent : tokens.fill;
+    final fill = !enabled
+        ? base
+        : _pressed
+            ? Color.lerp(base, const Color(0xFF000000), 0.12)!
+            : _hover
+                ? (widget.primary ? Color.lerp(base, const Color(0xFFFFFFFF), 0.12)! : tokens.highlight)
+                : base;
+    final fg = widget.primary ? tokens.onAccent : widget.color ?? tokens.label;
+    final radius = BorderRadius.circular(8);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            widget.onTap?.call();
+            return null;
+          }),
+        },
+        child: GestureDetector(
+          onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+          onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onTap,
+          child: Opacity(
+            opacity: enabled ? 1 : 0.4,
+            child: DesktopFocusRing(
+              visible: _focus,
+              radius: radius,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 110),
+                height: 30,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: radius,
+                  border: widget.primary ? null : Border.all(color: tokens.separator, width: 0.5),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (widget.icon != null) ...[Icon(widget.icon, size: 13, color: fg), const SizedBox(width: 6)],
+                  Text(widget.label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

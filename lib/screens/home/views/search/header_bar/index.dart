@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
@@ -72,8 +73,55 @@ class HeaderBarState extends State<HeaderBar> {
     setNavActiveId('nav_songlist');
   }
 
+  /// 桌面：一行大标题，右侧是内容类型分段与平台选择；下面是整宽搜索框，没有「取消」（Esc 清空）。
+  Widget _buildDesktop(BuildContext context) {
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      IosTabHeader(
+        title: context.t('nav_search'),
+        semanticLabel: context.t('nav_search'),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          const SearchTypeSelector(),
+          const SizedBox(width: 10),
+          SourceSelector(key: _sourceSelectorKey, onSourceChange: widget.onSourceChange),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (_hasText) {
+                _searchInputKey.currentState?.clear();
+                _setHasText(false);
+              } else {
+                blur();
+              }
+            },
+          },
+          child: SearchInput(
+            key: _searchInputKey,
+            onChangeText: (text) {
+              _setHasText(text.isNotEmpty);
+              widget.onTipSearch(text);
+            },
+            onSubmit: (text) {
+              _setHasText(text.isNotEmpty);
+              widget.onSearch(text);
+            },
+            onBlur: widget.onHideTipList,
+            onTouchStart: widget.onShowTipList,
+            onFocusChange: (v) {
+              if (mounted && v != _focused) setState(() => _focused = v);
+            },
+          ),
+        ),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _buildDesktop(context);
     final theme = context.theme;
     final duration = MuseloMotion.of(context, MuseloMotion.standard);
     final gutter = MuseloSpace.gutter;

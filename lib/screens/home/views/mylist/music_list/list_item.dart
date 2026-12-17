@@ -6,6 +6,7 @@ import '../../../../../components/common/button.dart';
 import '../../../../../components/common/icon.dart';
 import '../../../../../components/ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
 import '../../../../../desktop/song_row.dart';
+import '../../../../../desktop/song_table.dart' show desktopTrackRowHeight;
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../components/common/song_artwork.dart';
 import '../../../../../components/common/text.dart';
@@ -18,7 +19,7 @@ import '../../../../../theme/theme.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import '../../../../../theme/tokens/tokens.dart';
 
-double get musicItemHeight => scaleSizeH(listItemHeight);
+double get musicItemHeight => isDesktopPlatform ? desktopTrackRowHeight : scaleSizeH(listItemHeight);
 
 class MusicListItem extends StatefulWidget {
   final MusicInfo item;

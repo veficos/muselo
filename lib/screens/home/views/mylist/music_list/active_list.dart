@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import '../index.dart' show myListOpenedId;
 
 import '../../../../../components/common/my_list_icon.dart';
 import '../../../../../components/ios/ios_pull_down_menu.dart';
@@ -45,7 +46,10 @@ class ActiveListState extends State<ActiveList> {
   @override
   void initState() {
     super.initState();
-    getListPrevSelectId().then(setActiveList);
+    // 恢复上次打开的列表；若此时桌面侧边栏已经要求打开某个列表，以那个为准（异步读取晚到会把它覆盖掉）。
+    getListPrevSelectId().then((id) {
+      if (myListOpenedId.value == null) setActiveList(id);
+    });
   }
 
   @override

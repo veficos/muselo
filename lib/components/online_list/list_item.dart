@@ -14,9 +14,10 @@ import '../ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
 import '../ios/ios_theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../desktop/song_row.dart';
+import '../../desktop/song_table.dart' show desktopTrackRowHeight;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
-double get onlineListItemHeight => scaleSizeH(listItemHeight);
+double get onlineListItemHeight => isDesktopPlatform ? desktopTrackRowHeight : scaleSizeH(listItemHeight);
 
 /// 音质标签（对应 useQualityTag）：返回 (type, text)，type 为 null 时不显示
 (String?, String) qualityTag(BuildContext context, Map<String, dynamic> musicInfo) {

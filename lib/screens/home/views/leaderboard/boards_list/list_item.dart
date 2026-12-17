@@ -1,4 +1,6 @@
 import 'package:flutter/widgets.dart';
+import '../../../../../desktop/shell/controls.dart' show DesktopHoverRegion;
+import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 
 import '../../../../../components/common/button.dart';
 import '../../../../../components/common/text.dart';
@@ -52,6 +54,27 @@ class BoardListItem extends StatelessWidget {
         );
       }
 
+      if (isDesktopPlatform) {
+        // 桌面：与窗口侧边栏同样的 30pt 来源列表行，悬停浅底、选中实底；右键弹出榜单菜单。
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+          child: DesktopHoverRegion(
+            onTap: () => onBoundChange(item),
+            onSecondaryTap: longPress,
+            semanticLabel: name,
+            builder: (context, hover) => Container(
+              height: 30,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: AlignmentDirectional.centerStart,
+              decoration: BoxDecoration(
+                color: active ? theme.tokens.glassSelection : hover ? theme.tokens.highlight : null,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: MuseloText(name, size: 14, numberOfLines: 1, fontWeight: active ? MuseloType.semibold : null, color: theme.tokens.label),
+            ),
+          ),
+        );
+      }
       return Semantics(
         button: true,
         selected: active,

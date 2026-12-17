@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../utils/animation_curve.dart';
 
 import '../../components/ios/ios_theme.dart';
@@ -119,7 +120,7 @@ class _PicState extends State<_Pic> {
   Widget build(BuildContext context) {
     if (_animated) _pic = widget.imgUrl;
     final info = useListInfo(context);
-    final w = (MediaQuery.sizeOf(context).width * 0.56).clamp(scaleSizeW(160), scaleSizeW(240)).toDouble();
+    final w = isDesktopPlatform ? 184.0 : (MediaQuery.sizeOf(context).width * 0.56).clamp(scaleSizeW(160), scaleSizeW(240)).toDouble();
     final radius = BorderRadius.circular(MuseloRadius.scaled(w * 0.06));
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -173,6 +174,29 @@ class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
       imgUrl: legacyNullish(info['img']) ? null : info['img'].toString(),
     );
     final gutter = MuseloSpace.gutter;
+    if (isDesktopPlatform) {
+      // 桌面：封面在左、文字与按钮在右（专辑 / 歌单页的桌面版式），不再有页内导航栏——返回在窗口标题栏。
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          _Pic(componentId: widget.componentId, playCount: d.playCount, imgUrl: d.imgUrl),
+          const SizedBox(width: 24),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              MuseloText(context.t('search_type_songlist'), size: 12, fontWeight: MuseloType.semibold, color: theme.tokens.labelSecondary),
+              const SizedBox(height: 4),
+              Semantics(
+                header: true,
+                child: MuseloText(d.name, size: MuseloType.ptDisplay, fontWeight: MuseloType.bold, color: theme.tokens.label, numberOfLines: 2),
+              ),
+              if (d.desc.trim().isNotEmpty) ...[const SizedBox(height: 6), _Desc(d.desc.trim())],
+              const SizedBox(height: 14),
+              const ActionBar(),
+            ]),
+          ),
+        ]),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -244,7 +268,7 @@ class _DescState extends State<_Desc> {
           size: MuseloType.ptLabel,
           color: theme.tokens.labelSecondary,
           numberOfLines: _expanded ? null : 3,
-          textAlign: TextAlign.center,
+          textAlign: isDesktopPlatform ? TextAlign.start : TextAlign.center,
         ),
       ),
     );

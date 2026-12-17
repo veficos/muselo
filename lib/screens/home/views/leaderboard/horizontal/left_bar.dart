@@ -16,13 +16,20 @@ class LeftBar extends StatefulWidget {
   final void Function(String source, String id) onChangeList;
   /// Width of the parent row; the bar takes 26% of it, clamped to 110–180.
   final double? parentWidth;
-  const LeftBar({super.key, required this.onChangeList, this.parentWidth});
+
+  /// 桌面：平台选择放在页面标题栏里（由外部传入它的 key），左栏只列榜单。
+  final GlobalKey<SourceSelectorState>? sourceKey;
+  const LeftBar({super.key, required this.onChangeList, this.parentWidth, this.sourceKey});
   @override
   State<LeftBar> createState() => LeftBarState();
 }
 
 class LeftBarState extends State<LeftBar> {
-  final _sourceKey = GlobalKey<SourceSelectorState>();
+  final _ownSourceKey = GlobalKey<SourceSelectorState>();
+  GlobalKey<SourceSelectorState> get _sourceKey => widget.sourceKey ?? _ownSourceKey;
+
+  /// 切换平台（桌面标题栏里的平台选择调用）。
+  void changeSource(String source) => _onSourceChange(source, widget.onChangeList);
   final _boardsKey = GlobalKey<BoardsListState>();
   String _source = 'kw';
 
@@ -53,7 +60,8 @@ class LeftBarState extends State<LeftBar> {
       width: width,
       decoration: BoxDecoration(border: MuseloViewBorder(density: View.of(context).devicePixelRatio, right: BorderSide(color: context.theme.tokens.separator, width: 0.4))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(height: scaleSizeH(52), child: SourceSelector(key: _sourceKey, onSourceChange: (source) => _onSourceChange(source, onChangeList))),
+        if (widget.sourceKey == null)
+          SizedBox(height: scaleSizeH(52), child: SourceSelector(key: _sourceKey, onSourceChange: (source) => _onSourceChange(source, onChangeList))),
         Expanded(
           child: BoardsList(
             key: _boardsKey,
