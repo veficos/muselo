@@ -1,70 +1,69 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../components/common/icon.dart' show styledIcon;
 import '../../components/common/my_list_icon.dart' show myListIcon, myListName;
 import '../../components/common/text.dart';
-import '../../components/glass/glass.dart';
+import '../../components/common/user_list_prompt.dart' show promptCreateUserList;
 import '../../config/constant.dart';
 import '../../core/common.dart' show setNavActiveId;
 import '../../lang/i18n.dart';
 import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
 import '../../store/common/hook.dart';
 import '../../store/list/hook.dart';
+import '../../store/list/state.dart' show listState;
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../window.dart';
 import 'controls.dart';
-import 'desktop_navigation.dart' show openDesktopSearch;
-import 'settings_window.dart';
 
 const _navIcons = <String, (IconData, IconData)>{
-  'nav_search': (CupertinoIcons.search, CupertinoIcons.search),
   'nav_songlist': (CupertinoIcons.house, CupertinoIcons.house_fill),
   'nav_top': (CupertinoIcons.chart_bar, CupertinoIcons.chart_bar_fill),
-  'nav_love': (CupertinoIcons.heart, CupertinoIcons.heart_fill),
-  'nav_setting': (CupertinoIcons.gear_alt, CupertinoIcons.gear_alt_fill),
+  'nav_love': (CupertinoIcons.square_stack, CupertinoIcons.square_stack_fill),
 };
 
-/// 打开设置页（侧边栏底部、⌘, / Ctrl+,、macOS 应用菜单共用）。
-
-/// 桌面侧边栏：浮在主题背景上的玻璃面板（Liquid Glass 的浮动侧边栏）。
+/// 桌面侧边栏：贴着窗口左缘、从顶到播放条的一整列（网易云音乐 / Apple Music 的侧栏布局）。
 ///
-/// 自上而下：标题栏高度的拖动区（macOS 留给红绿灯按钮，Windows / Linux 放应用图标与名称）、
-/// 搜索框、三个页面入口、「我的列表」里的各个列表（点按直接打开该列表），最底下是设置。
-/// 收起时变成只有图标的窄栏，名称改由悬停提示给出；窗口变窄时自动收起（HIG Sidebars）。
-class DesktopSidebar extends StatelessWidget {
+/// 自上而下：与顶栏同高的拖动区（macOS 留给红绿灯按钮，Windows / Linux 放应用图标与名称）、
+/// 页面入口（首页、排行榜、收藏）、「我的列表」分组（标题右侧「＋」新建列表，可折叠；点按列表直接打开）。
+/// 搜索框与设置在顶栏，播放控制在底部播放条；侧边栏底部不放关键操作（sidebars.md › Best practices）。
+/// 收起时变成只有图标的窄栏，名称改由悬停提示给出；窗口变窄时自动收起。
+class DesktopSidebar extends StatefulWidget {
   final bool collapsed;
   final VoidCallback onToggle;
   const DesktopSidebar({super.key, required this.collapsed, required this.onToggle});
 
   @override
+  State<DesktopSidebar> createState() => _DesktopSidebarState();
+}
+
+class _DesktopSidebarState extends State<DesktopSidebar> {
+  bool _listsExpanded = true;
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return GlassSurface(
-      grouped: true,
-      radius: MuseloRadius.scaled(16),
+    final collapsed = widget.collapsed;
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.tokens.fill,
+        border: Border(right: BorderSide(color: theme.tokens.separator, width: 0.5)),
+      ),
       child: NavActiveIdBuilder(
         builder: (context, activeId) => ValueListenableBuilder<Object?>(
           valueListenable: myListOpenedId,
           builder: (context, openedListId, _) {
             final listOpen = activeId == 'nav_love' && openedListId != null;
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _TopStrip(collapsed: collapsed, onToggle: onToggle),
+              _TopStrip(collapsed: collapsed, onToggle: widget.onToggle),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
+                  padding: EdgeInsets.fromLTRB(collapsed ? 10 : 12, 4, collapsed ? 10 : 12, 16),
                   children: [
-                    // 搜索是一个页面入口（搜索框在搜索页里），不在侧边栏再放一个输入框，免得出现两个搜索框。
-                    _SidebarRow(
-                      icon: _navIcons['nav_search']!,
-                      label: context.t('nav_search'),
-                      shortcut: shortcutLabel('F'),
-                      active: activeId == 'nav_search',
-                      collapsed: collapsed,
-                      onTap: openDesktopSearch,
-                    ),
-                    for (final (i, m) in navMenus.where((m) => m.id != 'nav_setting' && m.id != 'nav_search').indexed)
+                    for (final (i, m) in navMenus.where((m) => m.id != 'nav_setting').indexed)
                       _SidebarRow(
                         icon: _navIcons[m.id]!,
                         label: context.t(m.id),
@@ -80,50 +79,91 @@ class DesktopSidebar extends StatelessWidget {
                     if (!collapsed)
                       MyListsBuilder(
                         builder: (context, lists) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(10, 16, 10, 6),
-                            child: MuseloText(
-                              context.t('desktop_sidebar_lists'),
-                              size: 12,
-                              fontWeight: MuseloType.semibold,
-                              color: theme.tokens.labelTertiary,
-                              numberOfLines: 1,
-                            ),
+                          _SectionHeader(
+                            title: context.t('desktop_sidebar_lists'),
+                            expanded: _listsExpanded,
+                            onToggle: () => setState(() => _listsExpanded = !_listsExpanded),
+                            onAdd: () => unawaited(promptCreateUserList(context, listState.userList.length)),
                           ),
-                          for (final list in lists)
-                            _SidebarRow(
-                              icon: (myListIcon(context, list['id']).$1, myListIcon(context, list['id']).$1),
-                              iconColor: myListIcon(context, list['id']).$2,
-                              label: myListName(context, list),
-                              active: listOpen && openedListId == list['id'],
-                              collapsed: false,
-                              onTap: () {
-                                setNavActiveId('nav_love');
-                                requestOpenMyList(list['id']);
-                              },
-                            ),
+                          if (_listsExpanded)
+                            for (final list in lists)
+                              _SidebarRow(
+                                icon: (myListIcon(context, list['id']).$1, myListIcon(context, list['id']).$1),
+                                iconColor: myListIcon(context, list['id']).$2,
+                                label: myListName(context, list),
+                                active: listOpen && openedListId == list['id'],
+                                collapsed: false,
+                                onTap: () {
+                                  setNavActiveId('nav_love');
+                                  requestOpenMyList(list['id']);
+                                },
+                              ),
                         ]),
                       ),
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: desktopSettingsVisible,
-                  builder: (context, open, _) => _SidebarRow(
-                    icon: _navIcons['nav_setting']!,
-                    label: context.t('nav_setting'),
-                    shortcut: shortcutLabel(','),
-                    active: open,
-                    collapsed: collapsed,
-                    onTap: openDesktopSettings,
-                  ),
-                ),
-              ),
             ]);
           },
         ),
+      ),
+    );
+  }
+}
+
+/// 分组标题：「我的列表」，悬停时显示折叠箭头与「＋」新建列表（Finder / Music 侧栏的分组标题）。
+class _SectionHeader extends StatefulWidget {
+  final String title;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final VoidCallback onAdd;
+  const _SectionHeader({required this.title, required this.expanded, required this.onToggle, required this.onAdd});
+  @override
+  State<_SectionHeader> createState() => _SectionHeaderState();
+}
+
+class _SectionHeaderState extends State<_SectionHeader> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.theme.tokens;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 18, 2, 4),
+        child: Row(children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              expanded: widget.expanded,
+              label: widget.title,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onToggle,
+                child: Row(children: [
+                  Flexible(
+                    child: MuseloText(widget.title, size: 12, fontWeight: MuseloType.semibold, color: tokens.labelTertiary, numberOfLines: 1),
+                  ),
+                  const SizedBox(width: 4),
+                  AnimatedOpacity(
+                    opacity: _hover || !widget.expanded ? 1 : 0,
+                    duration: const Duration(milliseconds: 120),
+                    child: Icon(widget.expanded ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_right, size: 10, color: tokens.labelTertiary),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+          DesktopIconButton(
+            label: context.t('list_create'),
+            size: 24,
+            onTap: widget.onAdd,
+            child: Icon(CupertinoIcons.add, size: 13, color: tokens.labelSecondary),
+          ),
+        ]),
       ),
     );
   }
@@ -168,7 +208,7 @@ class _TopStrip extends StatelessWidget {
     }
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SizedBox(
-        height: DesktopMetrics.titleBar - DesktopMetrics.inset,
+        height: DesktopMetrics.titleBar,
         child: Stack(children: [
           Positioned.fill(child: DesktopDragArea(child: const SizedBox.expand())),
           Positioned.fill(child: content),

@@ -33,6 +33,9 @@ class DesktopSongRow extends StatefulWidget {
 
   /// 行底色圆角；表格行用较小的圆角。
   final double radius;
+
+  /// 隔行浅底（表格的奇数行）。
+  final bool stripe;
   const DesktopSongRow({
     super.key,
     required this.item,
@@ -43,6 +46,7 @@ class DesktopSongRow extends StatefulWidget {
     this.child,
     this.builder,
     this.radius = 8,
+    this.stripe = false,
   }) : assert(child != null || builder != null);
 
   @override
@@ -77,7 +81,9 @@ class _DesktopSongRowState extends State<DesktopSongRow> {
             ? theme.tokens.glassSelection
             : _hover
                 ? theme.tokens.highlight
-                : const Color(0x00000000);
+                : widget.stripe
+                    ? theme.tokens.fill.withValues(alpha: theme.tokens.fill.a * 0.3)
+                    : const Color(0x00000000);
         final content = widget.builder?.call(context, _hover, isSelected) ?? widget.child!;
         return Focus(
           focusNode: _focusNode,

@@ -47,12 +47,45 @@ class HeaderBarState extends State<HeaderBar> {
   void setSourceList(List<String> list, dynamic source) =>
       _sourceSelectorKey.currentState?.setSourceList(list, source);
 
+  /// 桌面版的输入框在窗口顶栏里（[DesktopSearchBridge]）。
+  SearchInputState? get _input => isDesktopPlatform ? DesktopSearchBridge.key.currentState : _searchInputKey.currentState;
+  late final _desktopHandlers = DesktopSearchHandlers(
+    onChange: (text) {
+      _setHasText(text.isNotEmpty);
+      widget.onTipSearch(text);
+    },
+    onSubmit: (text) {
+      _setHasText(text.isNotEmpty);
+      widget.onSearch(text);
+    },
+    onBlur: () => widget.onHideTipList(),
+    onTouch: () => widget.onShowTipList(),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (isDesktopPlatform) DesktopSearchBridge.attach(_desktopHandlers);
+  }
+
+  @override
+  void dispose() {
+    if (isDesktopPlatform) DesktopSearchBridge.detach(_desktopHandlers);
+    super.dispose();
+  }
+
+  /// 打开搜索页时回填上次的关键词。桌面顶栏的搜索框常驻、自己保留着文字，里面有字（可能正在输入）时不覆盖。
+  void restoreText(dynamic text) {
+    if (isDesktopPlatform && (_input?.text.isNotEmpty ?? false)) return;
+    setText(text);
+  }
+
   void setText(dynamic text) {
-    _searchInputKey.currentState?.setText(text);
+    _input?.setText(text);
     _setHasText(text is String && text.isNotEmpty);
   }
 
-  void blur() => _searchInputKey.currentState?.blur();
+  void blur() => _input?.blur();
 
   void _setHasText(bool v) {
     if (v != _hasText && mounted) setState(() => _hasText = v);
@@ -73,50 +106,17 @@ class HeaderBarState extends State<HeaderBar> {
     setNavActiveId('nav_songlist');
   }
 
-  /// 桌面：一行大标题，右侧是内容类型分段与平台选择；下面是整宽搜索框，没有「取消」（Esc 清空）。
+  /// 桌面：一行大标题，右侧是内容类型分段与平台选择。搜索框在窗口顶栏里（[DesktopSearchBridge]）。
   Widget _buildDesktop(BuildContext context) {
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      IosTabHeader(
-        title: context.t('nav_search'),
-        semanticLabel: context.t('nav_search'),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          const SearchTypeSelector(),
-          const SizedBox(width: 10),
-          SourceSelector(key: _sourceSelectorKey, onSourceChange: widget.onSourceChange),
-        ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (_hasText) {
-                _searchInputKey.currentState?.clear();
-                _setHasText(false);
-              } else {
-                blur();
-              }
-            },
-          },
-          child: SearchInput(
-            key: _searchInputKey,
-            onChangeText: (text) {
-              _setHasText(text.isNotEmpty);
-              widget.onTipSearch(text);
-            },
-            onSubmit: (text) {
-              _setHasText(text.isNotEmpty);
-              widget.onSearch(text);
-            },
-            onBlur: widget.onHideTipList,
-            onTouchStart: widget.onShowTipList,
-            onFocusChange: (v) {
-              if (mounted && v != _focused) setState(() => _focused = v);
-            },
-          ),
-        ),
-      ),
-    ]);
+    return IosTabHeader(
+      title: context.t('nav_search'),
+      semanticLabel: context.t('nav_search'),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        const SearchTypeSelector(),
+        const SizedBox(width: 10),
+        SourceSelector(key: _sourceSelectorKey, onSourceChange: widget.onSourceChange),
+      ]),
+    );
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'settings_window.dart' show desktopSettingsVisible;
+import '../../navigation/screen_names.dart' show playDetailScreen;
 
 import '../../core/common.dart' show setNavActiveId;
 import '../../event/state_event.dart';
@@ -74,24 +75,51 @@ class DesktopNavigation {
   }
 }
 
+/// 「正在播放」是否在最上层。打开时窗口外壳收起侧边栏与顶栏，让它铺满整个窗口（底部播放条保留）。
+final ValueNotifier<bool> desktopNowPlayingOpen = ValueNotifier(false);
+
 class DesktopRouteObserver extends NavigatorObserver {
-  void _changed() => WidgetsBinding.instance.addPostFrameCallback((_) => DesktopNavigation.instance.routesChanged());
+  final List<Route<dynamic>> _stack = [];
+
+  void _changed() {
+    desktopNowPlayingOpen.value = _stack.isNotEmpty && _stack.last.settings.name == playDetailScreen;
+    WidgetsBinding.instance.addPostFrameCallback((_) => DesktopNavigation.instance.routesChanged());
+  }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.add(route);
     // 设置里打开了新页面（主题管理、导入音源等）：关掉设置窗口，让页面显示在主窗口里。
     if (route is PageRoute) desktopSettingsVisible.value = false;
     _changed();
   }
 
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _changed();
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _changed();
+  }
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _changed();
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _changed();
+  }
 
   @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => _changed();
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (newRoute != null) {
+      if (i >= 0) {
+        _stack[i] = newRoute;
+      } else {
+        _stack.add(newRoute);
+      }
+    } else if (i >= 0) {
+      _stack.removeAt(i);
+    }
+    _changed();
+  }
 }
 
 void unawaitedBack() => unawaited(DesktopNavigation.instance.goBack());

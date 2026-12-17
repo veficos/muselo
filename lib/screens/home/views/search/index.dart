@@ -57,7 +57,7 @@ class _SearchState extends State<Search> {
           );
           break;
       }
-      _headerBarKey.currentState?.setText(searchState.searchText);
+      _headerBarKey.currentState?.restoreText(searchState.searchText);
       _listKey.currentState?.loadList(
         searchState.searchText,
         _source,

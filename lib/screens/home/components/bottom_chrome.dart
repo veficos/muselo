@@ -201,7 +201,7 @@ class FloatingMiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => KeyboardBuilder(builder: (context, keyboard) {
-        // 桌面版的播放控制常驻在窗口标题栏（desktop/shell/title_bar.dart），页面里不再叠迷你播放器。
+        // 桌面版的播放控制常驻在窗口底部播放条（desktop/shell/player_bar.dart），页面里不再叠迷你播放器。
         if (keyboard.keyboardShown || isDesktopPlatform) return const SizedBox.shrink();
         return _HasMusicBuilder(builder: (context, hasMusic) {
           if (!hasMusic) return const SizedBox.shrink();

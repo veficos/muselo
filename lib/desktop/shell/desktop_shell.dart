@@ -4,30 +4,36 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
 import '../../components/page_content.dart';
+import '../../theme/tokens/tokens.dart';
 import 'content_frame.dart';
 import 'controls.dart';
 import 'desktop_navigation.dart';
 import 'shortcuts.dart';
 import 'settings_window.dart';
 import 'sidebar.dart';
+import 'player_bar.dart';
+import 'queue_panel.dart';
 import 'title_bar.dart';
 
 /// 桌面版（Windows / Linux / macOS）的窗口外壳，套在根导航器外面（MaterialApp.builder）。
+/// 布局参照网易云音乐等国内 PC 音乐播放器用户熟悉的三段式（design-principles.md › Familiarity）：
 ///
 /// ```
 /// ┌────────────┬──────────────────────────────────────────────────────┐
-/// │ ●●● / 图标 │ ‹  ⏮ ▶ ⏭  [封面 歌名 — 歌手 / 歌词 ━━━━]  ⟳ ❝ 🔊━━  – ▢ ✕ │  ← 标题栏 = 播放工具栏
-/// │ [ 搜索   ] ├──────────────────────────────────────────────────────┤
-/// │ 首页       │                                                      │
-/// │ 排行榜     │          内容区：根导航器里的页面                    │
-/// │ 收藏       │          （首页各分页、歌单详情、播放详情……）          │
-/// │ 我的列表   │                                                      │
-/// │  · 列表…   │                                                      │
-/// │ 设置       │                                                      │
-/// └────────────┴──────────────────────────────────────────────────────┘
+/// │ ●●● / 图标 │ ‹  [🔍 搜索            ]  ………… 可拖动 …………   ⚙  – ▢ ✕ │  ← 顶栏
+/// │ 首页       ├──────────────────────────────────────────────────────┤
+/// │ 排行榜     │                                                      │
+/// │ 收藏       │          内容区：根导航器里的页面                    │
+/// │ 我的列表 ＋│          （首页各分页、歌单详情……）                    │
+/// │  · 列表…   │                                              ┌───────┤
+/// │            │                                              │ 队列  │
+/// ├────────────┴──────────────────────────────────────────────┴───────┤
+/// │ [封面] 歌名 ♡ │      ⟳  ⏮  ( ▶ )  ⏭  词      │   🔊 ━━━   ☰           │  ← 播放条
+/// └────────────────────────────────────────────────────────────────────┘
 /// ```
 ///
-/// 侧边栏和标题栏常驻，推入的页面只占内容区，所以在任何页面都能控制播放、切换页面。
+/// 侧边栏、顶栏与播放条常驻，推入的页面只占内容区。「正在播放」打开时侧边栏与顶栏让开，
+/// 它铺满播放条以上的整个窗口；播放队列是从右侧滑出的抽屉。
 /// 背景（主题背景图或正在播放的封面）铺满整个窗口，内容区里的页面按窗口坐标对齐同一张背景。
 class DesktopShell extends StatefulWidget {
   final Widget child;
@@ -71,11 +77,13 @@ class _DesktopShellState extends State<DesktopShell> {
     _lastAutoCollapsed = autoCollapsed;
     _collapsed = _userCollapsed ?? autoCollapsed;
 
-    const inset = DesktopMetrics.inset;
     final sidebarWidth = _collapsed ? DesktopMetrics.sidebarCollapsed : DesktopMetrics.sidebar;
-    final contentLeft = inset + sidebarWidth + 4;
-    const contentTop = DesktopMetrics.titleBar;
-    final contentSize = Size((window.width - contentLeft).clamp(0, double.infinity), (window.height - contentTop).clamp(0, double.infinity));
+    const topBar = DesktopMetrics.titleBar;
+    const playerBar = DesktopMetrics.playerBar;
+    final duration = MuseloMotion.of(context, MuseloMotion.standard);
+    const curve = MuseloMotion.standardCurve;
+    // macOS 收起侧边栏后红绿灯按钮伸进顶栏，顶栏左侧让出这段。
+    final topLeadingInset = isMacDesktop ? (DesktopMetrics.trafficLights - sidebarWidth).clamp(0.0, double.infinity) : 0.0;
 
     // 外壳在导航器之外，没有页面提供的 Material：补上透明 Material，文字才有默认样式。
     Widget shell = Focus(
@@ -86,47 +94,78 @@ class _DesktopShellState extends State<DesktopShell> {
         onPointerDown: (e) {
           if (e.buttons & kBackMouseButton != 0) unawaitedBack();
         },
-        child: Stack(children: [
-          // 整窗背景：主题背景图（或正在播放的封面）与主题底色，SizeView 也在这里测量窗口。
-          const Positioned.fill(child: PageContent(bottomSafeArea: false, child: SizedBox.expand())),
-          Positioned(
-            left: contentLeft,
-            top: contentTop,
-            width: contentSize.width,
-            height: contentSize.height,
-            child: ClipRect(
-              child: MediaQuery(
-                data: media.copyWith(
-                  size: contentSize,
-                  padding: EdgeInsets.zero,
-                  viewPadding: EdgeInsets.zero,
-                  viewInsets: EdgeInsets.zero,
-                ),
-                child: DesktopContentFrame(
-                  origin: Offset(contentLeft, contentTop),
-                  windowSize: window,
-                  child: widget.child,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: desktopNowPlayingOpen,
+          builder: (context, nowPlaying, _) {
+            final contentLeft = nowPlaying ? 0.0 : sidebarWidth;
+            final contentTop = nowPlaying ? 0.0 : topBar;
+            return Stack(children: [
+              // 整窗背景：主题背景图（或正在播放的封面）与主题底色，SizeView 也在这里测量窗口。
+              const Positioned.fill(child: PageContent(bottomSafeArea: false, child: SizedBox.expand())),
+              AnimatedPositioned(
+                duration: duration,
+                curve: curve,
+                left: contentLeft,
+                top: contentTop,
+                right: 0,
+                bottom: playerBar,
+                child: ClipRect(
+                  child: LayoutBuilder(
+                    builder: (context, c) => MediaQuery(
+                      data: media.copyWith(
+                        size: c.biggest,
+                        padding: EdgeInsets.zero,
+                        viewPadding: EdgeInsets.zero,
+                        viewInsets: EdgeInsets.zero,
+                      ),
+                      child: DesktopContentFrame(
+                        origin: Offset(contentLeft, contentTop),
+                        windowSize: window,
+                        child: widget.child,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            left: inset + sidebarWidth,
-            top: 0,
-            right: 0,
-            height: DesktopMetrics.titleBar,
-            child: const DesktopTitleBar(),
-          ),
-          Positioned(
-            left: inset,
-            top: inset,
-            bottom: inset,
-            width: sidebarWidth,
-            child: DesktopSidebar(collapsed: _collapsed, onToggle: _toggleSidebar),
-          ),
-          // 设置窗口：自身不占位置，打开时画在根 Overlay 上。
-          const DesktopSettingsWindow(),
-        ]),
+              AnimatedPositioned(
+                duration: duration,
+                curve: curve,
+                left: sidebarWidth,
+                top: nowPlaying ? -topBar : 0,
+                right: 0,
+                height: topBar,
+                child: IgnorePointer(
+                  ignoring: nowPlaying,
+                  child: AnimatedOpacity(
+                    duration: duration,
+                    opacity: nowPlaying ? 0 : 1,
+                    child: DesktopTitleBar(leadingInset: topLeadingInset),
+                  ),
+                ),
+              ),
+              AnimatedPositioned(
+                duration: duration,
+                curve: curve,
+                left: nowPlaying ? -sidebarWidth : 0,
+                top: 0,
+                bottom: playerBar,
+                width: sidebarWidth,
+                child: IgnorePointer(
+                  ignoring: nowPlaying,
+                  child: AnimatedOpacity(
+                    duration: duration,
+                    opacity: nowPlaying ? 0 : 1,
+                    child: DesktopSidebar(collapsed: _collapsed, onToggle: _toggleSidebar),
+                  ),
+                ),
+              ),
+              const Positioned(left: 0, right: 0, bottom: 0, height: playerBar, child: DesktopPlayerBar()),
+              Positioned.fill(child: DesktopQueuePanel(top: nowPlaying ? 0 : topBar, bottom: playerBar)),
+              // 设置窗口：自身不占位置，打开时画在根 Overlay 上。
+              const DesktopSettingsWindow(),
+            ]);
+          },
+        ),
       ),
     );
 

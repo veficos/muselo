@@ -14,7 +14,8 @@ import '../window.dart';
 import 'controls.dart';
 import 'desktop_navigation.dart';
 import 'settings_window.dart' show openDesktopSettings;
-import 'title_bar.dart' show changeDesktopVolume, openDesktopLyrics;
+import 'player_bar.dart' show changeDesktopVolume, openDesktopLyrics;
+import 'queue_panel.dart' show desktopQueueVisible, toggleDesktopQueue;
 
 bool get _hasMusic => legacyTruthy(playerState.musicInfo['id']);
 
@@ -77,6 +78,11 @@ class DesktopShortcuts {
       return _hasMusic;
     }
     if (noModifiers && key == LogicalKeyboardKey.escape) {
+      // 播放队列抽屉开着时，Esc 先关掉它。
+      if (desktopQueueVisible.value) {
+        if (!repeat) desktopQueueVisible.value = false;
+        return true;
+      }
       if (repeat || !DesktopNavigation.instance.canGoBack) return false;
       unawaitedBack();
       return true;
@@ -94,6 +100,10 @@ class DesktopShortcuts {
     }
     if (primary && alt && !shift && key == LogicalKeyboardKey.keyS) {
       if (!repeat) toggleSidebar();
+      return true;
+    }
+    if (primary && shift && !alt && key == LogicalKeyboardKey.keyP) {
+      if (!repeat) toggleDesktopQueue();
       return true;
     }
     if (!primary || alt || shift) return false;
@@ -187,11 +197,18 @@ List<PlatformMenuItem> buildMacMenus(BuildContext context, {required bool sideba
           onSelected: () => changeDesktopVolume(-0.05),
         ),
       ]),
-      PlatformMenuItem(
-        label: t('play_detail_tab_lyric'),
-        shortcut: const SingleActivator(LogicalKeyboardKey.keyL, meta: true),
-        onSelected: openDesktopLyrics,
-      ),
+      PlatformMenuItemGroup(members: [
+        PlatformMenuItem(
+          label: t('play_detail_tab_lyric'),
+          shortcut: const SingleActivator(LogicalKeyboardKey.keyL, meta: true),
+          onSelected: openDesktopLyrics,
+        ),
+        PlatformMenuItem(
+          label: t('player_queue'),
+          shortcut: const SingleActivator(LogicalKeyboardKey.keyP, meta: true, shift: true),
+          onSelected: toggleDesktopQueue,
+        ),
+      ]),
     ]),
     PlatformMenu(label: t('desktop_menu_view'), menus: [
       PlatformMenuItemGroup(members: [

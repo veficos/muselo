@@ -1,6 +1,11 @@
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import '../index.dart' show myListOpenedId;
+import '../list_grid.dart' show MyListCover;
+import '../../../../../components/common/text.dart';
+import '../../../../../core/player/player.dart' show playList;
+import '../../../../../desktop/shell/controls.dart';
+import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 
 import '../../../../../components/common/my_list_icon.dart';
 import '../../../../../components/ios/ios_pull_down_menu.dart';
@@ -17,6 +22,14 @@ import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../utils/data.dart';
 import '../../../../../utils/legacy_string.dart';
 import '../../../../../utils/pixel_ratio.dart';
+
+/// 桌面歌单头部的封面边长；头部总高见 [desktopActiveListHeight]。
+const double desktopListCoverSize = 148;
+const double desktopActiveListHeight = 20 + desktopListCoverSize + 16;
+
+/// 桌面头部里按钮行的位置（多选栏、列表内搜索栏盖在这一行上）。
+const EdgeInsets desktopActiveListToolbarInsets = EdgeInsets.fromLTRB(20 + desktopListCoverSize + 20, 0, 20, 16);
+const double desktopActiveListToolbarHeight = 32;
 
 class ActiveList extends StatefulWidget {
   final VoidCallback onShowSearchBar;
@@ -52,9 +65,111 @@ class ActiveListState extends State<ActiveList> {
     });
   }
 
+  /// 桌面：网易云音乐 / Apple Music 式的歌单头部——左边大封面，右边「列表」标签、列表名、歌曲数，
+  /// 底部一行操作（播放全部、在列表中搜索、⋯）。多选栏与搜索栏打开时只盖住这一行，封面与标题保留。
+  Widget _buildDesktop(BuildContext context, dynamic id, String name) {
+    final tokens = context.theme.tokens;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+      child: ListMusicsBuilder(
+        listId: id,
+        builder: (context, musics) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          GestureDetector(
+            onDoubleTap: musics.isEmpty ? null : () => playList(id, 0),
+            child: Container(
+              width: desktopListCoverSize,
+              height: desktopListCoverSize,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [BoxShadow(color: tokens.artworkShadow, blurRadius: 18, offset: const Offset(0, 6))],
+              ),
+              child: MyListCover(listId: id, musics: musics, size: desktopListCoverSize),
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SizedBox(height: 4),
+              Row(children: [
+                MyListIconTile(id: id, size: 18),
+                const SizedBox(width: 6),
+                MuseloText(context.t('desktop_list_label'), size: 12, fontWeight: MuseloType.semibold, color: tokens.labelSecondary),
+              ]),
+              const SizedBox(height: 6),
+              Row(children: [
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: MuseloText(name, size: MuseloType.ptDisplay, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
+                  ),
+                ),
+                ListFetchingBuilder(
+                  listId: id,
+                  builder: (context, fetching) => fetching
+                      ? Padding(padding: const EdgeInsets.only(left: 10), child: CupertinoActivityIndicator(radius: 7, color: tokens.labelSecondary))
+                      : const SizedBox.shrink(),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              MuseloText(context.t('player_queue_count', {'num': musics.length}), size: 13, color: tokens.labelSecondary),
+              const Spacer(),
+              IgnorePointer(
+                ignoring: !_visibleBar,
+                child: AnimatedOpacity(
+                  opacity: _visibleBar ? 1 : 0,
+                  duration: MuseloMotion.of(context, MuseloMotion.fast),
+                  child: SizedBox(
+                    height: desktopActiveListToolbarHeight,
+                    child: Row(children: [
+                      DesktopButton(
+                        label: context.t('play_all'),
+                        icon: CupertinoIcons.play_fill,
+                        primary: true,
+                        onTap: musics.isEmpty ? null : () => playList(id, 0),
+                      ),
+                      const SizedBox(width: 10),
+                      DesktopButton(label: context.t('list_search_placeholder'), icon: CupertinoIcons.search, onTap: widget.onShowSearchBar),
+                      const SizedBox(width: 6),
+                      KeyedSubtree(
+                        key: _buttonsKey,
+                        child: DesktopIconButton(
+                          label: context.t('list_more'),
+                          onTap: () {
+                            if (listState.activeListId == null) return;
+                            final ctx = _buttonsKey.currentContext;
+                            widget.onShowMenu(ctx == null ? null : iosMenuAnchorOf(ctx));
+                          },
+                          child: Icon(CupertinoIcons.ellipsis, size: 17, color: tokens.labelSecondary),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    if (isDesktopPlatform) {
+      return SettingValueBuilder<dynamic>(
+        settingKey: 'common.langId',
+        builder: (context, _) => ActiveListIdBuilder(
+          builder: (context, id) => MyListsBuilder(
+            builder: (context, allList) {
+              final info = allList.where((l) => legacyJsonEqual(l['id'], id)).firstOrNull ?? <String, dynamic>{'id': id, 'name': ''};
+              return _buildDesktop(context, id, myListName(context, info));
+            },
+          ),
+        ),
+      );
+    }
     return IgnorePointer(
       ignoring: !_visibleBar,
       child: AnimatedOpacity(

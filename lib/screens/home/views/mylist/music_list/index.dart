@@ -13,6 +13,7 @@ import '../../../../../lang/i18n.dart';
 import '../../../../../models/types.dart';
 import '../../../../../store/list/state.dart';
 import 'active_list.dart';
+import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../components/ios/ios_tab_header.dart';
 import 'list.dart';
 import 'list_action.dart';
@@ -226,17 +227,17 @@ class MusicListState extends State<MusicList> {
             onShowMenu: (anchor) => widget.onShowListMenu(anchor, () => _listKey.currentState?.enterSelectMode()),
             onBack: widget.onBack,
           )),
-          MultipleModeBar(
-            key: _multipleModeBarKey,
-            selectedCount: _selectedCount,
-            onSelectAll: (isAll) => _listKey.currentState?.selectAll(isAll),
-            onExitSelectMode: _handleExitSelect,
-          ),
-          ListSearchBar(
-            key: _listSearchBarKey,
-            onSearch: (keyword) => _listMusicSearchKey.currentState?.search(keyword, _layoutHeight),
-            onExitSearch: _handleExitSearch,
-          ),
+          // 桌面：多选栏与列表内搜索栏只盖住头部底部的按钮行。
+          if (isDesktopPlatform)
+            Positioned(
+              left: desktopActiveListToolbarInsets.left,
+              right: desktopActiveListToolbarInsets.right,
+              bottom: desktopActiveListToolbarInsets.bottom,
+              height: desktopActiveListToolbarHeight,
+              child: Stack(children: _headerBars()),
+            )
+          else
+            ..._headerBars(),
         ]),
       )),
       Expanded(
@@ -301,5 +302,19 @@ class MusicListState extends State<MusicList> {
     ]);
   }
 
-  double _activeListHeight() => IosTabHeader.height;
+  double _activeListHeight() => isDesktopPlatform ? desktopActiveListHeight : IosTabHeader.height;
+
+  List<Widget> _headerBars() => [
+        MultipleModeBar(
+          key: _multipleModeBarKey,
+          selectedCount: _selectedCount,
+          onSelectAll: (isAll) => _listKey.currentState?.selectAll(isAll),
+          onExitSelectMode: _handleExitSelect,
+        ),
+        ListSearchBar(
+          key: _listSearchBarKey,
+          onSearch: (keyword) => _listMusicSearchKey.currentState?.search(keyword, _layoutHeight),
+          onExitSearch: _handleExitSearch,
+        ),
+      ];
 }

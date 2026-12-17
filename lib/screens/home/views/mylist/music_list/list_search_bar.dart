@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../../../../../components/ios/ios_theme.dart';
@@ -94,12 +95,16 @@ class ListSearchBarState extends State<ListSearchBar>
             children: [
               Expanded(
                 child: Center(
-                  child: HomeSearchField(
-                    inputKey: _inputKey,
-                    controller: _controller,
-                    onChangeText: (text) => widget.onSearch(legacyTrim(text)),
-                    placeholder: context.t('list_search_placeholder'),
-                    onClear: _clear,
+                  // 桌面：Esc 退出列表内搜索（与「取消」相同）。
+                  child: CallbackShortcuts(
+                    bindings: {const SingleActivator(LogicalKeyboardKey.escape): widget.onExitSearch},
+                    child: HomeSearchField(
+                      inputKey: _inputKey,
+                      controller: _controller,
+                      onChangeText: (text) => widget.onSearch(legacyTrim(text)),
+                      placeholder: context.t('list_search_placeholder'),
+                      onClear: _clear,
+                    ),
                   ),
                 ),
               ),

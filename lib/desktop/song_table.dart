@@ -141,6 +141,8 @@ class DesktopTrackRow extends StatelessWidget {
           item: item,
           selectMode: selectMode,
           radius: 6,
+          // 隔行浅底（lists-and-tables.md › macOS：表格可以用交替行底色帮助横向对齐）。
+          stripe: index.isOdd,
           onActivate: onActivate,
           onContextMenu: onContextMenu,
           onModifierTap: onModifierTap,

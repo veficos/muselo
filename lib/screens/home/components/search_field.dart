@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
+import '../../../utils/platform_features.dart' show isDesktopPlatform;
+
 import '../../../components/common/input.dart';
 import '../../../lang/i18n.dart';
 import '../../../theme/tokens/tokens.dart';
@@ -47,7 +49,8 @@ class HomeSearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final h = scaleSizeH(36);
+    // 桌面：放在 52pt 高的窗口顶栏里，与工具栏控件同一高度档。
+    final h = isDesktopPlatform ? 32.0 : scaleSizeH(36);
     return Stack(alignment: AlignmentDirectional.centerStart, children: [
       MuseloInput(
         key: inputKey,

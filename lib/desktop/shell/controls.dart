@@ -367,19 +367,26 @@ class _DesktopHoverRegionState extends State<DesktopHoverRegion> {
 class DesktopMetrics {
   DesktopMetrics._();
 
-  /// 标题栏（兼工具栏）高度：macOS 统一工具栏的高度，红绿灯按钮垂直居中。
+  /// 顶栏高度：返回、搜索框、设置与窗口按钮。须与 macOS 统一工具栏高度（52pt，见 MainFlutterWindow.swift）
+  /// 一致，红绿灯按钮才和侧边栏顶部、顶栏控件垂直居中。
   static const double titleBar = 52;
-  static const double sidebar = 232;
-  static const double sidebarCollapsed = 60;
 
-  /// 侧边栏浮在窗口里的外边距（Liquid Glass 的浮动侧边栏）。
-  static const double inset = 8;
+  /// 底部通栏播放条高度（封面、歌名 / 播放控制与进度 / 音量与播放队列）。
+  static const double playerBar = 72;
+  static const double sidebar = 216;
+  static const double sidebarCollapsed = 64;
+
+  /// 侧边栏贴边停靠（网易云音乐式的整列侧栏），不再浮动内缩。
+  static const double inset = 0;
 
   /// 窗口窄于此宽度时侧边栏自动收成图标栏。
   static const double sidebarAutoCollapse = 980;
 
   /// macOS 红绿灯按钮占用的宽度（从窗口左缘算起）。
   static const double trafficLights = 78;
+
+  /// 播放队列抽屉宽度。
+  static const double queuePanel = 360;
 }
 
 /// 桌面分段控件：28pt 高、文字 12pt，选中段为实底浮起，悬停浅底。用于在同一视图的几种内容间切换
