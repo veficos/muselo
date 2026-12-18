@@ -3,6 +3,7 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "desktop_lyric_window.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -72,6 +73,7 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  desktop_lyric_window_register(view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

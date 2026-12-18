@@ -10,6 +10,9 @@ Map<String, dynamic> _build() {
     'common.apiSource': '',
     'common.sourceNameType': 'real',
     'common.shareType': 'file',
+    // 桌面版点关闭按钮时：minimize 最小化（macOS 为隐藏窗口、继续在后台播放）/ exit 退出；
+    // 空值按平台默认：macOS 最小化，Windows / Linux 退出（见 lib/desktop/window.dart）。
+    'desktop.closeAction': '',
     'common.isAgreePact': false,
     // 启动时检查更新并提示；默认关闭，可在「设置 › Muselo」打开
     'common.checkUpdate': false,
@@ -69,6 +72,8 @@ Map<String, dynamic> _build() {
     'list.isSaveScrollLocation': true,
     'list.addMusicLocationType': 'top',
     'download.fileName': '歌名 - 歌手',
+    // PC 版下载目录；空值为默认的「音乐/Muselo」（见 lib/core/desktop_music_dirs.dart）。
+    'download.dir': '',
     'sync.enable': false,
     'theme.id': 'muselo_white',
     // light / dark / auto；空值表示旧版设置，启动时按 common.isAutoTheme 与 theme.id 推导。

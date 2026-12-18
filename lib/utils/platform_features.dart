@@ -14,10 +14,12 @@ bool get isDesktopPlatform =>
 
 bool get isLinuxPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
 
+bool get isMacOSPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
 bool get isWindowsPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
-/// 桌面歌词（Android 悬浮窗）。
-bool get supportsDesktopLyric => isAndroidPlatform;
+/// 桌面歌词：Android 悬浮窗；桌面版为置顶透明歌词窗（lib/desktop/lyric）。
+bool get supportsDesktopLyric => isAndroidPlatform || isDesktopPlatform;
 
 /// 应用内下载并安装新版本（Android APK）。iOS 与桌面只检查版本并打开发布页。
 bool get supportsInAppUpdate => isAndroidPlatform;

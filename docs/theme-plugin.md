@@ -1,6 +1,6 @@
 # Muselo 主题插件（API v1）
 
-Muselo 的每个外观主题都是一个 JavaScript 脚本。脚本只负责「由用户选项算出主题数据」，界面由 Muselo 统一绘制。内置的 19 个主题在 `assets/themes/`，可以直接拿来当模板。
+Muselo 的每个外观主题都是一个 JavaScript 脚本。脚本只负责「由用户选项算出主题数据」，界面由 Muselo 统一绘制。内置的 15 个主题在 `assets/themes/`，可以直接拿来当模板。
 
 ## 运行方式
 

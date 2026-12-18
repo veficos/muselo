@@ -9,14 +9,18 @@ import '../models/types.dart';
 import '../utils/fs.dart';
 import '../utils/local_media_metadata.dart';
 import '../utils/log.dart';
+import '../utils/platform_features.dart' show isDesktopPlatform;
 import 'common.dart' show checkStoragePermissions;
-import 'local_folder_lists.dart' show LocalFolder, localFallbackMusicInfo, localMusicInfo, localScanSkipDirs, scanLocalFolders;
+import 'desktop_music_dirs.dart';
+import 'local_folder_lists.dart' show LocalFolder, isLocalAudioFile, localFallbackMusicInfo, localMusicInfo, localScanSkipDirs, scanLocalFolders;
 
 /// 本机上的全部音乐（设置 › 数据与存储 › 本地音乐）：扫描本机存储与应用内下载目录中的音频文件，
 /// 按文件夹分组，读取标签得到歌名、歌手、专辑与时长。
 ///
 /// - Android：扫描共享存储（需要「所有文件访问」权限；没有权限时只扫描应用内下载目录），跳过 Android 等系统目录。
 /// - iOS：扫描「文件」App 中本应用的文件夹，以及应用内的下载目录。
+/// - PC：扫描用户添加的音乐文件夹（默认系统「音乐」文件夹）与下载目录，启动后自动扫描，
+///   并监视这些文件夹，有音频文件增删改时自动重新扫描（core/desktop_music_dirs.dart）。
 ///
 /// 结果只保存在内存里；标签按文件路径与修改时间缓存，重新扫描时只读取新增或改动过的文件。
 
@@ -100,12 +104,22 @@ class LocalMusicLibrary extends ChangeNotifier {
 
   Future<List<LocalMusicRoot>> _roots() async {
     final roots = <LocalMusicRoot>[];
-    if (Platform.isAndroid) {
+    if (isDesktopPlatform) {
+      for (final folder in await desktopMusicFolders()) {
+        roots.add(LocalMusicRoot(folder, _baseName(folder)));
+      }
+      // 下载目录不在音乐文件夹里时单独扫描
+      final downloads = await desktopDownloadDirectory();
+      if (!await insideDesktopMusicFolders(downloads)) {
+        roots.add(LocalMusicRoot(downloads, i18n.t('local_music_downloads')));
+      }
+    } else if (Platform.isAndroid) {
       storageDenied = !await checkStoragePermissions();
       if (!storageDenied) roots.add(LocalMusicRoot(externalStorageDirectoryPath, i18n.t('local_music_storage'), skipDirs: androidSkipRootDirs));
     } else {
       roots.add(LocalMusicRoot(externalStorageDirectoryPath, i18n.t('local_music_files_app')));
     }
+    roots.removeWhere((r) => !Directory(r.path).existsSync());
     // 网盘与在线歌曲没有存储权限（及 iOS 上）时下载到这里
     roots.add(LocalMusicRoot('${(await getApplicationSupportDirectory()).path}/cloud_downloads', i18n.t('local_music_app_downloads')));
     return roots;
@@ -117,11 +131,13 @@ class LocalMusicLibrary extends ChangeNotifier {
     notifyListeners();
     try {
       final found = <LocalMusicFolder>[];
-      for (final root in await _roots()) {
+      final roots = await _roots();
+      for (final root in roots) {
         found.addAll(localMusicFoldersOf(root, await scanLocalFolders(root.path, skipRootDirs: root.skipDirs)));
       }
       folders = found;
       loaded = true;
+      if (isDesktopPlatform) unawaited(_watch(roots));
     } catch (error) {
       log.warn('[本地音乐] 扫描失败：$error');
       loaded = true;
@@ -130,6 +146,49 @@ class LocalMusicLibrary extends ChangeNotifier {
       notifyListeners();
     }
     await _readMetadata(generation);
+  }
+
+  static String _baseName(String path) {
+    final parts = path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty);
+    return parts.isEmpty ? path : parts.last;
+  }
+
+  // —— PC：监视音乐文件夹，有变化时自动重新扫描 ——
+
+  final List<StreamSubscription<FileSystemEvent>> _watchers = [];
+  Timer? _rescanTimer;
+
+  /// Windows / macOS 支持递归监视根目录；Linux（inotify）只能逐个目录监视：根目录与每个含音频的文件夹。
+  Future<void> _watch(List<LocalMusicRoot> roots) async {
+    for (final w in _watchers) {
+      await w.cancel();
+    }
+    _watchers.clear();
+    final recursive = !Platform.isLinux;
+    final dirs = <String>{
+      for (final r in roots) r.path,
+      if (!recursive) for (final f in folders) f.path,
+    };
+    for (final path in dirs) {
+      try {
+        _watchers.add(Directory(path).watch(recursive: recursive).listen(_onFsEvent, onError: (_) {}));
+      } catch (error) {
+        log.warn('[本地音乐] 无法监视 $path：$error');
+      }
+    }
+  }
+
+  void _onFsEvent(FileSystemEvent event) {
+    final name = event.path.split(RegExp(r'[\\/]')).last;
+    // 只关心音频文件与文件夹的增删改；下载中的临时文件、歌词、封面等忽略
+    if (!event.isDirectory && !isLocalAudioFile(name)) return;
+    scheduleRescan();
+  }
+
+  /// 稍后重新扫描（合并短时间内的多次变化，例如复制一整张专辑）。
+  void scheduleRescan([Duration delay = const Duration(seconds: 2)]) {
+    _rescanTimer?.cancel();
+    _rescanTimer = Timer(delay, () => unawaited(scan()));
   }
 
   /// 读取新增或改动过的文件的标签，每读完一批刷新一次界面

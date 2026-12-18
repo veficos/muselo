@@ -19,14 +19,16 @@ import '../../models/types.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../cloud_drive/actions.dart' show handleUploadLocalSong;
+import 'desktop.dart';
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
 
 /// 每张分组卡片里的歌曲数：列表按卡片懒加载，几千首歌也只构建屏幕上的几张卡片
 const _chunk = 40;
 
 /// 本地音乐歌曲列表：全部歌曲（按歌名排序）或某个文件夹中的歌曲（按文件名）。
-/// 轻点播放（整个列表作为临时播放列表），更多菜单可稍后播放、添加到歌单或上传到已登录的网盘。
+/// 轻点播放（整个列表作为临时播放列表），PC 上为歌曲表格（desktop.dart），更多菜单可稍后播放、添加到歌单或上传到已登录的网盘。
 class LocalMusicScreen extends StatefulWidget {
   final String componentId;
 
@@ -45,6 +47,13 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   void initState() {
     super.initState();
     _library.ensureLoaded();
+    if (isDesktopPlatform && widget.folderPath == null) desktopLocalMusicOpen.value = true;
+  }
+
+  @override
+  void dispose() {
+    if (isDesktopPlatform && widget.folderPath == null) desktopLocalMusicOpen.value = false;
+    super.dispose();
   }
 
   LocalMusicFolder? get _folder {
@@ -64,9 +73,9 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     await playList(ListIds.temp, index);
   }
 
-  Future<void> _menu(List<MusicInfo> songs, int index) async {
+  Future<void> _menu(List<MusicInfo> songs, int index, [Rect? anchor]) async {
     final song = songs[index];
-    final r = await showIosActionSheet(context: context, title: song.name, message: song.meta['filePath']?.toString() ?? '', actions: [
+    final r = isDesktopPlatform ? await showDesktopLocalSongMenu(context, anchor) : await showIosActionSheet(context: context, title: song.name, message: song.meta['filePath']?.toString() ?? '', actions: [
       IosAlertAction(i18n.t('play')),
       IosAlertAction(i18n.t('play_later')),
       IosAlertAction(i18n.t('add_to')),
@@ -109,7 +118,10 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
             final folder = _folder;
             final missing = widget.folderPath != null && folder == null;
             final songs = missing ? const <MusicInfo>[] : _library.songs(folder);
-            final title = folder?.label ?? context.t('local_music_all');
+            final title = folder?.label ?? context.t(isDesktopPlatform ? 'local_music_nav' : 'local_music_all');
+            if (isDesktopPlatform) {
+              return DesktopLocalMusicView(title: title, songs: songs, missing: missing, onPlay: _play, onMenu: _menu);
+            }
             final chunks = (songs.length + _chunk - 1) ~/ _chunk;
             Widget body;
             if (!_library.loaded || (_library.scanning && songs.isEmpty)) {

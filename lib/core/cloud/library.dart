@@ -12,6 +12,8 @@ import '../../store/setting/state.dart';
 import '../../utils/common.dart' show formatPlayTime2;
 import '../../utils/fs.dart' show externalStorageDirectoryPath;
 import '../../utils/log.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
+import '../desktop_music_dirs.dart' show canWriteDirectory, desktopDownloadDirectory;
 import '../list.dart';
 import '../local_folder_lists.dart' show isLocalAudioFile;
 import 'accounts.dart';
@@ -177,10 +179,17 @@ Future<String?> cloudDownloadedPath(String accountId, String fileId) async {
   return null;
 }
 
-/// 下载目录「Muselo/<子目录>」：Android 在「音乐」下（不可写时退回应用目录），iOS 在应用目录。
+/// 下载目录「Muselo/<子目录>」：Android 在「音乐」下（不可写时退回应用目录），iOS 在应用目录，
+/// PC 在设置的下载目录下（默认「音乐/Muselo」）。
 /// 网盘歌曲按账号名分子目录，在线歌曲放在 Online 下。
 Future<Directory> songDownloadDir(String folder) async {
   final safe = folder.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+  if (isDesktopPlatform) {
+    // PC：设置里的下载目录（默认「音乐/Muselo」），写不进去时退回应用目录。
+    final base = await desktopDownloadDirectory();
+    final dir = Directory('$base${Platform.pathSeparator}${safe.isEmpty ? 'Cloud' : safe}');
+    if (await canWriteDirectory(dir.path)) return dir;
+  }
   if (Platform.isAndroid) {
     final dir = Directory('$externalStorageDirectoryPath/Music/Muselo/${safe.isEmpty ? 'Cloud' : safe}');
     final existed = await dir.exists();

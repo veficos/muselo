@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../../../../../lang/i18n.dart';
+import '../../../../../../utils/platform_features.dart';
 import '../../components/section.dart';
 import 'is_lock_lyric.dart';
 import 'is_show_lyric.dart';
@@ -19,18 +20,20 @@ class LyricDesktop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Section(title: context.t('setting_lyric_desktop'), children: const [
-      IsShowLyric(),
-      IsLockLyric(),
-      IsShowToggleAnima(),
-      IsSingleLine(),
-      Theme(),
-      TextSize(),
-      ViewWidth(),
-      MaxLineNum(),
-      TextOpacity(),
-      TextPositionX(),
-      TextPositionY(),
+    // 桌面版歌词窗没有切换动画、多行折行与竖直对齐这几项（Android 悬浮窗独有），不显示。
+    final desktop = isDesktopPlatform;
+    return Section(title: context.t('setting_lyric_desktop'), children: [
+      const IsShowLyric(),
+      const IsLockLyric(),
+      if (!desktop) const IsShowToggleAnima(),
+      const IsSingleLine(),
+      const Theme(),
+      const TextSize(),
+      const ViewWidth(),
+      if (!desktop) const MaxLineNum(),
+      const TextOpacity(),
+      const TextPositionX(),
+      if (!desktop) const TextPositionY(),
     ]);
   }
 }

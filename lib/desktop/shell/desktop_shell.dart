@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 
 import '../../components/page_content.dart';
+import '../../core/local_music.dart' show LocalMusicLibrary;
 import '../../theme/tokens/tokens.dart';
 import 'content_frame.dart';
 import 'controls.dart';
@@ -59,6 +60,8 @@ class _DesktopShellState extends State<DesktopShell> {
     super.initState();
     DesktopNavigation.instance.init();
     HardwareKeyboard.instance.addHandler(_shortcuts.handle);
+    // 启动后稍等再在后台扫描本地音乐（音乐文件夹与下载目录），之后由文件夹监视自动更新。
+    Future.delayed(const Duration(seconds: 3), LocalMusicLibrary.instance.ensureLoaded);
   }
 
   @override

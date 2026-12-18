@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../../config/legacy_values.dart';
+import '../../core/common.dart' show updateSetting;
 import '../../core/theme_engine/registry.dart';
 import '../../store/setting/state.dart';
 import '../../store/theme/state.dart';
@@ -12,11 +13,7 @@ import '../../utils/log.dart' as logger;
 const bgImages = {
   'muselo_light.jpg': 'assets/theme_images/muselo_light.jpg',
   'muselo_dark.jpg': 'assets/theme_images/muselo_dark.jpg',
-  'china_ink.jpg': 'assets/theme_images/china_ink.jpg',
-  'jqbg.jpg': 'assets/theme_images/jqbg.jpg',
   'landingMoon.png': 'assets/theme_images/landingMoon2.png',
-  'myzcbg.jpg': 'assets/theme_images/myzcbg.jpg',
-  'xnkl.png': 'assets/theme_images/xnkl.png',
 };
 
 /// 用户为主题选择的图片保存在这里，主题脚本用 `file:<文件名>` 引用。
@@ -97,7 +94,11 @@ Future<Map<String, dynamic>> getTheme() async {
   final ids = [slotThemeId(dark), dark ? defaultDarkThemeId : defaultLightThemeId];
   for (final id in ids.toSet()) {
     final s = findThemeScript(id);
-    if (s == null) continue;
+    if (s == null) {
+      // 选中的主题已不存在（被删除的内置主题或已移除的导入主题）：这一侧改回默认主题。
+      if (id == ids.first && id != ids.last) updateSetting({dark ? 'theme.darkId' : 'theme.lightId': ids.last});
+      continue;
+    }
     try {
       final r = await renderTheme(s, dark: dark, persistAs: dark ? 'dark' : 'light');
       return themeFromRender(s, r);

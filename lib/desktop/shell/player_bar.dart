@@ -11,6 +11,7 @@ import '../../components/player/player_bar/components/event_arg_builder.dart';
 import '../../config/constant.dart' show ListIds;
 import '../../config/legacy_values.dart' show legacyNumber, legacyTruthy;
 import '../../core/common.dart' show updateSetting;
+import '../../core/desktop_lyric.dart' show hideDesktopLyric, showDesktopLyric;
 import '../../core/player/play_info.dart' show setLoadErrorPicUrl, setMusicInfo;
 import '../../core/player/player.dart';
 import '../../event/app_event.dart';
@@ -44,6 +45,21 @@ void openDesktopLyrics() {
   if (!_hasMusic) return;
   requestPlayDetailLyricPage();
   pushPlayDetailScreen(commonState.componentIds['home']);
+}
+
+/// 打开 / 关闭桌面歌词窗（播放条「词」按钮、⇧⌘L / Ctrl+Shift+L、菜单共用）。
+Future<void> toggleDesktopFloatingLyric() async {
+  final enable = !legacyTruthy(settingState.setting['desktopLyric.enable']);
+  try {
+    if (enable) {
+      await showDesktopLyric();
+    } else {
+      await hideDesktopLyric();
+    }
+  } catch (_) {
+    return;
+  }
+  updateSetting({'desktopLyric.enable': enable});
 }
 
 double get _volume => legacyNumber(settingState.setting['player.volume']).toDouble().clamp(0.0, 1.0);
@@ -455,6 +471,25 @@ class _Extras extends StatelessWidget {
         const SizedBox(width: 96, child: _Volume()),
       ],
       const SizedBox(width: 12),
+      SettingValueBuilder<dynamic>(
+        settingKey: 'desktopLyric.enable',
+        builder: (context, enabled) {
+          final on = legacyTruthy(enabled);
+          return DesktopIconButton(
+            label: context.t(on ? 'desktop_floating_lyric_close' : 'desktop_floating_lyric_open'),
+            shortcut: shortcutLabel('L', shift: true),
+            active: on,
+            onTap: () => unawaited(toggleDesktopFloatingLyric()),
+            child: MuseloText(
+              context.t('desktop_floating_lyric_glyph'),
+              size: 14,
+              fontWeight: MuseloType.semibold,
+              color: on ? theme.tokens.accent : color,
+            ),
+          );
+        },
+      ),
+      const SizedBox(width: 4),
       ValueListenableBuilder<bool>(
         valueListenable: desktopQueueVisible,
         builder: (context, open, _) => DesktopIconButton(

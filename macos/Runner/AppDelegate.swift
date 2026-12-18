@@ -8,12 +8,11 @@ class AppDelegate: FlutterAppDelegate {
     return false
   }
 
-  // 点 Dock 图标时重新显示主窗口。
+  // 点 Dock 图标时重新显示主窗口（关闭或隐藏后）。桌面歌词面板一直可见，不能按 hasVisibleWindows 判断。
   override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    if !flag {
-      for window in sender.windows {
-        window.makeKeyAndOrderFront(self)
-      }
+    for window in sender.windows where window is MainFlutterWindow {
+      if window.isMiniaturized { window.deminiaturize(self) }
+      if !window.isVisible { window.makeKeyAndOrderFront(self) }
     }
     return true
   }

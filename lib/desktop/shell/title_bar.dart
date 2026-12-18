@@ -56,20 +56,22 @@ class DesktopTitleBar extends StatelessWidget {
             Center(
               child: ValueListenableBuilder<bool>(
                 valueListenable: desktopSettingsVisible,
+                // Linux：与右侧 24px 圆形窗口按钮同尺寸、同间距（中心距 34），排成一组；
+                // Windows：窗口按钮占满顶栏高度，齿轮与其图标同在顶栏中线上。
                 builder: (context, open, _) => DesktopIconButton(
                   label: context.t('nav_setting'),
                   shortcut: shortcutLabel(','),
                   active: open,
                   onTap: openDesktopSettings,
-                  child: Icon(CupertinoIcons.gear_alt, size: 17, color: theme.tokens.labelSecondary),
+                  size: isLinuxPlatform ? 24 : 30,
+                  circle: isLinuxPlatform,
+                  child: Icon(CupertinoIcons.gear_alt, size: isLinuxPlatform ? 15 : 17, color: theme.tokens.labelSecondary),
                 ),
               ),
             ),
-            SizedBox(width: showWindowButtons ? 12 : 16),
+            SizedBox(width: isWindowsPlatform ? 8 : isLinuxPlatform ? 10 : 16),
             if (showWindowButtons)
-              isWindowsPlatform
-                  ? const Align(alignment: Alignment.topRight, child: DesktopWindowButtons())
-                  : const Center(child: DesktopWindowButtons()),
+              isWindowsPlatform ? const DesktopWindowButtons() : const Center(child: DesktopWindowButtons()),
           ]);
         }),
       ]),

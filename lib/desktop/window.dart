@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../store/setting/state.dart';
 import '../utils/platform_features.dart';
 
 /// 桌面窗口：系统标题栏隐藏后由应用自己绘制（见 desktop/shell/title_bar.dart），这里负责
@@ -39,6 +40,8 @@ class DesktopWindow with WindowListener {
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: false);
     }
     await windowManager.setMinimumSize(minimumSize);
+    // 关闭按钮、Alt+F4、⌘W 都先交给 onWindowClose，按设置决定最小化还是退出。
+    await windowManager.setPreventClose(true);
     await _restore();
     maximized.value = await windowManager.isMaximized();
     fullScreen.value = await windowManager.isFullScreen();
@@ -77,6 +80,41 @@ class DesktopWindow with WindowListener {
 
   void close() {
     if (_ready) unawaited(windowManager.close());
+  }
+
+  /// 关闭窗口时最小化（而不是退出）：设置 desktop.closeAction，空值按平台习惯——macOS 关窗口不退出，
+  /// Windows / Linux 关窗口即退出。
+  static bool get closeMinimizes {
+    final action = settingState.setting['desktop.closeAction'];
+    if (action == 'minimize') return true;
+    if (action == 'exit') return false;
+    return isMacOSPlatform;
+  }
+
+  @override
+  void onWindowClose() {
+    unawaited(_handleClose());
+  }
+
+  Future<void> _handleClose() async {
+    if (closeMinimizes) {
+      // macOS：隐藏窗口，点程序坞图标再打开（AppDelegate.applicationShouldHandleReopen）；
+      // Windows / Linux：最小化到任务栏，音乐继续播放。
+      await (isMacOSPlatform ? windowManager.hide() : windowManager.minimize());
+      return;
+    }
+    await quit();
+  }
+
+  /// 退出应用：先存下窗口位置与大小。
+  Future<void> quit() async {
+    _saveTimer?.cancel();
+    try {
+      await _save();
+    } catch (_) {}
+    if (isMacOSPlatform) exit(0);
+    await windowManager.setPreventClose(false);
+    await windowManager.destroy();
   }
 
   // —— 窗口状态 ——

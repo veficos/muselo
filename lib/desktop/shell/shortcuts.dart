@@ -14,7 +14,7 @@ import '../window.dart';
 import 'controls.dart';
 import 'desktop_navigation.dart';
 import 'settings_window.dart' show openDesktopSettings;
-import 'player_bar.dart' show changeDesktopVolume, openDesktopLyrics;
+import 'player_bar.dart' show changeDesktopVolume, openDesktopLyrics, toggleDesktopFloatingLyric;
 import 'queue_panel.dart' show desktopQueueVisible, toggleDesktopQueue;
 
 bool get _hasMusic => legacyTruthy(playerState.musicInfo['id']);
@@ -104,6 +104,10 @@ class DesktopShortcuts {
     }
     if (primary && shift && !alt && key == LogicalKeyboardKey.keyP) {
       if (!repeat) toggleDesktopQueue();
+      return true;
+    }
+    if (primary && shift && !alt && key == LogicalKeyboardKey.keyL) {
+      if (!repeat) unawaited(toggleDesktopFloatingLyric());
       return true;
     }
     if (!primary || alt || shift) return false;
@@ -202,6 +206,11 @@ List<PlatformMenuItem> buildMacMenus(BuildContext context, {required bool sideba
           label: t('play_detail_tab_lyric'),
           shortcut: const SingleActivator(LogicalKeyboardKey.keyL, meta: true),
           onSelected: openDesktopLyrics,
+        ),
+        PlatformMenuItem(
+          label: t('desktop_floating_lyric'),
+          shortcut: const SingleActivator(LogicalKeyboardKey.keyL, meta: true, shift: true),
+          onSelected: () => unawaited(toggleDesktopFloatingLyric()),
         ),
         PlatformMenuItem(
           label: t('player_queue'),

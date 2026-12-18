@@ -15,8 +15,17 @@ import 'controls.dart';
 /// 设置窗口是否打开。
 final ValueNotifier<bool> desktopSettingsVisible = ValueNotifier(false);
 
-/// 打开设置窗口（侧边栏、⌘, / Ctrl+,、菜单栏共用）。
-void openDesktopSettings() => desktopSettingsVisible.value = true;
+/// 打开时要切到的分页（如本地音乐页的「管理文件夹」直接打开「本地音乐」分页）。
+final ValueNotifier<SettingScreenIds?> _requestedPage = ValueNotifier(null);
+
+/// 打开设置窗口（侧边栏、⌘, / Ctrl+,、菜单栏共用）；给了 [page] 时切到该分页。
+void openDesktopSettings([SettingScreenIds? page]) {
+  if (page != null) {
+    muselo.settingActiveId = page;
+    _requestedPage.value = page;
+  }
+  desktopSettingsVisible.value = true;
+}
 
 /// 桌面设置窗口：浮在主窗口上的独立窗口，不占用主窗口的页面（settings.md › macOS：
 /// 设置在单独的窗口里、标题随当前分页变化、重新打开时回到上次的分页）。
@@ -67,6 +76,19 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   late SettingScreenIds _id = availableSettingScreens.contains(muselo.settingActiveId) ? muselo.settingActiveId : 'basic';
   final _scroll = ScrollController();
 
+  @override
+  void initState() {
+    super.initState();
+    _requestedPage.addListener(_onRequestedPage);
+  }
+
+  void _onRequestedPage() {
+    final page = _requestedPage.value;
+    if (page == null) return;
+    _requestedPage.value = null; // 同一分页再次请求时也能收到通知
+    if (availableSettingScreens.contains(page)) _select(page);
+  }
+
   void _select(SettingScreenIds id) {
     if (id == _id) return;
     muselo.settingActiveId = id;
@@ -76,6 +98,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
 
   @override
   void dispose() {
+    _requestedPage.removeListener(_onRequestedPage);
     _scroll.dispose();
     super.dispose();
   }

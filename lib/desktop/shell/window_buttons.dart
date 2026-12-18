@@ -5,10 +5,12 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/platform_features.dart';
 import '../window.dart';
+import 'controls.dart' show DesktopMetrics;
 
 /// Windows / Linux 的窗口按钮（最小化、最大化 / 还原、关闭）。macOS 用系统红绿灯按钮，这里不画。
 ///
-/// 外观按各自系统的约定：Windows 11 是贴在右上角、46×32 的方形按钮，关闭键悬停变红；
+/// 外观按各自系统的约定：Windows 11 是贴在右上角、46 宽的方形按钮，关闭键悬停变红——顶栏比系统标题栏高，
+/// 按钮跟 WinUI 高标题栏一样占满顶栏高度，图标与顶栏里的其它按钮在同一条中线上；
 /// Linux（GNOME / Adwaita）是 24px 的圆形按钮，彼此留空。窗口不是活动窗口时图标变淡，和系统窗口一致。
 class DesktopWindowButtons extends StatelessWidget {
   const DesktopWindowButtons({super.key});
@@ -95,7 +97,7 @@ class _WindowsCaptionButtonState extends State<_WindowsCaptionButton> {
           onTap: widget.onTap,
           child: Container(
             width: 46,
-            height: 32,
+            height: DesktopMetrics.titleBar,
             color: fill,
             alignment: Alignment.center,
             child: CustomPaint(size: const Size(10, 10), painter: _GlyphPainter(widget.glyph, glyph, 1)),

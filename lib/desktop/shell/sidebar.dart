@@ -10,8 +10,11 @@ import '../../components/common/user_list_prompt.dart' show promptCreateUserList
 import '../../config/constant.dart';
 import '../../core/common.dart' show setNavActiveId;
 import '../../lang/i18n.dart';
+import '../../navigation/navigation.dart' show popLocalMusicScreen, pushLocalMusicScreen;
+import '../../screens/local_music/desktop.dart' show desktopLocalMusicOpen;
 import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
 import '../../store/common/hook.dart';
+import '../../store/common/state.dart' show commonState;
 import '../../store/list/hook.dart';
 import '../../store/list/state.dart' show listState;
 import '../../theme/theme.dart';
@@ -28,7 +31,7 @@ const _navIcons = <String, (IconData, IconData)>{
 /// 桌面侧边栏：贴着窗口左缘、从顶到播放条的一整列（网易云音乐 / Apple Music 的侧栏布局）。
 ///
 /// 自上而下：与顶栏同高的拖动区（macOS 留给红绿灯按钮，Windows / Linux 放应用图标与名称）、
-/// 页面入口（首页、排行榜、收藏）、「我的列表」分组（标题右侧「＋」新建列表，可折叠；点按列表直接打开）。
+/// 页面入口（首页、排行榜、收藏、本地音乐）、「我的列表」分组（标题右侧「＋」新建列表，可折叠；点按列表直接打开）。
 /// 搜索框与设置在顶栏，播放控制在底部播放条；侧边栏底部不放关键操作（sidebars.md › Best practices）。
 /// 收起时变成只有图标的窄栏，名称改由悬停提示给出；窗口变窄时自动收起。
 class DesktopSidebar extends StatefulWidget {
@@ -53,9 +56,11 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
         border: Border(right: BorderSide(color: theme.tokens.separator, width: 0.5)),
       ),
       child: NavActiveIdBuilder(
-        builder: (context, activeId) => ValueListenableBuilder<Object?>(
-          valueListenable: myListOpenedId,
-          builder: (context, openedListId, _) {
+        builder: (context, activeId) => ListenableBuilder(
+          listenable: Listenable.merge([myListOpenedId, desktopLocalMusicOpen]),
+          builder: (context, _) {
+            final openedListId = myListOpenedId.value;
+            final localOpen = desktopLocalMusicOpen.value;
             final listOpen = activeId == 'nav_love' && openedListId != null;
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _TopStrip(collapsed: collapsed, onToggle: widget.onToggle),
@@ -68,14 +73,26 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                         icon: _navIcons[m.id]!,
                         label: context.t(m.id),
                         shortcut: shortcutLabel('${i + 1}'),
-                        active: m.id == activeId && !(m.id == 'nav_love' && listOpen),
+                        active: !localOpen && m.id == activeId && !(m.id == 'nav_love' && listOpen),
                         collapsed: collapsed,
                         onTap: () {
+                          // 本地音乐页盖在上面时先关掉它。
+                          if (localOpen) unawaited(popLocalMusicScreen());
                           // 列表打开时再点「收藏」：回到列表网格。
                           if (m.id == 'nav_love' && listOpen) requestCloseMyList();
                           setNavActiveId(m.id);
                         },
                       ),
+                    // 本地音乐：PC 上扫描音乐文件夹与下载目录（core/local_music.dart），推入歌曲表格页
+                    _SidebarRow(
+                      icon: (CupertinoIcons.music_albums, CupertinoIcons.music_albums_fill),
+                      label: context.t('local_music_nav'),
+                      active: localOpen,
+                      collapsed: collapsed,
+                      onTap: () {
+                        if (!localOpen) unawaited(pushLocalMusicScreen(commonState.componentIds[ComponentIds.home]));
+                      },
+                    ),
                     if (!collapsed)
                       MyListsBuilder(
                         builder: (context, lists) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -91,9 +108,10 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                                 icon: (myListIcon(context, list['id']).$1, myListIcon(context, list['id']).$1),
                                 iconColor: myListIcon(context, list['id']).$2,
                                 label: myListName(context, list),
-                                active: listOpen && openedListId == list['id'],
+                                active: !localOpen && listOpen && openedListId == list['id'],
                                 collapsed: false,
                                 onTap: () {
+                                  if (localOpen) unawaited(popLocalMusicScreen());
                                   setNavActiveId('nav_love');
                                   requestOpenMyList(list['id']);
                                 },

@@ -8,10 +8,12 @@ import '../../../../../../core/local_music.dart';
 import '../../../../../../lang/i18n.dart';
 import '../../../../../../navigation/navigation.dart' as navigations;
 import '../../../../../../store/common/state.dart';
+import '../../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../components/section.dart';
+import 'desktop_dirs.dart';
 
 /// 设置 › 本地音乐：本机音乐的总数与所在文件夹。点「全部歌曲」或某个文件夹进入歌曲列表。
-/// 首次进入时自动扫描；Android 没有「所有文件访问」权限时只列出应用内下载的歌曲，并提供授权入口。
+/// PC 上另有音乐文件夹与下载目录的管理（desktop_dirs.dart）。首次进入时自动扫描；Android 没有「所有文件访问」权限时只列出应用内下载的歌曲，并提供授权入口。
 class LocalMusic extends StatefulWidget {
   const LocalMusic({super.key});
   @override
@@ -69,10 +71,14 @@ class _LocalMusicState extends State<LocalMusic> {
             ),
         ],
       );
-      if (!ready || folders.isEmpty) return main;
+      if (!ready || folders.isEmpty) {
+        if (!isDesktopPlatform) return main;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [main, const DesktopMusicDirs()]);
+      }
       // 文件夹单独成组；放在 Section 里会吞掉上面一组的页脚
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         main,
+        if (isDesktopPlatform) const DesktopMusicDirs(),
         IosSection(header: context.t('local_music_folders'), children: [
           for (final f in folders)
             IosRow(

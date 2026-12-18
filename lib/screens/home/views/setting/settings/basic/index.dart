@@ -4,6 +4,7 @@ import '../../../../../../lang/i18n.dart';
 import '../../../../../../utils/platform_features.dart';
 import '../../components/section.dart';
 import '../theme/index.dart';
+import 'close_action.dart';
 import 'font_size.dart';
 import 'is_allow_progress_bar_seek.dart';
 import 'is_always_keep_statusbar_height.dart';
@@ -32,6 +33,7 @@ class Basic extends StatelessWidget {
         Section(title: context.t('setting_basic_group_system'), children: const [IsShowBackBtn(), IsUseSystemFileSelector(), IsAlwaysKeepStatusbarHeight()]),
       Section(title: '', children: const [Language()]),
       Section(title: '', children: const [ShareType()]),
+      if (isDesktopPlatform) Section(title: '', children: const [CloseAction()]),
     ]);
   }
 }

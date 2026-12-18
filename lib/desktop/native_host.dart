@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'lyric/desktop_lyric_overlay.dart';
+
 /// 桌面版（Windows / Linux）的「原生层」：用 Dart 实现与 Android / iOS 原生插件同名的
 /// `com.muselo.app/*` 通道，业务代码不用区分平台。范围对齐 iOS 插件（muselo_native_ios）：
 /// utils、appState、intent、locale、exceptionHandler、lyricDesktop 及对应的事件通道。
@@ -138,6 +140,12 @@ class _DesktopHost with WidgetsBindingObserver {
     }
     _observe();
     final args = call.arguments is List ? call.arguments as List : const [];
+    // lyricDesktop：桌面歌词窗（lib/desktop/lyric），与 Android 悬浮窗同一套方法。
+    if (name == 'lyricDesktop') {
+      final overlay = DesktopLyricOverlay.instance;
+      overlay.emit ??= (event) => _messenger.emit('lyricDesktop_event', event);
+      return overlay.handle(call.method, args);
+    }
     Object? arg(int i) => i < args.length ? args[i] : null;
     switch (call.method) {
       // utils
@@ -225,11 +233,7 @@ class _DesktopHost with WidgetsBindingObserver {
       case 'install':
         return null;
 
-      // lyricDesktop：桌面歌词悬浮窗只在 Android 上有，设置入口已按平台隐藏
-      case 'checkOverlayPermission':
-        throw PlatformException(code: 'unsupported', message: 'Desktop lyric is not supported on this platform');
       default:
-        if (name == 'lyricDesktop') return null;
         return _notImplemented;
     }
   }

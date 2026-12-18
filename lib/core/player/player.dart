@@ -326,7 +326,10 @@ Future<void> _handlePlay() async {
     await checkNotificationPermission();
     checkIgnoringBatteryOptimization();
     final cacheSize = settingState.setting['player.cacheSize'];
-    final parsedCacheSize = legacyTruthy(cacheSize)
+    // 'unlimited'：不限制缓存大小（只在手动清理时删除）。
+    final num parsedCacheSize = cacheSize == 'unlimited'
+        ? double.infinity
+        : legacyTruthy(cacheSize)
         ? legacyParseInt(legacyString(cacheSize))
         : 0;
     await player.initial(

@@ -1,0 +1,153 @@
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
+import 'package:flutter/widgets.dart';
+
+import '../../components/common/text.dart';
+import '../../components/ios/ios_pull_down_menu.dart';
+import '../../components/ios/ios_states.dart';
+import '../../components/common/view_clipping.dart';
+import '../../components/common/virtualized_list.dart';
+import '../../components/glass/chrome_inset.dart';
+import '../../core/local_music.dart';
+import '../../desktop/shell/controls.dart' show DesktopButton;
+import '../../desktop/shell/settings_window.dart' show openDesktopSettings;
+import '../../desktop/song_table.dart';
+import '../../lang/i18n.dart';
+import '../../models/types.dart';
+import '../../theme/theme.dart';
+import '../../theme/tokens/tokens.dart';
+
+/// 本地音乐（PC）：页面标题、歌曲数与工具栏（播放全部、重新扫描、管理文件夹），下面是与列表页同样的歌曲表格。
+/// 双击 / 回车播放（整个列表作为临时播放列表），右键或「…」打开歌曲菜单；
+/// 「管理文件夹」直接打开设置窗口的「本地音乐」分页（音乐文件夹与下载目录）。
+class DesktopLocalMusicView extends StatefulWidget {
+  final String title;
+  final List<MusicInfo> songs;
+  final bool missing;
+  final Future<void> Function(List<MusicInfo> songs, int index) onPlay;
+  final Future<void> Function(List<MusicInfo> songs, int index, Rect? anchor) onMenu;
+  const DesktopLocalMusicView({
+    super.key,
+    required this.title,
+    required this.songs,
+    required this.missing,
+    required this.onPlay,
+    required this.onMenu,
+  });
+
+  @override
+  State<DesktopLocalMusicView> createState() => _DesktopLocalMusicViewState();
+}
+
+/// 本地音乐页（全部歌曲）是否打开：侧边栏据此高亮「本地音乐」，再点时不重复推入。
+final ValueNotifier<bool> desktopLocalMusicOpen = ValueNotifier(false);
+
+class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.theme.tokens;
+    final library = LocalMusicLibrary.instance;
+    final songs = widget.songs;
+    final status = library.pendingMetadata > 0
+        ? context.t('local_music_reading', {'count': '${library.pendingMetadata}'})
+        : context.t('local_music_count', {'count': '${songs.length}'});
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(desktopTableInset, 18, desktopTableInset, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Flexible(
+            child: Semantics(
+              header: true,
+              child: MuseloText(widget.title, size: MuseloType.ptDisplay, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
+            ),
+          ),
+          if (library.scanning)
+            Padding(padding: const EdgeInsets.only(left: 10), child: CupertinoActivityIndicator(radius: 7, color: tokens.labelSecondary)),
+        ]),
+        const SizedBox(height: 4),
+        MuseloText(library.scanning ? context.t('local_music_scanning') : status, size: 13, color: tokens.labelSecondary),
+        const SizedBox(height: 14),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          DesktopButton(
+            label: context.t('play_all'),
+            icon: CupertinoIcons.play_fill,
+            primary: true,
+            onTap: songs.isEmpty ? null : () => widget.onPlay(songs, 0),
+          ),
+          DesktopButton(label: context.t('local_music_rescan'), icon: CupertinoIcons.arrow_clockwise, onTap: library.scanning ? null : library.scan),
+          DesktopButton(label: context.t('local_music_manage_folders'), icon: CupertinoIcons.folder, onTap: () => openDesktopSettings('local')),
+        ]),
+      ]),
+    );
+
+    Widget body;
+    if (!library.loaded || (library.scanning && songs.isEmpty)) {
+      body = const IosLoadingView();
+    } else if (songs.isEmpty) {
+      body = Padding(
+        padding: EdgeInsets.only(bottom: ChromeInset.bottomOf(context)),
+        child: IosEmptyState(
+          icon: CupertinoIcons.music_note,
+          title: context.t('local_music_empty'),
+          message: context.t(widget.missing ? 'local_music_tip' : 'local_music_empty_desktop_tip'),
+        ),
+      );
+    } else {
+      body = LayoutBuilder(builder: (context, constraints) {
+        final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2);
+        return Column(children: [
+          DesktopTrackHeader(columns: columns),
+          Expanded(
+            child: ViewClippingViewport(
+              scrollController: _controller,
+              child: VirtualizedListView(
+                padding: EdgeInsets.only(top: 4, bottom: ChromeInset.bottomOf(context)),
+                controller: _controller,
+                rowKeys: [for (final s in songs) s.id],
+                extent: desktopTrackRowHeight,
+                itemBuilder: (context, i) => ViewClippingCell(
+                  key: ValueKey(songs[i].id),
+                  child: DesktopTrackRow(
+                    item: songs[i],
+                    index: i,
+                    columns: columns,
+                    selectMode: false,
+                    isSelected: false,
+                    onActivate: () => widget.onPlay(songs, i),
+                    onContextMenu: (anchor) => widget.onMenu(songs, i, anchor),
+                    onMore: (anchor) => widget.onMenu(songs, i, anchor),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]);
+      });
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, Expanded(child: body)]);
+  }
+}
+
+/// 歌曲菜单（PC 用下拉菜单）：播放、稍后播放、添加到、上传到网盘、复制歌名。返回选中项的序号，与手机的操作表一致。
+Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor) => showIosPullDownMenu<int>(
+  context: context,
+  anchor: anchor,
+  sections: [
+    IosMenuSection([
+      IosMenuItem(0, i18n.t('play'), icon: CupertinoIcons.play),
+      IosMenuItem(1, i18n.t('play_later'), icon: CupertinoIcons.text_insert),
+    ]),
+    IosMenuSection([
+      IosMenuItem(2, i18n.t('add_to'), icon: CupertinoIcons.text_badge_plus),
+      IosMenuItem(3, i18n.t('cloud_upload_song'), icon: CupertinoIcons.cloud_upload),
+      IosMenuItem(4, i18n.t('copy_name'), icon: CupertinoIcons.doc_on_doc),
+    ]),
+  ],
+);

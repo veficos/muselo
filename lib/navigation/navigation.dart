@@ -638,6 +638,15 @@ Future<void> pushDownloadsScreen(String? componentId) => _pushPage(componentId, 
 Future<void> pushLocalMusicScreen(String? componentId, [String? folderPath]) =>
     _pushPage(componentId, localMusicScreen, {'folderPath': ?folderPath});
 
+/// PC 侧边栏切到别的页面时关掉本地音乐页（连同其上推入的页面）。
+Future<void> popLocalMusicScreen() async {
+  final pages = _activePages;
+  final i = pages.lastIndexWhere((r) => r.settings.name == localMusicScreen);
+  if (i < 1) return;
+  final below = pages[i - 1];
+  below.navigator?.popUntil((r) => r == below);
+}
+
 /// 网盘：添加网盘（选择网盘类型）
 Future<void> pushCloudAddScreen(String? componentId) => _pushPage(componentId, cloudAddScreen);
 

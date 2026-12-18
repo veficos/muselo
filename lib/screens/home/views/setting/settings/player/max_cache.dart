@@ -7,23 +7,29 @@ import '../../../../../../lang/i18n.dart';
 import '../../../../../../store/setting/hook.dart';
 import '../../../../../../utils/tools.dart';
 
-/// 缓存上限的预设（MiB）；'' 为不缓存。
-const _presets = ['', '512', '1024', '2048', '4096'];
+/// 缓存上限的预设（MiB）；'' 为不缓存，[unlimitedCacheSize] 为不限制。
+const _presets = ['', '512', '1024', '2048', '4096', '8192', unlimitedCacheSize];
 
-/// 把配置里的 MiB 数规范成十进制字符串；0、空或无法解析都视为不缓存（''）。
+/// player.cacheSize 的「不限制」取值：缓存只增不删，直到手动清理。
+const unlimitedCacheSize = 'unlimited';
+
+/// 把配置里的 MiB 数规范成十进制字符串；0、空或无法解析都视为不缓存（''），不限制原样保留。
 String normalizeCacheSize(dynamic raw) {
-  final n = int.tryParse(raw?.toString().trim() ?? '');
+  final text = raw?.toString().trim() ?? '';
+  if (text == unlimitedCacheSize) return unlimitedCacheSize;
+  final n = int.tryParse(text);
   return n == null || n <= 0 ? '' : '$n';
 }
 
 String cacheSizeLabel(BuildContext context, String size) {
   if (size.isEmpty) return context.t('setting_play_cache_size_no_cache');
+  if (size == unlimitedCacheSize) return context.t('setting_play_cache_size_unlimited');
   final mib = int.parse(size);
   if (mib >= 1024 && mib % 1024 == 0) return '${mib ~/ 1024} GiB';
   return '$mib MiB';
 }
 
-/// 「缓存上限」行：值显示在行尾，点按弹出下拉菜单选择（不缓存 / 512 MiB / 1、2、4 GiB；与「已用」同为二进制单位）。
+/// 「缓存上限」行：值显示在行尾，点按弹出下拉菜单选择（不缓存 / 512 MiB / 1、2、4、8 GiB / 不限制；与「已用」同为二进制单位）。
 /// 以前保存过的非预设值作为额外的勾选项保留，不会被改掉。
 class MaxCache extends StatelessWidget {
   const MaxCache({super.key});

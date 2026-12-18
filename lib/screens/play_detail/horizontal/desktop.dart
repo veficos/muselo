@@ -124,9 +124,7 @@ class _TopStrip extends StatelessWidget {
             ),
             const Spacer(),
             if (!isMacDesktop) ...[
-              isWindowsPlatform
-                  ? const Align(alignment: Alignment.topRight, child: DesktopWindowButtons())
-                  : const DesktopWindowButtons(),
+              isWindowsPlatform ? const DesktopWindowButtons() : const DesktopWindowButtons(),
               const SizedBox(width: 12),
             ],
           ]),
