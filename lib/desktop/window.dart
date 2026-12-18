@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../core/common.dart' show releaseDesktopResources;
 import '../store/setting/state.dart';
 import '../utils/platform_features.dart';
 
@@ -31,6 +32,7 @@ class DesktopWindow with WindowListener {
   final ValueNotifier<bool> focused = ValueNotifier(true);
 
   bool _ready = false;
+  bool _quitting = false;
   Timer? _saveTimer;
 
   Future<void> init() async {
@@ -97,6 +99,9 @@ class DesktopWindow with WindowListener {
   }
 
   Future<void> _handleClose() async {
+    // 正在退出：Linux 上 destroy 经 gtk_window_close 会再发一次 close 事件，不能再次进入退出流程，
+    // 否则会对已销毁的窗口调用 isMinimized / destroy。
+    if (_quitting) return;
     if (closeMinimizes) {
       // macOS：隐藏窗口，点程序坞图标再打开（AppDelegate.applicationShouldHandleReopen）；
       // Windows / Linux：最小化到任务栏，音乐继续播放。
@@ -106,15 +111,33 @@ class DesktopWindow with WindowListener {
     await quit();
   }
 
-  /// 退出应用：先存下窗口位置与大小。
+  /// 退出应用（关闭按钮、定时退出都走这里，只执行一次）：存下窗口位置与大小，立即隐藏窗口，
+  /// 释放播放器等原生资源（最多等 4 秒），最后销毁窗口结束进程。
   Future<void> quit() async {
+    if (_quitting) return;
+    _quitting = true;
     _saveTimer?.cancel();
     try {
       await _save();
     } catch (_) {}
+    // 释放播放器可能要一两秒：先把窗口藏起来，点了关闭就立刻看到窗口消失。
+    try {
+      await windowManager.hide();
+    } catch (_) {}
+    try {
+      await releaseDesktopResources().timeout(const Duration(seconds: 4));
+    } catch (err) {
+      debugPrint('release before exit failed: $err');
+    }
     if (isMacOSPlatform) exit(0);
-    await windowManager.setPreventClose(false);
-    await windowManager.destroy();
+    // 兜底：窗口销毁后进程通常随即结束；万一没结束（原生端卡住），2 秒后直接退出。
+    Timer(const Duration(seconds: 2), () => exit(0));
+    try {
+      await windowManager.setPreventClose(false);
+      await windowManager.destroy();
+    } catch (_) {
+      exit(0);
+    }
   }
 
   // —— 窗口状态 ——

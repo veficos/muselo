@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../config/constant.dart';
 import '../config/setting.dart' as config_setting;
+import '../desktop/window.dart' show DesktopWindow;
 import '../event/app_event.dart';
 import '../event/state_event.dart';
 import '../lang/i18n.dart' as lang;
@@ -19,7 +20,9 @@ import '../utils/common.dart';
 import '../utils/data.dart';
 import '../utils/native_modules/lyric_desktop.dart' as lyric_desktop;
 import '../utils/native_modules/utils.dart' as native_utils;
+import '../utils/platform_features.dart' show isDesktopPlatform;
 import 'desktop_lyric.dart' as desktop_lyric;
+import 'local_music.dart' show LocalMusicLibrary;
 import '../utils/frame.dart';
 
 final _throttleSaveSetting = throttle((_) {
@@ -50,6 +53,11 @@ bool _isDestroying = false;
 void exitApp(String reason) {
   // ignore: avoid_print
   print('Handle Exit App, Reason: $reason');
+  // PC（定时退出等）：与点关闭按钮退出走同一条路径——先存窗口位置、释放原生资源，再关窗口。
+  if (isDesktopPlatform) {
+    unawaited(DesktopWindow.instance.quit());
+    return;
+  }
   if (_isDestroying) return;
   _isDestroying = true;
   Future.wait<dynamic>([
@@ -60,6 +68,30 @@ void exitApp(String reason) {
     _isDestroying = false;
     native_utils.exitApp();
   });
+}
+
+/// PC 退出前释放原生资源，必须在窗口销毁（引擎关闭）之前完成：
+/// - 播放器：mpv 的事件 isolate 阻塞在原生调用里、音频线程还在跑，引擎带着它们关掉会在退出时崩溃；
+/// - 桌面歌词窗：先隐藏，停掉逐帧刷新与原生悬停轮询，免得往已关闭的引擎发消息；
+/// - 本地音乐文件夹监视与待执行的重新扫描；
+/// - 设置：写入有 1 秒节流，刚改完就退出时立即落盘。
+/// 每一步出错都不影响其他步骤。
+Future<void> releaseDesktopResources() async {
+  Future<void> quietly(FutureOr<void> Function() task) async {
+    try {
+      await task();
+    } catch (err) {
+      // ignore: avoid_print
+      print('release on exit failed: $err');
+    }
+  }
+
+  await Future.wait<void>([
+    quietly(() => lyric_desktop.hideDesktopLyricView()),
+    quietly(player_utils.destroy),
+    quietly(LocalMusicLibrary.instance.stopWatching),
+    quietly(() => saveData(StorageDataPrefix.setting, settingState.setting)),
+  ]);
 }
 
 void setFontSize(double size) {

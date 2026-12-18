@@ -185,6 +185,17 @@ class LocalMusicLibrary extends ChangeNotifier {
     scheduleRescan();
   }
 
+  /// 退出前停止文件夹监视与待执行的重新扫描（PC 关闭窗口时调用）。
+  Future<void> stopWatching() async {
+    _rescanTimer?.cancel();
+    _rescanTimer = null;
+    final watchers = List.of(_watchers);
+    _watchers.clear();
+    for (final w in watchers) {
+      await w.cancel();
+    }
+  }
+
   /// 稍后重新扫描（合并短时间内的多次变化，例如复制一整张专辑）。
   void scheduleRescan([Duration delay = const Duration(seconds: 2)]) {
     _rescanTimer?.cancel();

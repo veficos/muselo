@@ -74,7 +74,7 @@ void invoke(const char* method, FlValue* args) {
 }
 
 void apply_input_shape() {
-  if (g_lyric->window == nullptr) return;
+  if (g_lyric == nullptr || g_lyric->window == nullptr) return;
   GdkWindow* gdk_window = gtk_widget_get_window(g_lyric->window);
   if (gdk_window == nullptr) return;
   if (g_lyric->locked) {
@@ -100,7 +100,7 @@ gboolean on_draw(GtkWidget* widget, cairo_t* cr, gpointer) {
   cairo_set_source_rgba(cr, 0, 0, 0, 0);
   cairo_paint(cr);
   cairo_restore(cr);
-  if (g_lyric->base == nullptr || g_lyric->image_width <= 0) return TRUE;
+  if (g_lyric == nullptr || g_lyric->base == nullptr || g_lyric->image_width <= 0) return TRUE;
   const double sx = gtk_widget_get_allocated_width(widget) / static_cast<double>(g_lyric->image_width);
   const double sy = gtk_widget_get_allocated_height(widget) / static_cast<double>(g_lyric->image_height);
   cairo_save(cr);
@@ -134,7 +134,7 @@ const Button* hit_button(double x, double y) {
 }
 
 gboolean on_button_press(GtkWidget* widget, GdkEventButton* event, gpointer) {
-  if (event->type != GDK_BUTTON_PRESS || event->button != 1) return FALSE;
+  if (g_lyric == nullptr || event->type != GDK_BUTTON_PRESS || event->button != 1) return FALSE;
   if (hit_button(event->x, event->y) != nullptr) return TRUE;  // 松开时触发
   if (g_lyric->locked) return TRUE;
   gtk_window_begin_move_drag(GTK_WINDOW(widget), static_cast<gint>(event->button), static_cast<gint>(event->x_root),
@@ -143,7 +143,7 @@ gboolean on_button_press(GtkWidget* widget, GdkEventButton* event, gpointer) {
 }
 
 gboolean on_button_release(GtkWidget*, GdkEventButton* event, gpointer) {
-  if (event->button != 1) return FALSE;
+  if (g_lyric == nullptr || event->button != 1) return FALSE;
   const Button* b = hit_button(event->x, event->y);
   if (b != nullptr) {
     g_autoptr(FlValue) args = fl_value_new_map();
@@ -163,6 +163,7 @@ void set_hover(bool hovered) {
 
 // 悬停按光标位置轮询判断：锁定后窗口收不到鼠标事件，仍要知道光标是否在歌词上（显示解锁按钮）。
 gboolean poll_hover(gpointer) {
+  if (g_lyric == nullptr) return G_SOURCE_REMOVE;
   if (g_lyric->window == nullptr || !gtk_widget_get_visible(g_lyric->window)) {
     g_lyric->hover_source = 0;
     set_hover(false);
@@ -179,6 +180,7 @@ gboolean poll_hover(gpointer) {
 }
 
 gboolean report_moved(gpointer) {
+  if (g_lyric == nullptr) return G_SOURCE_REMOVE;
   g_lyric->moved_source = 0;
   if (g_lyric->window == nullptr || !gtk_widget_get_visible(g_lyric->window)) return G_SOURCE_REMOVE;
   gint x = 0, y = 0;
@@ -192,6 +194,7 @@ gboolean report_moved(gpointer) {
 
 gboolean on_configure(GtkWidget*, GdkEventConfigure*, gpointer) {
   // 拖动过程中会连续触发，停下 400ms 后再报位置（Dart 端忽略没变的位置）。
+  if (g_lyric == nullptr) return FALSE;
   if (g_lyric->moved_source != 0) g_source_remove(g_lyric->moved_source);
   g_lyric->moved_source = g_timeout_add(400, report_moved, nullptr);
   return FALSE;
@@ -299,6 +302,21 @@ void method_call_cb(FlMethodChannel*, FlMethodCall* call, gpointer) {
   fl_method_call_respond_success(call, nullptr, nullptr);
 }
 
+// 主窗口（FlView 与引擎）销毁时一并清理：停掉悬停轮询与位置上报定时器并销毁歌词窗，
+// 退出过程中不再有回调经通道访问已关闭的引擎。
+void on_view_destroy(GtkWidget*, gpointer) {
+  if (g_lyric == nullptr) return;
+  LyricWindow* lyric = g_lyric;
+  g_lyric = nullptr;
+  if (lyric->hover_source != 0) g_source_remove(lyric->hover_source);
+  if (lyric->moved_source != 0) g_source_remove(lyric->moved_source);
+  if (lyric->window != nullptr) gtk_widget_destroy(lyric->window);
+  // 通道不释放：此时引擎已关闭，释放或改处理器都会访问已销毁的任务队列（崩溃）；进程随即退出。
+  if (lyric->base != nullptr) cairo_surface_destroy(lyric->base);
+  if (lyric->played != nullptr) cairo_surface_destroy(lyric->played);
+  delete lyric;
+}
+
 }  // namespace
 
 void desktop_lyric_window_register(FlView* view) {
@@ -309,4 +327,5 @@ void desktop_lyric_window_register(FlView* view) {
   g_lyric->channel = fl_method_channel_new(fl_engine_get_binary_messenger(engine), "muselo/desktop_lyric_window",
                                            FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(g_lyric->channel, method_call_cb, nullptr, nullptr);
+  g_signal_connect(view, "destroy", G_CALLBACK(on_view_destroy), nullptr);
 }
