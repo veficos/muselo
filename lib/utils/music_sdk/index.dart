@@ -5,6 +5,7 @@ import '../native_modules/locale.dart' as native_locale;
 import 'base.dart';
 import 'bi/index.dart';
 import 'bi/utils.dart' show biMediaHeaders;
+import 'ty/index.dart';
 import 'kg/index.dart';
 import 'kw/index.dart';
 import 'mg/index.dart';
@@ -27,6 +28,7 @@ const sources = [
   SourceInfo('wy'),
   SourceInfo('mg'),
   SourceInfo('bi'),
+  SourceInfo('ty'),
 ];
 
 final Map<String, MusicSource> musicSdk = {
@@ -36,6 +38,7 @@ final Map<String, MusicSource> musicSdk = {
   'wy': wy,
   'mg': mg,
   'bi': bi,
+  'ty': ty,
   'xm': xm,
 };
 
