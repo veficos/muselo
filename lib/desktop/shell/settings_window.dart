@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../components/common/modal.dart';
@@ -11,6 +10,7 @@ import '../../screens/home/views/setting/main.dart' show buildSettingScreen, Set
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import 'controls.dart';
+import 'modal_panel.dart';
 
 /// 设置窗口是否打开。
 final ValueNotifier<bool> desktopSettingsVisible = ValueNotifier(false);
@@ -29,7 +29,8 @@ void openDesktopSettings([SettingScreenIds? page]) {
 
 /// 桌面设置窗口：浮在主窗口上的独立窗口，不占用主窗口的页面（settings.md › macOS：
 /// 设置在单独的窗口里、标题随当前分页变化、重新打开时回到上次的分页）。
-/// 分页较多（11 个），用左侧分页列表而不是工具栏按钮。Esc、点窗口外或关闭按钮关闭。
+/// 分页较多（11 个），用左侧分页列表而不是工具栏按钮。Esc、点窗口外或关闭按钮关闭；
+/// 关闭按钮与主窗口关闭按钮同侧（macOS 左上，Windows / Linux 右上）。
 class DesktopSettingsWindow extends StatefulWidget {
   const DesktopSettingsWindow({super.key});
   @override
@@ -96,6 +97,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  void _close() => desktopSettingsVisible.value = false;
+
   @override
   void dispose() {
     _requestedPage.removeListener(_onRequestedPage);
@@ -120,44 +123,26 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         width: width,
         height: height,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: Color.alphaBlend(tokens.surface, tokens.background.withValues(alpha: 1)),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: tokens.separator, width: 0.5),
-          boxShadow: [BoxShadow(color: tokens.shadow, blurRadius: 40, offset: const Offset(0, 16))],
-        ),
+        decoration: DesktopModalPanel.decoration(context),
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
             width: 210,
             decoration: BoxDecoration(color: tokens.fill, border: Border(right: hairline)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              // 关闭按钮与窗口关闭按钮同侧（controls.dart › desktopCloseLeading）：macOS 在左上角，
+              // Windows / Linux 在右侧标题栏的末端。
               SizedBox(
-                height: 44,
-                child: Row(children: [
-                  const SizedBox(width: 10),
-                  DesktopIconButton(
-                    label: context.t('desktop_window_close'),
-                    shortcut: 'Esc',
-                    size: 26,
-                    onTap: () => desktopSettingsVisible.value = false,
-                    child: Icon(CupertinoIcons.xmark, size: 13, color: tokens.labelSecondary),
-                  ),
-                ]),
+                height: DesktopPanelHeader.height,
+                child: desktopCloseLeading
+                    ? Row(children: [const SizedBox(width: 10), DesktopCloseButton(onTap: _close)])
+                    : null,
               ),
               Expanded(child: _PaneList(activeId: _id, onSelect: _select)),
             ]),
           ),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Container(
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(border: Border(bottom: hairline)),
-                child: Semantics(
-                  header: true,
-                  child: MuseloText(title, size: 14, fontWeight: MuseloType.semibold, color: tokens.label, numberOfLines: 1),
-                ),
-              ),
+              DesktopPanelHeader(title: title, onClose: desktopCloseLeading ? null : _close),
               Expanded(
                 child: SingleChildScrollView(
                   controller: _scroll,

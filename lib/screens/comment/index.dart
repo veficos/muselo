@@ -7,6 +7,8 @@ import 'package:flutter/gestures.dart' show Drag;
 
 import '../../components/common/song_artwork.dart';
 import '../../components/glass/glass.dart';
+import '../../desktop/shell/controls.dart' show DesktopIconButton;
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../components/ios/ios_states.dart';
 import '../../components/common/text.dart';
 import '../../components/page_content.dart';
@@ -304,14 +306,21 @@ class _SongCard extends StatelessWidget {
           ]),
         ),
         SizedBox(width: MuseloSpace.sm),
-        GlassIconButton(
-          'available_updates',
-          size: 36,
-          iconSize: 17,
-          shadow: false,
-          semanticLabel: context.t('comment_refresh_playing'),
-          onPress: onRefresh,
-        ),
+        if (isDesktopPlatform)
+          DesktopIconButton(
+            label: context.t('comment_refresh_playing'),
+            onTap: onRefresh,
+            child: Icon(CupertinoIcons.arrow_clockwise, size: 16, color: theme.tokens.labelSecondary),
+          )
+        else
+          GlassIconButton(
+            'available_updates',
+            size: 36,
+            iconSize: 17,
+            shadow: false,
+            semanticLabel: context.t('comment_refresh_playing'),
+            onPress: onRefresh,
+          ),
       ]),
     );
   }

@@ -116,21 +116,17 @@ class _PanelState extends State<_Panel> {
             final total = list.length + temp.length;
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 10, 10),
+                padding: EdgeInsets.fromLTRB(desktopCloseLeading ? 10 : 18, 16, desktopCloseLeading ? 18 : 10, 10),
+                // 关闭按钮与窗口关闭按钮同侧（controls.dart › desktopCloseLeading）
                 child: Row(children: [
+                  if (desktopCloseLeading) ...[DesktopCloseButton(onTap: () => desktopQueueVisible.value = false), const SizedBox(width: 6)],
                   Expanded(
                     child: Semantics(
                       header: true,
                       child: MuseloText(context.t('player_queue'), size: 17, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
                     ),
                   ),
-                  DesktopIconButton(
-                    label: context.t('desktop_window_close'),
-                    shortcut: 'Esc',
-                    size: 26,
-                    onTap: () => desktopQueueVisible.value = false,
-                    child: Icon(CupertinoIcons.xmark, size: 13, color: tokens.labelSecondary),
-                  ),
+                  if (!desktopCloseLeading) DesktopCloseButton(onTap: () => desktopQueueVisible.value = false),
                 ]),
               ),
               Padding(

@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/widgets.dart';
 
+import '../../desktop/song_table.dart' show desktopTableInset;
 import '../../lang/i18n.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../store/common/hook.dart';
@@ -34,6 +36,7 @@ class IosNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _buildDesktop(context);
     final theme = context.theme;
     final side = sideWidth ?? scaleChromeW(96);
     return MuseloStatusBar(
@@ -100,6 +103,32 @@ class IosNavBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+extension on IosNavBar {
+  /// PC：和其它桌面页面（本地音乐、排行榜、歌单详情）一样的页头——标题靠左、大号粗体，操作在右。
+  /// 不画返回按钮：PC 只有顶栏左上角那一个返回（还有 Alt+← / ⌘[、鼠标侧键），页面里不再重复一个。
+  Widget _buildDesktop(BuildContext context) {
+    final theme = context.theme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(desktopTableInset, 18, 12, 10),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: MuseloText(title, size: MuseloType.ptDisplay, fontWeight: MuseloType.bold, color: theme.tokens.label, numberOfLines: 1),
+          ),
+        ),
+        if (busy)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: CupertinoActivityIndicator(radius: 8, color: theme.tokens.labelSecondary),
+          )
+        else if (trailing != null)
+          trailing!,
+      ]),
     );
   }
 }

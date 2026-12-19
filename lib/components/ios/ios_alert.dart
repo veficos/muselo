@@ -7,6 +7,7 @@ import '../../lang/i18n.dart';
 import '../../theme/theme.dart';
 import '../../utils/native_text.dart';
 import '../../utils/pixel_ratio.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../common/modal_host.dart';
 import '../common/text.dart';
 import '../glass/glass.dart';
@@ -75,6 +76,17 @@ Future<int?> showIosActionSheet({
   required List<IosAlertAction> actions,
   bool barrierDismissible = true,
 }) {
+  // PC：不从窗口底部升起整宽的操作表，改为居中的对话框（按钮竖排，「取消」在最下面）
+  if (isDesktopPlatform) {
+    return _present(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (context, animation) => _AlertTransition(
+        animation: animation,
+        child: _IosAlert(title: title, message: message, actions: actions, stacked: true),
+      ),
+    );
+  }
   return _present(
     context: context,
     barrierDismissible: barrierDismissible,
@@ -270,30 +282,42 @@ class _IosAlert extends StatelessWidget {
 
   /// 标题与说明下方的自定义内容（如输入框）。
   final Widget? content;
+
+  /// 按钮总是竖排（PC 上的操作表：选项是一列，不并排挤压）。
+  final bool stacked;
   const _IosAlert({
     required this.title,
     required this.message,
     required this.actions,
     this.content,
+    this.stacked = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final hair = IosMetrics.hairline(context);
-    final horizontal = actions.length == 2;
+    final horizontal = actions.length == 2 && !stacked;
+    // 按钮顺序统一（不论调用方怎么排）：两个按钮并排时「取消」在左、操作在右；
+    // 竖排时「取消」在最下面。返回值仍是调用方给的下标。
+    final order = [for (var i = 0; i < actions.length; i++) i];
+    order.sort((a, b) {
+      final ca = actions[a].cancel ? 1 : 0, cb = actions[b].cancel ? 1 : 0;
+      if (ca == cb) return a.compareTo(b);
+      return horizontal ? cb - ca : ca - cb;
+    });
 
     Widget buttons;
     if (horizontal) {
       buttons = IntrinsicHeight(
         child: Row(
           children: [
-            Expanded(child: _AlertButton(action: actions[0], index: 0)),
+            Expanded(child: _AlertButton(action: actions[order[0]], index: order[0])),
             SizedBox(
               width: hair,
               child: ColoredBox(color: IosColors.separator(theme)),
             ),
-            Expanded(child: _AlertButton(action: actions[1], index: 1)),
+            Expanded(child: _AlertButton(action: actions[order[1]], index: order[1])),
           ],
         ),
       );
@@ -301,13 +325,13 @@ class _IosAlert extends StatelessWidget {
       buttons = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (var i = 0; i < actions.length; i++) ...[
+          for (var i = 0; i < order.length; i++) ...[
             if (i > 0)
               SizedBox(
                 height: hair,
                 child: ColoredBox(color: IosColors.separator(theme)),
               ),
-            _AlertButton(action: actions[i], index: i),
+            _AlertButton(action: actions[order[i]], index: order[i]),
           ],
         ],
       );

@@ -6,6 +6,8 @@ import '../../utils/pixel_ratio.dart';
 import '../glass/glass.dart';
 import '../ios/ios_sheet.dart';
 import '../ios/ios_theme.dart';
+import '../../desktop/shell/modal_panel.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import 'modal.dart';
 import '../../theme/tokens/tokens.dart';
 
@@ -60,6 +62,18 @@ class MuseloDialogState extends State<MuseloDialog> {
         builder: (context) {
           final size = MediaQuery.sizeOf(context);
           final height = widget.height ?? (widget.heightFactor != null ? size.height * widget.heightFactor! : null);
+          if (isDesktopPlatform) {
+            // PC：居中面板（与设置窗口同形态，关闭按钮与窗口关闭按钮同侧），不用底部 sheet
+            return MuseloStopTap(
+              child: DesktopModalPanel(
+                title: widget.title,
+                onClose: widget.closeBtn ? () => setVisible(false) : null,
+                width: _maxWidth,
+                height: height,
+                child: widget.width == null ? widget.child : Center(child: SizedBox(width: widget.width, child: widget.child)),
+              ),
+            );
+          }
           final gap = MuseloSpace.sm;
           final panelWidth = (size.width - gap * 2).clamp(0.0, _maxWidth).toDouble();
           final keyboard = keyboardOverlap(context);

@@ -1,9 +1,11 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../lang/i18n.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 
@@ -367,6 +369,68 @@ class _DesktopHoverRegionState extends State<DesktopHoverRegion> {
           ),
         ),
       );
+}
+
+/// PC 界面统一约定：窗口里一切面板（设置、对话框、弹出面板、播放队列）的关闭按钮放在
+/// 与窗口关闭按钮同一侧——macOS 红绿灯在左，Windows / Linux 的窗口按钮在右。
+bool get desktopCloseLeading => isMacDesktop;
+
+/// 面板的关闭按钮（✕）：26pt 图标按钮，悬停提示带 Esc 快捷键。所有 PC 面板共用，样式与位置一致。
+class DesktopCloseButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const DesktopCloseButton({super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => DesktopIconButton(
+        label: context.t('desktop_window_close'),
+        shortcut: 'Esc',
+        size: 26,
+        onTap: onTap,
+        child: Icon(CupertinoIcons.xmark, size: 13, color: context.theme.tokens.labelSecondary),
+      );
+}
+
+/// 面板标题栏：44pt 高，标题居中，关闭按钮按 [desktopCloseLeading] 放在窗口关闭按钮那一侧，底部细分隔线。
+/// [trailing] 放在关闭按钮的另一侧。设置窗口、对话框、弹出面板共用。
+class DesktopPanelHeader extends StatelessWidget {
+  final String title;
+  final VoidCallback? onClose;
+  final Widget? trailing;
+  final bool divider;
+  const DesktopPanelHeader({super.key, required this.title, this.onClose, this.trailing, this.divider = true});
+
+  static const double height = 44;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.theme.tokens;
+    final close = onClose == null ? null : DesktopCloseButton(onTap: onClose!);
+    final start = desktopCloseLeading ? close : trailing;
+    final end = desktopCloseLeading ? trailing : close;
+    return Container(
+      height: height,
+      decoration: divider ? BoxDecoration(border: Border(bottom: BorderSide(color: tokens.separator, width: 0.5))) : null,
+      child: Stack(children: [
+        Positioned.fill(
+          left: 52,
+          right: 52,
+          child: Center(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, fontWeight: MuseloType.semibold, color: tokens.label),
+              ),
+            ),
+          ),
+        ),
+        if (start != null) Positioned(left: 10, top: 0, bottom: 0, child: Center(child: start)),
+        if (end != null) Positioned(right: 10, top: 0, bottom: 0, child: Center(child: end)),
+      ]),
+    );
+  }
 }
 
 /// 桌面布局度量。

@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
+import '../../desktop/shell/controls.dart' show DesktopSegmented;
 import '../../theme/theme.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../utils/pixel_ratio.dart';
 import '../common/text.dart';
 import 'glass.dart';
@@ -32,6 +34,15 @@ class GlassSegmented<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // PC：统一用紧凑的桌面分段控件（与本地音乐、搜索类型等桌面页面一致），靠左放，不撑满整行
+    if (isDesktopPlatform && selected != null) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: DesktopSegmented<T>(values: values, selected: selected as T, labelOf: labelOf, onChanged: onChanged),
+      );
+    }
     if (!expand) return _build(context, scaleSizeW(itemMinWidth));
     return LayoutBuilder(
       builder: (context, c) => _build(context, (c.maxWidth - scaleSizeW(3) * 2) / values.length),

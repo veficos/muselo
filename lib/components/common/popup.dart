@@ -7,6 +7,8 @@ import '../../utils/pixel_ratio.dart';
 import '../glass/glass.dart';
 import '../ios/ios_sheet.dart';
 import '../ios/ios_theme.dart';
+import '../../desktop/shell/modal_panel.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import 'modal.dart';
 import '../../theme/tokens/tokens.dart';
 
@@ -54,7 +56,17 @@ class MuseloPopupState extends State<MuseloPopup> {
       keyHide: widget.keyHide,
       bgHide: widget.bgHide,
       bgColor: context.theme.tokens.sheetScrim,
-      child: StatusbarHeightBuilder(builder: (context, statusBarHeight) {
+      child: isDesktopPlatform
+          // PC：不论 position，一律是居中的面板（与设置窗口同形态，关闭按钮与窗口关闭按钮同侧）
+          ? MuseloStopTap(
+              child: DesktopModalPanel(
+                title: widget.title,
+                onClose: widget.closeBtn ? () => setVisible(false) : null,
+                width: widget.maxWidth ?? 560,
+                child: widget.child,
+              ),
+            )
+          : StatusbarHeightBuilder(builder: (context, statusBarHeight) {
         final mq = MediaQuery.of(context);
         final size = mq.size;
         final isVertical = widget.position == 'top' || widget.position == 'bottom';
