@@ -4,13 +4,16 @@ import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, Cuperti
 import 'package:flutter/widgets.dart';
 
 import '../../components/common/button.dart';
+import '../../components/common/logo.dart';
 import '../../components/common/text.dart';
 import '../../components/ios/ios_list.dart';
 import '../../components/ios/ios_theme.dart';
 import '../../components/page_content.dart';
+import '../../config/legacy_values.dart' show legacyTruthy;
 import '../../core/music_repo.dart';
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
+import '../../store/setting/state.dart' show settingState;
 import '../../store/user_api/index.dart' as user_api;
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
@@ -24,9 +27,10 @@ enum _Step { welcome, downloading, failed, choose, done }
 /// 单个源的试用状态。
 enum _Probe { idle, testing, ok, failed }
 
-/// 首次启动的音乐仓库引导：介绍音乐源 → 下载默认仓库 → 挑一个能用的源 → 完成。
+/// 首次启动的音乐仓库引导，共三步：欢迎 → 音乐源（下载默认仓库并挑一个能用的源）→ 完成。
 ///
-/// 只在还没有任何音乐源和仓库时出现（见 [shouldShowMusicRepoGuide]）；完成或跳过后不再显示。
+/// 首次启动只在还没有任何音乐源和仓库时出现（见 [shouldShowMusicRepoGuide]）；完成、跳过或返回离开后
+/// 不再自动出现，可在「设置 › 音乐源」里重新运行。重新运行时已下载过默认仓库则不再下载，直接进入挑选。
 class MusicRepoGuide extends StatefulWidget {
   final String componentId;
   const MusicRepoGuide({super.key, required this.componentId});
@@ -51,10 +55,43 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
 
   late final RepoRef _ref = parseRepoUrl(defaultMusicRepoUrl)!;
 
+  /// 已经走完或跳过；返回键等方式离开时在 dispose 里补记，之后不再自动出现。
+  bool _finished = false;
+
+  /// 已下载过的默认仓库（重新运行引导时）。
+  Map<String, dynamic>? get _existingRepo => musicRepoList.value.where((r) => refOf(r).url == _ref.url).firstOrNull;
+
+  @override
+  void dispose() {
+    if (!_finished) markMusicRepoGuideDone();
+    super.dispose();
+  }
+
+  /// 进入挑选：列出仓库导入的源；当前正在使用且已初始化成功的源直接标为选中。
+  void _openChoose(Iterable<Map<String, dynamic>> sources) {
+    final active = settingState.setting['common.apiSource']?.toString();
+    final list = sources.toList();
+    final ready = active != null && list.any((a) => a['id'] == active) && legacyTruthy(user_api.state.status.status);
+    setState(() {
+      _sources = list;
+      _error = '';
+      if (ready) {
+        _activeId = active;
+        _probe[active] = _Probe.ok;
+      }
+      _step = _Step.choose;
+    });
+  }
+
   String _nameOf(String id) => _sources.where((a) => a['id'] == id).firstOrNull?['name']?.toString() ?? '';
 
   Future<void> _download() async {
     IosHaptics.light();
+    final existing = _existingRepo;
+    if (existing != null) {
+      _openChoose([for (final a in user_api.state.list) if (a['repo'] == existing['id']) a]);
+      return;
+    }
     setState(() {
       _step = _Step.downloading;
       _progress = const MusicRepoProgress(MusicRepoStage.connect);
@@ -69,20 +106,14 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
       );
       final ids = result.sync.added.toSet();
       if (!mounted) return;
-      setState(() {
-        _sources = [for (final a in user_api.state.list) if (ids.contains(a['id'])) a];
-        _step = _Step.choose;
-      });
+      _openChoose([for (final a in user_api.state.list) if (ids.contains(a['id'])) a]);
     } catch (e, stack) {
       logger.log.error('music repo guide: $e\n$stack');
       if (!mounted) return;
       // 已经添加过（例如上次引导中途退出）时直接进入挑选。
-      final repo = musicRepoList.value.where((r) => refOf(r).url == _ref.url).firstOrNull;
+      final repo = _existingRepo;
       if (repo != null) {
-        setState(() {
-          _sources = [for (final a in user_api.state.list) if (a['repo'] == repo['id']) a];
-          _step = _Step.choose;
-        });
+        _openChoose([for (final a in user_api.state.list) if (a['repo'] == repo['id']) a]);
         return;
       }
       setState(() {
@@ -155,6 +186,7 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
 
   void _finish() {
     IosHaptics.light();
+    _finished = true;
     markMusicRepoGuideDone();
     navigations.pop(widget.componentId);
   }
@@ -168,7 +200,8 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   // ───────────────────────── 布局 ─────────────────────────
   //
   // 按 iOS 引导页的惯例：内容区居中限宽，大标题 + 说明 + 功能列表；
-  // 底部固定一个圆角主按钮，下方是纯文字的次要操作；步骤之间像导航推入一样横向切换。
+  // 底部固定：步骤圆点、圆角主按钮、纯文字的次要操作；步骤之间像导航推入一样横向切换。
+  // 下载、失败与挑选同属第二步「音乐源」，圆点不变。
 
   @override
   Widget build(BuildContext context) {
@@ -249,13 +282,11 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   Widget _buildWelcome(BuildContext context) {
     return _page([
       SizedBox(height: scaleSizeH(24)),
-      const Center(child: _AppGlyph()),
+      const Center(child: _AppIcon()),
       SizedBox(height: MuseloSpace.xl),
       _Title(context.t('music_repo_guide_welcome_title'), large: true),
       SizedBox(height: MuseloSpace.md),
       _Body(context.t('music_repo_guide_welcome_body')),
-      SizedBox(height: MuseloSpace.lg),
-      Center(child: _RepoChip('${_ref.host}/${_ref.fullName}')),
       SizedBox(height: scaleSizeH(36)),
       _Feature(
         icon: CupertinoIcons.tray_arrow_down_fill,
@@ -364,8 +395,9 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   Widget _buildActions(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final (String label, VoidCallback? onPress, bool loading) = switch (_step) {
-      _Step.welcome => (context.t('music_repo_guide_download'), _download, false),
-      _Step.downloading => (_stageText(context), null, true),
+      _Step.welcome => (context.t(_existingRepo == null ? 'music_repo_guide_download' : 'music_repo_guide_continue'), _download, false),
+      // 进度只由上方的进度环表示，按钮只显示当前阶段，不再叠一个菊花。
+      _Step.downloading => (_stageText(context), null, false),
       _Step.failed => (context.t('music_repo_guide_retry'), _download, false),
       _Step.choose => _activeId != null && !_busy
           ? (context.t('music_repo_guide_use', {'name': _nameOf(_activeId!)}), _toDone, false)
@@ -384,9 +416,19 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
         padding: EdgeInsetsDirectional.fromSTEB(_buttonInset, MuseloSpace.sm, _buttonInset, MuseloSpace.sm + (bottom > 0 ? 0 : MuseloSpace.sm)),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (_step == _Step.welcome) ...[
-            _SafetyNote(context.t('music_repo_guide_safety')),
+            _SafetyNote(context.t('music_repo_guide_safety', {'repo': '${_ref.host}/${_ref.fullName}'})),
             SizedBox(height: MuseloSpace.lg),
           ],
+          // 圆点紧贴主按钮上方，按钮固定在底部，所以圆点在每一步的位置都一样。
+          _StepDots(
+            current: switch (_step) {
+              _Step.welcome => 0,
+              _Step.done => 2,
+              _ => 1,
+            },
+            count: 3,
+          ),
+          SizedBox(height: MuseloSpace.md),
           IosProminentButton(label, loading: loading, onPress: onPress),
           SizedBox(height: scaleSizeH(4)),
           // 没有次要操作时也占住位置，主按钮不会随步骤上下跳动。
@@ -477,45 +519,58 @@ class _Body extends StatelessWidget {
       );
 }
 
-/// 欢迎页顶部的应用图标样式徽章。
-class _AppGlyph extends StatelessWidget {
-  const _AppGlyph();
+/// 欢迎页顶部的应用图标：用真实的 Muselo 图标（品牌只在这里出现一次）。
+/// 图标底色很浅，加一圈细描边和柔和阴影，浅色背景上也能看出轮廓。
+class _AppIcon extends StatelessWidget {
+  const _AppIcon();
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final size = scaleSizeW(76);
-    final c = theme.tokens.accentSolid;
-    return Container(
-      width: size,
-      height: size,
-      decoration: ShapeDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color.lerp(c, const Color(0xFFFFFFFF), 0.22)!, c],
+    final size = scaleSizeW(88);
+    final shape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.circular(size * 0.225),
+      side: BorderSide(color: theme.tokens.separator, width: 0.5),
+    );
+    return ExcludeSemantics(
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: shape,
+          shadows: [BoxShadow(color: const Color(0xFF000000).withValues(alpha: theme.isDark ? 0.4 : 0.12), blurRadius: scaleSizeW(18), offset: Offset(0, scaleSizeH(6)))],
         ),
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(MuseloRadius.scaled(size * 0.225))),
-        shadows: [BoxShadow(color: c.withValues(alpha: 0.22), blurRadius: scaleSizeW(16), offset: Offset(0, scaleSizeH(6)))],
+        child: ClipPath(
+          clipper: ShapeBorderClipper(shape: shape),
+          child: const MuseloLogo(size: 88),
+        ),
       ),
-      child: Icon(CupertinoIcons.music_note_2, size: size * 0.5, color: theme.tokens.onAccent),
     );
   }
 }
 
-/// 仓库地址标签。
-class _RepoChip extends StatelessWidget {
-  final String text;
-  const _RepoChip(this.text);
+/// 步骤圆点：三步引导的当前位置。只表示进度，不可点按；颜色用系统标签色而不是强调色。
+class _StepDots extends StatelessWidget {
+  final int current;
+  final int count;
+  const _StepDots({required this.current, required this.count});
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: MuseloSpace.md, vertical: scaleSizeH(6)),
-      decoration: ShapeDecoration(color: theme.tokens.fill, shape: const StadiumBorder()),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(CupertinoIcons.cube_box_fill, size: scaleSizeW(14), color: IosColors.secondaryLabel(theme)),
-        SizedBox(width: MuseloSpace.xs + 2),
-        Flexible(child: _Label(text, pt: IosType.ptFootnote, color: IosColors.secondaryLabel(theme), maxLines: 1)),
+    final d = scaleSizeW(7);
+    return Semantics(
+      label: context.t('music_repo_guide_step', {'step': '${current + 1}', 'total': '$count'}),
+      excludeSemantics: true,
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: MuseloMotion.of(context, MuseloMotion.control),
+            curve: MuseloMotion.standardCurve,
+            margin: EdgeInsets.symmetric(horizontal: scaleSizeW(4)),
+            width: d,
+            height: d,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i == current ? IosColors.label(theme) : IosColors.tertiaryLabel(theme),
+            ),
+          ),
       ]),
     );
   }

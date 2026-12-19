@@ -34,6 +34,11 @@ void openUserApiImport() {
   navigations.pushUserApiImportScreen(commonState.componentIds[ComponentIds.home]);
 }
 
+/// 重新运行首次启动的设置引导（下载默认音乐仓库并挑选音乐源）。
+void openMusicRepoGuide() {
+  navigations.pushMusicRepoGuideScreen(commonState.componentIds[ComponentIds.home]);
+}
+
 /// 删除音乐源；删的是当前源时，退回第一个可用的内置源或剩下的第一个自定义源。
 Future<void> _remove(BuildContext context, Map<String, dynamic> api) async {
   final id = api['id']?.toString() ?? '';
@@ -204,6 +209,12 @@ class Source extends StatelessWidget {
                           tinted: true,
                           leading: Icon(CupertinoIcons.cube_box_fill, size: scaleSizeW(22), color: IosColors.tint(theme)),
                           onTap: openMusicRepoAdd,
+                        ),
+                        IosRow(
+                          title: context.t('music_repo_guide_rerun'),
+                          tinted: true,
+                          leading: Icon(CupertinoIcons.wand_stars, size: scaleSizeW(22), color: IosColors.tint(theme)),
+                          onTap: openMusicRepoGuide,
                         ),
                       ]),
                     ]),
@@ -392,6 +403,13 @@ class _EmptyCard extends StatelessWidget {
               blur: false,
               icon: CupertinoIcons.cube_box,
               onPress: openMusicRepoAdd,
+            ),
+            SizedBox(height: MuseloSpace.sm),
+            GlassPillButton(
+              context.t('music_repo_guide_rerun'),
+              blur: false,
+              icon: CupertinoIcons.wand_stars,
+              onPress: openMusicRepoGuide,
             ),
           ]),
         ),
