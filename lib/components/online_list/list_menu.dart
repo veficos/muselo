@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../core/dislike_list.dart';
+import '../../core/singer.dart' show canOpenSinger, openSingerOf;
 import '../../screens/cloud_drive/actions.dart' show handleSongDownload;
 import '../../lang/i18n.dart';
 import '../../utils/data.dart';
@@ -18,7 +19,7 @@ class OnlineListSelectInfo {
 typedef SelectInfoCallback = void Function(OnlineListSelectInfo info);
 
 /// 在线列表单首歌的菜单：轻点行尾「⋯」是下拉菜单，长按歌曲是带预览的上下文菜单，两者内容相同。
-/// 分组：〔稍后播放、添加到、下载〕〔分享、换源、评论〕〔选择、清理缓存〕〔不喜欢〕；
+/// 分组：〔稍后播放、添加到、下载〕〔分享、换源、歌手、评论〕〔选择、清理缓存〕〔不喜欢〕；
 /// 做不了的操作直接隐藏。轻点歌曲本身就是播放，菜单里不再重复「播放」。
 class OnlineListMenu extends StatefulWidget {
   final SelectInfoCallback onPlayLater;
@@ -82,6 +83,7 @@ class OnlineListMenuState extends State<OnlineListMenu> {
       IosMenuSection([
         IosMenuItem('copyName', i18n.t('copy_name'), icon: CupertinoIcons.square_arrow_up),
         if (!isLocal) IosMenuItem('toggleSource', i18n.t('list_menu_toggle_source'), icon: CupertinoIcons.arrow_2_circlepath),
+        if (canOpenSinger(musicInfo)) IosMenuItem('singer', i18n.t('singer_open'), icon: CupertinoIcons.person),
         if (!isLocal) IosMenuItem('musicSourceDetail', i18n.t('music_source_comment'), icon: CupertinoIcons.bubble_left),
       ]),
       IosMenuSection([
@@ -106,6 +108,8 @@ class OnlineListMenuState extends State<OnlineListMenu> {
         widget.onToggleSource(info);
       case 'copyName':
         widget.onCopyName(info);
+      case 'singer':
+        openSingerOf(context, info.musicInfo);
       case 'musicSourceDetail':
         widget.onMusicSourceDetail(info);
       case 'select':

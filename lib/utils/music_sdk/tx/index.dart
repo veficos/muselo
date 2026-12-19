@@ -1,6 +1,7 @@
 import '../../legacy_undefined.dart' show legacyProperty;
 import '../../legacy_string.dart';
 import '../base.dart';
+import 'singer.dart';
 import 'comment.dart' as c;
 import 'hot_search.dart' as h;
 import 'leaderboard.dart' as l;
@@ -11,6 +12,9 @@ import 'song_list.dart' as sl;
 class TxSource extends MusicSource {
   @override
   String get id => 'tx';
+
+  @override
+  final SingerApi singer = TxSinger();
 
   @override
   l.TxLeaderboard get leaderboard => l.leaderboard;

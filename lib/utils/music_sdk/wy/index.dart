@@ -1,6 +1,7 @@
 import '../../legacy_undefined.dart' show legacyProperty;
 import '../../legacy_string.dart';
 import '../base.dart';
+import 'singer.dart';
 import 'comment.dart' as c;
 import 'hot_search.dart' as h;
 import 'leaderboard.dart' as l;
@@ -12,6 +13,9 @@ import 'song_list.dart' as sl;
 class WySource extends MusicSource {
   @override
   String get id => 'wy';
+
+  @override
+  final SingerApi singer = WySinger();
 
   @override
   l.WyLeaderboard get leaderboard => l.leaderboard;

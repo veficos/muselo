@@ -1,6 +1,7 @@
 import '../../legacy_undefined.dart' show legacyProperty;
 import '../../legacy_string.dart';
 import '../base.dart';
+import 'singer.dart';
 import 'comment.dart';
 import 'hot_search.dart';
 import 'leaderboard.dart';
@@ -13,6 +14,9 @@ import 'tip_search.dart';
 class KgSource extends MusicSource {
   @override
   String get id => 'kg';
+
+  @override
+  final SingerApi singer = KgSinger();
 
   @override
   final TipSearchApi tipSearch = KgTipSearch();

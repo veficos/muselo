@@ -412,6 +412,13 @@ void pushSonglistDetailScreen(String? componentId, Map<String, dynamic> info) {
   });
 }
 
+/// 从任意页面（播放详情、列表菜单、桌面播放条…）在根栈上打开歌单详情页，例如歌手页。
+void pushSonglistDetailScreenFor(Map<String, dynamic> info) {
+  final stack = _stackId;
+  if (stack == null) return;
+  pushSonglistDetailScreen(stack, info);
+}
+
 /// 评论页。musicInfo 可选（默认由 Comment 屏幕读取 playerState.playMusicInfo）
 void pushCommentScreen([String? componentId, Map<String, dynamic>? musicInfo]) {
   requestAnimationFrame(() {

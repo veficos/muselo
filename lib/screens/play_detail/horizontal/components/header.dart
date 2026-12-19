@@ -18,6 +18,7 @@ import '../../components/btn_actions.dart' as actions;
 import 'btn.dart';
 import '../../components/icon_btn.dart';
 import '../../../../theme/tokens/tokens.dart';
+import '../../../../components/common/singer_link.dart';
 
 double get headerHeight => scaleSizeH(constant.headerHeight);
 
@@ -36,11 +37,15 @@ class _Title extends StatelessWidget {
             numberOfLines: 1,
             size: MuseloType.ptText,
           ),
-          MuseloText(
-            musicInfo['singer']?.toString() ?? '',
-            numberOfLines: 1,
-            size: MuseloType.ptCaption,
-            color: theme.tokens.labelSecondary,
+          SingerLink(
+            musicInfo: musicInfo,
+            fromPlayDetail: true,
+            builder: (context, _) => MuseloText(
+              musicInfo['singer']?.toString() ?? '',
+              numberOfLines: 1,
+              size: MuseloType.ptCaption,
+              color: theme.tokens.labelSecondary,
+            ),
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 import '../../legacy_undefined.dart' show legacyProperty;
 import '../../legacy_string.dart';
 import '../base.dart';
+import 'singer.dart';
 import 'comment.dart' as mg_comment;
 import 'hot_search.dart' as mg_hot_search;
 import 'leaderboard.dart' as mg_leaderboard;
@@ -12,6 +13,9 @@ import 'song_list.dart' as mg_song_list;
 class MgSource extends MusicSource {
   @override
   String get id => 'mg';
+
+  @override
+  final SingerApi singer = MgSinger();
 
   @override
   mg_song_list.MgSongList get songList => mg_song_list.songList;

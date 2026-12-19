@@ -87,6 +87,32 @@ abstract class CommentApi {
   ]);
 }
 
+/// 歌手：按名字找到平台上的歌手，再分页取他的歌曲（参考 listen1 的 artist 页）。
+abstract class SingerApi {
+  /// 每页歌曲数。
+  int get limit => 50;
+
+  /// 按名字查找歌手：返回 {id, name, img}（img 可为空）；找不到返回 null。
+  Future<Map<String, dynamic>?> find(String name);
+
+  /// 歌手的歌曲第 [page] 页（从 1 开始，按热度）：{list: [旧格式 musicInfo], total}
+  Future<Map<String, dynamic>> getSongs(String singerId, int page);
+}
+
+String _singerKey(String name) => name.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+
+/// 从平台返回的候选歌手里按名字挑：名字或别名完全一致（忽略大小写与空白）优先，否则取第一个。
+/// 每个候选是 {id, name, img?, alias?: List}。
+Map<String, dynamic>? pickSinger(String name, Iterable<Map<String, dynamic>> candidates) {
+  final key = _singerKey(name);
+  final list = candidates.where((c) => (c['id']?.toString() ?? '').isNotEmpty).toList();
+  for (final c in list) {
+    final names = [c['name'], ...?(c['alias'] as List?)].map((e) => _singerKey(e?.toString() ?? ''));
+    if (names.contains(key)) return c;
+  }
+  return list.firstOrNull;
+}
+
 abstract class MusicSource {
   String get id;
   TipSearchApi? get tipSearch => null;
@@ -95,6 +121,7 @@ abstract class MusicSource {
   SongListApi? get songList => null;
   HotSearchApi? get hotSearch => null;
   CommentApi? get comment => null;
+  SingerApi? get singer => null;
 
   Future<void> init() async {}
 

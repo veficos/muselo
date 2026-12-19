@@ -5,6 +5,8 @@ import '../../components/glass/chrome_inset.dart';
 import '../../components/page_content.dart';
 import '../../config/constant.dart';
 import '../../core/common.dart';
+import '../../navigation/navigation.dart' show onNavigationComponentDidAppear;
+import '../../store/songlist/state.dart' show songlistState;
 import '../../components/glass/glass.dart' show GlassLayer;
 import '../../theme/tokens/tokens.dart';
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayer, HomeChromeMetrics, floatingMiniPlayerInset;
@@ -28,16 +30,29 @@ class _SonglistDetailState extends State<SonglistDetail> {
   /// 多选时取代底部迷你播放器的工具栏。
   final _toolbar = ValueNotifier<Widget?>(null);
 
+  late final void Function() _offAppear;
+
   @override
   void dispose() {
+    _offAppear();
     _toolbar.dispose();
     super.dispose();
+  }
+
+  /// 歌单详情的状态是全局共享的：在这一页上又打开了别的歌单详情（例如从歌曲菜单打开歌手页）
+  /// 再返回时，共享状态已是那一页的，重新加载本页，播放、收藏才不会用错歌单。
+  void _onAppear() {
+    setComponentId(ComponentIds.songlistDetail, widget.componentId);
+    final d = songlistState.listDetailInfo;
+    final id = widget.info['id'].toString(), source = widget.info['source'].toString();
+    if (d.id != id || d.source != source) _musicListKey.currentState?.loadList(source, id);
   }
 
   @override
   void initState() {
     super.initState();
     setComponentId(ComponentIds.songlistDetail, widget.componentId);
+    _offAppear = onNavigationComponentDidAppear(widget.componentId, _onAppear);
     requestLayoutFrame(() {
       _musicListKey.currentState?.loadList(widget.info['source'].toString(), widget.info['id'].toString());
     });

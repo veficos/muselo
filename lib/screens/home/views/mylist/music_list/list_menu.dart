@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
+import '../../../../../core/singer.dart' show canOpenSinger, openSingerOf;
 import '../../../../../screens/cloud_drive/actions.dart' show handleSongDownload;
 import '../../../../../components/ios/ios_pull_down_menu.dart';
 import '../../../../../utils/platform_features.dart';
@@ -97,6 +98,7 @@ class MusicListMenuState extends State<MusicListMenu> {
         if (!isLocal) IosMenuItem('download', i18n.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
         IosMenuItem('copyName', i18n.t('copy_name'), icon: CupertinoIcons.square_arrow_up),
         IosMenuItem('toggleSource', i18n.t('list_menu_toggle_source'), icon: CupertinoIcons.arrow_2_circlepath),
+        if (canOpenSinger(musicInfo)) IosMenuItem('singer', i18n.t('singer_open'), icon: CupertinoIcons.person),
         if (!isLocal && !isCloud) IosMenuItem('musicSourceDetail', i18n.t('music_source_comment'), icon: CupertinoIcons.bubble_left),
         if (fileExists) IosMenuItem('editMetadata', i18n.t('edit_metadata'), icon: CupertinoIcons.pencil),
       ]),
@@ -129,6 +131,8 @@ class MusicListMenuState extends State<MusicListMenu> {
         widget.onChangePosition(s);
       case 'toggleSource':
         widget.onToggleSource(s);
+      case 'singer':
+        openSingerOf(context, s.musicInfo);
       case 'musicSourceDetail':
         widget.onMusicSourceDetail(s);
       case 'removeCache':

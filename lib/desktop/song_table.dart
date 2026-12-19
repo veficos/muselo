@@ -14,6 +14,7 @@ import '../theme/theme.dart';
 import '../theme/tokens/tokens.dart';
 import 'shell/controls.dart';
 import 'song_row.dart';
+import '../components/common/singer_link.dart';
 
 /// 桌面歌曲表格的行高。比手机的 60pt 列表行紧凑，仍留出 30pt 封面。
 const double desktopTrackRowHeight = 44;
@@ -218,7 +219,15 @@ class DesktopTrackRow extends StatelessWidget {
               ])
             : Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 MuseloText(item['name']?.toString() ?? '', size: 14, numberOfLines: 1, color: main, fontWeight: active ? MuseloType.semibold : null),
-                Row(children: [...badges, Flexible(child: MuseloText(singer, size: 12, numberOfLines: 1, color: secondary))]),
+                Row(children: [
+                  ...badges,
+                  Flexible(
+                    child: SingerLink(
+                      musicInfo: item,
+                      builder: (context, hover) => MuseloText(singer, size: 12, numberOfLines: 1, color: hover ? tokens.accent : secondary),
+                    ),
+                  ),
+                ]),
               ]),
       ),
     ]);
@@ -228,7 +237,14 @@ class DesktopTrackRow extends StatelessWidget {
       columns: columns,
       index: indexCell,
       title: title,
-      artist: MuseloText(singer, size: 13, numberOfLines: 1, color: secondary),
+      // 歌手名是链接：点了打开歌手页（悬停变强调色），点行的其它地方仍是选中 / 双击播放。
+      artist: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SingerLink(
+          musicInfo: item,
+          builder: (context, hover) => MuseloText(singer, size: 13, numberOfLines: 1, color: hover ? tokens.accent : secondary),
+        ),
+      ),
       album: MuseloText(album, size: 13, numberOfLines: 1, color: active ? secondary : tokens.labelSecondary),
       time: MuseloText(
         item['interval']?.toString() ?? '',

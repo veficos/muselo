@@ -33,6 +33,7 @@ import 'controls.dart';
 import 'desktop_navigation.dart' show desktopNowPlayingOpen, unawaitedBack;
 import 'glyphs.dart';
 import 'queue_panel.dart';
+import '../../components/common/singer_link.dart';
 
 bool get _hasMusic => legacyTruthy(playerState.musicInfo['id']);
 
@@ -161,7 +162,7 @@ class _TrackInfo extends StatelessWidget {
                       _LoveButton(musicId: info['id']),
                     ]),
                     const SizedBox(height: 2),
-                    _StatusLine(singer: singer),
+                    _StatusLine(info: info, singer: singer),
                   ])
                 : MuseloText(context.t('player__idle'), size: 12, color: theme.tokens.labelTertiary, numberOfLines: 1),
           ),
@@ -216,8 +217,9 @@ class _Cover extends StatelessWidget {
 
 /// 歌名下面一行：加载状态（强调色）或歌手。
 class _StatusLine extends StatelessWidget {
+  final Map info;
   final String singer;
-  const _StatusLine({required this.singer});
+  const _StatusLine({required this.info, required this.singer});
 
   @override
   Widget build(BuildContext context) {
@@ -228,11 +230,10 @@ class _StatusLine extends StatelessWidget {
       initialValue: () => playerState.statusText,
       builder: (context, status) {
         final text = status?.toString() ?? '';
-        return MuseloText(
-          text.isNotEmpty ? text : singer,
-          size: 12,
-          color: text.isNotEmpty ? theme.tokens.accent : theme.tokens.labelSecondary,
-          numberOfLines: 1,
+        if (text.isNotEmpty) return MuseloText(text, size: 12, color: theme.tokens.accent, numberOfLines: 1);
+        return SingerLink(
+          musicInfo: info,
+          builder: (context, hover) => MuseloText(singer, size: 12, color: hover ? theme.tokens.accent : theme.tokens.labelSecondary, numberOfLines: 1),
         );
       },
     );

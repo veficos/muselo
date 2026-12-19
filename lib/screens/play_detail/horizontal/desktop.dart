@@ -20,6 +20,7 @@ import '../components/icon_btn.dart' show playDetailIconLabel;
 import '../components/pic_state.dart';
 import '../components/setting_popup/index.dart';
 import 'lyric.dart';
+import '../../../components/common/singer_link.dart';
 
 /// 桌面版「歌曲详情」（正在播放）：铺满播放条以上的整个窗口（侧边栏与顶栏让开，见 DesktopShell），
 /// 顶部一条可拖动窗口，左上角「收起」；左边大封面、歌名与歌手、一行功能按钮，右边歌词。
@@ -70,12 +71,16 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
                         color: theme.tokens.label,
                       ),
                       const SizedBox(height: 4),
-                      MuseloText(
-                        info['singer']?.toString() ?? '',
-                        numberOfLines: 1,
-                        textAlign: TextAlign.center,
-                        size: 17,
-                        color: theme.tokens.labelSecondary,
+                      SingerLink(
+                        musicInfo: info,
+                        fromPlayDetail: true,
+                        builder: (context, hover) => MuseloText(
+                          info['singer']?.toString() ?? '',
+                          numberOfLines: 1,
+                          textAlign: TextAlign.center,
+                          size: 17,
+                          color: hover ? theme.tokens.accent : theme.tokens.labelSecondary,
+                        ),
                       ),
                     ]),
                   ),

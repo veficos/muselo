@@ -2,6 +2,7 @@ import '../store/songlist/action.dart';
 import '../store/songlist/state.dart' hide ListInfo, ListDetailInfo;
 import '../store/songlist/state.dart' as st show ListInfo, ListDetailInfo;
 import '../utils/index.dart' show deduplicationList, toNewMusicInfo;
+import 'singer.dart' show getSingerListDetail, isSingerListId;
 import '../utils/music_sdk/index.dart' show musicSdk;
 import '../config/legacy_values.dart' show legacyNumber;
 import '../utils/legacy_undefined.dart';
@@ -88,9 +89,15 @@ Future<dynamic> _getListDetailLimit(String source, String id, int page) async {
     if (prevPageData is _DetailPageCache) sourcePage = prevPageData.sourcePage;
   }
 
-  final api = musicSdk[source]?.songList;
-  if (api == null) throw Exception('source not found');
-  final result = await api.getListDetail(id, sourcePage + 1);
+  final Map<String, dynamic> result;
+  if (isSingerListId(id)) {
+    // 歌手页：歌单 id 是 singer__<歌手名>，歌曲来自平台的歌手接口。
+    result = await getSingerListDetail(source, id, sourcePage + 1);
+  } else {
+    final api = musicSdk[source]?.songList;
+    if (api == null) throw Exception('source not found');
+    result = await api.getListDetail(id, sourcePage + 1);
+  }
   if (!identical(listCache, _cache[listKey])) return legacyUndefined;
   final resultList = deduplicationList((result['list'] as List).map((m) => toNewMusicInfo(m as Map<String, dynamic>)).toList());
   result['list'] = resultList;

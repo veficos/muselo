@@ -14,6 +14,7 @@ import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/legacy_undefined.dart' show legacyNullish;
+import '../../core/singer.dart' show isSingerListId;
 import 'action_bar.dart';
 import 'state.dart';
 import '../../theme/tokens/tokens.dart';
@@ -183,7 +184,7 @@ class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
           const SizedBox(width: 24),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              MuseloText(context.t('search_type_songlist'), size: 12, fontWeight: MuseloType.semibold, color: theme.tokens.labelSecondary),
+              MuseloText(context.t(isSingerListId(useListInfo(context)['id']?.toString() ?? '') ? 'singer_title' : 'search_type_songlist'), size: 12, fontWeight: MuseloType.semibold, color: theme.tokens.labelSecondary),
               const SizedBox(height: 4),
               Semantics(
                 header: true,
@@ -201,7 +202,7 @@ class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IosNavBar(
-          title: context.t('search_type_songlist'),
+          title: context.t(isSingerListId(useListInfo(context)['id']?.toString() ?? '') ? 'singer_title' : 'search_type_songlist'),
           onBack: () => navigations.pop(commonState.componentIds['songlistDetail']),
         ),
         SizedBox(height: MuseloSpace.md),
