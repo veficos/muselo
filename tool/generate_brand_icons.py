@@ -2,8 +2,9 @@
 """Generate every Muselo platform icon from the single brand source.
 
 Source of truth: assets/images/muselo-logo.png (1024x1024 RGBA, rounded square
-with a light grey-blue gradient background, the headphones + M glyph and three
-equalizer bars). The same file is the in-app logo and the Linux window icon.
+with transparent corners and a flat white background, blue gradient headphones
+around a dark M). The same file is the in-app logo and the Linux window icon.
+To change the logo, replace that file and rerun this script.
 
 Run from the project root:
     uv run --with pillow --with numpy python -I tool/generate_brand_icons.py
