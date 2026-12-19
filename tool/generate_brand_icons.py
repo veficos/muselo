@@ -2,7 +2,8 @@
 """Generate every Muselo platform icon from the single brand source.
 
 Source of truth: assets/images/muselo-logo.png (1024x1024 RGBA, rounded square
-with a light lavender gradient background and the headphones + M glyph).
+with a light grey-blue gradient background, the headphones + M glyph and three
+equalizer bars). The same file is the in-app logo and the Linux window icon.
 
 Run from the project root:
     uv run --with pillow --with numpy python -I tool/generate_brand_icons.py
@@ -17,6 +18,10 @@ Outputs (all derived from the source, nothing else is used):
     drawable-*/muselo_notification_play.png notification small icon (white silhouette)
   iOS
     Runner/Assets.xcassets/AppIcon.appiconset/*.png  full-bleed, opaque (no alpha)
+  macOS
+    Runner/Assets.xcassets/AppIcon.appiconset/*.png  source on the 824/1024 icon grid + drop shadow
+  Windows
+    runner/resources/app_icon.ico                    source (rounded corners kept), 16-256 px
 """
 import json
 import os
@@ -29,6 +34,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SRC = os.path.join(ROOT, 'assets/images/muselo-logo.png')
 RES = os.path.join(ROOT, 'android/app/src/main/res')
 APPICON = os.path.join(ROOT, 'ios/Runner/Assets.xcassets/AppIcon.appiconset')
+MAC_APPICON = os.path.join(ROOT, 'macos/Runner/Assets.xcassets/AppIcon.appiconset')
+WIN_ICO = os.path.join(ROOT, 'windows/runner/resources/app_icon.ico')
 
 DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 
@@ -71,7 +78,8 @@ gf = np.where(ga[..., None] > eps, (rgb - (1 - ga[..., None]) * bg) / np.maximum
 gf = np.clip(gf, 0, 1)
 glyph = Image.fromarray(np.dstack([gf, ga]).__mul__(255).round().astype(np.uint8), 'RGBA')
 
-sil_a = np.clip((ga - 0.4) / 0.2, 0, 1)
+# Ramp 0.15-0.30: the light equalizer bars (glyph alpha ~0.4) must stay solid.
+sil_a = np.clip((ga - 0.15) / 0.15, 0, 1)
 silhouette = Image.fromarray(np.dstack([np.ones_like(rgb), sil_a]).__mul__(255).round().astype(np.uint8), 'RGBA')
 
 full = Image.fromarray((np.dstack([bg, np.ones_like(alpha)]) * 255).round().astype(np.uint8), 'RGBA')
@@ -134,3 +142,30 @@ with open(os.path.join(APPICON, 'Contents.json')) as f:
 for item in images:
     size = float(item['size'].split('x')[0]) * float(item['scale'].rstrip('x'))
     save(resized(full, round(size)), os.path.join(APPICON, item['filename']), 'RGB')
+
+# macOS: the rounded-square source sits on Apple's 824/1024 icon grid with a soft
+# drop shadow below it (black, ~35% opacity, 12 px blur, 10 px down at 1024).
+MAC_N, MAC_BODY = 1024, 824
+body = resized(src, MAC_BODY)
+mac_off = (MAC_N - MAC_BODY) // 2
+shadow_mask = Image.new('L', (MAC_N, MAC_N))
+shadow_mask.paste(body.getchannel('A'), (mac_off, mac_off + 10))
+shadow_mask = shadow_mask.filter(ImageFilter.GaussianBlur(12)).point(lambda v: round(v * 0.35))
+mac = Image.merge('RGBA', (*[Image.new('L', (MAC_N, MAC_N))] * 3, shadow_mask))
+mac.alpha_composite(body, (mac_off, mac_off))
+with open(os.path.join(MAC_APPICON, 'Contents.json')) as f:
+    mac_files = {item['filename'] for item in json.load(f)['images']}
+for name in sorted(mac_files):
+    size = int(name.rsplit('_', 1)[1].split('.')[0])
+    save(resized(mac, size), os.path.join(MAC_APPICON, name))
+
+# Windows: multi-size .ico straight from the source (corners stay transparent).
+src.save(WIN_ICO, sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+print(os.path.relpath(WIN_ICO, ROOT))
+
+# Desktop tray icon (Windows .ico / Linux .png), bundled as assets/desktop/tray/ for PC builds only.
+TRAY = os.path.join(ROOT, 'assets/desktop/tray')
+os.makedirs(TRAY, exist_ok=True)
+src.save(os.path.join(TRAY, 'tray_icon.ico'), sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64)])
+save(resized(src, 64), os.path.join(TRAY, 'tray_icon.png'))
+print(os.path.relpath(TRAY, ROOT))

@@ -121,7 +121,9 @@ class LocalMusicLibrary extends ChangeNotifier {
     }
     roots.removeWhere((r) => !Directory(r.path).existsSync());
     // 网盘与在线歌曲没有存储权限（及 iOS 上）时下载到这里
-    roots.add(LocalMusicRoot('${(await getApplicationSupportDirectory()).path}/cloud_downloads', i18n.t('local_music_app_downloads')));
+    final appDownloads = '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}cloud_downloads';
+    // PC 没有「音乐」文件夹时下载目录默认就是它，不要扫两遍（歌曲会重复出现）
+    if (!roots.any((r) => r.path == appDownloads)) roots.add(LocalMusicRoot(appDownloads, i18n.t('local_music_app_downloads')));
     return roots;
   }
 

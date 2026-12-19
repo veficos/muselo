@@ -21,6 +21,7 @@ import '../../theme/tokens/tokens.dart';
 import '../../utils/log.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
+import 'folder_picker.dart' show showCloudFolderPicker;
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
 
 String cloudProviderName(String providerId) => i18n.t('cloud_provider_$providerId');
@@ -110,7 +111,7 @@ Future<void> handleUploadLocalSong(BuildContext context, MusicInfo song) async {
   final r = await showIosActionSheet(
     context: context,
     title: i18n.t('cloud_upload_song'),
-    message: i18n.t('cloud_upload_tip', {'folder': '$cloudBackupFolder/$cloudUploadFolder'}),
+    message: i18n.t('cloud_upload_tip'),
     actions: [
       for (final a in accounts) IosAlertAction('${a.name} · ${cloudProviderName(a.provider)}'),
       IosAlertAction(i18n.t('cancel'), cancel: true),
@@ -118,11 +119,15 @@ Future<void> handleUploadLocalSong(BuildContext context, MusicInfo song) async {
   );
   if (r == null || r < 0 || r >= accounts.length) return;
   final account = accounts[r];
+  if (!context.mounted) return;
+  // 选择上传到网盘里的哪个文件夹（默认上次选的，首次为「Muselo/Music」）
+  final target = await showCloudFolderPicker(context, account);
+  if (target == null) return;
   toast(i18n.t('cloud_upload_start', {'name': song.name}));
   try {
-    final result = await uploadLocalSong(account, path);
+    final result = await uploadLocalSong(account, path, folderId: target.folderId);
     toast(
-      i18n.t(result == CloudUploadResult.exists ? 'cloud_upload_exists' : 'cloud_upload_done', {'name': song.name, 'drive': account.name}),
+      i18n.t(result == CloudUploadResult.exists ? 'cloud_upload_exists' : 'cloud_upload_done', {'name': song.name, 'drive': '${account.name}/${target.display}'}),
       'long',
     );
   } catch (error) {

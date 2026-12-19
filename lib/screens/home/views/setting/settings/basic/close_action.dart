@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../../../components/ios/ios_list.dart';
 import '../../../../../../core/common.dart';
+import '../../../../../../desktop/tray.dart';
 import '../../../../../../desktop/window.dart';
 import '../../../../../../lang/i18n.dart';
 import '../../../../../../store/setting/hook.dart';
@@ -21,14 +22,20 @@ class CloseAction extends StatelessWidget with SettingSubSection {
       settingKey: 'desktop.closeAction',
       builder: (context, _) {
         final minimizes = DesktopWindow.closeMinimizes;
+        // 有托盘图标时（Windows、带托盘宿主的 Linux）最小化即藏到托盘
+        final hideKey = isMacOSPlatform
+            ? 'setting_basic_close_action_hide'
+            : DesktopTray.instance.available
+            ? 'setting_basic_close_action_tray'
+            : 'setting_basic_close_action_minimize';
         final options = [
-          (true, isMacOSPlatform ? 'setting_basic_close_action_hide' : 'setting_basic_close_action_minimize'),
+          (true, hideKey),
           (false, 'setting_basic_close_action_exit'),
         ];
         return SubTitle(
           title: context.t('setting_basic_close_action'),
           footer: context.t(minimizes
-              ? (isMacOSPlatform ? 'setting_basic_close_action_hide_tip' : 'setting_basic_close_action_minimize_tip')
+              ? '${hideKey}_tip'
               : 'setting_basic_close_action_exit_tip'),
           children: [
             IosRowDivided(children: [

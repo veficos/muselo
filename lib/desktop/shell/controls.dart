@@ -81,6 +81,9 @@ class DesktopIconButton extends StatefulWidget {
   final String label;
   final String? shortcut;
   final VoidCallback? onTap;
+
+  /// 右键（或触控板长按）时的次要操作，如桌面歌词按钮的「锁定 / 解锁」。
+  final VoidCallback? onSecondaryTap;
   final Widget child;
   final double size;
   final double? width;
@@ -97,6 +100,7 @@ class DesktopIconButton extends StatefulWidget {
     required this.onTap,
     required this.child,
     this.shortcut,
+    this.onSecondaryTap,
     this.size = 30,
     this.width,
     this.background,
@@ -161,6 +165,8 @@ class _DesktopIconButtonState extends State<DesktopIconButton> {
           onTapUp: _enabled ? (_) => setState(() => _pressed = false) : null,
           onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onTap,
+          onSecondaryTap: _enabled ? widget.onSecondaryTap : null,
+          onLongPress: _enabled ? widget.onSecondaryTap : null,
           child: Opacity(
             opacity: _enabled ? 1 : 0.38,
             child: DesktopFocusRing(

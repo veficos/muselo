@@ -6,6 +6,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   mpv_audio_kit
   quickjs_engine
   screen_retriever_linux
+  tray_manager
   url_launcher_linux
   window_manager
 )

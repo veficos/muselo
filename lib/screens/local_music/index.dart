@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
@@ -19,9 +22,11 @@ import '../../models/types.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
+import '../../utils/tools.dart' show toast;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../cloud_drive/actions.dart' show handleUploadLocalSong;
 import 'desktop.dart';
+import 'desktop_downloads.dart' show revealDesktopFile;
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
 
 /// 每张分组卡片里的歌曲数：列表按卡片懒加载，几千首歌也只构建屏幕上的几张卡片
@@ -73,9 +78,9 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     await playList(ListIds.temp, index);
   }
 
-  Future<void> _menu(List<MusicInfo> songs, int index, [Rect? anchor]) async {
+  Future<void> _menu(List<MusicInfo> songs, int index, [Rect? anchor, bool downloaded = false]) async {
     final song = songs[index];
-    final r = isDesktopPlatform ? await showDesktopLocalSongMenu(context, anchor) : await showIosActionSheet(context: context, title: song.name, message: song.meta['filePath']?.toString() ?? '', actions: [
+    final r = isDesktopPlatform ? await showDesktopLocalSongMenu(context, anchor, downloaded: downloaded) : await showIosActionSheet(context: context, title: song.name, message: song.meta['filePath']?.toString() ?? '', actions: [
       IosAlertAction(i18n.t('play')),
       IosAlertAction(i18n.t('play_later')),
       IosAlertAction(i18n.t('add_to')),
@@ -96,7 +101,37 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
         if (mounted) await handleUploadLocalSong(context, song);
       case 4:
         await shareMusicInfo(song);
+      case 5:
+        final path = song.meta['filePath']?.toString();
+        if (path != null) await revealDesktopFile(path);
+      case 6:
+        if (mounted) await _deleteFile(song);
     }
+  }
+
+  /// 删除已下载的歌曲文件（连同同名 .lrc 歌词），然后重新扫描。
+  Future<void> _deleteFile(MusicInfo song) async {
+    final path = song.meta['filePath']?.toString();
+    if (path == null || path.isEmpty) return;
+    final r = await showIosAlert(
+      context: context,
+      title: i18n.t('desktop_downloads_delete_file'),
+      message: i18n.t('desktop_downloads_delete_confirm', {'name': song.name}),
+      actions: [
+        IosAlertAction(i18n.t('cancel'), cancel: true),
+        IosAlertAction(i18n.t('desktop_downloads_delete_file'), destructive: true),
+      ],
+    );
+    if (r != 1) return;
+    try {
+      await File(path).delete();
+      final dot = path.lastIndexOf('.');
+      final lrc = File('${dot > 0 ? path.substring(0, dot) : path}.lrc');
+      if (await lrc.exists()) await lrc.delete();
+    } on FileSystemException catch (e) {
+      toast(e.message);
+    }
+    unawaited(_library.scan());
   }
 
   static String _subtitle(MusicInfo m) => [

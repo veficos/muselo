@@ -10,7 +10,7 @@ import '../../components/common/user_list_prompt.dart' show promptCreateUserList
 import '../../config/constant.dart';
 import '../../core/common.dart' show setNavActiveId;
 import '../../lang/i18n.dart';
-import '../../navigation/navigation.dart' show popLocalMusicScreen, pushLocalMusicScreen;
+import '../../navigation/navigation.dart' show popToHomeScreen, showLocalMusicScreen;
 import '../../screens/local_music/desktop.dart' show desktopLocalMusicOpen;
 import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
 import '../../store/common/hook.dart';
@@ -77,7 +77,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                         collapsed: collapsed,
                         onTap: () {
                           // 本地音乐页盖在上面时先关掉它。
-                          if (localOpen) unawaited(popLocalMusicScreen());
+                          unawaited(popToHomeScreen());
                           // 列表打开时再点「收藏」：回到列表网格。
                           if (m.id == 'nav_love' && listOpen) requestCloseMyList();
                           setNavActiveId(m.id);
@@ -90,7 +90,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                       active: localOpen,
                       collapsed: collapsed,
                       onTap: () {
-                        if (!localOpen) unawaited(pushLocalMusicScreen(commonState.componentIds[ComponentIds.home]));
+                        unawaited(showLocalMusicScreen(commonState.componentIds[ComponentIds.home]));
                       },
                     ),
                     if (!collapsed)
@@ -111,7 +111,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                                 active: !localOpen && listOpen && openedListId == list['id'],
                                 collapsed: false,
                                 onTap: () {
-                                  if (localOpen) unawaited(popLocalMusicScreen());
+                                  unawaited(popToHomeScreen());
                                   setNavActiveId('nav_love');
                                   requestOpenMyList(list['id']);
                                 },

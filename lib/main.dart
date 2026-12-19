@@ -31,6 +31,7 @@ import 'utils/fs.dart';
 import 'utils/index.dart';
 import 'desktop/shell/desktop_navigation.dart' show DesktopRouteObserver;
 import 'desktop/shell/desktop_shell.dart';
+import 'desktop/tray.dart' show DesktopTray;
 import 'desktop/window.dart' show DesktopWindow;
 import 'utils/log.dart' as log;
 import 'utils/native_modules/utils.dart' show androidSdkInt, exitApp, initAndroidSdkInt;
@@ -86,6 +87,8 @@ Future<void> _startApp() async {
     muselo.fontSize = r[0] as double;
     bootLog('Font size setting loaded.');
     await i18n.load();
+    // 托盘菜单要用当前语言的文字
+    if (isDesktopPlatform) unawaited(DesktopTray.instance.init());
     await initS2T();
     await loadThemes();
     initPixelRatio(startupWindow: r[1] as Size);

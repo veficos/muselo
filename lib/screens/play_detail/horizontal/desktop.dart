@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../desktop/shell/controls.dart';
 import '../../../desktop/shell/desktop_navigation.dart' show unawaitedBack;
-import '../../../desktop/shell/queue_panel.dart' show toggleDesktopQueue;
+import '../../../desktop/shell/queue_panel.dart' show desktopQueueVisible, toggleDesktopQueue;
 import '../../../desktop/shell/sidebar.dart' show DesktopDragArea;
 import '../../../desktop/shell/window_buttons.dart';
 import '../../../lang/i18n.dart';
@@ -13,15 +13,15 @@ import '../../../store/player/hook.dart';
 import '../../../theme/theme.dart';
 import '../../../theme/tokens/tokens.dart';
 import '../../../utils/platform_features.dart';
+import '../../../components/common/icon.dart';
+import '../../../desktop/shell/glyphs.dart';
 import '../components/btn_actions.dart' as actions;
+import '../components/icon_btn.dart' show playDetailIconLabel;
 import '../components/pic_state.dart';
 import '../components/setting_popup/index.dart';
-import 'components/btn.dart' as header;
 import 'lyric.dart';
-import 'more_btn/btn.dart' as more;
-import 'more_btn/timeout_exit_btn.dart';
 
-/// 桌面版「正在播放」：铺满播放条以上的整个窗口（侧边栏与顶栏让开，见 DesktopShell），
+/// 桌面版「歌曲详情」（正在播放）：铺满播放条以上的整个窗口（侧边栏与顶栏让开，见 DesktopShell），
 /// 顶部一条可拖动窗口，左上角「收起」；左边大封面、歌名与歌手、一行功能按钮，右边歌词。
 ///
 /// 上一首 / 播放 / 下一首、进度条都在底部播放条里，这里不再重复一套
@@ -80,18 +80,8 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
                     ]),
                   ),
                 ),
-                const SizedBox(height: 16),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  const TimeoutExitBtn(),
-                  const actions.MusicAddBtn(btn: more.Btn.build_),
-                  const actions.PlayModeBtn(btn: more.Btn.build_),
-                  // 播放队列用窗口右侧的抽屉，与底部播放条的队列按钮相同。
-                  more.Btn.build_(icon: 'play-queue', onPress: toggleDesktopQueue),
-                  const actions.CommentBtn(btn: header.Btn.build_),
-                  if (supportsDesktopLyric) const actions.DesktopLyricBtn(btn: header.Btn.build_),
-                  header.Btn(icon: 'slider', onPress: () => _popupKey.currentState?.show()),
-                  SettingPopup(key: _popupKey, position: 'top', direction: 'horizontal'),
-                ]),
+                const SizedBox(height: 20),
+                _ActionRow(popupKey: _popupKey),
               ]),
             ),
           );
@@ -130,6 +120,83 @@ class _TopStrip extends StatelessWidget {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// 封面下方的一排功能按钮，按用途分三组：
+/// 「定时停止 · 收藏到歌单 · 播放顺序」｜「播放队列 · 评论」｜「桌面歌词 · 播放设置」。
+///
+/// 用桌面按钮（40px 点按区、21px 图标、悬停浅底、提示文字带快捷键），开启状态（定时已设、
+/// 队列抽屉已开、桌面歌词已开）用强调色图标加淡底。窄窗口时自动折行。
+class _ActionRow extends StatelessWidget {
+  final GlobalKey<SettingPopupState> popupKey;
+  const _ActionRow({required this.popupKey});
+
+  static const double _size = 40;
+  static const double _icon = 21;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.theme.tokens;
+
+    Widget glyph(String icon, Color color) => switch (icon) {
+          'lyric-on' || 'lyric-off' => DesktopLyricGlyph(size: _icon, color: color),
+          _ => MuseloIcon(icon, rawSize: _icon, color: color),
+        };
+
+    /// 把 [actions] 里的通用按钮接到桌面按钮上；[active] 由图标名或外部状态决定。
+    actions.PlayDetailBtnBuilder builder({String? label, String? shortcut, bool active = false}) =>
+        ({required String icon, Color? color, required VoidCallback onPress, VoidCallback? onLongPress}) {
+          final on = active || icon == 'lyric-on' || (color != null && color == tokens.accent);
+          return DesktopIconButton(
+            label: label ?? playDetailIconLabel(icon) ?? icon,
+            shortcut: shortcut,
+            size: _size,
+            active: on,
+            onTap: onPress,
+            onSecondaryTap: onLongPress,
+            child: glyph(icon, on ? tokens.accent : tokens.label),
+          );
+        };
+
+    Widget divider() => Container(
+          width: 1,
+          height: 18,
+          margin: const EdgeInsets.symmetric(horizontal: 8),
+          color: tokens.separator,
+        );
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      runSpacing: 8,
+      children: [
+        actions.TimeoutExitBtn(
+          btn: builder(label: context.t('timeout_exit_title')),
+          activeColor: tokens.accent,
+          color: tokens.label,
+        ),
+        actions.MusicAddBtn(btn: builder()),
+        actions.PlayModeBtn(btn: builder()),
+        divider(),
+        // 播放队列用窗口右侧的抽屉，与底部播放条的队列按钮相同。
+        ValueListenableBuilder<bool>(
+          valueListenable: desktopQueueVisible,
+          builder: (context, open, _) => builder(shortcut: shortcutLabel('P', shift: true), active: open)(
+            icon: 'play-queue',
+            onPress: toggleDesktopQueue,
+          ),
+        ),
+        actions.CommentBtn(btn: builder()),
+        divider(),
+        if (supportsDesktopLyric) actions.DesktopLyricBtn(btn: builder(shortcut: shortcutLabel('L', shift: true))),
+        Stack(clipBehavior: Clip.none, children: [
+          builder()(icon: 'slider', onPress: () => popupKey.currentState?.show()),
+          SettingPopup(key: popupKey, position: 'top', direction: 'horizontal'),
+        ]),
+      ],
     );
   }
 }

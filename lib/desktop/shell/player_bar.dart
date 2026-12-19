@@ -20,7 +20,6 @@ import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart';
 import '../../plugins/player/index.dart' show setVolume;
 import '../../screens/play_detail/components/btn_actions.dart' show PlayModeBtn;
-import '../../screens/play_detail/index.dart' show requestPlayDetailLyricPage;
 import '../../store/common/state.dart';
 import '../../store/player/state.dart';
 import '../../store/setting/hook.dart';
@@ -32,22 +31,23 @@ import '../../utils/legacy_undefined.dart' show legacyProperty;
 import '../../utils/list_manage.dart' show getListMusicSync;
 import 'controls.dart';
 import 'desktop_navigation.dart' show desktopNowPlayingOpen, unawaitedBack;
+import 'glyphs.dart';
 import 'queue_panel.dart';
 
 bool get _hasMusic => legacyTruthy(playerState.musicInfo['id']);
 
-/// 打开「正在播放」（播放条封面、⌘L / Ctrl+L、菜单共用）；已经打开时收起。
-void openDesktopLyrics() {
+/// 打开歌曲详情页（「正在播放」：封面、歌名、功能按钮与歌词同屏）；已经打开时收起。
+/// 播放条封面与歌名、详情按钮、⌘L / Ctrl+L、菜单共用。
+void openDesktopNowPlaying() {
   if (desktopNowPlayingOpen.value) {
     unawaitedBack();
     return;
   }
   if (!_hasMusic) return;
-  requestPlayDetailLyricPage();
   pushPlayDetailScreen(commonState.componentIds['home']);
 }
 
-/// 打开 / 关闭桌面歌词窗（播放条「词」按钮、⇧⌘L / Ctrl+Shift+L、菜单共用）。
+/// 打开 / 关闭桌面歌词窗（播放条桌面歌词按钮、⇧⌘L / Ctrl+Shift+L、菜单共用）。
 Future<void> toggleDesktopFloatingLyric() async {
   final enable = !legacyTruthy(settingState.setting['desktopLyric.enable']);
   try {
@@ -87,12 +87,13 @@ void toggleDesktopMute() {
 ///
 /// ```
 /// ┌───────────────────────┬──────────────────────────────┬──────────────────────┐
-/// │ [封面] 歌名  ♡         │      ⟳   ⏮   ( ▶ )   ⏭   词     │   🔊 ━━━━━   ☰        │
+/// │ [封面] 歌名  ♡         │      ⟳   ⏮   ( ▶ )   ⏭   ♫     │   🔊 ━━━━━  🖵  ☰      │
 /// │        歌手            │  01:20 ━━━━━━━●━━━━━━━ 04:40   │                      │
 /// └───────────────────────┴──────────────────────────────┴──────────────────────┘
 /// ```
 ///
-/// 左右两段等宽，播放控制始终在窗口正中。点封面或歌名打开「正在播放」。
+/// 左右两段等宽，播放控制始终在窗口正中。点封面、歌名或 ♫（歌曲详情）打开「正在播放」；
+/// 🖵 是桌面歌词开关。
 /// HIG 提醒窗口底边可能被移出屏幕（windows.md › macOS window anatomy）；播放控制另有空格、
 /// ⌘← / ⌘→、媒体键与菜单栏「控制」菜单，底栏被遮住时也能操作。
 class DesktopPlayerBar extends StatelessWidget {
@@ -146,7 +147,7 @@ class _TrackInfo extends StatelessWidget {
                     Row(children: [
                       Flexible(
                         child: DesktopHoverRegion(
-                          onTap: openDesktopLyrics,
+                          onTap: openDesktopNowPlaying,
                           builder: (context, hover) => MuseloText(
                             name,
                             size: 14,
@@ -182,7 +183,7 @@ class _Cover extends StatelessWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: desktopNowPlayingOpen,
       builder: (context, open, _) => DesktopHoverRegion(
-        onTap: hasMusic ? openDesktopLyrics : null,
+        onTap: hasMusic ? openDesktopNowPlaying : null,
         semanticLabel: hasMusic ? context.t('desktop_open_now_playing') : null,
         builder: (context, hover) => ClipRRect(
           borderRadius: BorderRadius.circular(6),
@@ -370,11 +371,11 @@ class _Transport extends StatelessWidget {
       ValueListenableBuilder<bool>(
         valueListenable: desktopNowPlayingOpen,
         builder: (context, open, _) => DesktopIconButton(
-          label: context.t('play_detail_tab_lyric'),
+          label: context.t(open ? 'desktop_now_playing_close' : 'desktop_open_now_playing'),
           shortcut: shortcutLabel('L'),
           active: open,
-          onTap: hasMusic || open ? openDesktopLyrics : null,
-          child: Icon(CupertinoIcons.quote_bubble, size: 16, color: open ? theme.tokens.accent : secondary),
+          onTap: hasMusic || open ? openDesktopNowPlaying : null,
+          child: SongDetailGlyph(size: 18, color: open ? theme.tokens.accent : secondary),
         ),
       ),
     ]);
@@ -480,12 +481,7 @@ class _Extras extends StatelessWidget {
             shortcut: shortcutLabel('L', shift: true),
             active: on,
             onTap: () => unawaited(toggleDesktopFloatingLyric()),
-            child: MuseloText(
-              context.t('desktop_floating_lyric_glyph'),
-              size: 14,
-              fontWeight: MuseloType.semibold,
-              color: on ? theme.tokens.accent : color,
-            ),
+            child: DesktopLyricGlyph(size: 18, color: on ? theme.tokens.accent : color),
           );
         },
       ),

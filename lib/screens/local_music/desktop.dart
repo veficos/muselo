@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
@@ -8,13 +10,14 @@ import '../../components/common/view_clipping.dart';
 import '../../components/common/virtualized_list.dart';
 import '../../components/glass/chrome_inset.dart';
 import '../../core/local_music.dart';
-import '../../desktop/shell/controls.dart' show DesktopButton;
+import '../../desktop/shell/controls.dart' show DesktopButton, DesktopSegmented;
 import '../../desktop/shell/settings_window.dart' show openDesktopSettings;
 import '../../desktop/song_table.dart';
 import '../../lang/i18n.dart';
 import '../../models/types.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
+import 'desktop_downloads.dart';
 
 /// 本地音乐（PC）：页面标题、歌曲数与工具栏（播放全部、重新扫描、管理文件夹），下面是与列表页同样的歌曲表格。
 /// 双击 / 回车播放（整个列表作为临时播放列表），右键或「…」打开歌曲菜单；
@@ -24,7 +27,8 @@ class DesktopLocalMusicView extends StatefulWidget {
   final List<MusicInfo> songs;
   final bool missing;
   final Future<void> Function(List<MusicInfo> songs, int index) onPlay;
-  final Future<void> Function(List<MusicInfo> songs, int index, Rect? anchor) onMenu;
+  /// [downloaded] 为 true 时是「下载」分页里的已下载歌曲（菜单多出在文件夹中显示、删除文件）。
+  final Future<void> Function(List<MusicInfo> songs, int index, Rect? anchor, bool downloaded) onMenu;
   const DesktopLocalMusicView({
     super.key,
     required this.title,
@@ -41,11 +45,41 @@ class DesktopLocalMusicView extends StatefulWidget {
 /// 本地音乐页（全部歌曲）是否打开：侧边栏据此高亮「本地音乐」，再点时不重复推入。
 final ValueNotifier<bool> desktopLocalMusicOpen = ValueNotifier(false);
 
+/// 本地音乐页的分页：全部歌曲 / 下载（管理下载任务与已下载的歌曲）。
+enum DesktopLocalTab { songs, downloads }
+
+/// 本地音乐页当前分页；关闭页面后保留，下次打开回到同一分页。
+final ValueNotifier<DesktopLocalTab> desktopLocalTab = ValueNotifier(DesktopLocalTab.songs);
+
 class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
   final _controller = ScrollController();
+  List<String> _downloadRoots = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    desktopLocalTab.addListener(_rebuild);
+    unawaited(_loadRoots());
+  }
+
+  @override
+  void didUpdateWidget(DesktopLocalMusicView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 歌曲列表变化（重新扫描，可能换了下载目录）时重新取下载目录
+    if (!identical(oldWidget.songs, widget.songs)) unawaited(_loadRoots());
+  }
+
+  void _rebuild() => setState(() {});
+
+  Future<void> _loadRoots() async {
+    final roots = await desktopDownloadRoots();
+    if (!mounted || roots.join('\n') == _downloadRoots.join('\n')) return;
+    setState(() => _downloadRoots = roots);
+  }
 
   @override
   void dispose() {
+    desktopLocalTab.removeListener(_rebuild);
     _controller.dispose();
     super.dispose();
   }
@@ -58,6 +92,8 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
     final status = library.pendingMetadata > 0
         ? context.t('local_music_reading', {'count': '${library.pendingMetadata}'})
         : context.t('local_music_count', {'count': '${songs.length}'});
+    final tab = desktopLocalTab.value;
+    final downloaded = [for (final s in songs) if (isDownloadedSong(s, _downloadRoots)) s];
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(desktopTableInset, 18, desktopTableInset, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -74,7 +110,17 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
         const SizedBox(height: 4),
         MuseloText(library.scanning ? context.t('local_music_scanning') : status, size: 13, color: tokens.labelSecondary),
         const SizedBox(height: 14),
-        Wrap(spacing: 8, runSpacing: 8, children: [
+        DesktopSegmented<DesktopLocalTab>(
+          values: DesktopLocalTab.values,
+          selected: tab,
+          labelOf: (t) => switch (t) {
+            DesktopLocalTab.songs => context.t('local_music_all'),
+            DesktopLocalTab.downloads => context.t('downloads_title'),
+          },
+          onChanged: (t) => desktopLocalTab.value = t,
+        ),
+        if (tab == DesktopLocalTab.songs) const SizedBox(height: 14),
+        if (tab == DesktopLocalTab.songs) Wrap(spacing: 8, runSpacing: 8, children: [
           DesktopButton(
             label: context.t('play_all'),
             icon: CupertinoIcons.play_fill,
@@ -88,7 +134,13 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
     );
 
     Widget body;
-    if (!library.loaded || (library.scanning && songs.isEmpty)) {
+    if (tab == DesktopLocalTab.downloads) {
+      body = DesktopDownloadsView(
+        downloaded: downloaded,
+        onPlay: widget.onPlay,
+        onMenu: (songs, i, anchor) => widget.onMenu(songs, i, anchor, true),
+      );
+    } else if (!library.loaded || (library.scanning && songs.isEmpty)) {
       body = const IosLoadingView();
     } else if (songs.isEmpty) {
       body = Padding(
@@ -121,8 +173,8 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
                     selectMode: false,
                     isSelected: false,
                     onActivate: () => widget.onPlay(songs, i),
-                    onContextMenu: (anchor) => widget.onMenu(songs, i, anchor),
-                    onMore: (anchor) => widget.onMenu(songs, i, anchor),
+                    onContextMenu: (anchor) => widget.onMenu(songs, i, anchor, false),
+                    onMore: (anchor) => widget.onMenu(songs, i, anchor, false),
                   ),
                 ),
               ),
@@ -136,7 +188,8 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
 }
 
 /// 歌曲菜单（PC 用下拉菜单）：播放、稍后播放、添加到、上传到网盘、复制歌名。返回选中项的序号，与手机的操作表一致。
-Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor) => showIosPullDownMenu<int>(
+/// [downloaded] 为 true 时（「下载」分页）多出「在文件夹中显示」(5) 与「删除文件」(6)。
+Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor, {bool downloaded = false}) => showIosPullDownMenu<int>(
   context: context,
   anchor: anchor,
   sections: [
@@ -149,5 +202,10 @@ Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor) => sho
       IosMenuItem(3, i18n.t('cloud_upload_song'), icon: CupertinoIcons.cloud_upload),
       IosMenuItem(4, i18n.t('copy_name'), icon: CupertinoIcons.doc_on_doc),
     ]),
+    if (downloaded)
+      IosMenuSection([
+        IosMenuItem(5, i18n.t('desktop_show_in_folder'), icon: CupertinoIcons.folder),
+        IosMenuItem(6, i18n.t('desktop_downloads_delete_file'), icon: CupertinoIcons.trash, destructive: true),
+      ]),
   ],
 );

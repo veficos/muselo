@@ -375,23 +375,60 @@ class CloudUploadTooLarge implements Exception {
 /// 同一时间只上传一首：多首排队，避免同时把多个大文件读入内存
 Future<void> _uploadQueue = Future.value();
 
-/// 把本地歌曲（连同同名 .lrc 歌词）上传到网盘的「Muselo/Music」文件夹。
+/// 上传目标文件夹：网盘里的文件夹 id 与从根目录起的路径（显示用，如「Muselo/Music」）。
+class CloudUploadTarget {
+  final String folderId;
+  final List<({String id, String name})> path;
+  const CloudUploadTarget(this.folderId, this.path);
+
+  String get display => path.isEmpty ? '/' : path.map((p) => p.name).join('/');
+
+  Map<String, dynamic> toJson() => {
+    'path': [for (final p in path) {'id': p.id, 'name': p.name}],
+  };
+
+  static CloudUploadTarget? fromJson(Object? raw, String rootId) {
+    if (raw is! Map || raw['path'] is! List) return null;
+    final path = <({String id, String name})>[];
+    for (final p in raw['path'] as List) {
+      if (p is! Map || p['id'] is! String || p['name'] is! String) return null;
+      path.add((id: p['id'] as String, name: p['name'] as String));
+    }
+    return CloudUploadTarget(path.isEmpty ? rootId : path.last.id, path);
+  }
+}
+
+const _uploadTargetsKey = '@cloud_upload_targets';
+
+/// 上次上传到 [account] 时选的文件夹；没有记录时为 null（默认「Muselo/Music」）。
+Future<CloudUploadTarget?> lastCloudUploadTarget(CloudAccount account, String rootId) async {
+  final raw = await getData<dynamic>(_uploadTargetsKey);
+  return raw is Map ? CloudUploadTarget.fromJson(raw[account.id], rootId) : null;
+}
+
+Future<void> saveCloudUploadTarget(CloudAccount account, CloudUploadTarget target) async {
+  final raw = await getData<dynamic>(_uploadTargetsKey);
+  final map = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+  map[account.id] = target.toJson();
+  await saveData(_uploadTargetsKey, map);
+}
+
+/// 把本地歌曲（连同同名 .lrc 歌词）上传到网盘的 [folderId] 文件夹；为 null 时上传到「Muselo/Music」。
 /// 文件夹里已有同名且大小相同的文件时不重复上传，返回 [CloudUploadResult.exists]；同名但大小不同时覆盖。
-Future<CloudUploadResult> uploadLocalSong(CloudAccount account, String filePath) {
-  final task = _uploadQueue.then((_) => _uploadLocalSong(account, filePath));
+Future<CloudUploadResult> uploadLocalSong(CloudAccount account, String filePath, {String? folderId}) {
+  final task = _uploadQueue.then((_) => _uploadLocalSong(account, filePath, folderId));
   _uploadQueue = task.then((_) {}, onError: (_) {});
   return task;
 }
 
-Future<CloudUploadResult> _uploadLocalSong(CloudAccount account, String filePath) async {
+Future<CloudUploadResult> _uploadLocalSong(CloudAccount account, String filePath, String? folderId) async {
   final drive = cloudDriveFor(account);
   if (drive == null) throw const CloudException('unknown drive');
   final file = File(filePath);
   final size = await file.length();
   if (size > cloudUploadMaxBytes) throw const CloudUploadTooLarge();
   final name = filePath.split(Platform.pathSeparator).last;
-  final root = await drive.ensureFolder(drive.rootId, cloudBackupFolder);
-  final folder = await drive.ensureFolder(root, cloudUploadFolder);
+  final folder = folderId ?? await drive.ensureFolder(await drive.ensureFolder(drive.rootId, cloudBackupFolder), cloudUploadFolder);
   final existing = {for (final f in await drive.list(folder)) if (!f.isDir) f.name: f.size};
 
   final dot = filePath.lastIndexOf('.');

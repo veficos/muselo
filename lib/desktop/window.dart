@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 import '../core/common.dart' show releaseDesktopResources;
 import '../store/setting/state.dart';
 import '../utils/platform_features.dart';
+import 'tray.dart';
 
 /// 桌面窗口：系统标题栏隐藏后由应用自己绘制（见 desktop/shell/title_bar.dart），这里负责
 /// 窗口操作（拖动、最小化、最大化、关闭、全屏）、窗口状态通知，以及记住上次的窗口位置与大小。
@@ -57,8 +58,43 @@ class DesktopWindow with WindowListener {
     if (_ready) unawaited(windowManager.startDragging());
   }
 
+  /// 最小化：有托盘图标时（Windows、带托盘宿主的 Linux）藏到托盘，任务栏里不再显示 Muselo；
+  /// 否则照常最小化到任务栏 / 程序坞。
   void minimize() {
-    if (_ready) unawaited(windowManager.minimize());
+    if (!_ready) return;
+    unawaited(DesktopTray.instance.available ? hideToTray() : windowManager.minimize());
+  }
+
+  bool _inTray = false;
+
+  /// 窗口已藏到托盘。
+  bool get inTray => _inTray;
+
+  /// 藏到托盘：隐藏窗口并从任务栏移除，音乐继续播放。
+  Future<void> hideToTray() async {
+    if (!_ready || _inTray) return;
+    _inTray = true;
+    unawaited(DesktopTray.instance.refreshMenu());
+    try {
+      await windowManager.setSkipTaskbar(true);
+      await windowManager.hide();
+    } catch (err) {
+      debugPrint('hide to tray failed: $err');
+    }
+  }
+
+  /// 从托盘恢复窗口（单击托盘图标、托盘菜单「显示 Muselo」、再次启动应用时）。
+  Future<void> showFromTray() async {
+    if (!_ready) return;
+    _inTray = false;
+    try {
+      await windowManager.setSkipTaskbar(false);
+      await windowManager.show();
+      if (await windowManager.isMinimized()) await windowManager.restore();
+      await windowManager.focus();
+    } catch (err) {
+      debugPrint('show from tray failed: $err');
+    }
   }
 
   Future<void> toggleMaximize() async {
@@ -104,8 +140,12 @@ class DesktopWindow with WindowListener {
     if (_quitting) return;
     if (closeMinimizes) {
       // macOS：隐藏窗口，点程序坞图标再打开（AppDelegate.applicationShouldHandleReopen）；
-      // Windows / Linux：最小化到任务栏，音乐继续播放。
-      await (isMacOSPlatform ? windowManager.hide() : windowManager.minimize());
+      // Windows / Linux：藏到托盘（没有托盘时最小化到任务栏），音乐继续播放。
+      if (isMacOSPlatform) {
+        await windowManager.hide();
+      } else {
+        minimize();
+      }
       return;
     }
     await quit();
@@ -124,6 +164,7 @@ class DesktopWindow with WindowListener {
     try {
       await windowManager.hide();
     } catch (_) {}
+    await DesktopTray.instance.destroy();
     try {
       await releaseDesktopResources().timeout(const Duration(seconds: 4));
     } catch (err) {
@@ -152,6 +193,12 @@ class DesktopWindow with WindowListener {
   void onWindowUnmaximize() {
     maximized.value = false;
     _scheduleSave();
+  }
+
+  /// 系统发起的最小化（任务栏按钮、Win+↓、窗口菜单）也藏到托盘。
+  @override
+  void onWindowMinimize() {
+    if (DesktopTray.instance.available && !_inTray && !_quitting) unawaited(hideToTray());
   }
 
   @override

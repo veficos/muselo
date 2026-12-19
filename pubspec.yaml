@@ -72,6 +72,8 @@ dependencies:
   # 桌面端窗口：隐藏系统标题栏后由应用绘制标题栏（拖动、最小化/最大化/关闭、记住窗口位置）。
   window_manager: ^0.5.1
   screen_retriever: ^0.2.0
+  # PC 托盘图标（最小化到托盘）；Linux 需要 libayatana-appindicator3。
+  tray_manager: ^0.5.2
 
 # Pinned Android 2.4.1 fork: Room-compatible AsyncStorage journal policy.
 dependency_overrides:
@@ -112,6 +114,9 @@ flutter:
     # 桌面版统一界面字体（见 lib/desktop/desktop_font.dart），只打进 Windows / Linux / macOS 包。
     - path: assets/fonts/desktop/
       platforms: [linux, macos, windows]
+    # PC 托盘图标（tool/generate_brand_icons.py 生成）
+    - path: assets/desktop/tray/
+      platforms: [linux, windows]
   fonts:
     - family: icomoon
       fonts:

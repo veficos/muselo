@@ -638,13 +638,25 @@ Future<void> pushDownloadsScreen(String? componentId) => _pushPage(componentId, 
 Future<void> pushLocalMusicScreen(String? componentId, [String? folderPath]) =>
     _pushPage(componentId, localMusicScreen, {'folderPath': ?folderPath});
 
-/// PC 侧边栏切到别的页面时关掉本地音乐页（连同其上推入的页面）。
-Future<void> popLocalMusicScreen() async {
+/// PC 侧边栏点「本地音乐」：已打开则关掉它之上的页面，否则回到首页后推入本地音乐页。
+Future<void> showLocalMusicScreen(String? componentId) async {
   final pages = _activePages;
   final i = pages.lastIndexWhere((r) => r.settings.name == localMusicScreen);
-  if (i < 1) return;
-  final below = pages[i - 1];
-  below.navigator?.popUntil((r) => r == below);
+  if (i >= 0) {
+    final local = pages[i];
+    local.navigator?.popUntil((r) => r == local);
+    return;
+  }
+  await popToHomeScreen();
+  await pushLocalMusicScreen(componentId);
+}
+
+/// PC 侧边栏切换分区时回到首页：关掉首页之上推入的所有页面（网盘、下载、本地音乐等）。
+Future<void> popToHomeScreen() async {
+  final pages = _activePages;
+  if (pages.length < 2) return;
+  final home = pages.first;
+  home.navigator?.popUntil((r) => r == home);
 }
 
 /// 网盘：添加网盘（选择网盘类型）
