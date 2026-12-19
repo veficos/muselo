@@ -5,6 +5,7 @@ import '../models/types.dart';
 import '../plugins/storage.dart';
 import '../store/setting/state.dart';
 import '../utils/log.dart';
+import '../utils/music_sdk/index.dart' show sourceMediaHeaders;
 import '../utils/tools.dart' show formatMusicName;
 import 'cloud/library.dart' show CloudDownloadCancel, CloudDownloadCanceled, fetchSongToFile, songDownloadDir;
 import 'cloud/models.dart' show CloudException;
@@ -116,7 +117,8 @@ Future<String> _download(String key, MusicInfo musicInfo, void Function(int, int
     if (!url.startsWith('http')) throw const CloudException('no playable url');
     if (cancel?.isCanceled ?? false) throw const CloudDownloadCanceled();
     final target = File('${dir.path}/$base.${urlAudioExt(url) ?? 'mp3'}');
-    await fetchSongToFile(url, const {'User-Agent': _userAgent}, target, onProgress: onProgress, cancel: cancel);
+    final headers = {'User-Agent': _userAgent, ...?sourceMediaHeaders(musicInfo.source)};
+    await fetchSongToFile(url, headers, target, onProgress: onProgress, cancel: cancel);
     return target;
   }
 

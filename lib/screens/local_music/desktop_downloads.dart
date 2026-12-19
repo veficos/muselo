@@ -93,7 +93,8 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
   @override
   Widget build(BuildContext context) {
     final downloads = CloudDownloads.instance;
-    final songs = widget.downloaded;
+    final sort = desktopTrackSortOf('downloads');
+    final songs = sort == null ? widget.downloaded : [for (final i in desktopTrackOrder(widget.downloaded, sort)) widget.downloaded[i]];
     final library = LocalMusicLibrary.instance;
     return ValueListenableBuilder<List<DownloadTask>>(
       valueListenable: downloads.tasks,
@@ -102,7 +103,7 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
         builder: (context, _) {
           final active = tasks.where((t) => t.active).length;
           final finished = tasks.length - active;
-          return LayoutBuilder(builder: (context, constraints) {
+          return LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
             final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2);
             return CustomScrollView(controller: _controller, slivers: [
               SliverToBoxAdapter(
@@ -152,7 +153,13 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
                   ),
                 )
               else ...[
-                SliverToBoxAdapter(child: DesktopTrackHeader(columns: columns)),
+                SliverToBoxAdapter(
+                  child: DesktopTrackHeader(
+                    columns: columns,
+                    sort: sort,
+                    onSort: (s) => setState(() => setDesktopTrackSort('downloads', s)),
+                  ),
+                ),
                 SliverFixedExtentList.builder(
                   itemExtent: desktopTrackRowHeight,
                   itemCount: songs.length,
@@ -171,7 +178,7 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
               ],
               SliverToBoxAdapter(child: SizedBox(height: 16 + ChromeInset.bottomOf(context))),
             ]);
-          });
+          }));
         },
       ),
     );

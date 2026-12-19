@@ -24,7 +24,7 @@ List<dynamic> _list(dynamic value) {
   return value;
 }
 
-double _timeOf(dynamic item, String key) => legacyDateValue(
+double _timeOf(dynamic item, String key) => chinaDateValue(
   item is Map && item.containsKey(key) ? item[key] : legacyDateUndefined,
 );
 

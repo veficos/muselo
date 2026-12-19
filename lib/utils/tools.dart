@@ -72,7 +72,8 @@ Future<void> openUrl(String url) {
   return launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).then((_) {});
 }
 
-bool assertApiSupport(String source) => source == 'local' || source == 'cloud' || !legacyNullish(legacyProperty(muselo.qualityList, source));
+/// 哔哩哔哩在当前音乐源脚本不支持时由应用自己解析播放地址，总是可用。
+bool assertApiSupport(String source) => source == 'local' || source == 'cloud' || source == 'bi' || !legacyNullish(legacyProperty(muselo.qualityList, source));
 
 void exitApp() {
   unawaited(invokeDefaultBackPressHandler());

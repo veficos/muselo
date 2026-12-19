@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+import '../../config/constant.dart' show ListIds;
 import '../../config/global_data.dart';
+import '../../core/list.dart' show setTempList;
+import '../../core/player/player.dart' show playList;
 import '../../store/setting/hook.dart';
 import '../../store/setting/state.dart';
 import '../../utils/tools.dart';
@@ -233,14 +236,34 @@ class OnlineListViewState extends State<OnlineListView> {
   }
 
   /// 桌面：⌘/Ctrl + 单击加选 / 取消，Shift + 单击连选；不在多选模式时先进入多选并选中这一首。
-  void _handleModifierTap(Map<String, dynamic> item, int index, bool range) {
+  /// 桌面表格的排序（点表头切换）；只在本页内有效。
+  DesktopTrackSort? _desktopSort;
+
+  /// 排序后双击：多选时按显示顺序选择；「点击播放整个列表」时按显示顺序作为临时列表播放，否则只播这一首。
+  void _playSorted(
+    Map<String, dynamic> item,
+    int index,
+    List<Map<String, dynamic>> view,
+    void Function(bool) onSelectAll,
+    void Function(int)? onPlayList,
+  ) {
+    if (_isMultiSelectMode) {
+      _handleSelect(item, index, view, onSelectAll);
+    } else if (settingState.setting['list.isClickPlayList'] == true && onPlayList != null) {
+      setTempList('sorted__online', view).then((_) => playList(ListIds.temp, index));
+    } else {
+      handlePlay(item);
+    }
+  }
+
+  void _handleModifierTap(Map<String, dynamic> item, int index, bool range, [List<Map<String, dynamic>>? renderList]) {
     if (!_isMultiSelectMode) {
       enterSelectMode(item);
       return;
     }
     final prev = _selectMode;
     _selectMode = range ? 'range' : 'single';
-    _handleSelect(item, index, _currentList, widget.onSelectAll);
+    _handleSelect(item, index, renderList ?? _currentList, widget.onSelectAll);
     _selectMode = prev;
   }
 
@@ -286,22 +309,29 @@ class OnlineListViewState extends State<OnlineListView> {
         builder: (context, isShowAlbumName) => SettingValueBuilder<bool>(
           settingKey: 'list.isShowInterval',
           builder: (context, isShowInterval) {
+            // 桌面表头排序只改变显示顺序（已加载的部分）；菜单与名次仍用原始序号。
+            final order = isDesktopPlatform && _desktopSort != null ? desktopTrackOrder(_currentList, _desktopSort) : null;
+            final view = order == null ? _currentList : [for (final i in order) _currentList[i]];
             Widget desktopItem(int i, DesktopTrackColumns columns) {
-              final it = _currentList[i];
+              final it = view[i];
+              final original = order == null ? i : order[i];
               return DesktopTrackRow(
                 key: ValueKey(it['id']),
                 item: it,
                 index: i,
+                number: original + 1,
                 columns: columns,
                 rank: widget.showRank,
                 showSource: _showSource,
                 quality: qualityTag(context, it),
                 selectMode: _visibleMultiSelect,
                 isSelected: _selectedList.contains(it),
-                onActivate: () => _handlePress(it, i, renderList, onSelectAll, checkHomePagerIdle, onPlayList),
-                onContextMenu: (anchor) => widget.onShowMenu(it, i, anchor, null),
-                onMore: (anchor) => widget.onShowMenu(it, i, anchor, null),
-                onModifierTap: (range) => _handleModifierTap(it, i, range),
+                onActivate: () => order == null
+                    ? _handlePress(it, i, renderList, onSelectAll, checkHomePagerIdle, onPlayList)
+                    : _playSorted(it, i, view, onSelectAll, onPlayList),
+                onContextMenu: (anchor) => widget.onShowMenu(it, original, anchor, null),
+                onMore: (anchor) => widget.onShowMenu(it, original, anchor, null),
+                onModifierTap: (range) => _handleModifierTap(it, i, range, view),
               );
             }
             Widget item(int i) => OnlineListItem(
@@ -342,21 +372,29 @@ class OnlineListViewState extends State<OnlineListView> {
                         child: ViewClippingCell(child: widget.listHeader!),
                       ),
                     if (isDesktopPlatform)
-                      SliverLayoutBuilder(builder: (context, c) {
+                      SliverLayoutBuilder(builder: (context, c) => DesktopTrackColumnsBuilder(builder: (context) {
                         final columns = DesktopTrackColumns.of(c.crossAxisExtent - desktopTableInset * 2, time: widget.showInterval && isShowInterval);
                         return SliverMainAxisGroup(slivers: [
-                          SliverToBoxAdapter(child: DesktopTrackHeader(columns: columns, rank: widget.showRank)),
+                          SliverToBoxAdapter(
+                            child: DesktopTrackHeader(
+                              columns: columns,
+                              rank: widget.showRank,
+                              sort: _desktopSort,
+                              onSort: (s) => setState(() => _desktopSort = s),
+                              timeAvailable: widget.showInterval,
+                            ),
+                          ),
                           VirtualizedSliverList(
                             extent: onlineListItemHeight,
                             endThreshold: 0.5,
                             onWindowChanged: _endReached.schedule,
                             delegate: virtualListDelegate(
-                              rowKeys: virtualListRowKeys(_currentList, 1),
+                              rowKeys: virtualListRowKeys(view, 1),
                               itemBuilder: (context, i) => ViewClippingCell(child: desktopItem(i, columns)),
                             ),
                           ),
                         ]);
-                      })
+                      }))
                     else
                     VirtualizedSliverList(
                       extent: onlineListItemHeight,

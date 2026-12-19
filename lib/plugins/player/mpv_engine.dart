@@ -299,7 +299,12 @@ class MpvPlaybackEngine {
     final uri = Uri.parse(url);
     if (uri.scheme != 'http' && uri.scheme != 'https') return Media(url);
     final ua = track['userAgent']?.toString() ?? defaultUserAgent;
-    final headers = <String, String>{'User-Agent': ua};
+    final extra = track['headers'];
+    final headers = <String, String>{
+      'User-Agent': ua,
+      if (extra is Map)
+        for (final e in extra.entries) e.key.toString(): e.value.toString(),
+    };
 
     if (useCache()) {
       final target = cacheFile(url);

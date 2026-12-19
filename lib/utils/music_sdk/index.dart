@@ -3,6 +3,8 @@ import '../legacy_undefined.dart';
 import '../legacy_string.dart' show legacyString, legacyJsonEqual;
 import '../native_modules/locale.dart' as native_locale;
 import 'base.dart';
+import 'bi/index.dart';
+import 'bi/utils.dart' show biMediaHeaders;
 import 'kg/index.dart';
 import 'kw/index.dart';
 import 'mg/index.dart';
@@ -24,6 +26,7 @@ const sources = [
   SourceInfo('tx'),
   SourceInfo('wy'),
   SourceInfo('mg'),
+  SourceInfo('bi'),
 ];
 
 final Map<String, MusicSource> musicSdk = {
@@ -32,8 +35,12 @@ final Map<String, MusicSource> musicSdk = {
   'tx': tx,
   'wy': wy,
   'mg': mg,
+  'bi': bi,
   'xm': xm,
 };
+
+/// 播放、下载该平台的音频时必须带的请求头（哔哩哔哩的 CDN 要求 Referer）；不需要时为 null。
+Map<String, String>? sourceMediaHeaders(dynamic source) => source == 'bi' ? biMediaHeaders : null;
 
 String? getMusicDetailPageUrl(String source, Map<String, dynamic> songInfo) =>
     musicSdk[source]?.getMusicDetailPageUrl(songInfo);
@@ -53,7 +60,8 @@ Future<List<Map<String, dynamic>>> searchMusic({
 }) async {
   final musicName = name is String ? legacyTrim(name) : name;
   final tasks = <Future<Map<String, dynamic>?>>[];
-  const excludeSource = ['xm'];
+  // 哔哩哔哩是视频标题，自动换源时容易匹配错，只在手动换源里出现
+  const excludeSource = ['xm', 'bi'];
   for (final s in sources) {
     final sdk = musicSdk[s.id];
     if (sdk?.musicSearch == null ||

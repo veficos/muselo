@@ -143,7 +143,7 @@ class KgComment extends CommentApi {
       final content = legacyTruthy(atList)
           ? replaceAt(_field(item, 'content'), atList)
           : _field(item, 'content');
-      final addtime = legacyDateValue(
+      final addtime = chinaDateValue(
         item is Map && item.containsKey('addtime')
             ? _field(item, 'addtime')
             : legacyDateUndefined,

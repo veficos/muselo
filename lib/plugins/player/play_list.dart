@@ -10,6 +10,7 @@ import '../../utils/legacy_object_property.dart' show legacyStrictEqual;
 import '../../store/player/state.dart';
 import '../../store/setting/state.dart';
 import '../../event/app_event.dart';
+import '../../utils/music_sdk/index.dart' show sourceMediaHeaders;
 import 'track_player.dart';
 
 final List<Track> _list = [];
@@ -37,6 +38,7 @@ Map<String, dynamic> _formatMusicInfo(Map<String, dynamic> musicInfo) {
     'name': legacyProperty(info, 'name'),
     'singer': legacyProperty(info, 'singer'),
     'album': legacyProperty(meta, 'albumName'),
+    'source': legacyProperty(info, 'source'),
   };
 }
 
@@ -68,6 +70,8 @@ List<Track> _buildTracks(Map<String, dynamic> musicInfo, [dynamic url, dynamic d
       'album': album,
       'artwork': artwork,
       'userAgent': _defaultUserAgent,
+      // 平台要求的额外请求头（哔哩哔哩：Referer）
+      if (sourceMediaHeaders(mInfo['source']) case final headers?) 'headers': headers,
       'musicId': mInfo['id'],
       'lyric': lyric,
       'duration': duration,

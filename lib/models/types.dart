@@ -4,7 +4,7 @@ typedef MusicInfo = Map<String, dynamic>;
 /// Muselo.Download.ListItem
 typedef DownloadListItem = Map<String, dynamic>;
 
-const onlineSources = ['kw', 'kg', 'tx', 'wy', 'mg'];
+const onlineSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'bi'];
 
 extension MusicInfoExt on Map<String, dynamic> {
   String get id => this['id']?.toString() ?? '';

@@ -52,6 +52,7 @@ enum DesktopLocalTab { songs, downloads }
 final ValueNotifier<DesktopLocalTab> desktopLocalTab = ValueNotifier(DesktopLocalTab.songs);
 
 class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
+  static const _sortKey = 'local';
   final _controller = ScrollController();
   List<String> _downloadRoots = const [];
 
@@ -93,6 +94,8 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
         ? context.t('local_music_reading', {'count': '${library.pendingMetadata}'})
         : context.t('local_music_count', {'count': '${songs.length}'});
     final tab = desktopLocalTab.value;
+    final sort = desktopTrackSortOf(_sortKey);
+    final sorted = sort == null ? songs : [for (final i in desktopTrackOrder(songs, sort)) songs[i]];
     final downloaded = [for (final s in songs) if (isDownloadedSong(s, _downloadRoots)) s];
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(desktopTableInset, 18, desktopTableInset, 14),
@@ -125,7 +128,7 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
             label: context.t('play_all'),
             icon: CupertinoIcons.play_fill,
             primary: true,
-            onTap: songs.isEmpty ? null : () => widget.onPlay(songs, 0),
+            onTap: songs.isEmpty ? null : () => widget.onPlay(sorted, 0),
           ),
           DesktopButton(label: context.t('local_music_rescan'), icon: CupertinoIcons.arrow_clockwise, onTap: library.scanning ? null : library.scan),
           DesktopButton(label: context.t('local_music_manage_folders'), icon: CupertinoIcons.folder, onTap: () => openDesktopSettings('local')),
@@ -152,10 +155,15 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
         ),
       );
     } else {
-      body = LayoutBuilder(builder: (context, constraints) {
+      final songs = sorted;
+      body = LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
         final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2);
         return Column(children: [
-          DesktopTrackHeader(columns: columns),
+          DesktopTrackHeader(
+            columns: columns,
+            sort: sort,
+            onSort: (s) => setState(() => setDesktopTrackSort(_sortKey, s)),
+          ),
           Expanded(
             child: ViewClippingViewport(
               scrollController: _controller,
@@ -181,7 +189,7 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
             ),
           ),
         ]);
-      });
+      }));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, Expanded(child: body)]);
   }

@@ -28,6 +28,8 @@ const _hostSources = <(String, String)>[
   ('163.com', 'wy'),
   ('163cn.tv', 'wy'),
   ('migu.cn', 'mg'),
+  ('bilibili.com', 'bi'),
+  ('b23.tv', 'bi'),
 ];
 
 String? _detectSource(String text) {

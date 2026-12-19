@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../../components/common/native_pull_refresh.dart';
@@ -17,11 +18,15 @@ class CommentList extends StatefulWidget {
 
   /// 顶部留白：页头叠在列表上方，内容从页头下方开始。
   final double topPadding;
+
+  /// 加载完一条评论都没有时显示的空状态标题（例如咪咕很多歌没有热门评论）。
+  final String emptyText;
   const CommentList({
     super.key,
     required this.onRefresh,
     required this.onLoadMore,
     required this.controller,
+    required this.emptyText,
     this.topPadding = 0,
   });
   @override
@@ -106,6 +111,10 @@ class CommentListState extends State<CommentList> {
     // 重试走刷新（同时取回总数与页数）。
     if (_status == 'error' && _list.isEmpty) {
       return IosEmptyState.error(inline: true, onRetry: () => _handleRefresh().catchError((_) {}));
+    }
+    // 已经到底却一条都没有：给出明确的空状态，而不是只有一行「没有更多」，免得像是没加载出来。
+    if (_status == 'end' && _list.isEmpty) {
+      return IosEmptyState(icon: CupertinoIcons.chat_bubble_2, title: widget.emptyText, inline: true);
     }
     return IosListFooter(
       loading: _status == 'loading' || (_status == 'refreshing' && _list.isEmpty),

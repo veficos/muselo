@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../components/common/text.dart';
 import '../../components/ios/ios_alert.dart';
 import '../../components/ios/ios_list.dart';
+import '../../components/ios/ios_pull_down_menu.dart';
 import '../../components/ios/ios_states.dart';
 import '../../components/ios/ios_text_prompt.dart';
 import '../../components/ios/ios_theme.dart';
@@ -19,6 +20,7 @@ import '../../core/cloud/models.dart';
 import '../../core/cloud/providers.dart';
 import '../../core/list.dart';
 import '../../core/player/player.dart' show playList;
+import '../../desktop/song_table.dart';
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
@@ -27,6 +29,8 @@ import '../../utils/common.dart' show formatPlayTime2;
 import '../../utils/log.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
+import '../../models/types.dart';
 import '../home/views/setting/settings/backup/actions.dart' show buildListBackupData, importListBackupData;
 import 'actions.dart';
 
@@ -142,13 +146,66 @@ class _CloudBrowserState extends State<CloudBrowser> {
 
   List<CloudFile> get _songs => (_files ?? const []).where(isCloudAudioFile).toList();
 
-  Future<void> _play(int index) async {
+  /// 播放 [songs]（默认整个文件夹，按 [cloudFolderSongs] 的顺序）里的第 [index] 首。
+  Future<void> _play(int index, [List<MusicInfo>? songs]) async {
     final account = _account;
     if (account == null) return;
-    final songs = cloudFolderSongs(account, _files ?? const []);
+    songs ??= cloudFolderSongs(account, _files ?? const []);
     if (songs.isEmpty) return;
     await setTempList('cloud__${account.id}__$_folderId', songs);
     await playList(ListIds.temp, index);
+  }
+
+  /// 按文件播放：歌曲行的顺序与 [cloudFolderSongs]（普通网盘按文件名排过序）不一定相同，按 id 找位置。
+  Future<void> _playFile(CloudFile file) async {
+    final account = _account;
+    if (account == null) return;
+    final songs = cloudFolderSongs(account, _files ?? const []);
+    final idx = songs.indexWhere((m) => cloudMetaOf(m)?['file'] == file.id);
+    if (idx >= 0) await _play(idx, songs);
+  }
+
+  /// 桌面表格的排序（点表头切换）。
+  DesktopTrackSort? _sort;
+
+  /// 桌面：文件夹里的歌曲用与歌单相同的多列表格（可排序、可选列，含文件名列）。
+  Widget _desktopSongTable(CloudAccount account) {
+    final all = cloudFolderSongs(account, _files ?? const []);
+    final sort = _sort;
+    final songs = sort == null ? all : [for (final i in desktopTrackOrder(all, sort)) all[i]];
+    return LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
+      final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DesktopTrackHeader(columns: columns, sort: sort, onSort: (s) => setState(() => _sort = s)),
+        for (final (i, m) in songs.indexed)
+          DesktopTrackRow(
+            key: ValueKey(m['id']),
+            item: m,
+            index: i,
+            columns: columns,
+            selectMode: false,
+            isSelected: false,
+            onActivate: () => _play(i, songs),
+            onContextMenu: (anchor) => _desktopSongMenu(songs, i, anchor),
+            onMore: (anchor) => _desktopSongMenu(songs, i, anchor),
+          ),
+        const SizedBox(height: 28),
+      ]);
+    }));
+  }
+
+  Future<void> _desktopSongMenu(List<MusicInfo> songs, int index, Rect anchor) async {
+    final r = await showIosPullDownMenu<int>(context: context, anchor: anchor, sections: [
+      IosMenuSection([
+        IosMenuItem(0, i18n.t('play'), icon: CupertinoIcons.play),
+        IosMenuItem(1, i18n.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
+      ]),
+    ]);
+    if (r == 0) {
+      await _play(index, songs);
+    } else if (r == 1) {
+      handleSongDownload(songs[index]);
+    }
   }
 
   Future<void> _import() => _run(() async {
@@ -173,8 +230,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
       IosAlertAction(i18n.t('cancel'), cancel: true),
     ]);
     if (r == 0) {
-      final idx = _songs.indexWhere((f) => f.id == file.id);
-      if (idx >= 0) await _play(idx);
+      await _playFile(file);
     } else if (r == 1) {
       final info = cloudFolderSongs(account, _files ?? const []).firstWhere((m) => cloudMetaOf(m)?['file'] == file.id);
       handleSongDownload(info);
@@ -278,6 +334,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
           IosSection(
             header: i18n.t('cloud_files_count', {'folders': folders.length, 'songs': songs.length}),
             children: [
+              if (!isDesktopPlatform || folders.isNotEmpty)
               IosRowDivided(children: [
                   for (final f in folders)
                     IosRow(
@@ -286,7 +343,8 @@ class _CloudBrowserState extends State<CloudBrowser> {
                       chevron: true,
                       onTap: () => navigations.pushCloudBrowserScreen(widget.componentId, widget.accountId, folderId: f.id, folderName: f.name),
                     ),
-                  for (final (i, f) in songs.indexed)
+                  if (!isDesktopPlatform)
+                  for (final f in songs)
                     IosRow(
                       title: f.track?.title ?? f.name,
                       subtitle: _songSubtitle(f),
@@ -303,11 +361,12 @@ class _CloudBrowserState extends State<CloudBrowser> {
                           ),
                         ),
                       ),
-                      onTap: () => _play(i),
+                      onTap: () => _playFile(f),
                     ),
                 ]),
             ],
           ),
+        if (isDesktopPlatform && account != null && songs.isNotEmpty) _desktopSongTable(account),
         if (_isRoot && account != null)
           IosSection(
             header: i18n.t('cloud_account'),

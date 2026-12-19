@@ -82,6 +82,9 @@ MusicInfo toNewMusicInfo(Map<String, dynamic> oldMusicInfo) {
         meta['mrcUrl'] = read('mrcUrl');
         meta['trcUrl'] = read('trcUrl');
         break;
+      case 'bi':
+        meta['aid'] = read('aid');
+        break;
     }
   }
   newInfo['meta'] = legacySongObject(meta);
@@ -127,6 +130,9 @@ Map<String, dynamic> toOldMusicInfo(MusicInfo minfo) {
         old['lrcUrl'] = read('lrcUrl');
         old['mrcUrl'] = read('mrcUrl');
         old['trcUrl'] = read('trcUrl');
+        break;
+      case 'bi':
+        old['aid'] = read('aid');
         break;
     }
   }

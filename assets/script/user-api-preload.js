@@ -126,13 +126,14 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
   const events = {
     request: null,
   }
-  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'local']
+  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'bi', 'local']
   const supportQualitys = {
     kw: ['128k', '320k', 'flac', 'flac24bit'],
     kg: ['128k', '320k', 'flac', 'flac24bit'],
     tx: ['128k', '320k', 'flac', 'flac24bit'],
     wy: ['128k', '320k', 'flac', 'flac24bit'],
     mg: ['128k', '320k', 'flac', 'flac24bit'],
+    bi: ['128k', '320k'],
     local: [],
   }
   const supportActions = {
@@ -142,6 +143,7 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     wy: ['musicUrl'],
     mg: ['musicUrl'],
     xm: ['musicUrl'],
+    bi: ['musicUrl'],
     local: ['musicUrl', 'lyric', 'pic'],
   }
 

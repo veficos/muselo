@@ -421,3 +421,19 @@ class _Parser {
     );
   }
 }
+
+final _zonelessDateTime = RegExp(r'^\s*(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*$');
+
+/// 国内平台（酷狗、咪咕的评论时间等）返回的是不带时区的北京时间字符串，例如
+/// `2026-12-19 21:30:00`。按设备本地时间解析时，不在东八区的电脑上会差出几个小时
+/// （最新评论显示成「-28640 秒前」），所以这类字符串固定按 UTC+8 解析；其它值照旧。
+double chinaDateValue(dynamic value) {
+  if (value is String) {
+    final m = _zonelessDateTime.firstMatch(value);
+    if (m != null) {
+      int g(int i) => int.parse(m.group(i) ?? '0');
+      return DateTime.utc(g(1), g(2), g(3), g(4), g(5), g(6)).millisecondsSinceEpoch.toDouble() - 8 * 3600000;
+    }
+  }
+  return legacyDateValue(value);
+}

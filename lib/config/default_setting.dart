@@ -13,6 +13,9 @@ Map<String, dynamic> _build() {
     // 桌面版点关闭按钮时：minimize 最小化（macOS 为隐藏窗口、继续在后台播放）/ exit 退出；
     // 空值按平台默认：macOS 最小化，Windows / Linux 退出（见 lib/desktop/window.dart）。
     'desktop.closeAction': '',
+    // PC 歌曲表格显示的可选列（逗号分隔：artist 歌手、album 专辑、fileName 文件名）；标题总是显示，
+    // 时长列沿用 list.isShowInterval。在表头右键或表头右端的列按钮里切换。
+    'desktop.trackColumns': 'artist,album',
     'common.isAgreePact': false,
     // 启动时检查更新并提示；默认关闭，可在「设置 › Muselo」打开
     'common.checkUpdate': false,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../lang/i18n.dart';
 import '../../models/types.dart';
 import '../../config/legacy_values.dart' show legacyTruthy;
 import '../../utils/legacy_map.dart' show legacySameValueZero;
@@ -183,6 +184,7 @@ class _CommentListPageState extends State<CommentListPage>
       key: _listKey,
       controller: widget.controller,
       topPadding: widget.topPadding,
+      emptyText: i18n.t(widget.isHot ? 'comment_hot_empty' : 'comment_empty'),
       onLoadMore: _handleLoadMore,
       onRefresh: _handleRefresh,
     );

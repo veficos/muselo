@@ -6,6 +6,7 @@ import '../../../../../lang/i18n.dart';
 import '../../../../../components/common/virtualized_list.dart';
 
 import '../../../../../components/common/view_clipping.dart';
+import '../../../../../config/constant.dart' show ListIds;
 import '../../../../../config/global_data.dart';
 import '../../../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../../../utils/legacy_string.dart'
@@ -366,8 +367,11 @@ class MusicListViewState extends State<MusicListView>
     });
   }
 
+  /// 桌面表格换了排序：只影响显示顺序。
+  void _setDesktopSort(DesktopTrackSort? sort) => setState(() => setDesktopTrackSort('mylist:${listState.activeListId}', sort));
+
   /// 桌面：⌘/Ctrl + 单击加选 / 取消，Shift + 单击连选；不在多选模式时先进入多选并选中这一首。
-  void _handleModifierTap(MusicInfo item, int index, bool range) {
+  void _handleModifierTap(MusicInfo item, int index, bool range, [List<MusicInfo>? renderList]) {
     if (!_isMultiSelectMode) {
       widget.onMuiltSelectMode();
       _prevSelectIndex = index;
@@ -376,7 +380,7 @@ class MusicListViewState extends State<MusicListView>
     }
     final prev = _selectMode;
     _selectMode = range ? 'range' : 'single';
-    _handleSelect(item, index, _list, widget.onSelectAll);
+    _handleSelect(item, index, renderList ?? _list, widget.onSelectAll);
     _selectMode = prev;
   }
 
@@ -471,7 +475,11 @@ class MusicListViewState extends State<MusicListView>
 }
 
 extension _DesktopTable on MusicListViewState {
+  String get _sortKey => 'mylist:${listState.activeListId}';
+
   /// 桌面：固定表头 + 多列歌曲表格（lists-and-tables.md › macOS）。表头不随列表滚动。
+  /// 点表头按标题 / 歌手 / 专辑 / 时长 / 文件名排序（只改变显示顺序，不改列表本身；永久排序仍用「排序歌曲…」）。
+  /// 排序时：双击按显示顺序播放（作为临时列表），连选按显示顺序；菜单仍拿列表里的原始序号。
   Widget _buildDesktopTable(
     List<MusicInfo> renderList,
     void Function(bool) onSelectAll,
@@ -479,20 +487,28 @@ extension _DesktopTable on MusicListViewState {
     bool isShowInterval,
     Set<MusicInfo> selectedSet,
   ) {
-    return LayoutBuilder(builder: (context, constraints) {
+    final sort = desktopTrackSortOf(_sortKey);
+    final order = sort == null ? null : desktopTrackOrder(_list, sort);
+    final view = order == null ? _list : [for (final i in order) _list[i]];
+    return LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
       final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, time: isShowInterval);
       return Column(children: [
-        DesktopTrackHeader(columns: columns),
+        DesktopTrackHeader(
+          columns: columns,
+          sort: sort,
+          onSort: _setDesktopSort,
+        ),
         Expanded(
           child: ViewClippingViewport(
             scrollController: _controller,
             child: VirtualizedListView(
               padding: EdgeInsets.only(top: 4, bottom: ChromeInset.bottomOf(context)),
               controller: _controller,
-              rowKeys: virtualListRowKeys(_list, 1),
+              rowKeys: virtualListRowKeys(view, 1),
               extent: musicItemHeight,
               itemBuilder: (context, i) {
-                final item = _list[i];
+                final item = view[i];
+                final original = order == null ? i : order[i];
                 return ViewClippingCell(
                   key: ValueKey(item['id']),
                   child: AssertApiSupportBuilder(
@@ -501,15 +517,17 @@ extension _DesktopTable on MusicListViewState {
                       item: item,
                       index: i,
                       columns: columns,
-                      active: legacyJsonEqual(_activeIndex, i),
+                      active: order == null ? legacyJsonEqual(_activeIndex, i) : null,
                       showSource: _mixedSources,
                       dimmed: !isSupported,
                       selectMode: _isMultiSelectMode,
                       isSelected: selectedSet.contains(item),
-                      onActivate: () => _handlePress(item, i, renderList, onSelectAll),
-                      onContextMenu: (anchor) => onShowMenu(item, i, anchor, null),
-                      onMore: (anchor) => onShowMenu(item, i, anchor, null),
-                      onModifierTap: (range) => _handleModifierTap(item, i, range),
+                      onActivate: () => order == null
+                          ? _handlePress(item, i, renderList, onSelectAll)
+                          : _playSorted(item, i, view, onSelectAll),
+                      onContextMenu: (anchor) => onShowMenu(item, original, anchor, null),
+                      onMore: (anchor) => onShowMenu(item, original, anchor, null),
+                      onModifierTap: (range) => _handleModifierTap(item, i, range, view),
                     ),
                   ),
                 );
@@ -518,7 +536,16 @@ extension _DesktopTable on MusicListViewState {
           ),
         ),
       ]);
-    });
+    }));
+  }
+
+  void _playSorted(MusicInfo item, int index, List<MusicInfo> view, void Function(bool) onSelectAll) {
+    if (_isMultiSelectMode) {
+      _handleSelect(item, index, view, onSelectAll);
+      return;
+    }
+    final id = listState.activeListId;
+    setTempList('sorted__$id', view).then((_) => playList(ListIds.temp, index));
   }
 }
 
