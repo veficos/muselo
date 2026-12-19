@@ -12,6 +12,7 @@ import '../../../../store/player/hook.dart';
 import '../../../../theme/theme.dart';
 import '../../components/setting_popup/index.dart';
 import 'btn.dart';
+import '../../components/icon_btn.dart' show PlayDetailGlassBtn;
 import 'timeout_exit_btn.dart';
 import '../../../../theme/tokens/tokens.dart';
 import '../../../../components/common/singer_link.dart';
@@ -84,10 +85,7 @@ class _HeaderState extends State<Header> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RotatedBox(
-                  quarterTurns: 3,
-                  child: Btn(icon: 'chevron-left', onPress: _back),
-                ),
+                PlayDetailGlassBtn.dismiss(onPress: _back),
                 const Expanded(child: _Title()),
                 const TimeoutExitBtn(),
                 Btn(icon: 'slider', onPress: _showSetting),

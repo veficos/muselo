@@ -92,7 +92,21 @@ class PlayDetailGlassBtn extends StatelessWidget {
   final Color? color;
   final VoidCallback onPress;
   final VoidCallback? onLongPress;
-  const PlayDetailGlassBtn({super.key, required this.icon, this.color, required this.onPress, this.onLongPress});
+
+  /// 图标顺时针转几个四分之一圈（只转图标，不转触控区）：收起按钮用转了 3 圈的 chevron-left 当向下箭头。
+  final int iconTurns;
+
+  /// 覆盖默认的无障碍名称。
+  final String? semanticLabel;
+  const PlayDetailGlassBtn({super.key, required this.icon, this.color, required this.onPress, this.onLongPress, this.iconTurns = 0, this.semanticLabel});
+
+  /// 模态「正在播放」左上角的收起键：向下的箭头，读作「关闭」，与 iOS 音乐 App 的「正在播放」一致。
+  const PlayDetailGlassBtn.dismiss({super.key, required this.onPress})
+      : icon = 'chevron-left',
+        color = null,
+        onLongPress = null,
+        iconTurns = 3,
+        semanticLabel = null;
 
   @override
   Widget build(BuildContext context) {
@@ -100,7 +114,7 @@ class PlayDetailGlassBtn extends StatelessWidget {
     final d = headerHeight * 0.78;
     return Semantics(
       button: true,
-      label: playDetailIconLabel(icon),
+      label: semanticLabel ?? (iconTurns == 3 && icon == 'chevron-left' ? i18n.t('close') : playDetailIconLabel(icon)),
       child: GlassPressable(
         onPress: onPress,
         onLongPress: onLongPress,
@@ -116,7 +130,7 @@ class PlayDetailGlassBtn extends StatelessWidget {
                 child: GlassPressContent(
                   pressed: pressed,
                   shape: const CircleBorder(),
-                  child: Center(child: MuseloIcon(icon, color: color ?? MuseloGlass.foreground(context.theme), size: 16)),
+                  child: Center(child: RotatedBox(quarterTurns: iconTurns, child: MuseloIcon(icon, color: color ?? MuseloGlass.foreground(context.theme), size: 16))),
                 ),
               ),
             ),

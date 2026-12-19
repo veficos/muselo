@@ -8,6 +8,7 @@ import '../../../../../components/common/logo.dart';
 import '../../../../../components/common/text.dart';
 import '../../../../../components/glass/chrome_inset.dart';
 import '../../../../../components/glass/glass.dart';
+import '../../../../../components/ios/ios_edge_swipe_back.dart';
 import '../../../../../components/ios/ios_list.dart';
 import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../config/global_data.dart';
@@ -34,6 +35,9 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
   /// 正在显示（或正在退出动画中）的二级页。
   SettingScreenIds? _pageId;
 
+  /// 左边缘右滑返回进行中：转场按手指线性跟随，不套曲线。
+  bool _swiping = false;
+
   /// 行点按（IosRow）自带轻触反馈，这里不再重复。
   void _open(SettingScreenIds id) {
     muselo.settingActiveId = id;
@@ -53,6 +57,7 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
   bool _handleBack() {
     if (_pageId == null || _push.status == AnimationStatus.reverse) return false;
     if (commonState.navActiveId != 'nav_setting') return false;
+    if (_swiping) return true;
     _close();
     return true;
   }
@@ -70,7 +75,8 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
       onBack: _handleBack,
       child: LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth;
-        final t = CurvedAnimation(parent: _push, curve: MuseloMotion.emphasizedCurve, reverseCurve: MuseloMotion.exitCurve);
+        final curved = CurvedAnimation(parent: _push, curve: MuseloMotion.emphasizedCurve, reverseCurve: MuseloMotion.exitCurve);
+        final Animation<double> t = _swiping ? _push : curved;
         return Stack(children: [
           AnimatedBuilder(
             animation: t,
@@ -88,6 +94,18 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
               animation: t,
               builder: (context, child) => Transform.translate(offset: Offset(w * (1 - t.value), 0), child: child),
               child: _SettingPage(key: ValueKey(page), id: page, onBack: _close),
+            ),
+          // 与收藏页的歌曲列表、推入的页面一致：从左边缘右滑返回设置首页
+          if (page != null)
+            IosEdgeSwipeBack(
+              controller: _push,
+              onBack: () {},
+              onSettled: () {
+                if (mounted && _push.isDismissed) setState(() => _pageId = null);
+              },
+              onDragStateChanged: (v) {
+                if (mounted) setState(() => _swiping = v);
+              },
             ),
         ]);
       }),

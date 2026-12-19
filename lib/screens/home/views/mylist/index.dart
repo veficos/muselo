@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../../components/ios/ios_edge_swipe_back.dart';
 import '../../../../core/list.dart';
 import '../../../../core/list_cover.dart';
 import '../../../../event/app_event.dart';
@@ -67,30 +68,11 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
     if (mounted && !_detail) _show(true);
   }
 
-  // —— 从左边缘右滑返回（iOS 导航的标准手势）——
-  double _dragWidth = 1;
-
-  void _onDragStart(DragStartDetails d) {
-    _dragWidth = context.size?.width ?? 1;
-    _push.stop();
-  }
-
-  /// [dx] 为朝「返回」方向（LTR 向右）的位移。
-  void _onDragUpdate(double dx) {
-    _push.value = (_push.value - dx / _dragWidth).clamp(0.0, 1.0);
-  }
-
-  /// [v] 为朝「返回」方向的速度。
-  void _onDragEnd(double v) {
-    final back = v > 300 || (v > -300 && _push.value < 0.5);
-    if (back) {
-      _musicListKey.currentState?.reset();
-      setState(() => _detail = false);
-      myListOpenedId.value = null;
-      _push.animateTo(0, duration: MuseloMotion.fast, curve: Curves.easeOut);
-    } else {
-      _push.animateTo(1, duration: MuseloMotion.fast, curve: Curves.easeOut);
-    }
+  /// 从左边缘右滑返回（iOS 导航的标准手势）越过阈值松手时。
+  void _onSwipeBack() {
+    _musicListKey.currentState?.reset();
+    setState(() => _detail = false);
+    myListOpenedId.value = null;
   }
 
   @override
@@ -177,19 +159,7 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
           ),
         ),
         // 左边缘 20pt 的右滑返回区
-        if (_detail)
-          PositionedDirectional(
-            start: 0,
-            top: 0,
-            bottom: 0,
-            width: 20,
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragStart: _onDragStart,
-              onHorizontalDragUpdate: (d) => _onDragUpdate(rtl ? -d.primaryDelta! : d.primaryDelta!),
-              onHorizontalDragEnd: (d) => _onDragEnd(rtl ? -(d.primaryVelocity ?? 0) : d.primaryVelocity ?? 0),
-            ),
-          ),
+        if (_detail) IosEdgeSwipeBack(controller: _push, onBack: _onSwipeBack),
         MyList(key: _myListKey),
       ]),
     );

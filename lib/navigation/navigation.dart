@@ -12,10 +12,12 @@ import '../utils/native_modules/app_state.dart';
 import '../core/common.dart' show removeComponentId;
 import '../components/ios/ios_theme.dart';
 import '../theme/theme.dart';
+import '../theme/tokens/tokens.dart' show MuseloMotion;
 import 'navigator_key.dart';
 import 'register_screens.dart';
 import 'screen_names.dart';
 import '../utils/frame.dart';
+import '../utils/platform_features.dart' show isDesktopPlatform;
 import '../event/microtasks.dart' show reportEventError;
 import '../utils/legacy_error.dart';
 
@@ -104,6 +106,17 @@ void _handleRemoved(Route<dynamic> route) {
   _appearHandlers.remove(id);
 }
 
+/// 正在做退出转场的页面数。iOS 的导航控制器在转场中不响应返回：连点两下返回、
+/// 或点返回后马上按系统返回键，只退一页，不会把下面那页也带走。
+int _poppingPages = 0;
+
+/// 页面转场（推入或退出）还没结束，这时的返回请求一律忽略。只在手机上：PC 的返回（鼠标侧键、
+/// Alt+←）像浏览器一样，连按几次就退几页。
+bool _transitionBusy(Route<dynamic> top) =>
+    !isDesktopPlatform &&
+    (_poppingPages > 0 ||
+        (top is TransitionRoute<dynamic> && top.animation?.status == AnimationStatus.forward));
+
 /// 挂到 MaterialApp.navigatorObservers
 class MuseloNavigatorObserver extends NavigatorObserver {
   @override
@@ -114,6 +127,10 @@ class MuseloNavigatorObserver extends NavigatorObserver {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _handleRemoved(route);
+    if (route is TransitionRoute<dynamic> && route is PageRoute) {
+      _poppingPages++;
+      unawaited(route.completed.whenComplete(() => _poppingPages--));
+    }
     final id = _idOf(route);
     if (id != null) {
       if (route is TransitionRoute<dynamic>) {
@@ -162,6 +179,7 @@ Widget _screenRoot(BuildContext context, Widget child) => Material(
 ///
 /// [modal] 为 true 时按 iOS 的「全屏模态」呈现：从下往上推入，底层页面不做视差，
 /// 并且不启用边缘返回手势——播放详情、首次启动的音乐仓库引导用它。
+/// [swipeToDismiss]（只对模态有效，PC 不启用）：像 Apple Music 的「正在播放」一样可以下滑关闭。
 class _IosPageRoute<T> extends PageRoute<T>
     with CupertinoRouteTransitionMixin<T> {
   _IosPageRoute({
@@ -170,6 +188,7 @@ class _IosPageRoute<T> extends PageRoute<T>
     required this.props,
     required this.duration,
     bool modal = false,
+    this.swipeToDismiss = false,
   }) : super(
          settings: RouteSettings(name: name, arguments: _RouteArgs(id)),
          fullscreenDialog: modal,
@@ -178,9 +197,74 @@ class _IosPageRoute<T> extends PageRoute<T>
   final String id;
   final Map<String, dynamic> props;
   final Duration duration;
+  final bool swipeToDismiss;
 
   @override
   Duration get transitionDuration => duration;
+
+  /// 转场中（推入还没完成、或别的页面正在退出）不响应系统返回键，与 iOS 一致。
+  @override
+  RoutePopDisposition get popDisposition =>
+      isCurrent && _transitionBusy(this) ? RoutePopDisposition.doNotPop : super.popDisposition;
+
+  // —— 下滑关闭（模态）：手指直接驱动路由动画，和边缘返回手势一样走 userGesture ——
+  bool _dismissing = false;
+
+  /// 从按下到收尾动画结束：转场改为线性，页面严格跟手（系统的全屏模态转场对推入页总套曲线）。
+  bool _dismissGesture = false;
+
+  static final _bottomUp = Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero);
+
+  @override
+  Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
+    if (_dismissGesture) return SlideTransition(position: animation.drive(_bottomUp), child: child);
+    return super.buildTransitions(context, animation, secondaryAnimation, child);
+  }
+
+  bool _startDismiss() {
+    final nav = navigator;
+    if (nav == null || !isCurrent || nav.userGestureInProgress || _transitionBusy(this)) return false;
+    if (animation?.status != AnimationStatus.completed) return false;
+    _dismissGesture = true;
+    nav.didStartUserGesture();
+    _dismissing = true;
+    return true;
+  }
+
+  void _stopDismissGesture(NavigatorState nav) {
+    _dismissGesture = false;
+    nav.didStopUserGesture();
+  }
+
+  void _updateDismiss(double fraction) {
+    if (!_dismissing) return;
+    controller!.value = (controller!.value - fraction).clamp(0.0, 1.0);
+  }
+
+  /// [velocity] 为向下的速度（逻辑像素/秒）。
+  void _endDismiss(double velocity) {
+    if (!_dismissing) return;
+    _dismissing = false;
+    final nav = navigator!;
+    final c = controller!;
+    final close = velocity > 600 || (velocity > -300 && c.value < 0.7);
+    if (close) {
+      nav.pop();
+    } else {
+      c.animateTo(1, duration: MuseloMotion.fast, curve: Curves.easeOut);
+    }
+    if (c.isAnimating) {
+      late final AnimationStatusListener listener;
+      listener = (status) {
+        if (status == AnimationStatus.forward || status == AnimationStatus.reverse) return;
+        _stopDismissGesture(nav);
+        c.removeStatusListener(listener);
+      };
+      c.addStatusListener(listener);
+    } else {
+      _stopDismissGesture(nav);
+    }
+  }
 
   @override
   Duration get reverseTransitionDuration => duration;
@@ -192,8 +276,33 @@ class _IosPageRoute<T> extends PageRoute<T>
   bool get maintainState => true;
 
   @override
-  Widget buildContent(BuildContext context) =>
-      _screenRoot(context, _buildScreen(settings.name!, id, props));
+  Widget buildContent(BuildContext context) {
+    final page = _screenRoot(context, _buildScreen(settings.name!, id, props));
+    if (!swipeToDismiss || !fullscreenDialog || isDesktopPlatform) return page;
+    return _SwipeDownToDismiss(route: this, child: page);
+  }
+}
+
+/// 模态页的下滑关闭：页面里的纵向滚动（歌词等）先拿到手势，滚不动的地方（封面、标题、
+/// 控制区）下滑时整页跟手下移，松手时越过约三成高度或快速下甩就关闭，否则弹回。
+class _SwipeDownToDismiss extends StatelessWidget {
+  final _IosPageRoute<dynamic> route;
+  final Widget child;
+  const _SwipeDownToDismiss({required this.route, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragStart: (_) => route._startDismiss(),
+        onVerticalDragUpdate: (d) => route._updateDismiss((d.primaryDelta ?? 0) / c.maxHeight),
+        onVerticalDragEnd: (d) => route._endDismiss(d.primaryVelocity ?? 0),
+        onVerticalDragCancel: () => route._endDismiss(0),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// 普通页面路由（iOS：右侧推入 + 边缘返回）。
@@ -203,6 +312,7 @@ Route<T> _pageRoute<T>(
   Map<String, dynamic> props, {
   Duration? duration,
   bool modal = false,
+  bool swipeToDismiss = false,
 }) {
   return _IosPageRoute<T>(
     name: name,
@@ -210,6 +320,7 @@ Route<T> _pageRoute<T>(
     props: props,
     duration: duration ?? IosMotion.page,
     modal: modal,
+    swipeToDismiss: swipeToDismiss,
   );
 }
 
@@ -391,6 +502,7 @@ void pushPlayDetailScreen([String? componentId, bool skipAnimation = false]) {
           id,
           const {},
           modal: true,
+          swipeToDismiss: true,
           duration: skipAnimation ? Duration.zero : IosMotion.page,
         ),
       ),
@@ -508,6 +620,8 @@ Future<String> _popStackTop() async {
   if (pages.length < 2) throw const LegacyError('Nothing to pop');
   final route = pages.last;
   final id = _idOf(route)!;
+  // 转场中再点返回（连点、或边滑边点）不再多退一页
+  if (_transitionBusy(route) || route.navigator!.userGestureInProgress) return id;
   route.navigator!.pop();
   if (route is TransitionRoute<dynamic>) await route.completed;
   return id;

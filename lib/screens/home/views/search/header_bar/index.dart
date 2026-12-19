@@ -11,6 +11,8 @@ import '../../../../../components/ios/ios_tab_header.dart';
 import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../components/source_selector.dart';
 import '../../../../../core/common.dart' show setNavActiveId;
+import '../../../../../store/common/state.dart' show commonState;
+import '../../../../../utils/hooks/use_back_handler.dart' show addBackHandler;
 import '../../../../../lang/i18n.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../theme/tokens/tokens.dart';
@@ -62,15 +64,28 @@ class HeaderBarState extends State<HeaderBar> {
     onTouch: () => widget.onShowTipList(),
   );
 
+  void Function()? _removeBack;
+
   @override
   void initState() {
     super.initState();
-    if (isDesktopPlatform) DesktopSearchBridge.attach(_desktopHandlers);
+    if (isDesktopPlatform) {
+      DesktopSearchBridge.attach(_desktopHandlers);
+    } else {
+      // 手机：搜索页是从首页推进来的一层，系统返回键 / 返回手势与左上角返回键一样回到首页，
+      // 而不是直接退出应用。推入的页面（歌单详情等）在导航里先出栈，轮不到这里。
+      _removeBack = addBackHandler(() {
+        if (commonState.navActiveId != 'nav_search') return false;
+        _back();
+        return true;
+      });
+    }
   }
 
   @override
   void dispose() {
     if (isDesktopPlatform) DesktopSearchBridge.detach(_desktopHandlers);
+    _removeBack?.call();
     super.dispose();
   }
 

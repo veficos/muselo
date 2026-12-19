@@ -78,7 +78,7 @@ class _HeaderState extends State<Header> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            PlayDetailGlassBtn(icon: 'chevron-left', onPress: _back),
+            PlayDetailGlassBtn.dismiss(onPress: _back),
             const Expanded(child: _Title()),
             if (supportsDesktopLyric) const actions.DesktopLyricBtn(btn: Btn.build_),
             if (supportsRoutePicker) RoutePickerButton(color: context.theme.tokens.labelSecondary, activeColor: context.theme.tokens.accent),
