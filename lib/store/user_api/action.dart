@@ -3,11 +3,19 @@ import '../../utils/legacy_undefined.dart';
 import 'event.dart';
 import 'state.dart';
 
-void setStatus(dynamic status, dynamic message) {
-  state.status.status = status;
-  state.status.message = message;
+/// [kind] 为 `audio` 时设置音频源脚本 [id] 的状态。
+void setStatus(dynamic status, dynamic message, [String kind = 'music', String? id]) {
+  final target = state.statusOf(kind, id);
+  target.status = status;
+  target.message = message;
 
-  event.status_changed(UserApiStatus(status: status, message: message));
+  event.status_changed(UserApiStatus(status: status, message: message), kind, id);
+}
+
+/// 音频源脚本全部重新加载前清空旧状态。
+void clearAudioStatuses() {
+  state.audioStatuses.clear();
+  event.status_changed(UserApiStatus(), 'audio');
 }
 
 void setUserApiList(List<Map<String, dynamic>> list) {

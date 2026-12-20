@@ -10,6 +10,8 @@ import '../../../../../../event/app_event.dart';
 import '../../../../../../lang/i18n.dart';
 import '../../../../../../models/types.dart';
 import '../../../../../../store/songlist/pinned_tags.dart';
+import '../../../../../../store/songlist/state.dart' show songlistMultiSelectGroups, songlistState;
+import '../../../../../../utils/music_sdk/songlist_filter.dart';
 import '../../../../../../theme/theme.dart';
 import '../../../../../../theme/tokens/tokens.dart';
 import '../../../../../../utils/pixel_ratio.dart';
@@ -63,7 +65,23 @@ class TagState extends State<Tag> {
     });
   }
 
+  /// 多条件筛选的平台：可多选的组为非 null（见 songlist_filter.dart）。
+  Set<String>? get _multiGroups => songlistMultiSelectGroups(_source);
+
+  bool _isActive(String id) {
+    if (id.isEmpty || _multiGroups == null || id.contains('|')) return id == _activeId;
+    return filterTagActive(_activeId, id);
+  }
+
   void _select(String name, String id) {
+    final multi = _multiGroups;
+    if (multi != null && id.isNotEmpty && !id.contains('|')) {
+      // 筛选标签：轻点切换选中，与已选的其他条件组合
+      final next = toggleFilterTag(_activeId, id, multi);
+      IosHaptics.selection();
+      _handleChange(filterTagName(songlistState.tags[_source], next, name), next);
+      return;
+    }
     if (id == _activeId) return;
     IosHaptics.selection();
     _handleChange(name, id);
@@ -106,7 +124,11 @@ class TagState extends State<Tag> {
   }
 
   /// 首页分类：用户自定义过就用自定义的，否则用热门标签。
-  List<PinnedTag> get _homeTags => customTagsOf(_source) ?? _hot;
+  List<PinnedTag> get _homeTags {
+    final tags = customTagsOf(_source) ?? _hot;
+    // 多条件筛选的平台只保留新格式（`组:值`）的标签：旧版本固定到首页的分类 id 已失效
+    return _multiGroups == null ? tags : [for (final t in tags) if (filterGroupOf(t.id).isNotEmpty) t];
+  }
 
   @override
   void initState() {
@@ -160,7 +182,7 @@ class TagState extends State<Tag> {
                       child: Center(
                         child: IosChip(
                           label: c.name,
-                          active: c.id == _activeId,
+                          active: _isActive(c.id),
                           onPress: () => _select(c.name, c.id),
                         ),
                       ),

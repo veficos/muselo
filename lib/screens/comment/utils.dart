@@ -40,8 +40,13 @@ void logCommentError(Object error, {bool messageOnly = false}) {
   print(messageOnly ? message : '[$text]');
 }
 
+/// 平台没有评论接口（例如听友FM）时的空结果，界面显示「还没有评论」。
+Map<String, dynamic> _emptyComments(MusicInfo musicInfo, int page, int limit) =>
+    {'source': musicInfo.source, 'comments': <dynamic>[], 'total': 0, 'page': page, 'limit': limit, 'maxPage': 1};
+
 /// CommentInfo: {source, comments, total, page, limit, maxPage}
 Future<Map<String, dynamic>> getNewComment(MusicInfo musicInfo, int page, int limit, [int retryNum = 0]) async {
+  if (musicSdk[musicInfo.source]?.comment == null) return _emptyComments(musicInfo, page, limit);
   try {
     return await musicSdk[musicInfo.source]!.comment!.getComment(toOldMusicInfo(musicInfo), page, limit);
   } catch (error) {
@@ -52,6 +57,7 @@ Future<Map<String, dynamic>> getNewComment(MusicInfo musicInfo, int page, int li
 }
 
 Future<Map<String, dynamic>> getHotComment(MusicInfo musicInfo, int page, int limit, [int retryNum = 0]) async {
+  if (musicSdk[musicInfo.source]?.comment == null) return _emptyComments(musicInfo, page, limit);
   try {
     return await musicSdk[musicInfo.source]!.comment!.getHotComment(toOldMusicInfo(musicInfo), page, limit);
   } catch (error) {

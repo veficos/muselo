@@ -86,13 +86,16 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
         if (mounted) setState(() => _progress = p);
       });
       final count = '${result.sync.added.length}';
-      final String message;
+      String message;
       if (result.activeName != null) {
         message = i18n.t('music_repo_add_success_active', {'count': count, 'name': result.activeName!});
       } else if (result.hadWorkingSource) {
         message = i18n.t('music_repo_add_success', {'count': count});
       } else {
         message = i18n.t('music_repo_add_success_none', {'count': count});
+      }
+      if (result.audioActiveName != null) {
+        message = '$message\n${i18n.t('music_repo_add_audio_active', {'name': result.audioActiveName!})}';
       }
       toast(message, 'long');
       _controller.text = '';

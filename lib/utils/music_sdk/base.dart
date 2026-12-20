@@ -42,7 +42,14 @@ abstract class SongListApi {
   List<Map<String, dynamic>> get sortList;
 
   /// {tags: [{name, list: [{parent_id, parent_name, id, name, source}]}], hotTag: [...], source}
+  /// 分组可带 `sortId`：只在该排序下显示（例如听友FM 有声小说与评书各自的类型）。
   Future<Map<String, dynamic>> getTags([int tryNum = 0]);
+
+  /// 不为 null 时分类按多条件筛选处理（见 songlist_filter.dart）：值为允许同时选中多个标签的组。
+  Set<String>? get multiSelectTagGroups => null;
+
+  /// 切换排序后校正分类 id，去掉新排序下无效的标签。
+  String normalizeTagId(String sortId, String tagId) => tagId;
 
   /// {list: [{play_count, id, author, name, time, img, grade, desc, source, total}], total, page, limit, source}
   Future<Map<String, dynamic>> getList(

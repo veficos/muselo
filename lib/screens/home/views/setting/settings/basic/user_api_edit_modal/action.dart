@@ -1,10 +1,11 @@
 import '../../../../../../../core/api_source.dart' show setApiSource;
-import '../../../../../../../core/user_api.dart' show importUserApi;
+import '../../../../../../../core/user_api.dart' show importUserApi, reloadAudioSources;
 import '../../../../../../../store/setting/state.dart';
 import '../../../../../../../store/user_api/index.dart' as user_api;
 import '../../../../../../../lang/i18n.dart';
 import '../../../../../../../utils/fs.dart' show readFile;
 import '../../../../../../../utils/log.dart' as logger;
+import '../../../../../../../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../../../../../../../utils/tools.dart';
 
 String _errMessage(Object error) {
@@ -16,10 +17,18 @@ String _errMessage(Object error) {
   return error.toString();
 }
 
+/// 导入页的来源：音乐源页面为 `music`，音频源页面为 `audio`（脚本头未声明种类时按它归类）。
+String userApiImportKind = 'music';
+
 Future<bool> handleImportScript(String script) async {
   try {
-    final info = await importUserApi(script);
+    final info = await importUserApi(script, kind: userApiImportKind);
     toast(i18n.t('user_api_import_success_tip'));
+    // 音频源脚本导入后与其他音频源一起运行；音乐源在还没有可用的源时直接启用。
+    if (userApiKindOf(info) == 'audio') {
+      reloadAudioSources();
+      return true;
+    }
     final active = settingState.setting['common.apiSource'];
     final id = info['id'];
     if (id is String && !user_api.state.list.any((a) => a['id'] == active && a['id'] != id)) setApiSource(id);

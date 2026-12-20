@@ -68,7 +68,11 @@ class _TagListState extends State<TagList> {
       title: context.t('songlist_tag_all'),
       maxWidth: scaleSizeW(560),
       tintAmount: 0.95,
-      child: TagListView(key: _listKey, onTagChange: _handleTagChange),
+      child: TagListView(
+        key: _listKey,
+        onTagChange: _handleTagChange,
+        onFilterChange: (name, id) => appEvent.songlistTagInfoChange(name, id),
+      ),
     );
   }
 }

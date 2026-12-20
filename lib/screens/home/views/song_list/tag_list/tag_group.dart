@@ -118,7 +118,10 @@ class TagChip extends StatelessWidget {
   final bool active;
   final TagChipMode mode;
   final VoidCallback onPress;
-  const TagChip({super.key, required this.label, this.active = false, this.mode = TagChipMode.select, required this.onPress});
+
+  /// 选中后仍可点按（多条件筛选：再点一次取消）。
+  final bool toggleable;
+  const TagChip({super.key, required this.label, this.active = false, this.mode = TagChipMode.select, required this.onPress, this.toggleable = false});
 
   @override
   Widget build(BuildContext context) {
@@ -174,7 +177,7 @@ class TagChip extends StatelessWidget {
       selected: selected || mode == TagChipMode.added,
       child: MuseloTouchableOpacity(
         activeOpacity: 0.6,
-        onPress: selected ? null : onPress,
+        onPress: selected && !toggleable ? null : onPress,
         child: mode != TagChipMode.remove
             ? chip
             : Stack(clipBehavior: Clip.none, children: [

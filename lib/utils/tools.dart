@@ -72,8 +72,8 @@ Future<void> openUrl(String url) {
   return launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).then((_) {});
 }
 
-/// 哔哩哔哩、听友FM 在当前音乐源脚本不支持时由应用自己解析播放地址，总是可用。
-bool assertApiSupport(String source) => source == 'local' || source == 'cloud' || source == 'bi' || source == 'ty' || !legacyNullish(legacyProperty(muselo.qualityList, source));
+/// 当前音乐源或音频源脚本是否支持 [source] 平台（本地、网盘歌曲总是可用）。
+bool assertApiSupport(String source) => source == 'local' || source == 'cloud' || !legacyNullish(legacyProperty(muselo.qualityList, source));
 
 void exitApp() {
   unawaited(invokeDefaultBackPressHandler());

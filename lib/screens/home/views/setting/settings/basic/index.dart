@@ -51,8 +51,10 @@ class Appearance extends StatelessWidget {
 }
 
 class SourceSettings extends StatelessWidget {
-  const SourceSettings({super.key});
+  /// `music` 为音乐源页，`audio` 为音频源页（Bilibili、听友FM 等）。
+  final String kind;
+  const SourceSettings({super.key, this.kind = 'music'});
 
   @override
-  Widget build(BuildContext context) => const Source();
+  Widget build(BuildContext context) => Source(key: ValueKey(kind), kind: kind);
 }

@@ -9,17 +9,23 @@ import '../../../../../core/songlist.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../models/types.dart';
 import '../../../../../store/songlist/pinned_tags.dart';
+import '../../../../../store/songlist/state.dart' show songlistActiveSortId, songlistMultiSelectGroups;
+import '../../../../../utils/music_sdk/songlist_filter.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import '../../../components/search_field.dart';
 import 'tag_group.dart';
 
-typedef _Group = ({String name, List<Map<String, dynamic>> list, bool hot});
+/// [sortId] 不为 null 的分组只在该排序下显示。
+typedef _Group = ({String name, List<Map<String, dynamic>> list, bool hot, String? sortId});
 
 class TagListView extends StatefulWidget {
   final void Function(String name, String id) onTagChange;
-  const TagListView({super.key, required this.onTagChange});
+
+  /// 多条件筛选的平台切换了一个筛选标签：面板保持打开，便于继续组合。
+  final void Function(String name, String id) onFilterChange;
+  const TagListView({super.key, required this.onTagChange, required this.onFilterChange});
   @override
   State<TagListView> createState() => TagListViewState();
 }
@@ -34,7 +40,28 @@ class TagListViewState extends State<TagListView> {
   bool _failed = false;
   bool _editing = false;
   List<_Group> _groups = [];
+  Map<String, dynamic>? _tagInfo;
   String _query = '';
+
+  Set<String>? get _multiGroups => songlistMultiSelectGroups(_source);
+
+  bool _chipActive(String id) {
+    if (_multiGroups == null || id.isEmpty) return _activeId == id;
+    return filterTagActive(_activeId, id);
+  }
+
+  /// 选择分类；多条件筛选的平台轻点即切换该标签，面板不关闭。
+  void _choose(String name, String id) {
+    final multi = _multiGroups;
+    if (multi == null || id.isEmpty) {
+      widget.onTagChange(name, id);
+      return;
+    }
+    IosHaptics.selection();
+    final next = toggleFilterTag(_activeId, id, multi);
+    setState(() => _activeId = next);
+    widget.onFilterChange(filterTagName(_tagInfo, next, name), next);
+  }
 
   /// [edit] 为 true 时直接进入「首页分类」编辑状态（首页长按标签 → 编辑）。
   void loadTag(String source, String id, [bool edit = false]) {
@@ -61,10 +88,11 @@ class TagListViewState extends State<TagListView> {
       setState(() {
         _loadedSource = source;
         _loading = false;
+        _tagInfo = tagInfo;
         _groups = [
-          (name: i18n.t('songlist_tag_hot'), list: asMapList(tagInfo['hotTag']), hot: true),
+          (name: i18n.t('songlist_tag_hot'), list: asMapList(tagInfo['hotTag']), hot: true, sortId: null),
           for (final t in asMapList(tagInfo['tags']))
-            (name: t['name']?.toString() ?? '', list: asMapList(t['list']), hot: false),
+            (name: t['name']?.toString() ?? '', list: asMapList(t['list']), hot: false, sortId: t['sortId']?.toString()),
         ].where((g) => g.list.isNotEmpty).toList();
       });
     }).catchError((Object _) {
@@ -87,7 +115,11 @@ class TagListViewState extends State<TagListView> {
       ];
 
   /// 当前显示在首页分类栏的标签（与 header_bar/tag 的规则一致）。
-  List<PinnedTag> get _homeTags => customTagsOf(_source) ?? _hotTags;
+  List<PinnedTag> get _homeTags {
+    final tags = customTagsOf(_source) ?? _hotTags;
+    // 多条件筛选的平台只保留新格式（`组:值`）的标签：旧版本固定到首页的分类 id 已失效
+    return _multiGroups == null ? tags : [for (final t in tags) if (filterGroupOf(t.id).isNotEmpty) t];
+  }
 
   void _toggleHome(String id, String name) {
     IosHaptics.selection();
@@ -101,14 +133,17 @@ class TagListViewState extends State<TagListView> {
   }
 
   List<_Group> get _visibleGroups {
+    final sortId = songlistActiveSortId.value;
+    final groups = [for (final g in _groups) if (g.sortId == null || g.sortId == sortId) g];
     final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return _groups;
+    if (q.isEmpty) return groups;
     return [
-      for (final g in _groups)
+      for (final g in groups)
         (
           name: g.name,
           list: g.list.where((t) => (t['id']?.toString() ?? '').isNotEmpty && (t['name']?.toString() ?? '').toLowerCase().contains(q)).toList(),
           hot: g.hot,
+          sortId: g.sortId,
         ),
     ].where((g) => g.list.isNotEmpty).toList();
   }
@@ -165,7 +200,13 @@ class TagListViewState extends State<TagListView> {
                 onPress: () => widget.onTagChange(context.t('songlist_tag_default'), ''),
               ),
               for (final t in home)
-                TagChip(key: ValueKey('home|${t.id}'), label: t.name, active: _activeId == t.id, onPress: () => widget.onTagChange(t.name, t.id)),
+                TagChip(
+                  key: ValueKey('home|${t.id}'),
+                  label: t.name,
+                  active: _chipActive(t.id),
+                  toggleable: _multiGroups != null,
+                  onPress: () => _choose(t.name, t.id),
+                ),
             ],
     );
   }
@@ -182,9 +223,10 @@ class TagListViewState extends State<TagListView> {
               return TagChip(
                 key: ValueKey(id),
                 label: name,
-                active: !_editing && _activeId == id,
+                active: !_editing && _chipActive(id),
+                toggleable: _multiGroups != null,
                 mode: !_editing ? TagChipMode.select : (homeIds.contains(id) ? TagChipMode.added : TagChipMode.add),
-                onPress: () => _editing ? _toggleHome(id, name) : widget.onTagChange(name, id),
+                onPress: () => _editing ? _toggleHome(id, name) : _choose(name, id),
               );
             }),
         ],
@@ -234,6 +276,11 @@ class TagListViewState extends State<TagListView> {
         padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, MuseloSpace.xs, IosMetrics.groupInset, MuseloSpace.xs),
         child: _SearchField(controller: _search, onChanged: (text) => setState(() => _query = text)),
       ),
+      if (_multiGroups != null && !_editing)
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset + MuseloSpace.xs, MuseloSpace.xs, IosMetrics.groupInset, 0),
+          child: MuseloText(context.t('songlist_tag_filter_tip'), size: IosType.ptFootnote, color: IosColors.secondaryLabel(theme)),
+        ),
       Flexible(child: body),
     ]);
   }

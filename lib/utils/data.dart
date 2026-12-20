@@ -524,6 +524,17 @@ Future<List<Map<String, dynamic>>> getUserApiList() async {
       updated = true;
     }
   }
+  // 旧版本保存的源没有种类：读脚本头补上 `type`（音频源脚本标有 `@type audio`）。
+  for (final info in _userApis) {
+    if (info.containsKey('type')) continue;
+    var type = '';
+    try {
+      final script = await getUserApiScript(info['id'].toString());
+      if (script is String) type = _scriptHeaderInfo(script)['type'] ?? '';
+    } catch (_) {}
+    info['type'] = type;
+    updated = true;
+  }
   if (updated) saveData(_userApiPrefix, _userApis);
   return [..._userApis];
 }
@@ -537,6 +548,8 @@ const _infoNames = {
   'author': 56,
   'homepage': 1024,
   'version': 36,
+  // 源种类：`audio` 为音频源（Bilibili、听友FM 等），缺省为音乐源。
+  'type': 16,
 };
 
 Map<String, String> _matchInfo(String scriptInfo) {
@@ -569,8 +582,10 @@ Map<String, String> _scriptHeaderInfo(String script) {
 }
 
 /// [extra] 合并进源信息，例如音乐仓库导入时的 repo / repoDir / repoHash。
-Future<Map<String, dynamic>> addUserApi(String script, [Map<String, dynamic>? extra]) async {
+/// [defaultType] 用于脚本头没有声明 `@type` 的情况（例如从音频源页面导入）。
+Future<Map<String, dynamic>> addUserApi(String script, [Map<String, dynamic>? extra, String? defaultType]) async {
   final scriptInfo = _scriptHeaderInfo(script);
+  if ((scriptInfo['type'] ?? '').isEmpty && defaultType != null && defaultType != 'music') scriptInfo['type'] = defaultType;
   if (scriptInfo['name']!.isEmpty) {
     scriptInfo['name'] = 'user_api_${localeDateString(DateTime.now())}';
   }
@@ -614,6 +629,14 @@ Future<Map<String, dynamic>?> updateUserApiScript(String id, String script, [Map
     rethrow;
   }
   return next;
+}
+
+/// 修改源的种类（`audio` 为音频源，空串为音乐源）。
+Future<void> setUserApiType(String id, String type) async {
+  final idx = _userApis.indexWhere((a) => a['id'] == id);
+  if (idx < 0) return;
+  _userApis[idx] = {..._userApis[idx], 'type': type};
+  await saveData(_userApiPrefix, _userApis);
 }
 
 /// 当前内存中的源列表副本（无需再读存储）。

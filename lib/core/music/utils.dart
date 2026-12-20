@@ -109,8 +109,10 @@ Future<Map<String, dynamic>?> getCachedLyricInfo(MusicInfo musicInfo) async {
 /// 而不是一直停在「歌曲链接获取中」。
 const _apiInitWaitLimit = Duration(seconds: 30);
 
-Future<void> _checkApiInit() async {
-  final inited = await muselo.apiInitPromise.timeout(_apiInitWaitLimit, onTimeout: () {
+/// 等待负责 [source] 的那类源（音乐源或音频源）初始化完成。
+Future<void> _checkApiInit([String? source]) async {
+  final kind = source == null ? 'music' : userApiKindOfSource(source);
+  final inited = await muselo.apiInitFuture(kind).timeout(_apiInitWaitLimit, onTimeout: () {
     _log('等待音源初始化超过 ${_apiInitWaitLimit.inSeconds} 秒');
     return false;
   });
@@ -181,7 +183,7 @@ Future<OnlineUrlResult> getOnlineOtherSourceMusicUrl({
   List<String>? retryedSource,
 }) async {
   retryedSource ??= [];
-  await _checkApiInit();
+  await _checkApiInit(musicInfos.firstOrNull?.source);
 
   MusicInfo? musicInfo;
   String? itemQuality;
@@ -227,7 +229,7 @@ Future<OnlineUrlResult> handleGetOnlineMusicUrl({
   required bool allowToggleSource,
   required OnToggleSource onToggleSource,
 }) async {
-  await _checkApiInit();
+  await _checkApiInit(musicInfo.source);
   final targetQuality = getPlayQuality(settingState.setting['player.playQuality'].toString(), musicInfo);
   try {
     final sdk = music_sdk.musicSdk[musicInfo.source];

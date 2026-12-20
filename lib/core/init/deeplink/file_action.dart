@@ -3,7 +3,7 @@ import '../../../config/legacy_values.dart';
 import '../../../lang/i18n.dart';
 import '../../../screens/home/views/mylist/my_list/list_action.dart' show buildLocalMusicInfo, buildLocalMusicInfoByFilePath;
 import '../../../screens/home/views/setting/settings/backup/actions.dart' show handleImportList;
-import '../../../screens/home/views/setting/settings/basic/user_api_edit_modal/action.dart' show handleImportLocalFile;
+import '../../../screens/home/views/setting/settings/basic/user_api_edit_modal/action.dart' show handleImportLocalFile, userApiImportKind;
 import '../../../store/player/state.dart';
 import '../../../utils/fs.dart';
 import '../../../utils/local_media_metadata.dart';
@@ -28,5 +28,6 @@ Future<void> handleFileMusicAction(FileType file) async {
 
 Future<void> handleFileJSAction(FileType file) async {
   if (!await confirmDialog(message: i18n.t('deep_link_file_js_confirm_tip', {'name': file.name}))) return;
+  userApiImportKind = 'music';
   handleImportLocalFile(file.path);
 }

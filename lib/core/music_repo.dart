@@ -12,11 +12,12 @@ import '../store/setting/state.dart';
 import '../store/user_api/index.dart' as user_api;
 import '../utils/data.dart' as data;
 import '../utils/log.dart' as logger;
-import '../utils/music_sdk/api_source.dart' show apiSourceInfo;
+import '../config/global_data.dart' show muselo;
+import '../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../utils/request.dart';
 import '../utils/tools.dart' show toast;
 import 'api_source.dart';
-import 'user_api.dart' show removeUserApi, setUserApiList;
+import 'user_api.dart' show reloadAudioSources, removeUserApi, setUserApiList;
 
 /// 音乐仓库：订阅一个公开 Git 仓库，导入其中每个顶层目录下的 `latest.js` 音乐源。
 ///
@@ -310,18 +311,15 @@ Future<RepoSyncResult> _sync(
   return result;
 }
 
-void _fallbackIfActiveRemoved(List<String> ids) {
-  final active = settingState.setting['common.apiSource'];
-  if (!ids.contains(active)) return;
-  String? back = apiSourceInfo.where((api) => api['disabled'] != true).firstOrNull?['id'] as String?;
-  back ??= user_api.state.list.where((a) => !ids.contains(a['id'])).firstOrNull?['id'] as String?;
-  setApiSource(back ?? '');
-}
+/// 删除了当前选中的音乐源时改选剩下的第一个；音频源按新的源列表重新加载。
+void _fallbackIfActiveRemoved(List<String> ids) => reconcileApiSources();
 
-/// 切换到 [id] 并等待初始化结果；成功返回 true。
+String _kindOfId(String id) => userApiKindOf(user_api.state.list.where((a) => a['id'] == id).firstOrNull);
+
+/// 把音乐源切换到 [id] 并等待初始化结果；成功返回 true。
 Future<bool> _tryActivate(String id) async {
   final completer = Completer<bool>();
-  void onStatus(user_api.UserApiStatus status) {
+  void onStatus(user_api.UserApiStatus status, [String? _]) {
     if (completer.isCompleted) return;
     if (legacyTruthy(status.status)) {
       completer.complete(true);
@@ -339,15 +337,19 @@ Future<bool> _tryActivate(String id) async {
   }
 }
 
-bool _activeUserApiWorks() {
+/// 当前选中的音乐源存在且初始化成功。
+bool activeUserApiWorks() {
   final active = settingState.setting['common.apiSource'];
-  return user_api.state.list.any((a) => a['id'] == active) && legacyTruthy(user_api.state.status.status);
+  return user_api.state.list.any((a) => a['id'] == active && userApiKindOf(a) == 'music') && legacyTruthy(user_api.state.status.status);
 }
 
-/// 当前没有可用的自定义源时，依次初始化 [ids]，停在第一个成功的源上；返回它的 id。
-/// 引擎同时只能运行一个源，所以逐个尝试。全部失败则停在第一个上，便于用户看到失败状态。
+/// 只保留 [kind] 类的源 id。
+List<String> userApiIdsOfKind(Iterable<String> ids, String kind) => [for (final id in ids) if (_kindOfId(id) == kind) id];
+
+/// 当前没有可用的音乐源时，依次初始化 [ids]（音乐源），停在第一个成功的源上；返回它的 id。
+/// 音乐源同时只运行一个脚本，所以逐个尝试。全部失败则停在第一个上，便于用户看到失败状态。
 Future<String?> _autoActivate(List<String> ids, {void Function(String name)? onTry}) async {
-  if (ids.isEmpty || _activeUserApiWorks()) return null;
+  if (ids.isEmpty || activeUserApiWorks()) return null;
   for (final id in ids) {
     final name = user_api.state.list.where((a) => a['id'] == id).firstOrNull?['name']?.toString() ?? '';
     onTry?.call(name);
@@ -371,11 +373,31 @@ class MusicRepoAddResult {
   final RepoSyncResult sync;
   final String? activeName;
   final bool hadWorkingSource;
-  const MusicRepoAddResult(this.sync, this.activeName, this.hadWorkingSource);
+
+  /// 同时初始化成功的音频源名称（仓库里有音频源脚本且之前没有可用音频源时）。
+  final String? audioActiveName;
+  const MusicRepoAddResult(this.sync, this.activeName, this.hadWorkingSource, [this.audioActiveName]);
 }
 
-/// 添加仓库：下载、导入全部 latest.js，然后自动初始化出一个可用的源。
-/// [autoActivate] 为 false 时只导入不初始化，由调用方（首次启动引导）让用户自己挑选。
+String? _nameOf(String? id) =>
+    id == null ? null : user_api.state.list.where((a) => a['id'] == id).firstOrNull?['name']?.toString();
+
+/// [ids] 里有音频源脚本时重新加载全部音频源并等它们初始化完；返回 [ids] 中初始化成功的音频源名称。
+Future<String?> autoActivateAudioSources(Iterable<String> ids) async {
+  final audio = userApiIdsOfKind(ids, 'audio');
+  if (audio.isEmpty) return null;
+  await reloadAudioSources();
+  await muselo.audioApiInitPromise.timeout(_initTimeout, onTimeout: () => false);
+  final names = [
+    for (final id in audio)
+      if (legacyTruthy(user_api.state.statusOf('audio', id).status)) ?_nameOf(id),
+  ];
+  return names.isEmpty ? null : names.join('、');
+}
+
+/// 添加仓库：下载、导入全部 latest.js，按脚本种类分到音乐源与音频源，
+/// 然后各自动初始化出一个可用的源（两类源各用一个脚本通道，可同时运行）。
+/// [autoActivate] 为 false 时只初始化音频源，音乐源由调用方（首次启动引导）让用户自己挑选。
 Future<MusicRepoAddResult> addMusicRepo(
   String url, {
   void Function(MusicRepoProgress p)? onProgress,
@@ -415,16 +437,14 @@ Future<MusicRepoAddResult> addMusicRepo(
   if (sync.added.isEmpty) throw MusicRepoException(i18n.t('music_repo_err_empty'));
   await _saveRepos([...musicRepoList.value, repo]);
 
-  final hadWorking = _activeUserApiWorks();
-  if (!autoActivate) return MusicRepoAddResult(sync, null, hadWorking);
+  final hadWorking = activeUserApiWorks();
+  final audio = autoActivateAudioSources(sync.added);
+  if (!autoActivate) return MusicRepoAddResult(sync, null, hadWorking, await audio);
   final activeId = await _autoActivate(
-    sync.added,
+    userApiIdsOfKind(sync.added, 'music'),
     onTry: (name) => onProgress?.call(MusicRepoProgress(MusicRepoStage.init, name: name)),
   );
-  final activeName = activeId == null
-      ? null
-      : user_api.state.list.where((a) => a['id'] == activeId).firstOrNull?['name']?.toString();
-  return MusicRepoAddResult(sync, activeName, hadWorking);
+  return MusicRepoAddResult(sync, _nameOf(activeId), hadWorking, await audio);
 }
 
 /// 检查并应用仓库更新；已是最新返回 null。当前使用的源脚本被更新时会重新初始化。
@@ -445,8 +465,8 @@ Future<RepoSyncResult?> updateMusicRepo(String repoId) async {
     if (sources.isEmpty) throw MusicRepoException(i18n.t('music_repo_err_empty'));
     final sync = await _sync(repo, sources);
     await _replaceRepo({...repo, 'commit': head.sha, 'branch': head.branch, 'updatedAt': now, 'checkedAt': now});
-    final active = settingState.setting['common.apiSource'];
-    if (sync.updated.contains(active)) setApiSource(active);
+    // 被更新的当前源重新初始化；脚本种类变化（例如旧版听友FM 被选成了音乐源）时归位。
+    reconcileApiSources(reload: sync.updated);
     return sync;
   } finally {
     _setBusy(repoId, false);
@@ -493,7 +513,7 @@ Future<bool> shouldShowMusicRepoGuide() async {
 /// 引导完成或被跳过：记下来，之后不再显示，用户删除默认仓库后也不会被加回来。
 Future<void> markMusicRepoGuideDone() => data.saveMusicRepoDefaultApplied(parseRepoUrl(defaultMusicRepoUrl)!.url);
 
-/// 切换到源 [id] 并等待初始化结果；失败时带上源返回的错误信息。
+/// 把音乐源切换到 [id] 并等待初始化结果；失败时带上源返回的错误信息。
 Future<({bool ok, String message})> tryActivateUserApi(String id) async {
   // 已是当前源且初始化成功时，setApiSource 不会重新初始化，直接返回。
   if (settingState.setting['common.apiSource'] == id && legacyTruthy(user_api.state.status.status)) {

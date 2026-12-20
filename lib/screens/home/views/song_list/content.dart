@@ -7,6 +7,8 @@ import '../../../../components/glass/glass.dart';
 
 import '../../../../store/songlist/state.dart';
 import '../../../../utils/data.dart';
+import '../../../../utils/music_sdk/index.dart' show musicSdk;
+import '../../../../utils/music_sdk/songlist_filter.dart' show filterTagName;
 import 'header_bar/index.dart';
 import 'list.dart';
 
@@ -49,6 +51,10 @@ class _ContentState extends State<Content> {
       _source = info['source']?.toString() ?? 'kw';
       _sortId = info['sortId']?.toString() ?? '';
       _tagId = info['tagId']?.toString() ?? '';
+      // 平台的排序改过（例如听友FM 由榜单改为有声小说 / 评书）时，保存的排序已失效，改用第一个
+      final sorts = songlistState.sortList[_source] ?? const <Map<String, dynamic>>[];
+      if (sorts.isNotEmpty && !sorts.any((s) => s['id'].toString() == _sortId)) _sortId = sorts.first['id'].toString();
+      songlistActiveSortId.value = _sortId;
       _headerBarKey.currentState?.setSource(_source, _sortId, info['tagName']?.toString() ?? '', _tagId);
       _listKey.currentState?.loadList(_source, _sortId, _tagId);
     });
@@ -56,6 +62,18 @@ class _ContentState extends State<Content> {
 
   void _handleSortChange(String id) {
     _sortId = id;
+    songlistActiveSortId.value = id;
+    // 多条件筛选的平台：去掉新排序下无效的分类（例如从有声小说切到评书时去掉小说类型）
+    final api = musicSdk[_source]?.songList;
+    if (api != null && api.multiSelectTagGroups != null) {
+      final tagId = api.normalizeTagId(id, _tagId);
+      if (tagId != _tagId) {
+        _tagId = tagId;
+        final name = filterTagName(songlistState.tags[_source], tagId);
+        saveSongListSetting({'tagName': name, 'tagId': tagId});
+        _headerBarKey.currentState?.setSource(_source, id, name, tagId);
+      }
+    }
     saveSongListSetting({'sortId': id});
     _listKey.currentState?.loadList(_source, id, _tagId);
   }
@@ -70,6 +88,7 @@ class _ContentState extends State<Content> {
     _source = source;
     _tagId = '';
     _sortId = songlistState.sortList[source]!.first['id'].toString();
+    songlistActiveSortId.value = _sortId;
     saveSongListSetting({'sortId': _sortId, 'source': source, 'tagId': '', 'tagName': ''});
     _headerBarKey.currentState?.setSource(source, _sortId, '', _tagId);
     _listKey.currentState?.loadList(source, _sortId, _tagId);

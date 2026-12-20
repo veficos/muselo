@@ -17,8 +17,24 @@ final Map<String, Map<String, List<String>>> supportQuality = {
 
 final Map<String, dynamic> _apiList = {};
 
+/// 音频源负责的平台（有声书、视频音频）；其余平台由音乐源负责。
+/// 音乐源同时只运行一个脚本；音频源全部脚本同时运行，各自负责自己声明的平台。
+const audioApiSources = {'bi', 'ty'};
+
+/// 源种类：`music`（音乐源）与 `audio`（音频源）。
+const userApiKinds = ['music', 'audio'];
+
+/// 平台 [source] 由哪类源负责。
+String userApiKindOfSource(String source) => audioApiSources.contains(source) ? 'audio' : 'music';
+
+/// 源脚本信息（脚本头 `@type audio`）所属种类；缺省为音乐源。
+String userApiKindOf(Map<dynamic, dynamic>? info) => info?['type']?.toString() == 'audio' ? 'audio' : 'music';
+
+
 /// 返回提供 getMusicUrl/getLyric/getPic 的 api 对象（UserApi 源为 muselo.apis[source]）
 dynamic apis(String source) {
+  // 音频源的平台（Bilibili、听友FM）总是由正在运行的音频源脚本提供
+  if (userApiKindOfSource(source) == 'audio') return legacyProperty(muselo.apis, source);
   final apiSource = settingState.setting['common.apiSource']?.toString() ?? '';
   if (RegExp(r'^user_api').hasMatch(apiSource)) {
     return legacyProperty(muselo.apis, source);

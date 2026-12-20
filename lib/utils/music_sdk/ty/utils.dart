@@ -10,40 +10,66 @@ const tyHeaders = {'User-Agent': 'TingYou-Android/1.0', 'x-listening-timezone': 
 
 String? _preferredBase;
 
-/// 依次尝试各个域名，成功的域名本次运行内优先；HTTP 4xx 不换域名直接报错。
-Future<Map<String, dynamic>> tyRequest(String path, {Map<String, dynamic>? query, Map<String, dynamic>? json, Map<String, dynamic>? form}) async {
+/// 同一域名上的重试间隔：连接失败、超时、HTTP 5xx 与非 JSON 响应按 0.5s、1s 退避重试，仍失败再换域名。
+const tyRetryDelays = [Duration(milliseconds: 500), Duration(seconds: 1)];
+
+/// 依次尝试各个域名，成功的域名本次运行内优先；HTTP 4xx 是参数问题，不重试不换域名直接报错。
+/// [timeout] 为单次请求的毫秒数；章节列表很大（几千集时数百 KB），调用方会给更长的时间。
+Future<Map<String, dynamic>> tyRequest(
+  String path, {
+  Map<String, dynamic>? query,
+  Map<String, dynamic>? json,
+  Map<String, dynamic>? form,
+  int timeout = 30000,
+  List<Duration> retryDelays = tyRetryDelays,
+  Future<void> Function(Duration delay)? sleep,
+}) async {
   final bases = [?_preferredBase, ...tyApiBases.where((b) => b != _preferredBase)];
+  final uriQuery = query == null ? null : tyQueryString(query);
   Object? lastError;
   for (final base in bases) {
-    final uri = Uri.parse('$base$path').replace(queryParameters: query?.map((k, v) => MapEntry(k, '$v')));
-    try {
-      final resp = await httpFetch(
-        uri.toString(),
-        RequestOptions(
-          method: json != null || form != null ? 'post' : 'get',
-          headers: {...tyHeaders, if (json != null) 'Content-Type': 'application/json'},
-          body: json,
-          form: form,
-          cache: 'default',
-        ),
-      ).promise;
-      if (resp.statusCode >= 400 && resp.statusCode < 500) throw TyApiException('听友FM: HTTP ${resp.statusCode}');
-      if (!resp.ok || resp.body is! Map) {
-        lastError = TyApiException('听友FM: HTTP ${resp.statusCode}');
-        continue;
+    for (var attempt = 0; attempt <= retryDelays.length; attempt++) {
+      if (attempt > 0) await (sleep ?? Future<void>.delayed)(retryDelays[attempt - 1]);
+      final url = uriQuery == null || uriQuery.isEmpty ? '$base$path' : '$base$path?$uriQuery';
+      try {
+        final resp = await httpFetch(
+          url,
+          RequestOptions(
+            method: json != null || form != null ? 'post' : 'get',
+            headers: {...tyHeaders, if (json != null) 'Content-Type': 'application/json'},
+            body: json,
+            form: form,
+            timeout: timeout,
+            cache: 'default',
+          ),
+        ).promise;
+        if (resp.statusCode >= 400 && resp.statusCode < 500) throw TyApiException('听友FM: HTTP ${resp.statusCode}');
+        if (!resp.ok || resp.body is! Map) {
+          lastError = TyApiException('听友FM: HTTP ${resp.statusCode}');
+          continue;
+        }
+        _preferredBase = base;
+        return Map<String, dynamic>.from(resp.body as Map);
+      } on TyApiException {
+        rethrow;
+      } on RequestCancelledException {
+        rethrow;
+      } catch (e) {
+        lastError = e;
       }
-      _preferredBase = base;
-      return Map<String, dynamic>.from(resp.body as Map);
-    } on TyApiException {
-      rethrow;
-    } on RequestCancelledException {
-      rethrow;
-    } catch (e) {
-      lastError = e;
     }
   }
   throw lastError ?? TyApiException('听友FM: request failed');
 }
+
+/// 查询串；值为列表时重复同名参数（分类多选：`type=1&type=2`，服务端取并集）。
+String tyQueryString(Map<String, dynamic> query) => [
+      for (final e in query.entries)
+        if (e.value is Iterable)
+          for (final v in e.value as Iterable) '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent('$v')}'
+        else if (e.value != null)
+          '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent('${e.value}')}',
+    ].join('&');
 
 class TyApiException implements Exception {
   final String message;
@@ -90,11 +116,3 @@ Map<String, dynamic> tySong({required Map book, required Map chapter}) {
   return (songmid.substring(0, i), songmid.substring(i + 1));
 }
 
-/// 取一集的音频直链（签名短效，不能长期缓存）。
-Future<String> tyResolveMusicUrl(String songmid) async {
-  final (albumId, index) = tyParseSongmid(songmid);
-  final body = await tyRequest('play', form: {'album_id': albumId, 'chapter_idx': index});
-  final url = (body['play_url'] ?? body['playUrl'])?.toString() ?? '';
-  if (url.isEmpty) throw TyApiException('听友FM: no play url');
-  return url;
-}

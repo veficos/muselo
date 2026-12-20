@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart' show Drag;
 import '../../components/common/song_artwork.dart';
 import '../../components/glass/glass.dart';
 import '../../desktop/shell/controls.dart' show DesktopIconButton;
+import '../../utils/music_sdk/index.dart' show musicSdk;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../components/ios/ios_states.dart';
 import '../../components/common/text.dart';
@@ -176,6 +177,11 @@ class _CommentState extends State<Comment> {
     if (musicInfo.source == 'local' || musicInfo.source == 'cloud') {
       body = Expanded(
         child: IosEmptyState(icon: CupertinoIcons.chat_bubble_2, title: context.t('comment_not support')),
+      );
+    } else if (musicSdk[musicInfo.source]?.comment == null) {
+      // 平台没有评论（例如听友FM）：直接显示没有评论，不去请求
+      body = Expanded(
+        child: IosEmptyState(icon: CupertinoIcons.chat_bubble_2, title: context.t('comment_empty')),
       );
     } else {
       final labels = {

@@ -15,11 +15,11 @@ import '../../../event/state_event.dart';
 import '../../../lang/i18n.dart';
 import '../../../store/setting/state.dart';
 import '../../../utils/data.dart' show getUserApiList;
-import '../../../utils/music_sdk/api_source.dart' show SourceApi;
+import '../../../utils/music_sdk/api_source.dart' show SourceApi, userApiKindOfSource;
 import '../../../utils/music_sdk/base.dart' show CancelableResult;
-import '../../../utils/native_modules/user_api.dart' show onScriptAction, sendAction;
+import '../../../utils/native_modules/user_api.dart' show UserApiChannel, musicUserApiChannel;
 import '../../../utils/tools.dart' show confirmDialog, openUrl, tipDialog;
-import '../../user_api.dart' show log, setUserApiList, setUserApiStatus;
+import '../../user_api.dart' show audioScriptSettled, log, reclassifyAsAudioSource, setUserApiList, setUserApiStatus;
 import 'request.dart';
 import 'script_fetch.dart' show ScriptFetchError;
 
@@ -36,6 +36,15 @@ String _createRequestKey() {
 }
 
 Future<void> initUserApi(Map<String, dynamic> setting) async {
+  wireUserApiChannel(musicUserApiChannel, 'music');
+  setUserApiList(await getUserApiList());
+}
+
+/// 接好一个脚本通道的请求、响应与初始化事件，返回解除监听的函数。
+/// 音乐源通道只认当前选中的源（`common.apiSource`）；音频源通道固定运行脚本 [scriptId]。
+void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String? scriptId}) {
+  final sendAction = channel.sendAction;
+  dynamic currentId() => scriptId ?? legacyProperty(settingState.setting, 'common.apiSource');
   final userApiRequestMap = <String, _PendingRequest>{};
   final scriptRequestMap = <dynamic, ScriptRequest>{};
 
@@ -80,7 +89,9 @@ Future<void> initUserApi(Map<String, dynamic> setting) async {
   Future<dynamic> sendUserApiRequest(Map<String, dynamic> data) {
     final requestKey = data['requestKey'] as String;
     late final Function handleApiUpdate;
-    handleApiUpdate = ([dynamic _]) {
+    handleApiUpdate = ([dynamic apiId]) {
+      // 只有本类源被切换时才作废请求：音频源切换不影响正在进行的音乐源请求，反之亦然。
+      if (apiId != null && !legacyStrictEqual(apiId, currentId())) return;
       final target = userApiRequestMap.remove(requestKey);
       if (target == null) return;
       target.timeout.cancel();
@@ -142,10 +153,24 @@ Future<void> initUserApi(Map<String, dynamic> setting) async {
     final status = legacyProperty(params, 'status');
     final errorMessage = legacyProperty(params, 'errorMessage');
     final info = legacyProperty(params, 'info');
-    setUserApiStatus(status, errorMessage);
-    if (!legacyTruthy(info) || !legacyStrictEqual(legacyProperty(info, 'id'), legacyProperty(settingState.setting, 'common.apiSource'))) return;
+    // 切换后旧脚本迟到的初始化结果不影响当前源的状态。
+    if (legacyTruthy(info) && !legacyStrictEqual(legacyProperty(info, 'id'), currentId())) return;
+    setUserApiStatus(status, errorMessage, kind, scriptId);
+    if (!legacyTruthy(info)) return;
     if (legacyTruthy(status)) {
       final sources = legacyProperty(info, 'sources');
+      if (scriptId == null && legacyTruthy(sources)) {
+        final declared = [
+          for (final entry in legacyObjectEntries(sources))
+            if (legacyJsonEqual(legacyProperty(entry.value, 'type'), 'music')) legacyString(entry.key),
+        ];
+        if (declared.isNotEmpty && declared.every((s) => userApiKindOfSource(s) == 'audio')) {
+          // 旧版音频源脚本（没有 @type audio）被选成了音乐源：自动改为音频源
+          muselo.resolveApiInit(kind, false);
+          reclassifyAsAudioSource(legacyString(legacyProperty(info, 'id')));
+          return;
+        }
+      }
       if (legacyTruthy(sources)) {
         final apis = <String, dynamic>{};
         final qualitys = <String, dynamic>{};
@@ -156,6 +181,8 @@ Future<void> initUserApi(Map<String, dynamic> setting) async {
           final sourceType = legacyProperty(sourceInfo, 'type');
           final sourceQualitys = legacyProperty(sourceInfo, 'qualitys');
           if (!legacyJsonEqual(sourceType, 'music')) continue;
+          // 每类源只接管自己负责的平台：音乐源不覆盖 Bilibili/听友FM，音频源只提供它们。
+          if (userApiKindOfSource(legacyString(source)) != kind) continue;
           final api = SourceApi();
           apis[source] = api;
           for (final action in legacyIterable(actions)) {
@@ -181,9 +208,12 @@ Future<void> initUserApi(Map<String, dynamic> setting) async {
           }
           qualitys[source] = sourceQualitys;
         }
-        muselo.qualityList = qualitys;
-        muselo.apis = apis;
-        stateEvent.apiSourceUpdated(settingState.setting['common.apiSource']);
+        if (scriptId == null) {
+          muselo.setKindApis(kind, apis, qualitys);
+        } else {
+          muselo.setAudioScriptApis(scriptId, apis, qualitys);
+        }
+        stateEvent.apiSourceUpdated(currentId());
       }
     } else if (legacyTruthy(errorMessage)) {
       tipDialog(
@@ -191,7 +221,11 @@ Future<void> initUserApi(Map<String, dynamic> setting) async {
         btnText: i18n.t('ok'),
       );
     }
-    if (!muselo.apiInitPromiseResolved) muselo.apiInitPromiseResolve(status);
+    if (scriptId == null) {
+      muselo.resolveApiInit(kind, status);
+    } else {
+      audioScriptSettled(scriptId);
+    }
   }
 
   void showUpdateAlert(dynamic params) {
@@ -217,7 +251,7 @@ Future<void> initUserApi(Map<String, dynamic> setting) async {
     }
   }
 
-  onScriptAction((event) {
+  return channel.onScriptAction((event) {
     switch (event['action']) {
       case 'init':
         final data = legacyProperty(event, 'data');
@@ -254,8 +288,6 @@ Future<void> initUserApi(Map<String, dynamic> setting) async {
         break;
     }
   });
-
-  setUserApiList(await getUserApiList());
 }
 
 dynamic _errMsg(Object err) {

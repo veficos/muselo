@@ -12,6 +12,7 @@ import '../../../../../components/music_toggle_sheet.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../models/types.dart';
 import '../../../../../store/list/state.dart';
+import '../../../../../screens/cloud_drive/actions.dart' show handleUploadSongs;
 import 'active_list.dart';
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../components/ios/ios_tab_header.dart';
@@ -116,7 +117,10 @@ class MusicListState extends State<MusicList> {
           IosMenuItem('range', context.t('list_select_range_mode'), icon: CupertinoIcons.arrow_up_arrow_down, checked: _selectMode == 'range'),
         ]),
         if (n > 0)
-          IosMenuSection([IosMenuItem('position', context.t('change_position'), icon: CupertinoIcons.arrow_up_to_line)]),
+          IosMenuSection([
+            IosMenuItem('position', context.t('change_position'), icon: CupertinoIcons.arrow_up_to_line),
+            IosMenuItem('upload', context.t('cloud_upload_selected'), icon: CupertinoIcons.cloud_upload),
+          ]),
       ],
     );
     if (!mounted || id == null) return;
@@ -125,6 +129,11 @@ class MusicListState extends State<MusicList> {
         _handleSwitchSelectMode(_selectMode == 'range' ? 'single' : 'range');
       case 'position':
         if (_selected.isNotEmpty) _musicPositionKey.currentState?.show(_multiInfo());
+      case 'upload':
+        final songs = [..._selected];
+        if (songs.isEmpty) return;
+        _handleExitSelect();
+        handleUploadSongs(context, songs);
     }
   }
 

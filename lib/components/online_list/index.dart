@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import '../../screens/cloud_drive/actions.dart' show handleUploadSongs;
 import '../../utils/hooks/use_back_handler.dart' show addBackHandler;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
@@ -165,10 +166,23 @@ class OnlineListState extends State<OnlineList> {
         IosMenuSection([
           IosMenuItem('range', context.t('list_select_range_mode'), icon: CupertinoIcons.arrow_up_arrow_down, checked: _selectMode == 'range'),
         ]),
+        if (_selectedCount.value > 0)
+          IosMenuSection([
+            IosMenuItem('upload', context.t('cloud_upload_selected'), icon: CupertinoIcons.cloud_upload),
+          ]),
       ],
     );
-    if (!mounted || id != 'range') return;
-    _handleSwitchSelectMode(_selectMode == 'range' ? 'single' : 'range');
+    if (!mounted || id == null) return;
+    switch (id) {
+      case 'range':
+        _handleSwitchSelectMode(_selectMode == 'range' ? 'single' : 'range');
+      case 'upload':
+        // 在线歌曲先下载到本机再上传；选一次网盘与文件夹，逐首上传
+        final songs = _selected;
+        if (songs.isEmpty) return;
+        _handleExitSelect();
+        handleUploadSongs(context, songs);
+    }
   }
 
   /// 「加入播放列表」：把已选歌曲加入默认列表（播放列表）。

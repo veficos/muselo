@@ -23,41 +23,47 @@ import '../../../../../../store/user_api/index.dart';
 import '../../../../../../theme/theme.dart';
 import '../../../../../../theme/tokens/tokens.dart';
 import '../../../../../../utils/legacy_string.dart' show legacyJsonEqual;
-import '../../../../../../utils/music_sdk/api_source.dart' show apiSourceInfo;
+import '../../../../../../utils/music_sdk/api_source.dart' show userApiKindOf;
+import 'user_api_edit_modal/action.dart' show userApiImportKind;
 import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/tools.dart';
 import 'music_repo_add_sheet.dart';
 
 String _versionName(String version) => RegExp(r'^\d').hasMatch(version) ? 'v$version' : version;
 
-void openUserApiImport() {
+/// 打开导入页；[kind] 决定脚本头未声明种类的脚本归入音乐源还是音频源。
+void openUserApiImport([String kind = 'music']) {
+  userApiImportKind = kind;
   navigations.pushUserApiImportScreen(commonState.componentIds[ComponentIds.home]);
 }
+
+/// 音频源页面复用音乐源页面，文案换成 `setting_audio_source_*`。
+String _kindKey(String kind, String key) => kind == 'audio' ? key.replaceFirst('setting_source', 'setting_audio_source') : key;
 
 /// 重新运行首次启动的设置引导（下载默认音乐仓库并挑选音乐源）。
 void openMusicRepoGuide() {
   navigations.pushMusicRepoGuideScreen(commonState.componentIds[ComponentIds.home]);
 }
 
-/// 删除音乐源；删的是当前源时，退回第一个可用的内置源或剩下的第一个自定义源。
+/// 删除音乐源或音频源；删的是当前源时，退回同类剩下的第一个源。
 Future<void> _remove(BuildContext context, Map<String, dynamic> api) async {
   final id = api['id']?.toString() ?? '';
   final name = api['name']?.toString() ?? '';
+  final kind = userApiKindOf(api);
   final r = await showIosAlert(
     context: context,
     title: i18n.t('user_api_remove_tip', {'name': name}),
     actions: [
       IosAlertAction(i18n.t('cancel'), cancel: true),
-      IosAlertAction(i18n.t('setting_source_remove'), destructive: true),
+      IosAlertAction(i18n.t(_kindKey(kind, 'setting_source_remove')), destructive: true),
     ],
   );
   if (r != 1) return;
   if (api['repo'] != null) excludeRepoSource(api);
   removeUserApi([id]).whenComplete(() {
-    if (settingState.setting['common.apiSource'] != id) return;
-    String? backApiId = apiSourceInfo.where((api) => api['disabled'] != true).firstOrNull?['id'] as String?;
-    backApiId ??= state.list.firstOrNull?['id'] as String?;
-    setApiSource(backApiId ?? '');
+    // 删的是当前音乐源时改选剩下的第一个；删音频源时重新加载其余音频源
+    if (kind == 'music' && settingState.setting['common.apiSource'] != id) return;
+    reconcileApiSources();
   }).then<void>((_) {}, onError: (Object _, StackTrace _) {});
 }
 
@@ -70,6 +76,7 @@ Future<void> _manage(BuildContext context, Map<String, dynamic> api) async {
     api['author']?.toString() ?? '',
   ].where((e) => e.isNotEmpty).join(' · ');
   final desc = api['description']?.toString() ?? '';
+  final kind = userApiKindOf(api);
   final r = await showIosActionSheet(
     context: context,
     title: name,
@@ -77,7 +84,7 @@ Future<void> _manage(BuildContext context, Map<String, dynamic> api) async {
     actions: [
       IosAlertAction(i18n.t('setting_source_view_script')),
       IosAlertAction(i18n.t(alert ? 'setting_source_update_alert_off' : 'setting_source_update_alert_on')),
-      IosAlertAction(i18n.t('setting_source_remove'), destructive: true),
+      IosAlertAction(i18n.t(_kindKey(kind, 'setting_source_remove')), destructive: true),
       IosAlertAction(i18n.t('cancel'), cancel: true),
     ],
   );
@@ -93,8 +100,10 @@ Future<void> _manage(BuildContext context, Map<String, dynamic> api) async {
 }
 
 final _addRepoKey = GlobalKey<MusicRepoAddSheetState>();
+final _addRepoAudioKey = GlobalKey<MusicRepoAddSheetState>();
 
-void openMusicRepoAdd() => _addRepoKey.currentState?.show();
+/// 添加仓库：仓库里的脚本按种类自动分到音乐源与音频源，与从哪个页面添加无关。
+void openMusicRepoAdd([String kind = 'music']) => (kind == 'audio' ? _addRepoAudioKey : _addRepoKey).currentState?.show();
 
 String _formatTime(dynamic ms) {
   if (ms is! num) return '';
@@ -156,79 +165,90 @@ Future<void> _manageRepo(BuildContext context, Map<String, dynamic> repo) async 
   }
 }
 
+/// 音乐源或音频源（[kind] 为 `audio`）设置页：两类源各选一个，同时运行。
 class Source extends StatelessWidget {
-  const Source({super.key});
+  final String kind;
+  const Source({super.key, this.kind = 'music'});
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
+    final isAudio = kind == 'audio';
+    String k(String key) => _kindKey(kind, key);
     return SettingValueBuilder<String?>(
       settingKey: 'common.apiSource',
-      builder: (context, activeId) => UserApiListBuilder(
-        builder: (context, list) => ValueListenableBuilder<List<Map<String, dynamic>>>(
+      builder: (context, musicId) => UserApiListBuilder(
+        builder: (context, allList) => ValueListenableBuilder<List<Map<String, dynamic>>>(
           valueListenable: musicRepoList,
           builder: (context, repos, _) => ValueListenableBuilder<Set<String>>(
             valueListenable: musicRepoBusy,
             builder: (context, busy, _) {
+              final list = [for (final api in allList) if (userApiKindOf(api) == kind) api];
+              // 音频源没有「当前源」：全部同时运行
+              final activeId = isAudio ? null : musicId;
               final repoIds = {for (final r in repos) r['id']};
               final manual = [for (final api in list) if (!repoIds.contains(api['repo'])) api];
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-                MusicRepoAddSheet(key: _addRepoKey),
+                MusicRepoAddSheet(key: isAudio ? _addRepoAudioKey : _addRepoKey),
                 if (list.isEmpty && repos.isEmpty)
-                  const _EmptyCard()
+                  _EmptyCard(kind: kind)
                 else
-                  UserApiStatusBuilder(
-                    builder: (context, status) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                  _KindStatusBuilder(
+                    kind: kind,
+                    builder: (context, statusOf) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
                       if (manual.isNotEmpty)
                         IosSection(
-                          header: context.t('setting_source_installed'),
-                          footer: context.t('setting_source_footer'),
+                          header: context.t(k('setting_source_installed')),
+                          footer: context.t(k('setting_source_footer')),
                           children: [
                             for (final api in manual)
-                              _SourceRow(key: ValueKey(api['id']), api: api, active: api['id']?.toString() == activeId, status: status),
+                              _SourceRow(key: ValueKey(api['id']), api: api, active: api['id']?.toString() == activeId, status: statusOf(api['id']?.toString() ?? '')),
                           ],
                         ),
                       for (final repo in repos)
                         _RepoSection(
                           key: ValueKey(repo['id']),
                           repo: repo,
+                          kind: kind,
                           sources: [for (final api in list) if (api['repo'] == repo['id']) api],
                           activeId: activeId,
-                          status: status,
+                          statusOf: statusOf,
                           busy: busy.contains(repo['id']),
                         ),
                       IosSection(children: [
                         IosRow(
-                          title: context.t('setting_source_import'),
+                          title: context.t(k('setting_source_import')),
                           tinted: true,
                           leading: Icon(CupertinoIcons.plus_circle_fill, size: scaleSizeW(22), color: IosColors.tint(theme)),
-                          onTap: openUserApiImport,
+                          onTap: () => openUserApiImport(kind),
                         ),
                         IosRow(
                           title: context.t('music_repo_add'),
                           tinted: true,
                           leading: Icon(CupertinoIcons.cube_box_fill, size: scaleSizeW(22), color: IosColors.tint(theme)),
-                          onTap: openMusicRepoAdd,
+                          onTap: () => openMusicRepoAdd(kind),
                         ),
-                        IosRow(
-                          title: context.t('music_repo_guide_rerun'),
-                          tinted: true,
-                          leading: Icon(CupertinoIcons.wand_stars, size: scaleSizeW(22), color: IosColors.tint(theme)),
-                          onTap: openMusicRepoGuide,
-                        ),
+                        if (!isAudio)
+                          IosRow(
+                            title: context.t('music_repo_guide_rerun'),
+                            tinted: true,
+                            leading: Icon(CupertinoIcons.wand_stars, size: scaleSizeW(22), color: IosColors.tint(theme)),
+                            onTap: openMusicRepoGuide,
+                          ),
                       ]),
                     ]),
                   ),
-                SettingValueBuilder<dynamic>(
-                  settingKey: 'common.sourceNameType',
-                  builder: (context, type) => IosSelectSection<String>(
-                    header: context.t('setting_basic_sourcename'),
-                    values: const ['real', 'alias'],
-                    selected: legacyJsonEqual(type, 'alias') ? 'alias' : 'real',
-                    labelOf: (v) => context.t('setting_basic_sourcename_$v'),
-                    onChanged: (v) => updateSetting({'common.sourceNameType': v}),
+                if (!isAudio)
+                  SettingValueBuilder<dynamic>(
+                    settingKey: 'common.sourceNameType',
+                    builder: (context, type) => IosSelectSection<String>(
+                      header: context.t('setting_basic_sourcename'),
+                      values: const ['real', 'alias'],
+                      selected: legacyJsonEqual(type, 'alias') ? 'alias' : 'real',
+                      labelOf: (v) => context.t('setting_basic_sourcename_$v'),
+                      onChanged: (v) => updateSetting({'common.sourceNameType': v}),
+                    ),
                   ),
-                ),
                 IosSection(
                   footer: context.t('user_api_note'),
                   children: [
@@ -251,11 +271,12 @@ class Source extends StatelessWidget {
 /// 一个音乐仓库：组标题带 owner/repo，列出其中的源，末行「管理仓库」（更新中显示转圈）。
 class _RepoSection extends StatelessWidget {
   final Map<String, dynamic> repo;
+  final String kind;
   final List<Map<String, dynamic>> sources;
   final String? activeId;
-  final UserApiStatus status;
+  final UserApiStatus? Function(String id) statusOf;
   final bool busy;
-  const _RepoSection({super.key, required this.repo, required this.sources, required this.activeId, required this.status, required this.busy});
+  const _RepoSection({super.key, required this.repo, required this.kind, required this.sources, required this.activeId, required this.statusOf, required this.busy});
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +285,7 @@ class _RepoSection extends StatelessWidget {
     final commit = repo['commit']?.toString() ?? '';
     return IosSection(
       header: '${context.t('music_repo_header')} · ${ref.fullName}',
-      footer: context.t('music_repo_footer', {
+      footer: context.t(kind == 'audio' ? 'music_repo_footer_audio' : 'music_repo_footer', {
         'host': ref.host,
         'count': '${sources.length}',
         'time': _formatTime(repo['updatedAt']),
@@ -272,7 +293,7 @@ class _RepoSection extends StatelessWidget {
       }),
       children: [
         for (final api in sources)
-          _SourceRow(key: ValueKey(api['id']), api: api, active: api['id']?.toString() == activeId, status: status),
+          _SourceRow(key: ValueKey(api['id']), api: api, active: api['id']?.toString() == activeId, status: statusOf(api['id']?.toString() ?? '')),
         IosRow(
           title: context.t(busy ? 'music_repo_updating' : 'music_repo_manage'),
           tinted: !busy,
@@ -286,10 +307,25 @@ class _RepoSection extends StatelessWidget {
   }
 }
 
+/// 「状态」：音乐源只有当前源显示；音频源每个都显示（全部同时运行）。
+class _KindStatusBuilder extends StatelessWidget {
+  final String kind;
+  final Widget Function(BuildContext context, UserApiStatus? Function(String id) statusOf) builder;
+  const _KindStatusBuilder({required this.kind, required this.builder});
+
+  @override
+  Widget build(BuildContext context) {
+    if (kind == 'audio') {
+      return UserApiAudioStatusBuilder(builder: (context, statuses) => builder(context, (id) => statuses[id]));
+    }
+    return UserApiStatusBuilder(builder: (context, status) => builder(context, (_) => status));
+  }
+}
+
 class _SourceRow extends StatelessWidget {
   final Map<String, dynamic> api;
   final bool active;
-  final UserApiStatus status;
+  final UserApiStatus? status;
   const _SourceRow({super.key, required this.api, required this.active, required this.status});
 
   @override
@@ -302,9 +338,11 @@ class _SourceRow extends StatelessWidget {
       api['author']?.toString() ?? '',
     ].where((e) => e.isNotEmpty).join(' · ');
 
+    final isAudio = userApiKindOf(api) == 'audio';
+    final status = this.status;
     String? statusText;
     Color? statusColor;
-    if (active) {
+    if (status != null && (active || isAudio)) {
       if (legacyTruthy(status.status)) {
         statusText = context.t('setting_basic_source_status_success');
         statusColor = theme.tokens.success;
@@ -320,9 +358,10 @@ class _SourceRow extends StatelessWidget {
       selected: active,
       child: IosRow(
         title: name,
-        onTap: active ? null : () => setApiSource(id),
-        // 与「无线局域网」列表相同：当前使用的源在行首打勾，其余留出同样宽度对齐
-        leading: SizedBox(width: scaleSizeW(20), child: active ? Icon(CupertinoIcons.checkmark_alt, size: scaleSizeW(20), color: IosColors.tint(theme)) : null),
+        // 音频源全部同时运行，没有选择：轻点打开管理菜单
+        onTap: isAudio ? () => _manage(context, api) : (active ? null : () => setApiSource(id)),
+        // 与「无线局域网」列表相同：当前使用的音乐源在行首打勾，其余留出同样宽度对齐
+        leading: isAudio ? null : SizedBox(width: scaleSizeW(20), child: active ? Icon(CupertinoIcons.checkmark_alt, size: scaleSizeW(20), color: IosColors.tint(theme)) : null),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           MuseloText(name, size: IosType.ptBody, color: IosColors.label(theme), numberOfLines: 1, fontWeight: active ? MuseloType.semibold : null),
           if (meta.isNotEmpty || statusText != null) ...[
@@ -362,9 +401,10 @@ class _SourceRow extends StatelessWidget {
   }
 }
 
-/// 还没有任何音乐源：说明 + 「导入音乐源」「添加音乐仓库」两个按钮。
+/// 还没有任何音乐源（或音频源）：说明 + 「导入」「添加音乐仓库」等按钮。
 class _EmptyCard extends StatelessWidget {
-  const _EmptyCard();
+  final String kind;
+  const _EmptyCard({required this.kind});
 
   @override
   Widget build(BuildContext context) {
@@ -383,34 +423,36 @@ class _EmptyCard extends StatelessWidget {
                 color: theme.tokens.accentContainer,
                 shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(MuseloRadius.scaled(icon * 0.26))),
               ),
-              child: Icon(CupertinoIcons.antenna_radiowaves_left_right, size: icon * 0.5, color: theme.tokens.accent),
+              child: Icon(kind == 'audio' ? CupertinoIcons.headphones : CupertinoIcons.antenna_radiowaves_left_right, size: icon * 0.5, color: theme.tokens.accent),
             ),
             SizedBox(height: MuseloSpace.md),
-            MuseloText(context.t('setting_source_empty_title'), size: MuseloType.ptTitle3, fontWeight: MuseloType.semibold, color: theme.tokens.label, textAlign: TextAlign.center),
+            MuseloText(context.t(_kindKey(kind, 'setting_source_empty_title')), size: MuseloType.ptTitle3, fontWeight: MuseloType.semibold, color: theme.tokens.label, textAlign: TextAlign.center),
             SizedBox(height: MuseloSpace.xs),
-            MuseloText(context.t('setting_source_empty_desc'), size: IosType.ptFootnote, color: theme.tokens.labelSecondary, textAlign: TextAlign.center),
+            MuseloText(context.t(_kindKey(kind, 'setting_source_empty_desc')), size: IosType.ptFootnote, color: theme.tokens.labelSecondary, textAlign: TextAlign.center),
             SizedBox(height: MuseloSpace.lg),
             GlassPillButton(
-              context.t('setting_source_import'),
+              context.t(_kindKey(kind, 'setting_source_import')),
               primary: true,
               blur: false,
               icon: CupertinoIcons.plus,
-              onPress: openUserApiImport,
+              onPress: () => openUserApiImport(kind),
             ),
             SizedBox(height: MuseloSpace.sm),
             GlassPillButton(
               context.t('music_repo_add'),
               blur: false,
               icon: CupertinoIcons.cube_box,
-              onPress: openMusicRepoAdd,
+              onPress: () => openMusicRepoAdd(kind),
             ),
-            SizedBox(height: MuseloSpace.sm),
-            GlassPillButton(
-              context.t('music_repo_guide_rerun'),
-              blur: false,
-              icon: CupertinoIcons.wand_stars,
-              onPress: openMusicRepoGuide,
-            ),
+            if (kind != 'audio') ...[
+              SizedBox(height: MuseloSpace.sm),
+              GlassPillButton(
+                context.t('music_repo_guide_rerun'),
+                blur: false,
+                icon: CupertinoIcons.wand_stars,
+                onPress: openMusicRepoGuide,
+              ),
+            ],
           ]),
         ),
       ),

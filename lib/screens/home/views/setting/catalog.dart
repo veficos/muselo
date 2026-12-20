@@ -6,6 +6,7 @@ import '../../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../../lang/i18n.dart';
 import '../../../../store/setting/hook.dart';
 import '../../../../store/user_api/hook.dart';
+import '../../../../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../../../../core/theme_engine/registry.dart' show findThemeScript;
 import '../../../../utils/platform_features.dart';
 import 'main.dart';
@@ -67,6 +68,7 @@ final settingGroups = <SettingGroup>[
   ]),
   SettingGroup('setting_group_playback', [
     const SettingEntry('source', CupertinoIcons.antenna_radiowaves_left_right, IosTileColor.green, summaryKey: 'common.apiSource'),
+    const SettingEntry('audio_source', CupertinoIcons.headphones, IosTileColor.indigo),
     SettingEntry('player', CupertinoIcons.music_note_2, IosTileColor.pink, summaryKey: 'player.playQuality', summary: (c, v) => playQualityShortLabel(c, v?.toString())),
     const SettingEntry('lyric_desktop', CupertinoIcons.text_quote, IosTileColor.purple, summaryKey: 'desktopLyric.enable', summary: _onOff),
   ]),
@@ -98,6 +100,15 @@ class SettingEntrySummaryBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 音频源全部同时运行：摘要列出它们的名称
+    if (entry.id == 'audio_source') {
+      return UserApiListBuilder(
+        builder: (context, list) => builder(context, [
+          for (final a in list)
+            if (userApiKindOf(a) == 'audio') a['name']?.toString() ?? '',
+        ].join('、')),
+      );
+    }
     final key = entry.summaryKey;
     if (key == null) return builder(context, '');
     if (entry.id == 'source') {

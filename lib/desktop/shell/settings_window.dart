@@ -117,6 +117,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     final hairline = BorderSide(color: tokens.separator, width: 0.5);
     return Semantics(
       scopesRoute: true,
+      explicitChildNodes: true,
       namesRoute: true,
       label: '${context.t('nav_setting')} – $title',
       child: Container(

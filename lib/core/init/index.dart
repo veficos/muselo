@@ -60,7 +60,7 @@ Future<Future<void> Function()> init() async {
   await initMusicRepos();
   bootLog('User Api inited.');
 
-  setApiSource(setting['common.apiSource']);
+  initApiSources(setting);
   bootLog('Api inited.');
 
   registerPlaybackService();

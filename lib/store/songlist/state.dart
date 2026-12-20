@@ -84,3 +84,9 @@ class SonglistStoreState extends ChangeNotifier {
 }
 
 final songlistState = SonglistStoreState();
+
+/// 歌单页当前的排序 id：分类面板据此只显示该排序下的分组（例如听友FM 有声小说 / 评书各自的类型）。
+final songlistActiveSortId = ValueNotifier<String>('');
+
+/// [source] 的分类是否按多条件筛选（见 utils/music_sdk/songlist_filter.dart）；返回可多选的组。
+Set<String>? songlistMultiSelectGroups(String source) => music.musicSdk[source]?.songList?.multiSelectTagGroups;
