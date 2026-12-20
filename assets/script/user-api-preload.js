@@ -15,6 +15,8 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     '__muselo_native_call__utils_str2md5',
     '__muselo_native_call__utils_aes_encrypt',
     '__muselo_native_call__utils_rsa_encrypt',
+    '__muselo_native_call__utils_inflate',
+    '__muselo_native_call__utils_deflate',
   ]
   const nativeFuncs = {}
   for (const name of nativeFuncNames) {
@@ -41,7 +43,7 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
   }
   const nativeCall = (action, data) => {
     data = JSON.stringify(data)
-    checkLength(data, 2097152)
+    checkLength(data, 8388608)
     _nativeCall(key, action, data)
   }
 
@@ -74,37 +76,62 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     tagret.callback(...tagret.params)
   }
 
+  // UTF-8 解码：支持 4 字节字符（emoji 等，转成代理对）；非法字节按 U+FFFD 处理，与 Node 一致。
   function bytesToString(bytes) {
     let result = ''
     let i = 0
-    while (i < bytes.length) {
+    const n = bytes.length
+    const cont = (k) => k < n && (bytes[k] & 0xc0) === 0x80
+    while (i < n) {
       const byte = bytes[i]
-      if (byte < 128) {
-        result += String.fromCharCode(byte)
-        i++
-      } else if (byte >= 192 && byte < 224) {
-        result += String.fromCharCode(((byte & 31) << 6) | (bytes[i + 1] & 63))
-        i += 2
-      } else {
-        result += String.fromCharCode(((byte & 15) << 12) | ((bytes[i + 1] & 63) << 6) | (bytes[i + 2] & 63))
-        i += 3
+      let cp = 0xfffd
+      let len = 1
+      if (byte < 0x80) {
+        cp = byte
+      } else if (byte >= 0xc2 && byte < 0xe0 && cont(i + 1)) {
+        cp = ((byte & 0x1f) << 6) | (bytes[i + 1] & 0x3f)
+        len = 2
+      } else if (byte >= 0xe0 && byte < 0xf0 && cont(i + 1) && cont(i + 2)) {
+        const c = ((byte & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f)
+        if (c >= 0x800 && (c < 0xd800 || c > 0xdfff)) { cp = c; len = 3 }
+      } else if (byte >= 0xf0 && byte < 0xf5 && cont(i + 1) && cont(i + 2) && cont(i + 3)) {
+        const c = ((byte & 0x07) << 18) | ((bytes[i + 1] & 0x3f) << 12) | ((bytes[i + 2] & 0x3f) << 6) | (bytes[i + 3] & 0x3f)
+        if (c >= 0x10000 && c <= 0x10ffff) { cp = c; len = 4 }
       }
+      if (cp > 0xffff) {
+        cp -= 0x10000
+        result += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff))
+      } else {
+        result += String.fromCharCode(cp)
+      }
+      i += len
     }
     return result
   }
+  // UTF-8 编码：代理对合成一个 4 字节字符；落单的代理按 U+FFFD 编码，与 Node 一致。
   function stringToBytes(inputString) {
     const bytes = []
     for (let i = 0; i < inputString.length; i++) {
-      const charCode = inputString.charCodeAt(i)
-      if (charCode < 128) {
-        bytes.push(charCode)
-      } else if (charCode < 2048) {
-        bytes.push((charCode >> 6) | 192)
-        bytes.push((charCode & 63) | 128)
+      let cp = inputString.charCodeAt(i)
+      if (cp >= 0xd800 && cp <= 0xdbff) {
+        const next = inputString.charCodeAt(i + 1)
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          cp = 0x10000 + ((cp - 0xd800) << 10) + (next - 0xdc00)
+          i++
+        } else {
+          cp = 0xfffd
+        }
+      } else if (cp >= 0xdc00 && cp <= 0xdfff) {
+        cp = 0xfffd
+      }
+      if (cp < 0x80) {
+        bytes.push(cp)
+      } else if (cp < 0x800) {
+        bytes.push((cp >> 6) | 0xc0, (cp & 0x3f) | 0x80)
+      } else if (cp < 0x10000) {
+        bytes.push((cp >> 12) | 0xe0, ((cp >> 6) & 0x3f) | 0x80, (cp & 0x3f) | 0x80)
       } else {
-        bytes.push((charCode >> 12) | 224)
-        bytes.push(((charCode >> 6) & 63) | 128)
-        bytes.push((charCode & 63) | 128)
+        bytes.push((cp >> 18) | 0xf0, ((cp >> 12) & 0x3f) | 0x80, ((cp >> 6) & 0x3f) | 0x80, (cp & 0x3f) | 0x80)
       }
     }
     return bytes
@@ -123,6 +150,18 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     updateAlert: 'updateAlert',
   }
   const eventNames = Object.values(EVENT_NAMES)
+  // 平台源（@type platform）提供的接口：搜索、歌单、排行榜、评论、歌手、歌词与封面。
+  // 返回值原样（须可 JSON 序列化）交给应用，格式见 muselo-source 的 PLATFORM_SOURCE.md。
+  const platformSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'bi', 'ty']
+  const platformActions = [
+    'search.music', 'search.tip', 'search.hot',
+    'leaderboard.boards', 'leaderboard.list',
+    'songList.tags', 'songList.list', 'songList.detail', 'songList.search',
+    'comment.latest', 'comment.hot',
+    'singer.find', 'singer.songs',
+    'music.lyric', 'music.pic',
+  ]
+  const platformMetaKeys = ['name', 'songList', 'singer', 'detailUrl']
   const events = {
     request: null,
   }
@@ -194,6 +233,12 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     try {
       events.request.call(globalThis.muselo, { source: data.source, action: data.action, info: data.info }).then(response => {
         let result
+        if (platformActions.includes(data.action)) {
+          if (response === undefined) throw new Error('failed')
+          result = { source: data.source, action: data.action, data: JSON.parse(JSON.stringify(response)) }
+          nativeCall(NATIVE_EVENTS_NAMES.response, { requestKey, status: true, result })
+          return
+        }
         switch (data.action) {
           case 'musicUrl':
             if (typeof response != 'string' || response.length > 2048 || !/^https?:/.test(response)) throw new Error('failed')
@@ -278,6 +323,18 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
       sources: {},
     }
     try {
+      for (const source of platformSources) {
+        const userSource = info.sources[source]
+        if (!userSource || userSource.type !== 'platform') continue
+        const platform = {
+          type: 'platform',
+          actions: platformActions.filter(a => Array.isArray(userSource.actions) && userSource.actions.includes(a)),
+        }
+        for (const metaKey of platformMetaKeys) {
+          if (userSource[metaKey] !== undefined) platform[metaKey] = JSON.parse(JSON.stringify(userSource[metaKey]))
+        }
+        sourceInfo.sources[source] = platform
+      }
       for (const source of allSources) {
         const userSource = info.sources[source]
         if (!userSource || userSource.type !== 'music') continue
@@ -304,6 +361,21 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     resolve()
   }
 
+  const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  // 字节按原样编码成 base64（不经 UTF-8 解码，二进制数据不会损坏）
+  const bytesToB64 = (bytes) => {
+    let out = ''
+    let i = 0
+    for (; i + 2 < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2]
+      out += B64_CHARS[n >> 18] + B64_CHARS[(n >> 12) & 63] + B64_CHARS[(n >> 6) & 63] + B64_CHARS[n & 63]
+    }
+    if (i < bytes.length) {
+      const n = (bytes[i] << 16) | ((i + 1 < bytes.length ? bytes[i + 1] : 0) << 8)
+      out += B64_CHARS[n >> 18] + B64_CHARS[(n >> 12) & 63] + (i + 1 < bytes.length ? B64_CHARS[(n >> 6) & 63] : '=') + '='
+    }
+    return out
+  }
   const dataToB64 = (data) => {
     if (typeof data === 'string') return nativeFuncs.utils_str2b64(data)
     else if (Array.isArray(data) || ArrayBuffer.isView(data)) return utils.buffer.bufToString(data, 'base64')
@@ -340,6 +412,19 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
         return md5
       },
     },
+    zlib: {
+      // mode: 'zlib'（默认）、'raw' 或 'gzip'；容忍尾部不完整的压缩流。失败时抛错。
+      inflate(buffer, mode = 'zlib') {
+        const result = nativeFuncs.utils_inflate(dataToB64(buffer), mode)
+        if (!result) throw new Error('inflate failed')
+        return utils.buffer.from(result, 'base64')
+      },
+      deflate(buffer, mode = 'zlib') {
+        const result = nativeFuncs.utils_deflate(dataToB64(buffer), mode)
+        if (!result) throw new Error('deflate failed')
+        return utils.buffer.from(result, 'base64')
+      },
+    },
     buffer: {
       from(input, encoding) {
         if (typeof input === 'string') {
@@ -353,8 +438,8 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
             default:
               return new Uint8Array(stringToBytes(input))
           }
-        } else if (Array.isArray(input)) {
-          return new Uint8Array(input)
+        } else if (Array.isArray(input) || ArrayBuffer.isView(input) || input instanceof ArrayBuffer) {
+          return ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength).slice() : new Uint8Array(input)
         } else {
           throw new Error('Unsupported input type: ' + input + ' encoding: ' + encoding)
         }
@@ -367,7 +452,7 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
             case 'hex':
               return new Uint8Array(buf).reduce((str, byte) => str + byte.toString(16).padStart(2, '0'), '')
             case 'base64':
-              return nativeFuncs.utils_str2b64(bytesToString(Array.from(buf)))
+              return bytesToB64(Array.from(buf))
             case 'utf8':
             case 'utf-8':
             default:
@@ -394,6 +479,7 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
             statusCode: resp.statusCode,
             statusMessage: resp.statusMessage,
             headers: resp.headers,
+            url: resp.url,
             body: resp.body,
           }, resp.body)
         }

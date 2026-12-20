@@ -17,9 +17,10 @@ import '../../../store/setting/state.dart';
 import '../../../utils/data.dart' show getUserApiList;
 import '../../../utils/music_sdk/api_source.dart' show SourceApi, userApiKindOfSource;
 import '../../../utils/music_sdk/base.dart' show CancelableResult;
+import '../../../utils/music_sdk/platform_def.dart';
 import '../../../utils/native_modules/user_api.dart' show UserApiChannel, musicUserApiChannel;
 import '../../../utils/tools.dart' show confirmDialog, openUrl, tipDialog;
-import '../../user_api.dart' show audioScriptSettled, log, reclassifyAsAudioSource, setUserApiList, setUserApiStatus;
+import '../../user_api.dart' show log, scriptSettled, reclassifyAsAudioSource, setUserApiList, setUserApiStatus;
 import 'request.dart';
 import 'script_fetch.dart' show ScriptFetchError;
 
@@ -41,7 +42,7 @@ Future<void> initUserApi(Map<String, dynamic> setting) async {
 }
 
 /// 接好一个脚本通道的请求、响应与初始化事件，返回解除监听的函数。
-/// 音乐源通道只认当前选中的源（`common.apiSource`）；音频源通道固定运行脚本 [scriptId]。
+/// 音乐源通道只认当前选中的源（`common.apiSource`）；音频源、平台源通道固定运行脚本 [scriptId]。
 void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String? scriptId}) {
   final sendAction = channel.sendAction;
   dynamic currentId() => scriptId ?? legacyProperty(settingState.setting, 'common.apiSource');
@@ -86,7 +87,7 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
     scriptRequestMap[requestKey] = req;
   }
 
-  Future<dynamic> sendUserApiRequest(Map<String, dynamic> data) {
+  Future<dynamic> sendUserApiRequest(Map<String, dynamic> data, {Duration timeout = const Duration(seconds: 20)}) {
     final requestKey = data['requestKey'] as String;
     late final Function handleApiUpdate;
     handleApiUpdate = ([dynamic apiId]) {
@@ -100,10 +101,10 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
     final completer = Completer<dynamic>();
     userApiRequestMap[requestKey] = _PendingRequest(
       completer,
-      backgroundTimeout(const Duration(seconds: 20), () {
+      backgroundTimeout(timeout, () {
         final target = userApiRequestMap.remove(requestKey);
         if (target == null) return;
-        iosLog('音源脚本 20 秒未响应 ${legacyProperty(legacyProperty(data, 'data'), 'action')}');
+        iosLog('音源脚本 ${timeout.inSeconds} 秒未响应 ${legacyProperty(legacyProperty(data, 'data'), 'action')}');
         if (!target.completer.isCompleted) target.completer.completeError(const LegacyError('request timeout'));
       }),
     );
@@ -171,7 +172,28 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
           return;
         }
       }
-      if (legacyTruthy(sources)) {
+      if (kind == 'platform') {
+        // 平台源：每个平台的接口由脚本提供，请求可能翻多页或重试，放宽超时
+        final defs = <String, dynamic>{};
+        if (legacyTruthy(sources)) {
+          for (final entry in legacyObjectEntries(sources)) {
+            final source = legacyString(entry.key);
+            final sourceInfo = entry.value;
+            if (sourceInfo is! Map || sourceInfo['type'] != 'platform') continue;
+            defs[source] = PlatformDef(
+              source: source,
+              scriptId: scriptId!,
+              actions: {for (final a in legacyIterable(sourceInfo['actions'])) legacyString(a)},
+              meta: Map<String, dynamic>.from(sourceInfo),
+              call: (action, actionInfo) => reportFailure(sendUserApiRequest({
+                'requestKey': _createRequestKey(),
+                'data': {'source': source, 'action': action, 'info': actionInfo},
+              }, timeout: const Duration(seconds: 90)).then((res) => _responseProperty(res, 'data'))),
+            );
+          }
+        }
+        muselo.setScriptApis(kind, scriptId!, defs, const {});
+      } else if (legacyTruthy(sources)) {
         final apis = <String, dynamic>{};
         final qualitys = <String, dynamic>{};
         for (final entry in legacyObjectEntries(sources)) {
@@ -211,7 +233,7 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
         if (scriptId == null) {
           muselo.setKindApis(kind, apis, qualitys);
         } else {
-          muselo.setAudioScriptApis(scriptId, apis, qualitys);
+          muselo.setScriptApis(kind, scriptId, apis, qualitys);
         }
         stateEvent.apiSourceUpdated(currentId());
       }
@@ -224,7 +246,7 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
     if (scriptId == null) {
       muselo.resolveApiInit(kind, status);
     } else {
-      audioScriptSettled(scriptId);
+      scriptSettled(kind, scriptId);
     }
   }
 

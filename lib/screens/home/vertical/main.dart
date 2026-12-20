@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../config/global_data.dart';
 import '../../../core/common.dart';
+import '../../../core/platform_availability.dart' show navAvailable, platformSourceInstalled;
 import '../../../event/state_event.dart';
 import '../../../store/common/state.dart';
 import '../../../store/setting/state.dart';
@@ -15,7 +16,6 @@ import '../../../theme/tokens/tokens.dart';
 
 const _hideKeys = ['list.isShowAlbumName', 'list.isShowInterval', 'theme.fontShadow'];
 
-const viewMap = {'nav_search': 0, 'nav_songlist': 1, 'nav_top': 2, 'nav_love': 3, 'nav_setting': 4};
 const indexMap = ['nav_search', 'nav_songlist', 'nav_top', 'nav_love', 'nav_setting'];
 
 /// 懒加载页面：首次切换到对应导航时才创建；在设置页修改主题、语言、专辑名/时长显示或字体阴影时，
@@ -86,13 +86,16 @@ class _LazyNavPageState extends State<LazyNavPage> with AutomaticKeepAliveClient
   }
 }
 
-List<Widget> buildNavPages() => [
-      LazyNavPage(key: const ValueKey('nav_search'), navId: 'nav_search', builder: () => const Search()),
-      LazyNavPage(key: const ValueKey('nav_songlist'), navId: 'nav_songlist', builder: () => const SongList()),
-      LazyNavPage(key: const ValueKey('nav_top'), navId: 'nav_top', builder: () => const Leaderboard()),
-      LazyNavPage(key: const ValueKey('nav_love'), navId: 'nav_love', builder: () => const Mylist()),
-      LazyNavPage(key: const ValueKey('nav_setting'), navId: 'nav_setting', builder: () => const Setting()),
-    ];
+Map<String, Widget> buildNavPages() => {
+      'nav_search': LazyNavPage(key: const ValueKey('nav_search'), navId: 'nav_search', builder: () => const Search()),
+      'nav_songlist': LazyNavPage(key: const ValueKey('nav_songlist'), navId: 'nav_songlist', builder: () => const SongList()),
+      'nav_top': LazyNavPage(key: const ValueKey('nav_top'), navId: 'nav_top', builder: () => const Leaderboard()),
+      'nav_love': LazyNavPage(key: const ValueKey('nav_love'), navId: 'nav_love', builder: () => const Mylist()),
+      'nav_setting': LazyNavPage(key: const ValueKey('nav_setting'), navId: 'nav_setting', builder: () => const Setting()),
+    };
+
+/// 当前可滑到的页面：没有平台源时只有收藏与设置。
+List<String> _visibleIds() => [for (final id in indexMap) if (navAvailable(id)) id];
 
 class Main extends StatefulWidget {
   const Main({super.key});
@@ -101,17 +104,36 @@ class Main extends StatefulWidget {
 }
 
 class _MainState extends State<Main> with SingleTickerProviderStateMixin {
-  late int _activeIndex = viewMap[commonState.navActiveId] ?? 0;
-  late final PageController _controller = PageController(initialPage: _activeIndex);
+  List<String> _ids = _visibleIds();
+  late int _activeIndex = _indexOf(commonState.navActiveId);
+  late PageController _controller = PageController(initialPage: _activeIndex);
   bool _scrollEnabled = settingState.setting['common.homePageScroll'] == true;
-  late final List<Widget> _pages = buildNavPages();
+  late final Map<String, Widget> _pages = buildNavPages();
+
+  int _indexOf(String id) {
+    final i = _ids.indexOf(id);
+    return i < 0 ? 0 : i;
+  }
+
+  /// 平台源装上或删光时页面数量变化，按当前页重建分页控制器。
+  void _handleAvailability() {
+    final ids = _visibleIds();
+    if (ids.length == _ids.length) return;
+    final old = _controller;
+    setState(() {
+      _ids = ids;
+      _activeIndex = _indexOf(commonState.navActiveId);
+      _controller = PageController(initialPage: _activeIndex);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
 
   /// 点导航胶囊切页时的淡入：页面仍是瞬时跳转（不经过中间页、不触发中间页懒加载），
   /// 只把新页面从 0 淡入，避免整屏硬切。手势滑动切页不走这里。
   late final AnimationController _fade = AnimationController(vsync: this, duration: MuseloMotion.fast, value: 1);
 
   void _handleUpdate(String id) {
-    final index = viewMap[id] ?? 0;
+    final index = _indexOf(id);
     if (_activeIndex == index) return;
     _activeIndex = index;
     if (_controller.hasClients) _controller.jumpToPage(index);
@@ -128,12 +150,14 @@ class _MainState extends State<Main> with SingleTickerProviderStateMixin {
     super.initState();
     stateEvent.on('navActiveIdUpdated', _handleUpdate);
     stateEvent.on('configUpdated', _handleConfigUpdate);
+    platformSourceInstalled.addListener(_handleAvailability);
   }
 
   @override
   void dispose() {
     stateEvent.off('navActiveIdUpdated', _handleUpdate);
     stateEvent.off('configUpdated', _handleConfigUpdate);
+    platformSourceInstalled.removeListener(_handleAvailability);
     _controller.dispose();
     _fade.dispose();
     super.dispose();
@@ -141,7 +165,7 @@ class _MainState extends State<Main> with SingleTickerProviderStateMixin {
 
   void _onPageSelected(int index) {
     _activeIndex = index;
-    if (_activeIndex != viewMap[commonState.navActiveId]) setNavActiveId(indexMap[index]);
+    if (_ids[index] != commonState.navActiveId) setNavActiveId(_ids[index]);
   }
 
   bool _onScrollNotification(ScrollNotification n) {
@@ -164,7 +188,7 @@ class _MainState extends State<Main> with SingleTickerProviderStateMixin {
           controller: _controller,
           physics: _scrollEnabled ? const PageScrollPhysics() : const NeverScrollableScrollPhysics(),
           onPageChanged: _onPageSelected,
-          children: _pages,
+          children: [for (final id in _ids) _pages[id]!],
         ),
       ),
     );

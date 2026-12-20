@@ -97,6 +97,9 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
       if (result.audioActiveName != null) {
         message = '$message\n${i18n.t('music_repo_add_audio_active', {'name': result.audioActiveName!})}';
       }
+      if (result.platformActiveName != null) {
+        message = '$message\n${i18n.t('music_repo_add_platform_active', {'name': result.platformActiveName!})}';
+      }
       toast(message, 'long');
       _controller.text = '';
       _popupKey.currentState?.setVisible(false);

@@ -1,10 +1,10 @@
+import '../../core/platform_availability.dart' show visibleNavMenus;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../components/common/modal_host.dart' show MuseloModalHostState;
-import '../../config/constant.dart';
 import '../../config/legacy_values.dart' show legacyTruthy;
 import '../../core/common.dart' show setNavActiveId;
 import '../../core/player/player.dart';
@@ -21,7 +21,7 @@ bool get _hasMusic => legacyTruthy(playerState.musicInfo['id']);
 
 /// 第 [i] 个侧边栏页面（⌘1…3 / Ctrl+1…3）。设置不占数字键，用 ⌘, / Ctrl+,。
 void _openNav(int i) {
-  final pages = navMenus.where((m) => m.id != 'nav_setting').toList();
+  final pages = visibleNavMenus.where((m) => m.id != 'nav_setting').toList();
   if (i < pages.length) setNavActiveId(pages[i].id);
 }
 
@@ -153,7 +153,7 @@ class DesktopShortcuts {
 /// macOS 菜单栏：应用菜单、播放控制、显示、窗口。快捷键都在这里登记，系统负责分发与显示。
 List<PlatformMenuItem> buildMacMenus(BuildContext context, {required bool sidebarCollapsed, required VoidCallback toggleSidebar}) {
   final t = context.t;
-  final pages = navMenus.where((m) => m.id != 'nav_setting').toList();
+  final pages = visibleNavMenus.where((m) => m.id != 'nav_setting').toList();
   return [
     PlatformMenu(label: 'Muselo', menus: [
       if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../config/global_data.dart' show muselo;
 import '../../utils/music_sdk/index.dart' as music;
 
 /// Muselo.OnlineSource
@@ -31,10 +32,19 @@ class LeaderboardStoreState extends ChangeNotifier {
   final ListDetailInfo listDetailInfo = ListDetailInfo();
 
   LeaderboardStoreState() {
-    for (final source in music.sources) {
-      if (music.musicSdk[source.id]?.leaderboard == null) continue;
-      sources.add(source.id);
-    }
+    _refreshSources();
+    muselo.platformRevision.addListener(() {
+      _refreshSources();
+      boards.clear();
+      notifyListeners();
+    });
+  }
+
+  /// 可用平台随平台源变化。
+  void _refreshSources() {
+    sources
+      ..clear()
+      ..addAll([for (final source in music.sources) if (music.musicSdk[source.id]?.leaderboard != null) source.id]);
   }
 
   void notify() => notifyListeners();

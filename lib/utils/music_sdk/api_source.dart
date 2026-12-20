@@ -21,14 +21,22 @@ final Map<String, dynamic> _apiList = {};
 /// 音乐源同时只运行一个脚本；音频源全部脚本同时运行，各自负责自己声明的平台。
 const audioApiSources = {'bi', 'ty'};
 
-/// 源种类：`music`（音乐源）与 `audio`（音频源）。
-const userApiKinds = ['music', 'audio'];
+/// 源种类：`music`（音乐源，提供播放地址）、`audio`（音频源，提供 Bilibili、听友FM 的播放地址）
+/// 与 `platform`（平台源，提供搜索、歌单、排行榜、评论、歌手、歌词、封面等平台接口）。
+const userApiKinds = ['music', 'audio', 'platform'];
 
-/// 平台 [source] 由哪类源负责。
+/// 同时运行全部脚本的种类（音乐源同时只运行一个）。
+const multiScriptKinds = ['audio', 'platform'];
+
+/// 播放地址由哪类源负责：平台 [source] 属于音频源还是音乐源。
 String userApiKindOfSource(String source) => audioApiSources.contains(source) ? 'audio' : 'music';
 
-/// 源脚本信息（脚本头 `@type audio`）所属种类；缺省为音乐源。
-String userApiKindOf(Map<dynamic, dynamic>? info) => info?['type']?.toString() == 'audio' ? 'audio' : 'music';
+/// 源脚本信息（脚本头 `@type audio` / `@type platform`）所属种类；缺省为音乐源。
+String userApiKindOf(Map<dynamic, dynamic>? info) => switch (info?['type']?.toString()) {
+      'audio' => 'audio',
+      'platform' => 'platform',
+      _ => 'music',
+    };
 
 
 /// 返回提供 getMusicUrl/getLyric/getPic 的 api 对象（UserApi 源为 muselo.apis[source]）

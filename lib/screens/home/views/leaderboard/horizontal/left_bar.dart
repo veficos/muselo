@@ -35,7 +35,7 @@ class LeftBarState extends State<LeftBar> {
 
   void setBound(String source, String listId) {
     _source = source;
-    _sourceKey.currentState?.setSourceList(leaderboardState.sources, source);
+    _sourceKey.currentState?.setSourceList([...leaderboardState.sources], source);
     getBoardsList(source).then((list) => _boardsKey.currentState?.setList(list, listId));
   }
 

@@ -1,3 +1,4 @@
+import '../../core/platform_availability.dart' show platformSourceInstalled, visibleNavMenus;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -57,7 +58,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
       ),
       child: NavActiveIdBuilder(
         builder: (context, activeId) => ListenableBuilder(
-          listenable: Listenable.merge([myListOpenedId, desktopLocalMusicOpen]),
+          listenable: Listenable.merge([myListOpenedId, desktopLocalMusicOpen, platformSourceInstalled]),
           builder: (context, _) {
             final openedListId = myListOpenedId.value;
             final localOpen = desktopLocalMusicOpen.value;
@@ -68,7 +69,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(collapsed ? 10 : 12, 4, collapsed ? 10 : 12, 16),
                   children: [
-                    for (final (i, m) in navMenus.where((m) => m.id != 'nav_setting').indexed)
+                    for (final (i, m) in visibleNavMenus.where((m) => m.id != 'nav_setting').indexed)
                       _SidebarRow(
                         icon: _navIcons[m.id]!,
                         label: context.t(m.id),

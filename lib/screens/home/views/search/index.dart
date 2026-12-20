@@ -1,3 +1,4 @@
+import '../../../../utils/music_sdk/index.dart' show waitPlatformSources;
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -39,24 +40,14 @@ class _SearchState extends State<Search> {
   @override
   void initState() {
     super.initState();
-    getSearchSetting().then((info) {
+    // 可搜索的平台来自平台源，先等脚本初始化完
+    waitPlatformSources().then((_) => getSearchSetting()).then((info) {
       if (!mounted) return;
       _source = legacyProperty(info, 'source');
       _searchType = legacyProperty(info, 'type');
-      switch (_searchType) {
-        case 'music':
-          _headerBarKey.currentState?.setSourceList(
-            searchMusicState.sources,
-            _source,
-          );
-          break;
-        case 'songlist':
-          _headerBarKey.currentState?.setSourceList(
-            searchSonglistState.sources,
-            _source,
-          );
-          break;
-      }
+      final sources = [...(_searchType == 'songlist' ? searchSonglistState.sources : searchMusicState.sources)];
+      if (!sources.contains(_source)) _source = 'all';
+      if (_searchType == 'music' || _searchType == 'songlist') _headerBarKey.currentState?.setSourceList(sources, _source);
       _headerBarKey.currentState?.restoreText(searchState.searchText);
       _listKey.currentState?.loadList(
         searchState.searchText,

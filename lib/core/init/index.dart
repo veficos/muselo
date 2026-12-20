@@ -17,10 +17,13 @@ import 'i18n.dart';
 import 'player/index.dart';
 import 'sync.dart';
 import 'theme.dart';
-import '../../navigation/navigation.dart' show currentStackId, pushMusicRepoGuideScreen;
+import '../../navigation/navigation.dart' show currentStackId, popToHomeScreen, pushMusicRepoGuideScreen;
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../local_folder_lists.dart' show scheduleLocalFolderAutoSync;
 import '../music_repo.dart' show initMusicRepos, scheduleMusicRepoAutoUpdate, shouldShowMusicRepoGuide;
 import 'user_api/index.dart';
+import '../platform_availability.dart';
+import '../../store/common/state.dart' show commonState;
 
 bool _isFirstPush = true;
 Future<void> _handlePushedHomeScreen() async {
@@ -57,6 +60,13 @@ Future<Future<void> Function()> init() async {
   bootLog('I18n inited.');
 
   await initUserApi(setting);
+  initPlatformAvailability();
+  platformSourceInstalled.addListener(() {
+    if (platformSourceInstalled.value) return;
+    // 最后一个平台源被删除：离开首页/排行榜/搜索；PC 上设置在浮窗里，顺带关掉主窗口里叠着的歌单详情等页面。
+    if (isDesktopPlatform) unawaited(popToHomeScreen());
+    if (!navAvailable(commonState.navActiveId)) setNavActiveId(fallbackNavId);
+  });
   await initMusicRepos();
   bootLog('User Api inited.');
 

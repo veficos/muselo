@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../config/global_data.dart' show muselo;
 import '../../../utils/music_sdk/index.dart' as music;
 
 /// Muselo.OnlineSource | 'all'
@@ -39,10 +40,20 @@ class SearchMusicStoreState extends ChangeNotifier {
   };
 
   SearchMusicStoreState() {
+    _refreshSources();
+    muselo.platformRevision.addListener(() {
+      _refreshSources();
+      notifyListeners();
+    });
+  }
+
+  /// 可用平台随平台源变化。
+  void _refreshSources() {
+    sources.clear();
     for (final source in music.sources) {
       if (music.musicSdk[source.id]?.musicSearch == null) continue;
       sources.add(source.id);
-      listInfos[source.id] = SearchMusicListInfo(
+      listInfos[source.id] ??= SearchMusicListInfo(
         page: 1,
         maxPage: 0,
         limit: 30,

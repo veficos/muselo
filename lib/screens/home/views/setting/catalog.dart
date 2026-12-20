@@ -67,6 +67,7 @@ final settingGroups = <SettingGroup>[
     const SettingEntry('list', CupertinoIcons.list_bullet, IosTileColor.orange, titleKey: 'setting_group_content'),
   ]),
   SettingGroup('setting_group_playback', [
+    const SettingEntry('platform_source', CupertinoIcons.square_grid_2x2_fill, IosTileColor.teal),
     const SettingEntry('source', CupertinoIcons.antenna_radiowaves_left_right, IosTileColor.green, summaryKey: 'common.apiSource'),
     const SettingEntry('audio_source', CupertinoIcons.headphones, IosTileColor.indigo),
     SettingEntry('player', CupertinoIcons.music_note_2, IosTileColor.pink, summaryKey: 'player.playQuality', summary: (c, v) => playQualityShortLabel(c, v?.toString())),
@@ -101,11 +102,12 @@ class SettingEntrySummaryBuilder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 音频源全部同时运行：摘要列出它们的名称
-    if (entry.id == 'audio_source') {
+    if (entry.id == 'audio_source' || entry.id == 'platform_source') {
+      final kind = entry.id == 'audio_source' ? 'audio' : 'platform';
       return UserApiListBuilder(
         builder: (context, list) => builder(context, [
           for (final a in list)
-            if (userApiKindOf(a) == 'audio') a['name']?.toString() ?? '',
+            if (userApiKindOf(a) == kind) a['name']?.toString() ?? '',
         ].join('、')),
       );
     }

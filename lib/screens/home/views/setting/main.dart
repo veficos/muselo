@@ -18,6 +18,7 @@ const SETTING_SCREENS = [
   'appearance',
   'basic',
   'list',
+  'platform_source',
   'source',
   'audio_source',
   'player',
@@ -38,6 +39,8 @@ Widget buildSettingScreen(SettingScreenIds id) {
       return const Appearance();
     case 'source':
       return const SourceSettings();
+    case 'platform_source':
+      return const SourceSettings(kind: 'platform');
     case 'audio_source':
       return const SourceSettings(kind: 'audio');
     case 'player':

@@ -1,3 +1,4 @@
+import '../../../core/platform_availability.dart' show platformSourceInstalled, visibleNavMenus;
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
@@ -543,7 +544,8 @@ class GlassNavCapsule extends StatelessWidget {
         radius: h / 2,
         child: SizedBox(
           height: h,
-          child: NavActiveIdBuilder(builder: (context, activeId) {
+          child: ValueListenableBuilder<bool>(valueListenable: platformSourceInstalled, builder: (context, _, _) => NavActiveIdBuilder(builder: (context, activeId) {
+            final navMenus = visibleNavMenus;
             final index = navMenus.indexWhere((m) => m.id == activeId);
             return Padding(
               padding: EdgeInsets.all(pad),
@@ -569,7 +571,7 @@ class GlassNavCapsule extends StatelessWidget {
                 ]);
               }),
             );
-          }),
+          })),
         ),
       );
   }

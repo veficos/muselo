@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../config/global_data.dart' show muselo;
 import '../../../utils/music_sdk/index.dart' as music;
 import '../../songlist/state.dart' show ListInfoItem;
 
@@ -46,10 +47,20 @@ class SearchSonglistStoreState extends ChangeNotifier {
   final Map<Source, dynamic> maxPages = {};
 
   SearchSonglistStoreState() {
+    _refreshSources();
+    muselo.platformRevision.addListener(() {
+      _refreshSources();
+      notifyListeners();
+    });
+  }
+
+  /// 可用平台随平台源变化。
+  void _refreshSources() {
+    sources.clear();
     for (final source in music.sources) {
       if (music.musicSdk[source.id]?.songList == null) continue;
       sources.add(source.id);
-      listInfos[source.id] = SearchListInfo(
+      listInfos[source.id] ??= SearchListInfo(
         page: 1,
         limit: 18,
         total: 0,

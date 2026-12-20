@@ -3,18 +3,12 @@ import '../legacy_undefined.dart';
 import '../legacy_string.dart' show legacyString, legacyJsonEqual;
 import '../native_modules/locale.dart' as native_locale;
 import 'base.dart';
-import 'bi/index.dart';
-import 'bi/utils.dart' show biMediaHeaders;
-import 'ty/index.dart';
-import 'kg/index.dart';
-import 'kw/index.dart';
-import 'mg/index.dart';
-import 'tx/index.dart';
+import 'platform.dart';
 import 'version_chars.dart';
-import 'wy/index.dart';
 import 'xm.dart';
 
 export 'base.dart';
+export 'platform.dart' show ScriptMusicSource, waitPlatformSources;
 
 class SourceInfo {
   final String id;
@@ -31,28 +25,27 @@ const sources = [
   SourceInfo('ty'),
 ];
 
+/// 各平台的接口全部由平台源脚本提供（见 platform.dart）；没有平台源时这些平台只能播放、不能浏览。
 final Map<String, MusicSource> musicSdk = {
-  'kw': kw,
-  'kg': kg,
-  'tx': tx,
-  'wy': wy,
-  'mg': mg,
-  'bi': bi,
-  'ty': ty,
+  for (final s in sources) s.id: ScriptMusicSource(s.id),
   'xm': xm,
 };
 
-/// 播放、下载该平台的音频时必须带的请求头（哔哩哔哩的 CDN 要求 Referer）；不需要时为 null。
-Map<String, String>? sourceMediaHeaders(dynamic source) => source == 'bi' ? biMediaHeaders : null;
+/// 有平台源提供至少一个平台时为 true（首页歌单、排行榜与在线搜索据此显示）。
+bool get hasPlatformSource => sources.any((s) => (musicSdk[s.id] as ScriptMusicSource).def != null);
 
-String? getMusicDetailPageUrl(String source, Map<String, dynamic> songInfo) =>
-    musicSdk[source]?.getMusicDetailPageUrl(songInfo);
+/// 哔哩哔哩的音频 CDN 要求带 Referer（没有时返回 403），播放与下载都要带上。
+const _biMediaHeaders = {
+  'Referer': 'https://www.bilibili.com/',
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+};
 
-Future<void> init() async {
-  await Future.wait([
-    for (final s in sources)
-      if (musicSdk[s.id] != null) musicSdk[s.id]!.init(),
-  ]);
+/// 播放、下载该平台的音频时必须带的请求头；不需要时为 null。
+Map<String, String>? sourceMediaHeaders(dynamic source) => source == 'bi' ? _biMediaHeaders : null;
+
+String? getMusicDetailPageUrl(String source, Map<String, dynamic> songInfo) {
+  final url = musicSdk[source]?.getMusicDetailPageUrl(songInfo);
+  return url == null || url.isEmpty ? null : url;
 }
 
 Future<List<Map<String, dynamic>>> searchMusic({

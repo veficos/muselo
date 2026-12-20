@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 const appVersionName = '1.0.0';
 
 /// 部分音源接口的签名请求头按上游客户端版本号计算（见 utils/request.dart）。
@@ -33,78 +35,56 @@ class GlobalData {
   /// Muselo.UserApi.UserApiSources: source -> api 对象（提供 getMusicUrl/getLyric/getPic）
   Map<String, dynamic> apis = {};
 
-  /// 音乐源初始化结果：[apiInitPromise] 完成值为是否成功，[apiInitPromiseResolve] 用于完成它
-  Future<dynamic> apiInitPromise = Future.value(false);
-  bool apiInitPromiseResolved = true;
-  void Function(dynamic success) apiInitPromiseResolve = (_) {};
+  /// 每类源的初始化门：`music` 为当前音乐源脚本，`audio` / `platform` 为该类全部脚本（成功或失败都算完成）。
+  /// [apiInitFuture] 完成值为是否成功；上一轮未完成时 [resetApiInit] 不换新门。
+  final Map<String, _InitGate> _gates = {'music': _InitGate(), 'audio': _InitGate(), 'platform': _InitGate()};
 
-  /// 全部音频源脚本（Bilibili、听友FM 等）都已初始化完（成功或失败），含义同上。
-  Future<dynamic> audioApiInitPromise = Future.value(false);
-  bool audioApiInitPromiseResolved = true;
-  void Function(dynamic success) audioApiInitPromiseResolve = (_) {};
+  bool apiInitResolved(String kind) => _gates[kind]!.resolved;
+  Future<dynamic> apiInitFuture(String kind) => _gates[kind]!.future;
+  void resolveApiInit(String kind, dynamic success) => _gates[kind]!.resolve(success);
 
-  /// 每类源当前脚本提供的 api 与音质；[apis] / [qualityList] 是两类合并后的结果。
+  /// 开始新一轮初始化：上一轮已完成时换一个未完成的 Future。
+  void resetApiInit(String kind) => _gates[kind]!.reset();
+
+  /// 每类源当前脚本提供的 api 与音质；[apis] / [qualityList] 是音乐源与音频源合并后的结果。
   final Map<String, Map<String, dynamic>> kindApis = {'music': {}, 'audio': {}};
   final Map<String, Map<String, dynamic>> kindQualityList = {'music': {}, 'audio': {}};
 
-  bool apiInitResolved(String kind) => kind == 'audio' ? audioApiInitPromiseResolved : apiInitPromiseResolved;
-  Future<dynamic> apiInitFuture(String kind) => kind == 'audio' ? audioApiInitPromise : apiInitPromise;
-  void resolveApiInit(String kind, dynamic success) {
-    if (kind == 'audio') {
-      if (!audioApiInitPromiseResolved) audioApiInitPromiseResolve(success);
-    } else {
-      if (!apiInitPromiseResolved) apiInitPromiseResolve(success);
-    }
+  /// 音频源、平台源每个脚本提供的 api 与音质：种类 → 脚本 id → 结果。同类脚本按 [scriptOrder] 合并，靠前的优先。
+  final Map<String, Map<String, ({Map<String, dynamic> apis, Map<String, dynamic> qualitys})>> scriptApis = {'audio': {}, 'platform': {}};
+  final Map<String, List<String>> scriptOrder = {'audio': [], 'platform': []};
+
+  /// 平台源合并后的结果：平台 id → 平台接口（见 music_sdk/platform.dart 的 PlatformDef）。
+  Map<String, dynamic> platformApis = {};
+
+  /// 平台源变化（脚本初始化完成、重新加载）时通知；首页、排行榜、搜索据此刷新可用平台。
+  final ValueNotifier<int> platformRevision = ValueNotifier(0);
+
+  void setScriptApis(String kind, String id, Map<String, dynamic> apis, Map<String, dynamic> qualitys) {
+    scriptApis[kind]![id] = (apis: apis, qualitys: qualitys);
+    _mergeScriptApis(kind);
   }
 
-  /// 开始新一轮初始化：上一轮已完成时换一个未完成的 Future。
-  void resetApiInit(String kind) {
-    if (!apiInitResolved(kind)) return;
-    final completer = Completer<dynamic>();
-    void resolve(dynamic result) {
-      if (kind == 'audio') {
-        audioApiInitPromiseResolved = true;
-      } else {
-        apiInitPromiseResolved = true;
-      }
-      if (!completer.isCompleted) completer.complete(result);
-    }
-
-    if (kind == 'audio') {
-      audioApiInitPromise = completer.future;
-      audioApiInitPromiseResolved = false;
-      audioApiInitPromiseResolve = resolve;
-    } else {
-      apiInitPromise = completer.future;
-      apiInitPromiseResolved = false;
-      apiInitPromiseResolve = resolve;
-    }
+  void clearScriptApis(String kind) {
+    scriptApis[kind]!.clear();
+    _mergeScriptApis(kind);
   }
 
-  /// 每个音频源脚本提供的 api 与音质；音频源同时运行多个脚本，按 [audioScriptOrder] 合并，靠前的优先。
-  final Map<String, ({Map<String, dynamic> apis, Map<String, dynamic> qualitys})> audioScriptApis = {};
-  List<String> audioScriptOrder = [];
-
-  void setAudioScriptApis(String id, Map<String, dynamic> scriptApis, Map<String, dynamic> qualitys) {
-    audioScriptApis[id] = (apis: scriptApis, qualitys: qualitys);
-    _mergeAudioApis();
-  }
-
-  void clearAudioScriptApis() {
-    audioScriptApis.clear();
-    _mergeAudioApis();
-  }
-
-  void _mergeAudioApis() {
+  void _mergeScriptApis(String kind) {
     final merged = <String, dynamic>{};
     final qualitys = <String, dynamic>{};
-    for (final id in audioScriptOrder.reversed) {
-      final r = audioScriptApis[id];
+    for (final id in scriptOrder[kind]!.reversed) {
+      final r = scriptApis[kind]![id];
       if (r == null) continue;
       merged.addAll(r.apis);
       qualitys.addAll(r.qualitys);
     }
-    setKindApis('audio', merged, qualitys);
+    if (kind == 'platform') {
+      platformApis = merged;
+      platformRevision.value++;
+    } else {
+      setKindApis(kind, merged, qualitys);
+    }
   }
 
   /// 设置一类源的 api 与音质并重新合并。
@@ -123,3 +103,24 @@ class GlobalData {
 }
 
 final muselo = GlobalData();
+
+class _InitGate {
+  Future<dynamic> future = Future.value(false);
+  bool resolved = true;
+  void Function(dynamic success) _resolve = (_) {};
+
+  void resolve(dynamic success) {
+    if (!resolved) _resolve(success);
+  }
+
+  void reset() {
+    if (!resolved) return;
+    final completer = Completer<dynamic>();
+    future = completer.future;
+    resolved = false;
+    _resolve = (result) {
+      resolved = true;
+      if (!completer.isCompleted) completer.complete(result);
+    };
+  }
+}

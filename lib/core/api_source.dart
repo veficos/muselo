@@ -55,18 +55,19 @@ dynamic resolveMusicApiSource(dynamic music) {
   return list.where((a) => userApiKindOf(a) == 'music').firstOrNull?['id']?.toString() ?? '';
 }
 
-/// 启动时初始化音乐源，并启动全部音频源脚本。
+/// 启动时初始化音乐源，并启动全部音频源与平台源脚本。
 void initApiSources(Map<String, dynamic> setting) {
   onAudioReclassified = setApiSource;
   setApiSource(resolveMusicApiSource(setting['common.apiSource']));
   reloadAudioSources();
+  reloadPlatformSources();
 }
 
-/// 源列表变化后（仓库更新、导入、删除源）校正音乐源并同步音频源；
+/// 源列表变化后（仓库更新、导入、删除源）校正音乐源并同步音频源与平台源；
 /// [reload] 中的源即使仍在使用也重新初始化。
 void reconcileApiSources({Iterable<String> reload = const []}) {
   final current = settingState.setting['common.apiSource'];
   final music = resolveMusicApiSource(current);
   if (!legacyPrimitiveEqual(current, music) || reload.contains(music)) setApiSource(music);
-  syncAudioSources(reload: reload);
+  syncScriptSources(reload: reload);
 }

@@ -2,7 +2,8 @@ import '../store/leaderboard/action.dart';
 import '../store/leaderboard/state.dart' hide ListDetailInfo;
 import '../store/leaderboard/state.dart' as st show ListDetailInfo;
 import '../utils/index.dart' show deduplicationList, toNewMusicInfo;
-import '../utils/music_sdk/index.dart' show musicSdk;
+import '../utils/data.dart' show getLeaderboardSetting;
+import '../utils/music_sdk/index.dart' show musicSdk, waitPlatformSources;
 
 export '../store/leaderboard/state.dart' show leaderboardState, Board, BoardItem;
 
@@ -45,6 +46,20 @@ int _int(dynamic v) {
 (String, String) _splitId(String id) {
   final arr = id.split('__');
   return (arr[0], arr.length > 1 ? arr[1] : '');
+}
+
+/// 打开排行榜页时用的平台与榜单：等平台源初始化完，保存的平台没有平台源提供时改用第一个可用平台的第一个榜单。
+/// 没有可用平台时返回 null。
+Future<({String source, String boardId})?> resolveLeaderboardSetting() async {
+  await waitPlatformSources();
+  final setting = await getLeaderboardSetting();
+  final sources = leaderboardState.sources;
+  if (sources.isEmpty) return null;
+  final saved = setting['source']?.toString() ?? '';
+  if (sources.contains(saved)) return (source: saved, boardId: setting['boardId']?.toString() ?? '');
+  final source = sources.first;
+  final boards = await getBoardsList(source);
+  return (source: source, boardId: boards.isEmpty ? '' : boards.first['id'].toString());
 }
 
 /// 获取排行榜列表 [{id, name, bangid}]

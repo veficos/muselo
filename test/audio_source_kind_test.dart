@@ -34,13 +34,26 @@ void main() {
   });
 
   test('audio scripts run together; earlier scripts win a shared platform', () {
-    muselo.audioScriptOrder = ['a1', 'a2'];
-    muselo.setAudioScriptApis('a2', {'bi': 'from-a2', 'ty': 'from-a2'}, {'bi': ['320k'], 'ty': ['128k']});
-    muselo.setAudioScriptApis('a1', {'ty': 'from-a1'}, {'ty': ['128k']});
+    muselo.scriptOrder['audio'] = ['a1', 'a2'];
+    muselo.setScriptApis('audio', 'a2', {'bi': 'from-a2', 'ty': 'from-a2'}, {'bi': ['320k'], 'ty': ['128k']});
+    muselo.setScriptApis('audio', 'a1', {'ty': 'from-a1'}, {'ty': ['128k']});
     expect(muselo.apis['ty'], 'from-a1');
     expect(muselo.apis['bi'], 'from-a2');
-    muselo.clearAudioScriptApis();
+    muselo.clearScriptApis('audio');
     expect(muselo.apis.containsKey('bi'), isFalse);
+  });
+
+  test('platform scripts merge separately and never become play-url apis', () {
+    final before = muselo.platformRevision.value;
+    muselo.scriptOrder['platform'] = ['p1', 'p2'];
+    muselo.setScriptApis('platform', 'p2', {'kw': 'kw-from-p2', 'tx': 'tx-from-p2'}, const {});
+    muselo.setScriptApis('platform', 'p1', {'kw': 'kw-from-p1'}, const {});
+    expect(muselo.platformApis['kw'], 'kw-from-p1');
+    expect(muselo.platformApis['tx'], 'tx-from-p2');
+    expect(muselo.apis.containsKey('kw'), isFalse);
+    expect(muselo.platformRevision.value, greaterThan(before));
+    muselo.clearScriptApis('platform');
+    expect(muselo.platformApis, isEmpty);
   });
 
   group('resolveMusicApiSource', () {

@@ -5,6 +5,7 @@ import '../../../../../lang/i18n.dart';
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 
 import '../../../../../utils/data.dart';
+import '../../../../../core/leaderboard.dart' show resolveLeaderboardSetting;
 import '../music_list.dart';
 import 'left_bar.dart';
 
@@ -26,10 +27,9 @@ class _LeaderboardHorizontalState extends State<LeaderboardHorizontal> {
   @override
   void initState() {
     super.initState();
-    getLeaderboardSetting().then((s) {
-      if (!mounted) return;
-      final source = s['source']?.toString() ?? 'kw';
-      final boardId = s['boardId']?.toString() ?? '';
+    resolveLeaderboardSetting().then((s) {
+      if (!mounted || s == null) return;
+      final (:source, :boardId) = s;
       _leftBarKey.currentState?.setBound(source, boardId);
       _musicListKey.currentState?.loadList(source, boardId);
     });

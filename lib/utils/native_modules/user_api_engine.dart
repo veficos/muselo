@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show RawZLibFilter, ZLibCodec, GZipCodec;
 import 'dart:isolate';
 import 'dart:math' show Random;
 import 'dart:typed_data';
@@ -561,6 +562,23 @@ class _QuickJS {
         return '';
       }
     });
+    _setGlobal('__muselo_native_call__utils_inflate', ([a0, a1, a2, a3]) {
+      try {
+        return base64.encode(scriptInflate(b64Decode(a0 as String), a1 is String ? a1 : 'zlib'));
+      } catch (_) {
+        return '';
+      }
+    });
+    _setGlobal('__muselo_native_call__utils_deflate', ([a0, a1, a2, a3]) {
+      try {
+        final data = b64Decode(a0 as String);
+        final mode = a1 is String ? a1 : 'zlib';
+        final out = mode == 'gzip' ? GZipCodec().encode(data) : ZLibCodec(raw: mode == 'raw').encode(data);
+        return base64.encode(out);
+      } catch (_) {
+        return '';
+      }
+    });
     _setGlobal('__muselo_native_call__set_timeout', ([a0, a1, a2, a3]) {
       final id = a0;
       final delay = a1 as int;
@@ -690,4 +708,21 @@ class _QuickJS {
     _runtime?.dispose();
     _runtime = null;
   }
+}
+
+
+/// 自定义源脚本的解压：[mode] 为 `zlib`、`raw` 或 `gzip`。与 pako 的 `finishFlush: Z_SYNC_FLUSH` 一致，
+/// 容忍尾部不完整的压缩流（部分平台的歌词数据就是这样）。
+List<int> scriptInflate(List<int> data, String mode) {
+  final filter = RawZLibFilter.inflateFilter(windowBits: mode == 'gzip' ? 31 : 15, raw: mode == 'raw', gzip: mode == 'gzip');
+  filter.process(data, 0, data.length);
+  final out = BytesBuilder(copy: false);
+  while (true) {
+    final chunk = filter.processed(flush: true, end: false);
+    if (chunk == null || chunk.isEmpty) break;
+    out.add(chunk);
+  }
+  final result = out.takeBytes();
+  if (result.isEmpty && data.isNotEmpty) throw const FormatException('inflate failed');
+  return result;
 }

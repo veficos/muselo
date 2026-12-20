@@ -43,21 +43,49 @@ class _ContentState extends State<Content> {
     setState(() => _headerHeight = size.height);
   }
 
+  /// 已读出保存的歌单设置；[_loadedSource] 为已加载列表的平台（平台源还没初始化完时为 null）。
+  Map<String, dynamic>? _setting;
+  String? _loadedSource;
+
   @override
   void initState() {
     super.initState();
+    songlistState.addListener(_syncSources);
     getSongListSetting().then((info) {
       if (!mounted) return;
+      _setting = info;
       _source = info['source']?.toString() ?? 'kw';
       _sortId = info['sortId']?.toString() ?? '';
       _tagId = info['tagId']?.toString() ?? '';
-      // 平台的排序改过（例如听友FM 由榜单改为有声小说 / 评书）时，保存的排序已失效，改用第一个
-      final sorts = songlistState.sortList[_source] ?? const <Map<String, dynamic>>[];
-      if (sorts.isNotEmpty && !sorts.any((s) => s['id'].toString() == _sortId)) _sortId = sorts.first['id'].toString();
-      songlistActiveSortId.value = _sortId;
-      _headerBarKey.currentState?.setSource(_source, _sortId, info['tagName']?.toString() ?? '', _tagId);
-      _listKey.currentState?.loadList(_source, _sortId, _tagId);
+      _syncSources();
     });
+  }
+
+  @override
+  void dispose() {
+    songlistState.removeListener(_syncSources);
+    super.dispose();
+  }
+
+  /// 可用平台来自平台源：启动时脚本初始化完才有；保存的平台没有平台源提供时改用第一个可用的。
+  void _syncSources() {
+    final info = _setting;
+    final sources = songlistState.sources;
+    if (info == null || sources.isEmpty || !mounted) return;
+    if (_loadedSource != null && sources.contains(_loadedSource)) return;
+    var tagName = info['tagName']?.toString() ?? '';
+    if (!sources.contains(_source)) {
+      _source = sources.first;
+      _tagId = '';
+      tagName = '';
+    }
+    // 平台的排序改过（例如听友FM 由榜单改为有声小说 / 评书）时，保存的排序已失效，改用第一个
+    final sorts = songlistState.sortList[_source] ?? const <Map<String, dynamic>>[];
+    if (sorts.isNotEmpty && !sorts.any((s) => s['id'].toString() == _sortId)) _sortId = sorts.first['id'].toString();
+    songlistActiveSortId.value = _sortId;
+    _loadedSource = _source;
+    _headerBarKey.currentState?.setSource(_source, _sortId, tagName, _tagId);
+    _listKey.currentState?.loadList(_source, _sortId, _tagId);
   }
 
   void _handleSortChange(String id) {
@@ -86,6 +114,7 @@ class _ContentState extends State<Content> {
 
   void _handleSourceChange(String source) {
     _source = source;
+    _loadedSource = source;
     _tagId = '';
     _sortId = songlistState.sortList[source]!.first['id'].toString();
     songlistActiveSortId.value = _sortId;

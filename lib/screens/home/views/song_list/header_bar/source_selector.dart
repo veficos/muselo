@@ -12,7 +12,30 @@ class SonglistSourceSelector extends StatefulWidget {
 
 class SonglistSourceSelectorState extends State<SonglistSourceSelector> {
   final _key = GlobalKey<common.SourceSelectorState>();
-  void setSource(String source) => _key.currentState?.setSourceList(songlistState.sources, source);
+  String? _source;
+
+  void setSource(String source) {
+    _source = source;
+    _apply();
+  }
+
+  /// 可选平台随平台源变化。
+  void _apply() {
+    if (_source != null) _key.currentState?.setSourceList([...songlistState.sources], _source);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    songlistState.addListener(_apply);
+  }
+
+  @override
+  void dispose() {
+    songlistState.removeListener(_apply);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => common.SourceSelector(key: _key, onSourceChange: widget.onSourceChange, title: true);
 }

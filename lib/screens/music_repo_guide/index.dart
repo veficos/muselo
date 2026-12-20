@@ -1,4 +1,3 @@
-import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
@@ -12,6 +11,7 @@ import '../../components/ios/ios_theme.dart';
 import '../../components/page_content.dart';
 import '../../config/legacy_values.dart' show legacyTruthy;
 import '../../core/music_repo.dart';
+import '../../core/user_api.dart' show syncScriptSources;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../store/setting/state.dart' show settingState;
@@ -70,11 +70,11 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   }
 
   /// 进入挑选：列出仓库导入的音乐源；当前正在使用且已初始化成功的源直接标为选中。
-  /// 音频源（Bilibili、听友FM 等）不用挑选，在后台自动初始化一个可用的。
+  /// 音频源与平台源不用挑选，全部在后台运行（还没运行的这里启动）。
   void _openChoose(Iterable<Map<String, dynamic>> sources) {
     final active = settingState.setting['common.apiSource']?.toString();
     final all = sources.toList();
-    unawaited(autoActivateAudioSources([for (final a in all) a['id'] as String]));
+    syncScriptSources();
     final list = [for (final a in all) if (userApiKindOf(a) == 'music') a];
     final ready = active != null && list.any((a) => a['id'] == active) && legacyTruthy(user_api.state.status.status);
     setState(() {

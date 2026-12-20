@@ -13,15 +13,17 @@ class UserApiStatusBuilder extends StatelessWidget {
       EventValueBuilder<UserApiStatus>(event: event, eventName: 'status_changed', getValue: () => state.status.copy(), builder: builder);
 }
 
-/// 全部音频源脚本的初始化状态：脚本 id → 状态。
-class UserApiAudioStatusBuilder extends StatelessWidget {
+/// [kind]（`audio` 或 `platform`）类全部脚本的初始化状态：脚本 id → 状态。
+class UserApiScriptStatusBuilder extends StatelessWidget {
+  final String kind;
   final Widget Function(BuildContext context, Map<String, UserApiStatus> statuses) builder;
-  const UserApiAudioStatusBuilder({super.key, required this.builder});
+  const UserApiScriptStatusBuilder({super.key, required this.kind, required this.builder});
   @override
   Widget build(BuildContext context) => EventValueBuilder<Map<String, UserApiStatus>>(
+      key: ValueKey(kind),
       event: event,
-      eventName: userApiStatusEventName('audio'),
-      getValue: () => {for (final e in state.audioStatuses.entries) e.key: e.value.copy()},
+      eventName: userApiStatusEventName(kind),
+      getValue: () => {for (final e in (state.scriptStatuses[kind] ?? const <String, UserApiStatus>{}).entries) e.key: e.value.copy()},
       builder: builder);
 }
 

@@ -26,8 +26,8 @@ const _maxScriptLength = 9000000;
 enum _Mode { link, file }
 
 
-/// 从音频源页面打开时文案换成音频源。
-bool get _audio => userApiImportKind == 'audio';
+/// 从音频源、平台源页面打开时文案换成对应种类（`_audio` / `_platform` 后缀的键）。
+String _kindKey(String key) => userApiImportKind == 'music' ? key : '${key}_$userApiImportKind';
 
 class UserApiImport extends StatefulWidget {
   final String componentId;
@@ -142,7 +142,7 @@ class _UserApiImportState extends State<UserApiImport> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           IosNavBar(
-            title: context.t(_audio ? 'user_api_import_title_audio' : 'user_api_import_title'),
+            title: context.t(_kindKey('user_api_import_title')),
             onBack: _pop,
             busy: _importing && _mode == _Mode.link,
             trailing: _navAction(context),
@@ -284,11 +284,11 @@ class _Hero extends StatelessWidget {
             color: theme.tokens.accentSolid,
             shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(MuseloRadius.scaled(icon * 0.24))),
           ),
-          child: Icon(_audio ? CupertinoIcons.headphones : CupertinoIcons.antenna_radiowaves_left_right, size: icon * 0.52, color: theme.tokens.onAccent),
+          child: Icon(switch (userApiImportKind) { 'audio' => CupertinoIcons.headphones, 'platform' => CupertinoIcons.square_grid_2x2_fill, _ => CupertinoIcons.antenna_radiowaves_left_right }, size: icon * 0.52, color: theme.tokens.onAccent),
         ),
         SizedBox(height: MuseloSpace.md),
         MuseloText(
-          context.t(_audio ? 'user_api_import_hero_title_audio' : 'user_api_import_hero_title'),
+          context.t(_kindKey('user_api_import_hero_title')),
           size: IosType.ptTitle2,
           fontWeight: MuseloType.bold,
           color: IosColors.label(theme),
@@ -296,7 +296,7 @@ class _Hero extends StatelessWidget {
         ),
         SizedBox(height: MuseloSpace.xs),
         MuseloText(
-          context.t(_audio ? 'user_api_import_intro_audio' : 'user_api_import_intro'),
+          context.t(_kindKey('user_api_import_intro')),
           size: IosType.ptFootnote,
           color: IosColors.secondaryLabel(theme),
           textAlign: TextAlign.center,

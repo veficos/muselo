@@ -5,7 +5,7 @@ import '../store/user_api/index.dart';
 import '../store/user_api/action.dart' as action;
 import '../utils/data.dart' as data;
 import '../utils/log.dart' as logger;
-import '../utils/music_sdk/api_source.dart' show userApiKindOf;
+import '../utils/music_sdk/api_source.dart' show multiScriptKinds, userApiKindOf;
 import '../utils/native_modules/user_api.dart' as native;
 import 'init/user_api/index.dart' show wireUserApiChannel;
 
@@ -25,60 +25,91 @@ void destroyUserApi() {
   muselo.setKindApis('music', {}, {});
 }
 
-final _audioChannels = <String, native.UserApiChannel>{};
-final _audioUnwire = <String, void Function()>{};
-final _audioPending = <String>{};
-var _audioGeneration = 0;
+/// 同时运行全部脚本的一类源（音频源、平台源）：每个脚本一个通道，各自负责自己声明的平台；
+/// 两个脚本声明同一平台时源列表里靠前的优先。
+class ScriptGroup {
+  final String kind;
+  ScriptGroup(this.kind);
 
-/// 正在运行的音频源脚本 id（按源列表顺序）。
-List<String> get runningAudioSourceIds => [..._audioChannels.keys];
+  final _channels = <String, native.UserApiChannel>{};
+  final _unwire = <String, void Function()>{};
+  final _pending = <String>{};
+  var _generation = 0;
 
-/// 当前源列表里的音频源脚本。
-List<Map<String, dynamic>> get audioSourceList => [for (final a in state.list) if (userApiKindOf(a) == 'audio') a];
+  /// 正在运行的脚本 id（按源列表顺序）。
+  List<String> get runningIds => [..._channels.keys];
 
-/// 重新加载全部音频源脚本：每个脚本一个通道，同时运行，各自负责自己声明的平台
-/// （例如 Bilibili 脚本负责 bi、听友FM 脚本负责 ty）；两个脚本声明同一平台时列表里靠前的优先。
-/// 返回时脚本已开始加载；全部初始化完（成功或失败）时 [Muselo.audioApiInitPromise] 完成。
-Future<void> reloadAudioSources() async {
-  final generation = ++_audioGeneration;
-  for (final id in [..._audioChannels.keys]) {
-    _audioUnwire.remove(id)?.call();
-    _audioChannels.remove(id)!.destroy();
-  }
-  _audioPending.clear();
-  muselo.clearAudioScriptApis();
-  action.clearAudioStatuses();
-  muselo.resetApiInit('audio');
+  /// 当前源列表里这一类的脚本。
+  List<Map<String, dynamic>> get list => [for (final a in state.list) if (userApiKindOf(a) == kind) a];
 
-  final list = audioSourceList;
-  muselo.audioScriptOrder = [for (final a in list) a['id'] as String];
-  if (list.isEmpty) {
-    muselo.resolveApiInit('audio', true);
-    return;
-  }
-  _audioPending.addAll(muselo.audioScriptOrder);
-  for (final info in list) {
-    final id = info['id'] as String;
-    setUserApiStatus(false, 'initing', 'audio', id);
-    final channel = native.UserApiChannel();
-    _audioChannels[id] = channel;
-    _audioUnwire[id] = wireUserApiChannel(channel, 'audio', scriptId: id);
-    try {
-      final script = await data.getUserApiScript(id);
-      if (generation != _audioGeneration) return;
-      channel.loadScript({...info, 'script': script});
-    } catch (e) {
-      setUserApiStatus(false, e.toString(), 'audio', id);
-      audioScriptSettled(id);
+  /// 重新加载这一类的全部脚本。返回时脚本已开始加载；全部初始化完（成功或失败）时
+  /// `muselo.apiInitFuture(kind)` 完成。
+  Future<void> reload() async {
+    final generation = ++_generation;
+    for (final id in [..._channels.keys]) {
+      _unwire.remove(id)?.call();
+      _channels.remove(id)!.destroy();
+    }
+    _pending.clear();
+    muselo.clearScriptApis(kind);
+    action.clearScriptStatuses(kind);
+    muselo.resetApiInit(kind);
+
+    final scripts = list;
+    muselo.scriptOrder[kind] = [for (final a in scripts) a['id'] as String];
+    if (scripts.isEmpty) {
+      muselo.resolveApiInit(kind, true);
+      return;
+    }
+    _pending.addAll(muselo.scriptOrder[kind]!);
+    for (final info in scripts) {
+      final id = info['id'] as String;
+      setUserApiStatus(false, 'initing', kind, id);
+      final channel = native.UserApiChannel();
+      _channels[id] = channel;
+      _unwire[id] = wireUserApiChannel(channel, kind, scriptId: id);
+      try {
+        final script = await data.getUserApiScript(id);
+        if (generation != _generation) return;
+        channel.loadScript({...info, 'script': script});
+      } catch (e) {
+        setUserApiStatus(false, e.toString(), kind, id);
+        settled(id);
+      }
     }
   }
+
+  /// 脚本 [id] 初始化完（成功或失败）；全部完成时放行等待这类源的请求。
+  void settled(String id) {
+    if (!_pending.remove(id)) return;
+    if (_pending.isEmpty) muselo.resolveApiInit(kind, true);
+  }
+
+  /// 源列表与正在运行的脚本不一致（导入、删除、仓库更新），或 [reload] 中有正在运行的脚本被更新时，重新加载。
+  void sync({Iterable<String> reload = const []}) {
+    final wanted = [for (final a in list) a['id'] as String];
+    final running = runningIds;
+    final changed = wanted.length != running.length || [for (var i = 0; i < wanted.length; i++) if (wanted[i] != running[i]) i].isNotEmpty;
+    if (changed || reload.any(running.contains)) this.reload();
+  }
 }
 
-/// 音频源脚本 [id] 初始化完（成功或失败）；全部完成时放行等待音频源的取链。
-void audioScriptSettled(String id) {
-  if (!_audioPending.remove(id)) return;
-  if (_audioPending.isEmpty) muselo.resolveApiInit('audio', true);
-}
+final scriptGroups = {for (final kind in multiScriptKinds) kind: ScriptGroup(kind)};
+
+/// 当前源列表里的音频源脚本。
+List<Map<String, dynamic>> get audioSourceList => scriptGroups['audio']!.list;
+
+/// 当前源列表里的平台源脚本。
+List<Map<String, dynamic>> get platformSourceList => scriptGroups['platform']!.list;
+
+/// 重新加载全部音频源脚本（Bilibili 脚本负责 bi、听友FM 脚本负责 ty）。
+Future<void> reloadAudioSources() => scriptGroups['audio']!.reload();
+
+/// 重新加载全部平台源脚本。
+Future<void> reloadPlatformSources() => scriptGroups['platform']!.reload();
+
+/// [kind] 类脚本 [id] 初始化完（成功或失败）。
+void scriptSettled(String kind, String id) => scriptGroups[kind]?.settled(id);
 
 /// 没有声明 `@type audio` 的旧脚本被选成音乐源、初始化后只声明了音频源平台（Bilibili、听友FM）：
 /// 改为音频源，音乐源换成第一个音乐源脚本，并重新加载音频源。
@@ -94,12 +125,11 @@ Future<void> reclassifyAsAudioSource(String id) async {
 void Function(String musicId)? _onReclassified;
 set onAudioReclassified(void Function(String musicId) fn) => _onReclassified = fn;
 
-/// 源列表与正在运行的音频源不一致（导入、删除、仓库更新），或 [reload] 中有正在运行的脚本被更新时，重新加载音频源。
-void syncAudioSources({Iterable<String> reload = const []}) {
-  final wanted = [for (final a in audioSourceList) a['id'] as String];
-  final running = runningAudioSourceIds;
-  final changed = wanted.length != running.length || [for (var i = 0; i < wanted.length; i++) if (wanted[i] != running[i]) i].isNotEmpty;
-  if (changed || reload.any(running.contains)) reloadAudioSources();
+/// 源列表与正在运行的音频源、平台源不一致时重新加载；[reload] 中正在运行的脚本即使仍在使用也重新加载。
+void syncScriptSources({Iterable<String> reload = const []}) {
+  for (final group in scriptGroups.values) {
+    group.sync(reload: reload);
+  }
 }
 
 void setUserApiStatus(dynamic status, dynamic message, [String kind = 'music', String? id]) {

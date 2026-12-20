@@ -1,3 +1,4 @@
+import '../../core/platform_availability.dart' show platformSourceInstalled;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -51,7 +52,12 @@ class DesktopTitleBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            Center(child: SizedBox(width: searchWidth, child: const _TopSearchField())),
+            // 在线搜索由平台源提供：没有平台源时不显示搜索框
+            ValueListenableBuilder<bool>(
+              valueListenable: platformSourceInstalled,
+              builder: (context, available, _) =>
+                  available ? Center(child: SizedBox(width: searchWidth, child: const _TopSearchField())) : const SizedBox.shrink(),
+            ),
             const Spacer(),
             Center(
               child: ValueListenableBuilder<bool>(

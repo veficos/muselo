@@ -17,7 +17,7 @@ import '../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../utils/request.dart';
 import '../utils/tools.dart' show toast;
 import 'api_source.dart';
-import 'user_api.dart' show reloadAudioSources, removeUserApi, setUserApiList;
+import 'user_api.dart' show removeUserApi, scriptGroups, setUserApiList;
 
 /// 音乐仓库：订阅一个公开 Git 仓库，导入其中每个顶层目录下的 `latest.js` 音乐源。
 ///
@@ -374,30 +374,32 @@ class MusicRepoAddResult {
   final String? activeName;
   final bool hadWorkingSource;
 
-  /// 同时初始化成功的音频源名称（仓库里有音频源脚本且之前没有可用音频源时）。
+  /// 仓库里初始化成功的音频源、平台源名称（以、连接；没有时为 null）。
   final String? audioActiveName;
-  const MusicRepoAddResult(this.sync, this.activeName, this.hadWorkingSource, [this.audioActiveName]);
+  final String? platformActiveName;
+  const MusicRepoAddResult(this.sync, this.activeName, this.hadWorkingSource, [this.audioActiveName, this.platformActiveName]);
 }
 
 String? _nameOf(String? id) =>
     id == null ? null : user_api.state.list.where((a) => a['id'] == id).firstOrNull?['name']?.toString();
 
-/// [ids] 里有音频源脚本时重新加载全部音频源并等它们初始化完；返回 [ids] 中初始化成功的音频源名称。
-Future<String?> autoActivateAudioSources(Iterable<String> ids) async {
-  final audio = userApiIdsOfKind(ids, 'audio');
-  if (audio.isEmpty) return null;
-  await reloadAudioSources();
-  await muselo.audioApiInitPromise.timeout(_initTimeout, onTimeout: () => false);
+/// [ids] 里有 [kind]（`audio` 或 `platform`）类脚本时重新加载这一类全部脚本并等它们初始化完；
+/// 返回 [ids] 中初始化成功的脚本名称。
+Future<String?> autoActivateScriptSources(Iterable<String> ids, String kind) async {
+  final scripts = userApiIdsOfKind(ids, kind);
+  if (scripts.isEmpty) return null;
+  await scriptGroups[kind]!.reload();
+  await muselo.apiInitFuture(kind).timeout(_initTimeout, onTimeout: () => false);
   final names = [
-    for (final id in audio)
-      if (legacyTruthy(user_api.state.statusOf('audio', id).status)) ?_nameOf(id),
+    for (final id in scripts)
+      if (legacyTruthy(user_api.state.statusOf(kind, id).status)) ?_nameOf(id),
   ];
   return names.isEmpty ? null : names.join('、');
 }
 
-/// 添加仓库：下载、导入全部 latest.js，按脚本种类分到音乐源与音频源，
-/// 然后各自动初始化出一个可用的源（两类源各用一个脚本通道，可同时运行）。
-/// [autoActivate] 为 false 时只初始化音频源，音乐源由调用方（首次启动引导）让用户自己挑选。
+/// 添加仓库：下载、导入全部 latest.js，按脚本种类分到音乐源、音频源与平台源；
+/// 音频源与平台源全部启动，音乐源自动挑出一个可用的。
+/// [autoActivate] 为 false 时不挑音乐源，由调用方（首次启动引导）让用户自己挑选。
 Future<MusicRepoAddResult> addMusicRepo(
   String url, {
   void Function(MusicRepoProgress p)? onProgress,
@@ -438,13 +440,14 @@ Future<MusicRepoAddResult> addMusicRepo(
   await _saveRepos([...musicRepoList.value, repo]);
 
   final hadWorking = activeUserApiWorks();
-  final audio = autoActivateAudioSources(sync.added);
-  if (!autoActivate) return MusicRepoAddResult(sync, null, hadWorking, await audio);
+  final audio = autoActivateScriptSources(sync.added, 'audio');
+  final platform = autoActivateScriptSources(sync.added, 'platform');
+  if (!autoActivate) return MusicRepoAddResult(sync, null, hadWorking, await audio, await platform);
   final activeId = await _autoActivate(
     userApiIdsOfKind(sync.added, 'music'),
     onTry: (name) => onProgress?.call(MusicRepoProgress(MusicRepoStage.init, name: name)),
   );
-  return MusicRepoAddResult(sync, _nameOf(activeId), hadWorking, await audio);
+  return MusicRepoAddResult(sync, _nameOf(activeId), hadWorking, await audio, await platform);
 }
 
 /// 检查并应用仓库更新；已是最新返回 null。当前使用的源脚本被更新时会重新初始化。

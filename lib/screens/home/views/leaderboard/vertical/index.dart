@@ -120,10 +120,9 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
   @override
   void initState() {
     super.initState();
-    getLeaderboardSetting().then((setting) {
-      if (!mounted) return;
-      final source = setting['source']?.toString() ?? 'kw';
-      final boardId = setting['boardId']?.toString() ?? '';
+    resolveLeaderboardSetting().then((setting) {
+      if (!mounted || setting == null) return;
+      final (:source, :boardId) = setting;
       _source = source;
       _boardId = boardId;
       getBoardsList(source).then((list) {

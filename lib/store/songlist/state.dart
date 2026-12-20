@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../config/global_data.dart' show muselo;
 import '../../utils/music_sdk/index.dart' as music;
 
 /// Muselo.OnlineSource
@@ -72,6 +73,18 @@ class SonglistStoreState extends ChangeNotifier {
   final ListDetailInfo listDetailInfo = ListDetailInfo();
 
   SonglistStoreState() {
+    _refreshSources();
+    muselo.platformRevision.addListener(() {
+      _refreshSources();
+      tags.clear();
+      notifyListeners();
+    });
+  }
+
+  /// 可用平台及其排序随平台源变化。
+  void _refreshSources() {
+    sources.clear();
+    sortList.clear();
     for (final source in music.sources) {
       final songList = music.musicSdk[source.id]?.songList;
       if (songList == null) continue;
