@@ -28,8 +28,49 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     DesktopLyricController.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
+    AccessibilityPrefs.shared.attach(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+  }
+}
+
+// MARK: - 无障碍偏好
+
+/// 「降低透明度」（系统设置 › 辅助功能 › 显示）：Flutter 的 MediaQuery 不暴露这个开关，由这里上报给
+/// Dart（lib/utils/native_modules/accessibility_prefs.dart），玻璃材质据此退回不透明面板。
+/// 通道 com.muselo.app/accessibility，与 iOS 插件同一协议：Dart 调 getReduceTransparency → Bool；
+/// 系统辅助显示选项变化时原生调 reduceTransparencyChanged(Bool)。
+final class AccessibilityPrefs: NSObject {
+  static let shared = AccessibilityPrefs()
+
+  private var channel: FlutterMethodChannel?
+
+  private var reduceTransparency: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
+
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "com.muselo.app/accessibility", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "getReduceTransparency":
+        result(self?.reduceTransparency ?? false)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+    // 这个通知按文档发在 NSWorkspace 自己的通知中心上；部分系统版本也会发到默认中心，
+    // 两边都听（上报的是当前值，重复触发无副作用）。
+    for center in [NSWorkspace.shared.notificationCenter, NotificationCenter.default] {
+      center.addObserver(
+        self, selector: #selector(displayOptionsChanged),
+        name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+  }
+
+  @objc private func displayOptionsChanged() {
+    DispatchQueue.main.async {
+      self.channel?.invokeMethod("reduceTransparencyChanged", arguments: self.reduceTransparency)
+    }
   }
 }
 

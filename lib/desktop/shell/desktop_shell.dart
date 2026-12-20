@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../components/page_content.dart';
 import '../../core/local_music.dart' show LocalMusicLibrary;
 import '../../theme/tokens/tokens.dart';
+import '../song_row.dart' show desktopSongSelection;
 import 'content_frame.dart';
 import 'controls.dart';
 import 'desktop_navigation.dart';
@@ -180,9 +181,14 @@ class _DesktopShellState extends State<DesktopShell> {
       child: shell,
     );
     if (isMacDesktop) {
-      shell = PlatformMenuBar(
-        menus: buildMacMenus(context, sidebarCollapsed: _collapsed, toggleSidebar: _toggleSidebar),
+      // 「歌曲」菜单随列表里的选中行启用 / 禁用：选中变化时只重建菜单栏，窗口内容（child）不重建。
+      shell = ListenableBuilder(
+        listenable: desktopSongSelection,
         child: shell,
+        builder: (context, child) => PlatformMenuBar(
+          menus: buildMacMenus(context, sidebarCollapsed: _collapsed, toggleSidebar: _toggleSidebar),
+          child: child!,
+        ),
       );
     }
     return shell;

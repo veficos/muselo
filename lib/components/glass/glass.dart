@@ -1,13 +1,15 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
 import '../../theme/theme.dart';
+import '../../utils/native_modules/accessibility_prefs.dart' show reduceTransparency;
 import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart';
+import '../common/button.dart' show ButtonHitBox;
 import '../common/icon.dart';
 import '../common/text.dart';
+import '../ios/ios_theme.dart' show IosHaptics;
 
 class MuseloGlass {
   MuseloGlass._();
@@ -36,11 +38,14 @@ class MuseloGlass {
   static Color pressHighlight(MuseloTheme theme) => theme.tokens.pressHighlight;
 
   /// 当前上下文应使用的玻璃样式：系统开启「增强对比度」（iOS Increase Contrast，
-  /// Flutter 经 [MediaQueryData.highContrast] 暴露）时退回不透明面板，
-  /// 让玻璃不再透出背景，保证前景可读。其余情况沿用主题玻璃样式。
-  /// 注：Flutter 的 MediaQuery 未单独暴露「降低透明度」，此处以增强对比度为准。
+  /// Flutter 经 [MediaQueryData.highContrast] 暴露）或「降低透明度」（Flutter 不暴露，
+  /// 由原生上报到 [reduceTransparency]）时退回不透明面板，让玻璃不再透出背景，
+  /// 保证前景可读。其余情况沿用主题玻璃样式。
+  ///
+  /// [reduceTransparency] 是全局通知器而非 InheritedWidget：玻璃组件需自己监听它才能
+  /// 在开关变化时重建（见 [_ReduceTransparencyScope]）；未监听的地方下次重建时生效。
   static MuseloGlassStyle styleOf(BuildContext context, MuseloTheme theme) =>
-      MediaQuery.highContrastOf(context) ? theme.glass.opaque : theme.glass;
+      MediaQuery.highContrastOf(context) || reduceTransparency.value ? theme.glass.opaque : theme.glass;
 
   /// 背景模糊滤镜；主题为扁平或模糊为 0 时返回 null（不采样背景）。
   static ui.ImageFilter? backdrop(MuseloTheme theme, [MuseloGlassStyle? style]) {
@@ -59,6 +64,17 @@ class MuseloGlass {
   }
 }
 
+/// 监听系统「降低透明度」开关：它来自原生通知器而不是 MediaQuery，自己不会触发重建；
+/// 会采样背景的玻璃组件包一层，开关一变就在不透明 / 玻璃间切换。
+class _ReduceTransparencyScope extends StatelessWidget {
+  final WidgetBuilder builder;
+  const _ReduceTransparencyScope({required this.builder});
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<bool>(valueListenable: reduceTransparency, builder: (context, _, _) => builder(context));
+}
+
 /// 玻璃按钮的按压反馈。
 ///
 /// 不对玻璃本身做 Opacity / 变形：半透明图层里的背景模糊会读到错误的背景，
@@ -70,9 +86,10 @@ class GlassPressable extends StatefulWidget {
   final VoidCallback? onLongPress;
   final bool disabled;
 
-  /// 轻触时的触感反馈（与 IosRow 一致）；调用方自己处理触感时传 false。
+  /// 轻触时的触感反馈。默认关闭：HIG 不建议普通按钮轻点发出触感，只有确有意义的
+  /// 选择变化（如切换选中态）才传 true。长按打开菜单始终有反馈。
   final bool haptic;
-  const GlassPressable({super.key, required this.builder, this.onPress, this.onLongPress, this.disabled = false, this.haptic = true});
+  const GlassPressable({super.key, required this.builder, this.onPress, this.onLongPress, this.disabled = false, this.haptic = false});
 
   @override
   State<GlassPressable> createState() => _GlassPressableState();
@@ -95,14 +112,14 @@ class _GlassPressableState extends State<GlassPressable> {
       onTapCancel: enabled ? () => _set(false) : null,
       onTap: enabled && widget.onPress != null
           ? () {
-              if (widget.haptic) HapticFeedback.lightImpact();
+              if (widget.haptic) IosHaptics.selection();
               widget.onPress!();
             }
           : null,
       onLongPress: enabled && widget.onLongPress != null
           ? () {
               _set(false);
-              HapticFeedback.mediumImpact();
+              IosHaptics.medium();
               widget.onLongPress!();
             }
           : null,
@@ -170,6 +187,14 @@ class GlassLayer extends StatelessWidget {
 
 const double _defaultRadius = MuseloRadius.ptPanel;
 
+/// 标记「已在一块玻璃里」：内层 [GlassSurface] 据此跳过背景模糊。只做存在性查询
+/// （getInheritedWidgetOfExactType，不建立依赖），所以永不通知。
+class _GlassSurfaceScope extends InheritedWidget {
+  const _GlassSurfaceScope({required super.child});
+  @override
+  bool updateShouldNotify(_GlassSurfaceScope oldWidget) => false;
+}
+
 /// 一块玻璃。默认是圆角超椭圆（[radius]），或传入任意 [shape]。
 class GlassSurface extends StatelessWidget {
   final Widget child;
@@ -206,8 +231,14 @@ class GlassSurface extends StatelessWidget {
     this.shadows,
   });
 
+  /// 是否已在一块玻璃里（弹窗、卡片）。玻璃按钮据此不再采样背景：下面已是模糊过的玻璃，
+  /// 再模糊一次看不出区别，却要多拷贝一次背景、让材质发灰。只做存在性查询，不建立依赖。
+  static bool isInside(BuildContext context) => context.getInheritedWidgetOfExactType<_GlassSurfaceScope>() != null;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _ReduceTransparencyScope(builder: _build);
+
+  Widget _build(BuildContext context) {
     final theme = context.theme;
     // 未指定圆角时用面板圆角并跟随主题圆角系数；调用方传入的值已是最终尺寸。
     final r = radius == _defaultRadius ? MuseloRadius.scaled(_defaultRadius) : radius;
@@ -225,7 +256,7 @@ class GlassSurface extends StatelessWidget {
         stroke: style.stroke,
         textDirection: Directionality.maybeOf(context),
       ),
-      child: child,
+      child: _GlassSurfaceScope(child: child),
     );
     Widget glass = ClipPath(
       clipper: ShapeBorderClipper(shape: s, textDirection: Directionality.maybeOf(context)),
@@ -252,7 +283,9 @@ class GlassBar extends StatelessWidget {
   const GlassBar({super.key, required this.child, this.tintAmount = 0.45});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _ReduceTransparencyScope(builder: _build);
+
+  Widget _build(BuildContext context) {
     final theme = context.theme;
     final style = MuseloGlass.styleOf(context, theme);
     final filter = MuseloGlass.backdrop(theme, style);
@@ -280,7 +313,9 @@ class GlassScrollEdgeBar extends StatelessWidget {
   const GlassScrollEdgeBar({super.key, required this.child, required this.scrolled, this.tintAmount = 0.7, this.feather = 22});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _ReduceTransparencyScope(builder: _build);
+
+  Widget _build(BuildContext context) {
     final theme = context.theme;
     return TweenAnimationBuilder<double>(
       tween: Tween(end: scrolled ? 1.0 : 0.0),
@@ -580,10 +615,14 @@ class GlassPillButton extends StatelessWidget {
       child: GlassPressable(
         onPress: onPress,
         disabled: disabled,
-        builder: (context, pressed) => GlassSurface(
+        // 胶囊视觉 40pt，点按区撑到 44pt（桌面 28pt）。
+        builder: (context, pressed) => ButtonHitBox(
+          expand: expand,
+          child: GlassSurface(
           radius: radius,
           shadow: false,
-          blur: blur,
+          // 玻璃叠玻璃时不再模糊（见 GlassSurface.isInside）。
+          blur: blur && !GlassSurface.isInside(context),
           tint: tint,
           // 实色底不透出背景；禁用时改回半透明，与可点的状态区分开。
           tintAmount: solid && !disabled ? 1 : 0.35,
@@ -600,6 +639,7 @@ class GlassPillButton extends StatelessWidget {
               child: body,
             ),
           ),
+        ),
         ),
       ),
     );
@@ -642,7 +682,9 @@ class ScrollEdgeBody extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _ReduceTransparencyScope(builder: _build);
+
+  Widget _build(BuildContext context) {
     final theme = context.theme;
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,

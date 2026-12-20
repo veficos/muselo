@@ -2,7 +2,37 @@ import 'package:flutter/widgets.dart';
 
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import 'view_measurement.dart';
+
+// 按钮分工（iOS HIG）：
+//   - prominent（主色实底，页面主操作）：IosProminentButton
+//   - bordered / glass（次要操作，可带主色着色）：GlassPillButton
+//   - plain（导航栏纯文字按钮）：IosBarTextButton
+//   - icon：GlassIconButton（浮动玻璃圆钮）、IosBarIconButton（导航栏图标）
+// MuseloButton 不是独立按钮，而是整行 / 整格的按压高亮容器（列表行、搜索建议等），
+// 外观由调用方决定；需要一个独立的次要按钮时用 GlassPillButton。
+
+/// 按钮最小点按尺寸：移动端 44pt（HIG），桌面端鼠标精确，28pt 即可。
+double get minButtonHitExtent => isDesktopPlatform ? 28 : MuseloSize.touchTarget;
+
+/// 把小于最小点按尺寸的按钮视觉放进一个透明的点按区：视觉不变，只把可点范围撑到
+/// [minButtonHitExtent]，并居中视觉。[expand] 为 true 时横向撑满，否则按内容宽度。
+/// 需放在手势检测（HitTestBehavior.opaque）之内，撑出来的空白才算点中。
+class ButtonHitBox extends StatelessWidget {
+  final Widget child;
+  final bool expand;
+  const ButtonHitBox({super.key, required this.child, this.expand = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final min = minButtonHitExtent;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: min, minWidth: min),
+      child: Align(widthFactor: expand ? null : 1, heightFactor: 1, child: child),
+    );
+  }
+}
 
 Widget _touchableSemantics(Widget child, {bool enabled = true}) =>
     MergeSemantics(

@@ -17,6 +17,7 @@ import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
 import '../../theme/themes/index.dart';
 import '../../utils/fs.dart' as fs;
+import '../../utils/log.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
 
@@ -32,8 +33,26 @@ Future<void> checkThemeUpdate(BuildContext context, ThemeScript s) async {
     toast(i18n.t('theme_update_done', {'name': next.name}));
     await _refreshIfActive(next.id);
   } catch (e) {
-    toast(i18n.t('theme_update_failed', {'message': e.toString()}), 'long');
+    // 检查更新是用户点的操作：失败用警告框说明并可重试；原始错误（HTTP 状态、脚本报错）只写日志
+    log.error('theme update (${s.id}) failed: $e');
+    await showFailureAlert(i18n.t('theme_update_failed'), message: _themeErrorReason(e, update: true), onRetry: () => checkThemeUpdate(context, s));
   }
+}
+
+/// 导入 / 更新主题失败时给用户看的原因：注册表自己抛出的本地化说明（脚本为空、超过大小、缺少 @name 等）
+/// 可以直接展示；HTTP 状态码、脚本运行报错等原始信息用户看不懂，改为通用说明（原文已写入日志）。
+String _themeErrorReason(Object e, {bool update = false}) {
+  if (e is ThemeException) {
+    final known = [
+      i18n.t('theme_import_err_empty'),
+      i18n.t('theme_import_err_too_large'),
+      i18n.t('theme_import_err_no_name'),
+      i18n.t('theme_import_err_url'),
+      i18n.t('theme_import_err_too_many', {'max': maxImportedThemes}),
+    ];
+    if (known.contains(e.message)) return e.message;
+  }
+  return i18n.t(update ? 'failure_check_network' : 'theme_import_failed_tip');
 }
 
 /// 确认后删除导入的主题；若它正被某一侧使用，该侧回退到默认主题。返回是否已删除。
@@ -91,7 +110,8 @@ class _ThemeManageState extends State<ThemeManage> {
 
   void _pop() => navigations.pop(widget.componentId);
 
-  Future<void> _run(Future<ThemeScript> Function() task) async {
+  /// [retry]：失败后能否原样再试一次（链接、剪贴板可以；文件是临时拷贝，用完即删，要重新选择）。
+  Future<void> _run(Future<ThemeScript> Function() task, {bool retry = true}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
@@ -99,7 +119,9 @@ class _ThemeManageState extends State<ThemeManage> {
       toast(i18n.t('theme_import_success', {'name': s.name}));
       await _refreshIfActive(s.id);
     } catch (e) {
-      toast(i18n.t('theme_import_failed', {'message': e.toString()}), 'long');
+      log.error('theme import failed: $e');
+      if (mounted) setState(() => _busy = false);
+      await showFailureAlert(i18n.t('theme_import_failed'), message: _themeErrorReason(e), onRetry: retry ? () => _run(task) : null);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -120,7 +142,8 @@ class _ThemeManageState extends State<ThemeManage> {
   Future<void> _fromClipboard() async {
     final text = (await Clipboard.getData('text/plain'))?.text?.trim() ?? '';
     if (text.isEmpty) {
-      toast(i18n.t('theme_import_clipboard_empty'));
+      // 粘贴没有结果：用警告框说明（iOS 没有 toast）
+      await showFailureAlert(i18n.t('theme_import_clipboard_empty'), context: context);
       return;
     }
     // 剪贴板里是单个链接就下载，否则当作脚本正文。
@@ -134,7 +157,8 @@ class _ThemeManageState extends State<ThemeManage> {
     try {
       path = await selectFile(extTypes: const ['js', 'txt'], toPath: dir);
     } catch (e) {
-      toast(i18n.t('theme_import_failed', {'message': e.toString()}), 'long');
+      log.error('theme import: open file failed: $e');
+      await showFailureAlert(i18n.t('theme_import_failed'), message: i18n.t('theme_import_file_failed_tip'));
       return;
     }
     if (path == null) return;
@@ -145,7 +169,7 @@ class _ThemeManageState extends State<ThemeManage> {
       } finally {
         fs.unlink(file).catchError((_) {});
       }
-    });
+    }, retry: false);
   }
 
   Future<void> _openTheme(ThemeScript s) async {

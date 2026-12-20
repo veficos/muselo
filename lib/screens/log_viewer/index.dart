@@ -22,7 +22,7 @@ import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
-import '../../utils/log.dart' show clearLogs, getLogs;
+import '../../utils/log.dart' show clearLogs, getLogs, log;
 import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
 
@@ -147,20 +147,17 @@ class _LogViewerState extends State<LogViewer> {
 
   Future<void> _copyAll() async {
     if (_entries.isEmpty) return;
-    IosHaptics.light();
     await Clipboard.setData(ClipboardData(text: _fullText));
     toast(i18n.t('log_viewer_copied', {'count': _entries.length}));
   }
 
   Future<void> _copyEntry(_Entry e) async {
-    IosHaptics.selection();
     await Clipboard.setData(ClipboardData(text: e.raw));
     toast(i18n.t('copy_name_tip'));
   }
 
   Future<void> _download() async {
     if (_entries.isEmpty || _saving) return;
-    IosHaptics.light();
     setState(() => _saving = true);
     final d = DateTime.now();
     final name = 'muselo-log-${d.year}${_two(d.month)}${_two(d.day)}-${_two(d.hour)}${_two(d.minute)}${_two(d.second)}.log';
@@ -173,7 +170,10 @@ class _LogViewerState extends State<LogViewer> {
       );
       if (path != null) toast(i18n.t('log_viewer_saved', {'name': name}));
     } catch (e) {
-      toast(i18n.t('log_viewer_save_failed', {'message': e.toString()}), 'long');
+      // 原始异常写日志；用户看到的是说明「没保存成功、可以再试」的警告框，重试只需再点一次
+      log.error('save log file failed: $e');
+      if (mounted) setState(() => _saving = false);
+      await showFailureAlert(i18n.t('log_viewer_save_failed'), message: i18n.t('log_viewer_save_failed_tip'), onRetry: _download);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -192,7 +192,7 @@ class _LogViewerState extends State<LogViewer> {
     );
     if (r != 1) return;
     await clearLogs();
-    toast(i18n.t('setting_other_log_tip_clean_success'));
+    // 清空后列表就地变成空状态，不再额外弹提示
     await _load();
   }
 
@@ -271,7 +271,6 @@ class _LogViewerState extends State<LogViewer> {
                             expanded: !collapsible || _expanded.contains(e),
                             onTap: collapsible
                                 ? () {
-                                    IosHaptics.selection();
                                     setState(() => _expanded.contains(e) ? _expanded.remove(e) : _expanded.add(e));
                                   }
                                 : null,

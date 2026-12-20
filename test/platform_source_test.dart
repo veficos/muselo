@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muselo/config/constant.dart' show navMenus, tabBarMenus;
+import 'package:muselo/config/migrate_setting.dart' show migrateSetting;
+import 'package:muselo/core/platform_availability.dart';
 import 'package:muselo/utils/music_sdk/platform.dart' show platformDetailUrl;
 
 void main() {
@@ -22,6 +25,45 @@ void main() {
       expect(platformDetailUrl(null, {'songmid': '1'}), isNull);
       expect(platformDetailUrl('', {'songmid': '1'}), isNull);
       expect(platformDetailUrl([{'when': 'zzz', 'url': 'u'}], {'songmid': '1'}), isNull);
+    });
+  });
+
+  group('nav availability', () {
+    tearDown(() => platformSourceInstalled.value = false);
+
+    test('tabs never disappear without a platform source', () {
+      platformSourceInstalled.value = false;
+      expect(visibleNavMenus.map((m) => m.id), ['nav_songlist', 'nav_top', 'nav_love', 'nav_setting']);
+      expect(needsPlatformSource('nav_songlist'), isTrue);
+      expect(needsPlatformSource('nav_top'), isTrue);
+      expect(needsPlatformSource('nav_search'), isTrue);
+      expect(needsPlatformSource('nav_love'), isFalse);
+      expect(needsPlatformSource('nav_setting'), isFalse);
+    });
+
+    test('no empty state once a platform source is installed', () {
+      platformSourceInstalled.value = true;
+      for (final m in tabBarMenus) {
+        expect(needsPlatformSource(m.id), isFalse);
+      }
+    });
+
+    test('search is the trailing mobile tab but not a desktop sidebar item', () {
+      expect(tabBarMenus.last.id, 'nav_search');
+      expect(tabBarMenus.length, navMenus.length + 1);
+      expect(navMenus.any((m) => m.id == 'nav_search'), isFalse);
+    });
+  });
+
+  group('homePageScroll migration', () {
+    test('old default true is turned off once', () {
+      final s = migrateSetting({'version': '2.2', 'common.homePageScroll': true});
+      expect(s['common.homePageScroll'], isFalse);
+      expect(s['common.homePageScrollOffDefault'], isTrue);
+    });
+    test('re-enabled after migration stays on', () {
+      final s = migrateSetting({'version': '2.2', 'common.homePageScroll': true, 'common.homePageScrollOffDefault': true});
+      expect(s['common.homePageScroll'], isTrue);
     });
   });
 }

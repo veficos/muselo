@@ -19,6 +19,13 @@ import '../../../../../../utils/tools.dart';
 import '../../../../../../components/ios/ios_prominent_button.dart';
 
 /// 「添加音乐仓库」底部 sheet：输入 Git 仓库地址，下载并导入其中全部 latest.js 音乐源。
+/// 音乐仓库操作失败时给用户看的原因：[MusicRepoException] 的本地化说明可以展示，
+/// 但去掉末尾括号里的 HTTP 状态码等技术细节（原文已写入日志）；其他异常给出通用说明。
+String musicRepoErrorText(Object e) {
+  if (e is MusicRepoException) return e.message.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
+  return i18n.t('music_repo_err_generic');
+}
+
 class MusicRepoAddSheet extends StatefulWidget {
   const MusicRepoAddSheet({super.key});
   @override
@@ -61,7 +68,8 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
     final text = (await Clipboard.getData('text/plain'))?.text?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
-      toast(context.t('user_api_import_paste_empty'));
+      // 粘贴没有结果：用警告框说明（iOS 没有 toast）
+      await showFailureAlert(context.t('user_api_import_paste_empty'), context: context);
       return;
     }
     _controller.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
@@ -74,11 +82,8 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
   Future<void> _add() async {
     if (_busy) return;
     final url = _controller.text.trim();
-    if (parseRepoUrl(url) == null) {
-      toast(i18n.t('music_repo_err_url'));
-      return;
-    }
-    IosHaptics.light();
+    // 地址不合法时输入框下方已有提示、「添加」不可点；这里只防回车提交
+    if (parseRepoUrl(url) == null) return;
     _inputKey.currentState?.blur();
     setState(() => _progress = const MusicRepoProgress(MusicRepoStage.connect));
     try {
@@ -105,7 +110,9 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
       _popupKey.currentState?.setVisible(false);
     } catch (e, stack) {
       logger.log.error('add music repo failed: $e\n$stack');
-      toast(i18n.t('music_repo_add_failed', {'message': e is MusicRepoException ? e.message : e.toString()}), 'long');
+      // sheet 保持打开，地址还在：警告框说明原因，重试只需再点一次
+      if (mounted) setState(() => _progress = null);
+      await showFailureAlert(i18n.t('music_repo_add_failed'), message: musicRepoErrorText(e), onRetry: mounted ? _add : null);
     } finally {
       if (mounted) setState(() => _progress = null);
     }
@@ -139,7 +146,10 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
 
   Widget _buildContent(BuildContext context) {
     final theme = context.theme;
-    final hasText = _controller.text.trim().isNotEmpty;
+    final text = _controller.text.trim();
+    final valid = parseRepoUrl(text) != null;
+    // 有输入但不是合法的仓库地址：输入框下方用红色脚注说明，并禁用「添加」
+    final invalid = text.isNotEmpty && !valid;
     return SingleChildScrollView(
       padding: EdgeInsets.only(top: MuseloSpace.xs, bottom: MuseloSpace.md),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -198,12 +208,17 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
             ),
           ],
         ),
+        if (invalid && !_busy)
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset + IosMetrics.rowInset, 0, IosMetrics.groupInset + IosMetrics.rowInset, MuseloSpace.md),
+            child: MuseloText(context.t('music_repo_err_url'), size: IosType.ptFootnote, color: IosColors.destructiveText(theme)),
+          ),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: IosMetrics.groupInset),
           child: IosProminentButton(
             _progress == null ? context.t('music_repo_add_btn') : _progressText(_progress!),
             loading: _busy,
-            onPress: hasText && !_busy ? _add : null,
+            onPress: valid && !_busy ? _add : null,
           ),
         ),
         SizedBox(height: MuseloSpace.lg),

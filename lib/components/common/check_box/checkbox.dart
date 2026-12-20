@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../theme/tokens/tokens.dart' show MuseloSize;
 import '../../../utils/pixel_ratio.dart';
+import '../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../utils/native_modules/play_line_animation.dart';
 import '../../../utils/native_modules/play_line_easing.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -59,19 +63,25 @@ class _MuseloCheckboxIconState extends State<MuseloCheckboxIcon>
   Widget build(BuildContext context) {
     final padding = scaleSizeW(4);
     final iconSize = scaleSizeW(24 * widget.size);
+    // 外观是 24pt 圆圈 + 4pt 边距（32pt），手机端点按区补到 44pt（HIG 最小点按目标）：
+    // 左侧多出的部分交给负左边距伸到前面（不占排版宽度、圆圈位置不变），右侧紧挨着同样可点的标签不再加，
+    // 上下各补一半。桌面是鼠标操作，保持原样。
+    final hit = isDesktopPlatform ? 0.0 : MuseloSize.touchTarget;
+    final start = math.max(padding, hit - iconSize - padding);
+    final vertical = math.max(padding, (hit - iconSize) / 2);
     // iOS 的选择样式：空心圆，选中时缩放出 tintColorTrue 色的实心圆勾
     final icon = widget.status == 'indeterminate'
         ? CupertinoIcons.minus_circle_fill
         : CupertinoIcons.checkmark_circle_fill;
     return _NegativeLeftMargin(
-      margin: padding,
+      margin: start,
       checked: widget.status == 'checked',
       enabled: !widget.disabled,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.disabled ? null : widget.onPress,
         child: Padding(
-          padding: EdgeInsets.all(padding),
+          padding: EdgeInsets.fromLTRB(start, vertical, padding, vertical),
           child: Stack(
             alignment: Alignment.center,
             children: [

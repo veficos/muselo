@@ -96,7 +96,6 @@ class _ScriptSourcePageState extends State<ScriptSourcePage> {
     final all = s.script.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
     if (index >= all.length) return;
     await Clipboard.setData(ClipboardData(text: all[index]));
-    IosHaptics.light();
     toast(i18n.t('theme_script_line_copied', {'line': index + 1}));
   }
 

@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../components/common/icon.dart' show styledIcon;
 import '../../components/common/my_list_icon.dart' show myListIcon, myListName;
-import '../../components/common/text.dart';
 import '../../components/common/user_list_prompt.dart' show promptCreateUserList;
 import '../../config/constant.dart';
 import '../../core/common.dart' show setNavActiveId;
@@ -164,7 +163,7 @@ class _SectionHeaderState extends State<_SectionHeader> {
                 onTap: widget.onToggle,
                 child: Row(children: [
                   Flexible(
-                    child: MuseloText(widget.title, size: 12, fontWeight: MuseloType.semibold, color: tokens.labelTertiary, numberOfLines: 1),
+                    child: DesktopText(widget.title, size: 11, fontWeight: MuseloType.semibold, color: tokens.labelTertiary, numberOfLines: 1),
                   ),
                   const SizedBox(width: 4),
                   AnimatedOpacity(
@@ -220,7 +219,7 @@ class _TopStrip extends StatelessWidget {
             child: Image.asset('assets/images/muselo-logo.png', width: 20, height: 20, fit: BoxFit.cover),
           ),
           const SizedBox(width: 8),
-          Expanded(child: MuseloText('Muselo', size: 13, fontWeight: MuseloType.semibold, color: theme.tokens.label, numberOfLines: 1)),
+          Expanded(child: DesktopText('Muselo', size: 13, fontWeight: MuseloType.semibold, color: theme.tokens.label, numberOfLines: 1)),
           toggle,
         ]),
       );
@@ -299,7 +298,7 @@ class _SidebarRowState extends State<_SidebarRow> {
       hint: widget.shortcut,
       excludeSemantics: true,
       child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
+        mouseCursor: MouseCursor.defer, // 侧边栏行用箭头指针，手形只给链接（HIG › Pointers）
         onShowHoverHighlight: (v) => setState(() => _hover = v),
         onShowFocusHighlight: (v) => setState(() => _focus = v),
         actions: {
@@ -327,9 +326,9 @@ class _SidebarRowState extends State<_SidebarRow> {
                       SizedBox(width: 20, child: Icon(styledIcon(widget.icon, active), size: 16, color: iconColor)),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: MuseloText(
+                        child: DesktopText(
                           widget.label,
-                          size: 14,
+                          size: 13,
                           color: textColor,
                           numberOfLines: 1,
                           fontWeight: active ? MuseloType.semibold : MuseloType.regular,

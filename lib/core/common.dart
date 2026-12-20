@@ -1,4 +1,3 @@
-import 'platform_availability.dart' show fallbackNavId, navAvailable;
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -113,13 +112,11 @@ void removeComponentId(String id) {
   common_actions.removeComponentId(id);
 }
 
-/// 没有平台源时首页歌单、排行榜与搜索不可用，改去收藏页（不记成上次的页面，装上平台源后下次启动仍回原页）。
+/// 没有平台源时首页歌单、排行榜与搜索也照常切过去，页面里显示空状态（不再改去收藏页）。
 void setNavActiveId(String id) {
-  final redirected = !navAvailable(id);
-  if (redirected) id = fallbackNavId;
   if (id == commonState.navActiveId) return;
   common_actions.setNavActiveId(id);
-  if (id != 'nav_setting' && !redirected) {
+  if (id != 'nav_setting') {
     common_actions.setLastNavActiveId(id);
     saveViewPrevState({'id': id});
   }

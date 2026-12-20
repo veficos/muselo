@@ -199,8 +199,19 @@ class _IosPageRoute<T> extends PageRoute<T>
   final Duration duration;
   final bool swipeToDismiss;
 
+  /// 「减弱动态效果」下的转场时长：短淡入淡出即可，不必等满 420ms 的视差。
+  static const _reducedDuration = Duration(milliseconds: 200);
+
+  /// 系统「减弱动态效果」（iOS Reduce Motion / Android 移除动画）是否开启。
+  /// 时长 getter 拿不到 context，直接读平台的无障碍开关（MediaQuery 的数据也来自这里）。
+  static bool get _platformReduceMotion =>
+      WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+
+  Duration get _effectiveDuration =>
+      _platformReduceMotion && duration > _reducedDuration ? _reducedDuration : duration;
+
   @override
-  Duration get transitionDuration => duration;
+  Duration get transitionDuration => _effectiveDuration;
 
   /// 转场中（推入还没完成、或别的页面正在退出）不响应系统返回键，与 iOS 一致。
   @override
@@ -218,6 +229,18 @@ class _IosPageRoute<T> extends PageRoute<T>
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
     if (_dismissGesture) return SlideTransition(position: animation.drive(_bottomUp), child: child);
+    if (MuseloMotion.reduceMotion(context)) {
+      // 减弱动态效果：横向视差 / 自下而上推入换成短淡入淡出（HIG：Reduce Motion 下用溶解代替滑动）。
+      // 仍交给 mixin 构建，只是喂给它静止的动画，这样边缘返回手势检测器还在；
+      // 手势驱动的仍是本路由的 controller，返回时页面跟手淡出。底层页面收到的是
+      // 静止的 secondary 动画，也就不再做视差。
+      return super.buildTransitions(
+        context,
+        kAlwaysCompleteAnimation,
+        kAlwaysDismissedAnimation,
+        FadeTransition(opacity: animation, child: child),
+      );
+    }
     return super.buildTransitions(context, animation, secondaryAnimation, child);
   }
 
@@ -267,7 +290,7 @@ class _IosPageRoute<T> extends PageRoute<T>
   }
 
   @override
-  Duration get reverseTransitionDuration => duration;
+  Duration get reverseTransitionDuration => _effectiveDuration;
 
   @override
   String? get title => null;

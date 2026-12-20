@@ -115,5 +115,11 @@ Map<String, dynamic> migrateSetting(dynamic input) {
     if (legacyJsonEqual(legacyProperty(setting, 'theme.lightId'), 'muselo')) setting['theme.lightId'] = 'muselo_white';
     setting['theme.whiteDefault'] = true;
   }
+  // 「左右滑动切换标签页」的默认值由开改为关（iOS 标签栏不支持横滑切换）。旧版没有记录用户是否动过它，
+  // 开着的一律按旧默认值处理，迁移一次改成关；之后用户再打开就保留。
+  if (legacyProperty(setting, 'common.homePageScrollOffDefault') != true) {
+    if (legacyProperty(setting, 'common.homePageScroll') == true) setting['common.homePageScroll'] = false;
+    setting['common.homePageScrollOffDefault'] = true;
+  }
   return setting;
 }

@@ -33,7 +33,7 @@ const defaultTypeSizes = <String, double>{
   'label': 13,
   'caption': 12,
   'caption2': 11,
-  'micro': 10,
+  'micro': 11,
 };
 
 final museloTypography = MuseloTypographyState();

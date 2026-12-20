@@ -15,6 +15,7 @@ import '../utils/frame.dart';
 import '../utils/index.dart' show toNewMusicInfo;
 import '../utils/music_sdk/index.dart' show searchMusicEachSource;
 import '../utils/pixel_ratio.dart';
+import '../utils/platform_features.dart' show isDesktopPlatform;
 import 'common/button.dart';
 import 'common/icon.dart';
 import 'common/popup.dart';
@@ -22,6 +23,7 @@ import 'common/text.dart';
 import 'glass/glass_segmented.dart';
 import 'ios/ios_checkmark.dart';
 import 'ios/ios_list.dart';
+import 'ios/ios_sheet.dart' show IosSheetDetents;
 import 'ios/ios_theme.dart';
 import 'source_selector.dart' show SourceNameTypeBuilder;
 
@@ -137,7 +139,6 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
   }
 
   void _preview(MusicInfo musicInfo) {
-    IosHaptics.light();
     final isPlaying = playerState.playMusicInfoMusicInfo != null;
     addTempPlayList([
       {'listId': ListIds.playLater, 'musicInfo': musicInfo, 'isTop': true},
@@ -148,7 +149,6 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
   Future<void> _runAction(MusicToggleAction action) async {
     final picked = _picked;
     if (picked == null || _busy) return;
-    IosHaptics.light();
     setState(() => _busy = true);
     var close = false;
     try {
@@ -371,11 +371,14 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
       child: current == null
           ? const SizedBox.shrink()
           : SourceNameTypeBuilder(
-              builder: (context, nameType) => Column(
-                mainAxisSize: MainAxisSize.min,
+              builder: (context, nameType) => _withDetents(Column(
+                // 手机上由 IosSheetDetents 定高（中 / 大两档），列表填满、操作栏贴底；
+                // PC 居中面板没有档位，仍按内容高度
+                mainAxisSize: isDesktopPlatform ? MainAxisSize.min : MainAxisSize.max,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Flexible(
+                    fit: isDesktopPlatform ? FlexFit.loose : FlexFit.tight,
                     child: SingleChildScrollView(
                       padding: EdgeInsets.only(top: scaleSizeH(4)),
                       child: Column(
@@ -394,7 +397,6 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
                                 labelOf: (s) => _shortSourceName(context, nameType, s),
                                 onChanged: (s) {
                                   if (s == _source) return;
-                                  IosHaptics.selection();
                                   setState(() => _source = s);
                                 },
                               ),
@@ -406,11 +408,15 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
                   ),
                   _actionBar(context, theme),
                 ],
-              ),
+              )),
             ),
     );
   }
 }
+
+/// 换源结果可能很长（五个源、每源几十条）：手机上像系统 sheet 一样先停在中档（约半屏），
+/// 拖 grabber / 标题栏向上展开到大档，中档再向下拖关闭。PC 是居中面板，不分档。
+Widget _withDetents(Widget child) => isDesktopPlatform ? child : IosSheetDetents(medium: 0.55, child: child);
 
 double get _inset => scaleSizeW(12);
 

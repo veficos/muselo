@@ -16,7 +16,8 @@ class Theme extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const AppearanceMode(),
+        // 外观默认跟随系统：常用的「浅色 / 深色各用哪套主题」放最前，
+        // 强制浅色 / 深色的覆盖开关收进页面底部的「高级」。
         const ThemePicker(),
         IosSection(
           header: context.t('appearance_display'),
@@ -24,6 +25,7 @@ class Theme extends StatelessWidget {
             IosRowDivided(children: [IsHideBgDark(), IsDynamicBg(), IsFontShadow()]),
           ],
         ),
+        const AppearanceMode(),
       ],
     );
   }

@@ -14,6 +14,7 @@ import '../../components/ios/ios_states.dart';
 import '../../components/common/text.dart';
 import '../../components/page_content.dart';
 import '../../config/constant.dart';
+import '../../core/comment_voice.dart';
 import '../../core/common.dart';
 import '../../lang/i18n.dart';
 import '../../models/types.dart';
@@ -88,6 +89,8 @@ class _CommentState extends State<Comment> {
       c.dispose();
     }
     _collapse.dispose();
+    // 离开评论页时停下正在播的语音评论（歌曲因此暂停的会恢复）。
+    CommentVoicePlayer.instance.stop();
     super.dispose();
   }
 

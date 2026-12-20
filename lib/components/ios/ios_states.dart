@@ -70,7 +70,6 @@ class IosEmptyState extends StatelessWidget {
           MuseloTouchableOpacity(
             activeOpacity: 0.4,
             onPress: () {
-              IosHaptics.light();
               onAction!();
             },
             child: ConstrainedBox(
@@ -110,7 +109,6 @@ class IosListFooter extends StatelessWidget {
         onPress: onRetry == null
             ? null
             : () {
-                IosHaptics.light();
                 onRetry!();
               },
         child: ConstrainedBox(

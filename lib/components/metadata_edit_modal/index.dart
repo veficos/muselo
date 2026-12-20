@@ -11,9 +11,9 @@ import '../../utils/log.dart';
 import '../../utils/legacy_string.dart' show legacyString;
 import '../../utils/legacy_undefined.dart' show legacyProperty;
 import '../../utils/tools.dart';
-import '../common/confirm_alert.dart';
+import '../common/form_sheet.dart';
 import '../common/modal.dart';
-import '../common/text.dart';
+import '../ios/ios_theme.dart';
 import 'metadata_form.dart';
 import '../../utils/frame.dart';
 import '../../theme/tokens/tokens.dart';
@@ -28,13 +28,16 @@ class MetadataEditModal extends StatefulWidget {
 }
 
 class MetadataEditModalState extends State<MetadataEditModal> {
-  final _alertKey = GlobalKey<MuseloConfirmAlertState>();
+  final _alertKey = GlobalKey<MuseloFormSheetState>();
   final _formKey = GlobalKey<MetadataFormState>();
   String _filePath = '';
   Metadata _metadata = Metadata();
   bool _visible = false;
   bool _renderedVisible = false;
   bool _processing = false;
+
+  /// 歌曲名为空：表单里就地显示红色说明，并禁用「保存」（不再弹提示）。
+  bool _nameEmpty = false;
 
   void _handleShow(String filePath) {
     _alertKey.currentState?.setVisible(true);
@@ -74,10 +77,7 @@ class MetadataEditModalState extends State<MetadataEditModal> {
     final form = _formKey.currentState;
     if (form == null) return;
     final m = form.getForm();
-    if (m.name.isEmpty) {
-      toast(i18n.t('metadata_edit_modal_tip'), 'long');
-      return;
-    }
+    if (m.name.isEmpty) return;
     setState(() => _processing = true);
     var isUpdated = false;
     try {
@@ -101,7 +101,13 @@ class MetadataEditModalState extends State<MetadataEditModal> {
               ? err.message
               : legacyProperty(err, 'message');
       log.error('save ($_filePath) metadata failed: \n${legacyString(message)}');
-      toast(i18n.t('metadata_edit_modal_failed'), 'long');
+      // sheet 保持打开、输入都还在：警告框说明没保存成功，重试只需再点一次
+      if (mounted) setState(() => _processing = false);
+      await showFailureAlert(
+        i18n.t('metadata_edit_modal_failed_title'),
+        message: i18n.t('metadata_edit_modal_failed'),
+        onRetry: mounted ? () => _handleUpdate(onUpdate) : null,
+      );
       return;
     } finally {
       if (mounted) setState(() => _processing = false);
@@ -116,16 +122,26 @@ class MetadataEditModalState extends State<MetadataEditModal> {
     _renderedVisible = _visible;
     final onUpdate = widget.onUpdate;
     if (!_visible) return const SizedBox.shrink();
-    return MuseloConfirmAlert(
+    return MuseloFormSheet(
       key: _alertKey,
-      onConfirm: () => _handleUpdate(onUpdate),
+      title: context.t('metadata_edit_modal_title'),
       confirmText: _processing ? context.t('metadata_edit_modal_processing') : context.t('metadata_edit_modal_confirm'),
-      disabledConfirm: _processing,
+      onConfirm: _processing || _nameEmpty ? null : () => _handleUpdate(onUpdate),
+      // 表单里有输入：只能点「取消」放弃，避免下拉误关丢掉修改
+      bgHide: false,
       child: MuseloStopTap(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: EdgeInsets.only(bottom: MuseloSpace.xl), child: MuseloText(context.t('metadata_edit_modal_title'), textAlign: TextAlign.center)),
-          MetadataForm(key: _formKey),
-        ]),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(IosMetrics.rowInset, MuseloSpace.sm, IosMetrics.rowInset, MuseloSpace.md),
+          child: Center(
+            child: MetadataForm(
+              key: _formKey,
+              onNameChanged: (name) {
+                final empty = name.trim().isEmpty;
+                if (empty != _nameEmpty && mounted) setState(() => _nameEmpty = empty);
+              },
+            ),
+          ),
+        ),
       ),
     );
   }

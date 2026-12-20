@@ -78,7 +78,7 @@ Future<void> handleImportListPart(Map<String, dynamic> listData, [int? position]
         toast(i18n.t('setting_backup_part_import_list_tip_success'));
       }).catchError((Object err) {
         log.error(err.toString());
-        toast(i18n.t('setting_backup_part_import_list_tip_error'));
+        _importFailed();
       });
       return;
     }
@@ -95,8 +95,13 @@ Future<void> handleImportListPart(Map<String, dynamic> listData, [int? position]
     toast(i18n.t('setting_backup_part_import_list_tip_success'));
   }).catchError((Object err) {
     log.error(err.toString());
-    toast(i18n.t('setting_backup_part_import_list_tip_error'));
+    _importFailed();
   });
+}
+
+/// 导入失败：iOS 没有 toast，用警告框说明没导入成功、该检查什么（原始错误已写日志）。
+void _importFailed() {
+  showFailureAlert(i18n.t('setting_backup_part_import_list_tip_error'), message: i18n.t('setting_backup_part_import_list_tip_error_reason'));
 }
 
 Future<bool> _showConfirm() => confirmDialog(
@@ -170,7 +175,7 @@ void handleImportList(String path) {
     toast(i18n.t('setting_backup_part_import_list_tip_success'));
   }).catchError((Object err) {
     log.error(err.toString());
-    toast(i18n.t('setting_backup_part_import_list_tip_error'));
+    _importFailed();
   });
 }
 
@@ -192,8 +197,8 @@ void handleExportList(String path) {
   _exportAllList(path).then((_) {
     toast(i18n.t('setting_backup_part_export_list_tip_success'));
   }).catchError((Object err) {
+    // 原始错误只写日志；警告框说明没导出成功、该检查什么
     log.error(err.toString());
-    final message = err is Exception && err.toString().startsWith('Exception: ') ? err.toString().substring(11) : err.toString();
-    toast('${i18n.t('setting_backup_part_export_list_tip_failed')}: $message');
+    showFailureAlert(i18n.t('setting_backup_part_export_list_tip_failed'), message: i18n.t('setting_backup_part_export_list_tip_failed_reason'));
   });
 }

@@ -9,6 +9,7 @@ import '../../../theme/theme.dart';
 import '../../../utils/common.dart';
 import '../../../utils/fs.dart';
 import '../../../utils/legacy_sort.dart';
+import '../../../utils/log.dart';
 import '../../../utils/legacy_string.dart' show legacyString;
 import '../../../utils/legacy_undefined.dart' show legacyProperty;
 import '../../../utils/tools.dart';
@@ -109,7 +110,9 @@ class ChoosePathListState extends State<ChoosePathList> {
             : err is FileSystemException
                 ? err.message
                 : legacyProperty(err, 'message');
-        toast(i18n.t('storage_read_dir_failed', {'msg': legacyString(message)}), 'long');
+        // 系统给的错误信息写日志；警告框用平实的话说明打不开、可能的原因
+        log.warn('read dir ($newPath) failed: ${legacyString(message)}');
+        showFailureAlert(i18n.t('storage_read_dir_failed'), message: i18n.t('storage_read_dir_failed_tip'));
         return [];
       } finally {
         if (mounted) setState(() => _isReading = false);
@@ -130,7 +133,7 @@ class ChoosePathListState extends State<ChoosePathList> {
       if (parentPath != null && parentPath.isNotEmpty) {
         readDirectory(parentPath, _dirOnly, _filter);
       } else {
-        toast(i18n.t('storage_permission_denied'));
+        showFailureAlert(i18n.t('storage_permission_denied'), message: i18n.t('storage_read_dir_failed_tip'));
       }
     }
 

@@ -12,17 +12,25 @@ import '../../../../store/search/music/state.dart';
 import '../../../../store/search/songlist/state.dart';
 import '../../../../utils/data.dart';
 import '../../../../utils/legacy_undefined.dart';
+import '../../components/platform_source_empty.dart' show PlatformSourceGate;
 import 'header_bar/index.dart';
 import 'list.dart';
 import 'tip_list.dart';
 
-class Search extends StatefulWidget {
+/// 搜索页。在线搜索由平台源提供，没有平台源时显示「还没有平台源」的空状态（标签照常保留）。
+class Search extends StatelessWidget {
   const Search({super.key});
   @override
-  State<Search> createState() => _SearchState();
+  Widget build(BuildContext context) => const PlatformSourceGate(navId: 'nav_search', child: _SearchView());
 }
 
-class _SearchState extends State<Search> {
+class _SearchView extends StatefulWidget {
+  const _SearchView();
+  @override
+  State<_SearchView> createState() => _SearchState();
+}
+
+class _SearchState extends State<_SearchView> {
   final _headerBarKey = GlobalKey<HeaderBarState>();
   final _tipListKey = GlobalKey<TipListState>();
   final _listKey = GlobalKey<SearchListState>();

@@ -9,7 +9,6 @@ import '../store/setting/hook.dart';
 import '../utils/pixel_ratio.dart';
 import 'common/button.dart';
 import 'ios/ios_pull_down_menu.dart';
-import 'ios/ios_theme.dart';
 import 'common/menu.dart';
 import 'common/text.dart';
 import 'glass/glass.dart';
@@ -82,7 +81,6 @@ class SourceSelectorState extends State<SourceSelector> {
   Future<void> _showMenu(BuildContext context, String sourceNameType) async {
     final menus = _translatedMenus(context, sourceNameType);
     if (menus.isEmpty) return;
-    IosHaptics.light();
     final action = await showIosPullDownMenu<String>(
       context: context,
       sections: [
@@ -142,7 +140,11 @@ class SourceSelectorState extends State<SourceSelector> {
   Widget _pill(BuildContext context, String sourceNameType, bool pressed) {
     final theme = context.theme;
     final h = scaleSizeH(34);
-    return Center(
+    // 胶囊外观 34pt，点按区补到 44pt（HIG 最小点按目标）：外层 GlassPressable 是 opaque，
+    // 撑开的透明边距同样可点；桌面是鼠标操作，不补。
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: isDesktopPlatform ? 0 : MuseloSize.touchTarget),
+      child: Center(
       child: GlassSurface(
         radius: h / 2,
         shadow: false,
@@ -167,6 +169,7 @@ class SourceSelectorState extends State<SourceSelector> {
           ),
           ),
         ),
+      ),
       ),
     );
   }

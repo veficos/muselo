@@ -41,6 +41,9 @@ class MusicListView extends StatefulWidget {
   /// 歌曲菜单：[anchor] 为触发控件的屏幕矩形；长按时带 [preview]（上下文菜单）。
   final void Function(MusicInfo musicInfo, int index, Rect? anchor, Widget? preview)
   onShowMenu;
+
+  /// 桌面：右键的行属于多行高亮选中时的菜单，作用于整组选中（按显示顺序）。
+  final void Function(List<MusicInfo> selection, Rect anchor)? onShowSelectionMenu;
   final VoidCallback onMuiltSelectMode;
   final void Function(bool isAll) onSelectAll;
 
@@ -50,6 +53,7 @@ class MusicListView extends StatefulWidget {
     super.key,
     required this.selectedCount,
     required this.onShowMenu,
+    this.onShowSelectionMenu,
     required this.onMuiltSelectMode,
     required this.onSelectAll,
   });
@@ -423,6 +427,7 @@ class MusicListViewState extends State<MusicListView>
     return LayoutBuilder(
       builder: (context, constraints) {
         final itemWidth = constraints.maxWidth * _rowInfo.rowWidth;
+        // 打开了「左右滑动切换标签页」时横向手势归分页使用，行的左滑删除关掉（默认关闭该选项，左滑删除可用）
         final swipeEnabled = !_isMultiSelectMode && settingState.setting['common.homePageScroll'] != true;
         return ViewClippingViewport(
           scrollController: _controller,
@@ -491,7 +496,7 @@ extension _DesktopTable on MusicListViewState {
     final order = sort == null ? null : desktopTrackOrder(_list, sort);
     final view = order == null ? _list : [for (final i in order) _list[i]];
     return LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
-      final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, time: isShowInterval);
+      final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, time: isShowInterval, table: 'mylist');
       return Column(children: [
         DesktopTrackHeader(
           columns: columns,
@@ -528,6 +533,8 @@ extension _DesktopTable on MusicListViewState {
                       onContextMenu: (anchor) => onShowMenu(item, original, anchor, null),
                       onMore: (anchor) => onShowMenu(item, original, anchor, null),
                       onModifierTap: (range) => _handleModifierTap(item, i, range, view),
+                      rows: view,
+                      onSelectionContextMenu: widget.onShowSelectionMenu,
                     ),
                   ),
                 );

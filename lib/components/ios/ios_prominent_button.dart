@@ -43,11 +43,15 @@ class IosProminentButton extends StatelessWidget {
         activeOpacity: 0.7,
         disabled: !enabled,
         onPress: onPress ?? () {},
-        child: AnimatedContainer(
+        // 紧凑高度（如 36pt）时视觉不变，点按区撑到 44pt（桌面 28pt）。
+        child: ButtonHitBox(
+          expand: expand,
+          child: AnimatedContainer(
           duration: MuseloMotion.of(context, MuseloMotion.fast),
           height: h,
           width: expand ? double.infinity : null,
-          alignment: Alignment.center,
+          // 带 alignment 的容器会撑满可用宽度；不铺满时只按内容收紧（Row 已经居中排列）。
+          alignment: expand ? Alignment.center : null,
           padding: EdgeInsets.symmetric(horizontal: MuseloSpace.lg),
           decoration: ShapeDecoration(color: bg, shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(r))),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -57,6 +61,7 @@ class IosProminentButton extends StatelessWidget {
             ],
             Flexible(child: MuseloText(label, size: IosType.ptBody, fontWeight: style.weight, color: fg, numberOfLines: 1)),
           ]),
+        ),
         ),
       ),
     );

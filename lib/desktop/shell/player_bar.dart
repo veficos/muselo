@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../components/common/icon.dart';
 import '../../components/common/image.dart';
-import '../../components/common/text.dart';
 import '../../components/player/player_bar/components/event_arg_builder.dart';
 import '../../config/constant.dart' show ListIds;
 import '../../config/legacy_values.dart' show legacyNumber, legacyTruthy;
@@ -29,6 +28,7 @@ import '../../theme/tokens/tokens.dart';
 import '../../utils/common.dart' show formatPlayTime2;
 import '../../utils/legacy_undefined.dart' show legacyProperty;
 import '../../utils/list_manage.dart' show getListMusicSync;
+import '../../utils/pixel_ratio.dart' show setDesktopSpText;
 import 'controls.dart';
 import 'desktop_navigation.dart' show desktopNowPlayingOpen, unawaitedBack;
 import 'glyphs.dart';
@@ -149,9 +149,9 @@ class _TrackInfo extends StatelessWidget {
                       Flexible(
                         child: DesktopHoverRegion(
                           onTap: openDesktopNowPlaying,
-                          builder: (context, hover) => MuseloText(
+                          builder: (context, hover) => DesktopText(
                             name,
-                            size: 14,
+                            size: 13,
                             fontWeight: MuseloType.medium,
                             color: hover ? theme.tokens.accent : theme.tokens.label,
                             numberOfLines: 1,
@@ -164,7 +164,7 @@ class _TrackInfo extends StatelessWidget {
                     const SizedBox(height: 2),
                     _StatusLine(info: info, singer: singer),
                   ])
-                : MuseloText(context.t('player__idle'), size: 12, color: theme.tokens.labelTertiary, numberOfLines: 1),
+                : DesktopText(context.t('player__idle'), size: 12, color: theme.tokens.labelTertiary, numberOfLines: 1),
           ),
         ]),
       );
@@ -230,10 +230,10 @@ class _StatusLine extends StatelessWidget {
       initialValue: () => playerState.statusText,
       builder: (context, status) {
         final text = status?.toString() ?? '';
-        if (text.isNotEmpty) return MuseloText(text, size: 12, color: theme.tokens.accent, numberOfLines: 1);
+        if (text.isNotEmpty) return DesktopText(text, size: 12, color: theme.tokens.accent, numberOfLines: 1);
         return SingerLink(
           musicInfo: info,
-          builder: (context, hover) => MuseloText(singer, size: 12, color: hover ? theme.tokens.accent : theme.tokens.labelSecondary, numberOfLines: 1),
+          builder: (context, hover) => DesktopText(singer, size: 12, color: hover ? theme.tokens.accent : theme.tokens.labelSecondary, numberOfLines: 1),
         );
       },
     );
@@ -401,7 +401,7 @@ class _ProgressState extends State<_Progress> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final timeStyle = TextStyle(fontSize: 11, color: theme.tokens.labelTertiary, fontFeatures: const [FontFeature.tabularFigures()]);
+    final timeStyle = TextStyle(fontSize: setDesktopSpText(11), color: theme.tokens.labelTertiary, fontFeatures: const [FontFeature.tabularFigures()]);
     return EventArgBuilder<dynamic>(
       event: stateEvent,
       eventName: 'playProgressChanged',

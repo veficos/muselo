@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../store/setting/state.dart' show settingState;
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart';
@@ -134,17 +135,35 @@ class IosMotion {
 }
 
 /// 触觉反馈。iOS 的选择、轻点与通知反馈在 Android 上映射到最接近的档位。
+///
+/// HIG：触感只用来确认有意义的变化，普通按钮轻点不要震（系统控件也不震），
+/// 且用户可以在「设置 › 基本 › 触感反馈」关闭（[enabled]，设置项 `common.haptics`）。
+/// 所有触感都应经由这里发出，不要直接调用 HapticFeedback。
 class IosHaptics {
   IosHaptics._();
 
-  /// 选择变化（分段控件、选中行、滚轮）。
-  static void selection() => HapticFeedback.selectionClick();
+  /// 用户是否开启了触感反馈（默认开启）。
+  static bool get enabled => settingState.setting['common.haptics'] != false;
 
-  /// 轻量点击（按钮、开关）。
-  static void light() => HapticFeedback.lightImpact();
+  /// 选择变化（分段控件、选择器、开关、选中行）。
+  static void selection() {
+    if (enabled) HapticFeedback.selectionClick();
+  }
 
-  /// 中等（sheet 吸附到档位、拖动到边界）。
-  static void medium() => HapticFeedback.mediumImpact();
+  /// 轻量冲击：只用于确有物理感的时刻（如打开长按菜单），不要用在普通按钮轻点上。
+  static void light() {
+    if (enabled) HapticFeedback.lightImpact();
+  }
+
+  /// 中等（长按菜单弹出、sheet 吸附到档位、拖动到边界）。
+  static void medium() {
+    if (enabled) HapticFeedback.mediumImpact();
+  }
+
+  /// 警示：确认执行破坏性操作（删除、清空）时。
+  static void warning() {
+    if (enabled) HapticFeedback.heavyImpact();
+  }
 }
 
 /// sheet 顶部的拖动条（grabber）。

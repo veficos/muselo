@@ -5,9 +5,11 @@ import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../components/common/text.dart';
 import '../../lang/i18n.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
+import '../../utils/pixel_ratio.dart' show setDesktopSpText;
 
 /// 是否 macOS：快捷键用 ⌘ 符号，修饰键用 Command。
 bool get isMacDesktop => defaultTargetPlatform == TargetPlatform.macOS;
@@ -30,6 +32,31 @@ String shortcutLabel(String key, {bool primary = true, bool shift = false, bool 
 bool get primaryModifierPressed =>
     isMacDesktop ? HardwareKeyboard.instance.isMetaPressed : HardwareKeyboard.instance.isControlPressed;
 
+/// 桌面专用文字：[size] 已经是桌面 pt（macOS 正文 13、次要 12、小字 11、最小 10；中文正文可取 14）。
+/// [MuseloText] 的 size 会再过一遍手机→桌面曲线并向下取整（14 → 12、12 → 11），桌面组件的字号会被缩两次；
+/// 这里用 [setDesktopSpText] 覆盖字号，只叠加用户字号设置与主题文字缩放，其余（字体、阴影、原生文字）照旧。
+class DesktopText extends StatelessWidget {
+  final String text;
+  final double size;
+  final Color? color;
+  final FontWeight? fontWeight;
+  final int? numberOfLines;
+  final TextAlign? textAlign;
+  final TextStyle? style;
+  const DesktopText(this.text, {super.key, required this.size, this.color, this.fontWeight, this.numberOfLines, this.textAlign, this.style});
+
+  @override
+  Widget build(BuildContext context) => MuseloText(
+        text,
+        size: size,
+        color: color,
+        fontWeight: fontWeight,
+        numberOfLines: numberOfLines,
+        textAlign: textAlign,
+        style: TextStyle(fontSize: setDesktopSpText(size)).merge(style),
+      );
+}
+
 /// 指针悬停提示：图标按钮靠它说明用途和快捷键（悬停半秒后出现，与系统工具栏一致）。
 class DesktopTooltip extends StatelessWidget {
   final String message;
@@ -46,7 +73,7 @@ class DesktopTooltip extends StatelessWidget {
       excludeFromSemantics: true,
       preferBelow: true,
       verticalOffset: 22,
-      textStyle: TextStyle(fontSize: 12, color: theme.tokens.label, height: 1.3),
+      textStyle: TextStyle(fontSize: setDesktopSpText(12), color: theme.tokens.label, height: 1.3),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: theme.tokens.surface,
@@ -152,7 +179,7 @@ class _DesktopIconButtonState extends State<DesktopIconButton> {
       excludeSemantics: true,
       child: FocusableActionDetector(
         enabled: _enabled,
-        mouseCursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        mouseCursor: MouseCursor.defer, // 按钮用箭头指针，手形只给链接（HIG › Pointers）
         onShowHoverHighlight: (v) => setState(() => _hover = v),
         onShowFocusHighlight: (v) => setState(() => _focus = v),
         actions: {
@@ -246,7 +273,7 @@ class _DesktopSliderState extends State<DesktopSlider> {
       onDecrease: widget.enabled ? () => _step(-widget.keyStep) : null,
       child: FocusableActionDetector(
         enabled: widget.enabled,
-        mouseCursor: widget.enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        mouseCursor: MouseCursor.defer,
         onShowHoverHighlight: (h) => setState(() => _hover = h),
         onShowFocusHighlight: (f) => setState(() => _focus = f),
         shortcuts: const {
@@ -340,35 +367,71 @@ class _StepIntent extends Intent {
   const _StepIntent(this.direction);
 }
 
-/// 悬停时回调状态的点按区域（标题栏的正在播放信息、侧边栏行等）。
+/// 悬停时回调状态的点按区域（播放条的歌名与封面、歌手名链接、设置分页列表、分段控件等）。
+/// 与 [DesktopIconButton] 一样可用 Tab 聚焦、回车 / 空格触发，键盘聚焦时画 [DesktopFocusRing]
+/// （鼠标点按不显示焦点环，跟随 FocusManager 的高亮模式）。
+/// 指针默认是箭头：HIG 里手形指针只表示链接，按钮、行、分页都用箭头；真正的链接（歌手名、网址）
+/// 传 [cursor] = [SystemMouseCursors.click]。
 class DesktopHoverRegion extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onSecondaryTap;
   final String? semanticLabel;
+  final MouseCursor cursor;
+
+  /// 焦点环的圆角，跟内容的底色圆角一致。
+  final BorderRadius focusRadius;
   final Widget Function(BuildContext context, bool hover) builder;
-  const DesktopHoverRegion({super.key, required this.onTap, this.onSecondaryTap, this.semanticLabel, required this.builder});
+  const DesktopHoverRegion({
+    super.key,
+    required this.onTap,
+    this.onSecondaryTap,
+    this.semanticLabel,
+    this.cursor = MouseCursor.defer,
+    this.focusRadius = const BorderRadius.all(Radius.circular(6)),
+    required this.builder,
+  });
   @override
   State<DesktopHoverRegion> createState() => _DesktopHoverRegionState();
 }
 
 class _DesktopHoverRegionState extends State<DesktopHoverRegion> {
   bool _hover = false;
+  bool _focus = false;
+
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: widget.onTap != null,
-        label: widget.semanticLabel,
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    return Semantics(
+      button: enabled,
+      label: widget.semanticLabel,
+      // 不可点（如分段控件里已选中的一段）时不进入 Tab 顺序，悬停状态仍照常回调。
+      child: FocusableActionDetector(
+        enabled: enabled,
+        mouseCursor: enabled ? widget.cursor : MouseCursor.defer,
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            widget.onTap?.call();
+            return null;
+          }),
+        },
         child: MouseRegion(
-          cursor: widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
           onEnter: (_) => setState(() => _hover = true),
           onExit: (_) => setState(() => _hover = false),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             onSecondaryTap: widget.onSecondaryTap,
-            child: widget.builder(context, _hover),
+            child: DesktopFocusRing(
+              visible: _focus && enabled,
+              radius: widget.focusRadius,
+              child: widget.builder(context, _hover),
+            ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// PC 界面统一约定：窗口里一切面板（设置、对话框、弹出面板、播放队列）的关闭按钮放在
@@ -421,7 +484,7 @@ class DesktopPanelHeader extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, fontWeight: MuseloType.semibold, color: tokens.label),
+                style: TextStyle(fontSize: setDesktopSpText(14), fontWeight: MuseloType.semibold, color: tokens.label),
               ),
             ),
           ),
@@ -491,7 +554,7 @@ class DesktopSegmented<T> extends StatelessWidget {
               child: Text(
                 labelOf(v),
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: setDesktopSpText(12),
                   fontWeight: v == selected ? FontWeight.w600 : FontWeight.w400,
                   color: v == selected ? tokens.label : tokens.labelSecondary,
                 ),
@@ -545,7 +608,7 @@ class _DesktopButtonState extends State<DesktopButton> {
       excludeSemantics: true,
       child: FocusableActionDetector(
         enabled: enabled,
-        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        mouseCursor: MouseCursor.defer,
         onShowHoverHighlight: (v) => setState(() => _hover = v),
         onShowFocusHighlight: (v) => setState(() => _focus = v),
         actions: {
@@ -575,7 +638,7 @@ class _DesktopButtonState extends State<DesktopButton> {
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (widget.icon != null) ...[Icon(widget.icon, size: 13, color: fg), const SizedBox(width: 6)],
-                  Text(widget.label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
+                  Text(widget.label, style: TextStyle(fontSize: setDesktopSpText(13), fontWeight: FontWeight.w600, color: fg)),
                 ]),
               ),
             ),

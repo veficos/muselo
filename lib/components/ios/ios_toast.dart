@@ -24,6 +24,7 @@ void _removeEntry(OverlayEntry entry) {
 /// iOS 风格的轻提示（HUD 胶囊）：淡入、短暂停留后淡出，不拦截点击。
 /// 插在最顶层的 Overlay，打开的 sheet / 弹窗之上也能看到。
 /// 返回 false 表示当前没有可用的 Overlay（调用方可改用系统提示）。
+/// 只承载简短确认与后台结果；错误、校验与常驻状态的处理方式见 tools.dart 的 toast。
 ///
 /// 给了 [actionLabel] 时胶囊尾部多一个按钮（如「撤销」），胶囊可以点按、停留 5 秒；
 /// 点按按钮后提示立即消失并调用 [onAction]。

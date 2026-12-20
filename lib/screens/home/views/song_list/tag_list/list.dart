@@ -128,7 +128,6 @@ class TagListViewState extends State<TagListView> {
   }
 
   void _setEditing(bool editing) {
-    IosHaptics.light();
     setState(() => _editing = editing);
   }
 
@@ -177,7 +176,6 @@ class TagListViewState extends State<TagListView> {
           TagGroupAction(
             label: context.t('songlist_tag_home_reset'),
             onPress: () {
-              IosHaptics.light();
               setCustomTags(_source, null);
             },
           ),

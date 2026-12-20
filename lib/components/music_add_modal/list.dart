@@ -9,7 +9,6 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/legacy_string.dart' show legacyJsonEqual;
 import '../../utils/pixel_ratio.dart';
-import '../../utils/tools.dart';
 import '../common/my_list_icon.dart';
 import '../common/user_list_prompt.dart';
 import '../ios/ios_list.dart';
@@ -98,12 +97,8 @@ class _RowState extends State<_Row> {
       leading: Opacity(opacity: _isExists ? 0.5 : 1, child: MyListIconTile(id: widget.listInfo['id'])),
       value: _isExists ? context.t('list_add_added') : null,
       onTap: () {
-        if (_isExists) {
-          IosHaptics.light();
-          toast(i18n.t('list_add_tip_exists'));
-          return;
-        }
-        IosHaptics.selection();
+        // 已在列表中：行尾已就地显示「已添加」，不再弹提示
+        if (_isExists) return;
         widget.onPress(widget.listInfo);
       },
     );

@@ -1,18 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
-import '../../../../../components/common/confirm_alert.dart';
-import '../../../../../components/common/input.dart';
-import '../../../../../components/common/text.dart';
+import '../../../../../components/ios/ios_text_prompt.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../config/legacy_values.dart';
-import '../../../../../theme/theme.dart';
-import '../../../../../utils/pixel_ratio.dart';
 import 'list_menu.dart';
-import '../../../../../utils/frame.dart';
-import '../../../../../theme/tokens/tokens.dart';
 
+/// 「调整位置」：只输入一个数字，用 iOS 的文字输入弹框（showIosTextPrompt），
+/// 不再用底部 sheet + 两个并排胶囊按钮。保留 [MusicPositionModalState.show] 的调用方式。
 class MusicPositionModal extends StatefulWidget {
   final void Function(MusicSelectInfo info, num position) onUpdatePosition;
   const MusicPositionModal({super.key, required this.onUpdatePosition});
@@ -20,80 +14,40 @@ class MusicPositionModal extends StatefulWidget {
   State<MusicPositionModal> createState() => MusicPositionModalState();
 }
 
+/// 取输入开头的正整数（与原来的校验一致：前导非数字或 0 视为无效）。
+num? _parsePosition(String text) {
+  final m = RegExp(r'^[1-9]\d*').firstMatch(legacyTrim(text));
+  return m == null ? null : legacyHermesDecimalDigits(m.group(0)!);
+}
+
 class MusicPositionModalState extends State<MusicPositionModal> {
-  final _alertKey = GlobalKey<MuseloConfirmAlertState>();
-  final _inputKey = GlobalKey<MuseloInputState>();
-  final _controller = TextEditingController();
-  MusicSelectInfo? _selectedInfo;
-  String _title = '';
-
-  void show(MusicSelectInfo info) {
-    _selectedInfo = info;
-    _alertKey.currentState?.setVisible(true);
-    requestAnimationFrame(() {
-      setState(() {
-        _title = info.selectedList.isNotEmpty
-            ? i18n.t('change_position_music_multi_title', {
-                'num': info.selectedList.length,
-              })
-            : i18n.t('change_position_music_title', {
-                'name': info.musicInfo['name'],
-              });
-      });
-      Timer(
-        const Duration(milliseconds: 300),
-        () => _inputKey.currentState?.focus(),
+  Future<void> show(MusicSelectInfo info) async {
+    final title = info.selectedList.isNotEmpty
+        ? i18n.t('change_position_music_multi_title', {'num': info.selectedList.length})
+        : i18n.t('change_position_music_title', {'name': info.musicInfo['name']});
+    // 输入无效时重新弹出输入框，并在正文里说明原因（弹框不支持就地校验）
+    var error = '';
+    var initial = '';
+    while (mounted) {
+      final text = await showIosTextPrompt(
+        context: context,
+        title: title,
+        message: error,
+        initialText: initial,
+        placeholder: i18n.t('change_position_tip'),
+        keyboardType: TextInputType.number,
       );
-    });
-  }
-
-  num? _verify() {
-    final m = RegExp(r'^[1-9]\d*').firstMatch(legacyTrim(_controller.text));
-    final num = m == null ? null : legacyHermesDecimalDigits(m.group(0)!);
-    _controller.text = num == null ? '' : legacyNumberString(num);
-    return num;
-  }
-
-  void _handleSetMusicPosition() {
-    final num = _verify();
-    if (num == null || _selectedInfo == null) return;
-    _alertKey.currentState?.setVisible(false);
-    widget.onUpdatePosition(_selectedInfo!, num - 1);
+      if (text == null) return;
+      final position = _parsePosition(text);
+      if (position != null) {
+        widget.onUpdatePosition(info, position - 1);
+        return;
+      }
+      error = i18n.t('input_error');
+      initial = text;
+    }
   }
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return MuseloConfirmAlert(
-      key: _alertKey,
-      onConfirm: _handleSetMusicPosition,
-      onHide: () => _controller.text = '',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: EdgeInsets.only(bottom: 5),
-            child: SizedBox(width: scaleSizeW(260), child: MuseloText(_title)),
-          ),
-          SizedBox(
-            width: scaleSizeW(260),
-            child: MuseloInput(
-              key: _inputKey,
-              controller: _controller,
-              placeholder: context.t('change_position_tip'),
-              backgroundColor: theme.tokens.inputFill,
-              borderRadius: BorderRadius.circular(MuseloRadius.scaled(4)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

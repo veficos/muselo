@@ -5,7 +5,6 @@ import '../../lang/i18n.dart';
 import '../../theme/tokens/tokens.dart';
 import '../glass/chrome_inset.dart';
 import '../glass/glass.dart';
-import '../ios/ios_theme.dart';
 
 /// 长列表右下角的「回到顶部」按钮：向下滚过约一屏半后淡入，回到顶部附近淡出。
 ///
@@ -58,7 +57,6 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
   void _scrollToTop() {
     final c = widget.controller;
     if (!c.hasClients) return;
-    IosHaptics.light();
     final p = c.position;
     if (MuseloMotion.reduceMotion(context)) {
       c.jumpTo(p.minScrollExtent);

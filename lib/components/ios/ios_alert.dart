@@ -39,12 +39,17 @@ class IosAlertAction {
 }
 
 /// 警告框。[actions] 为空时只显示一个「好」。
+///
+/// [barrierDismissible]：iOS 的 Alert 点遮罩不会关闭，必须点按钮做出选择（HIG），
+/// 所以默认 null = 点遮罩不关闭，但 Android 返回键 / 桌面 Esc 仍按「取消」关闭（返回 null）；
+/// true = 两者都能关闭；false = 都不能，只能点按钮（进度类、必须选择的提示）。
+/// 任何情况下 [actions] 里至少有一个按钮，用户总有明确的出口。
 Future<int?> showIosAlert({
   required BuildContext context,
   String title = '',
   String message = '',
   List<IosAlertAction> actions = const [],
-  bool barrierDismissible = true,
+  bool? barrierDismissible,
   Widget? content,
 }) {
   final items = actions.isEmpty
@@ -59,7 +64,8 @@ Future<int?> showIosAlert({
       : Localizations.override(context: context, child: body);
   return _present(
     context: context,
-    barrierDismissible: barrierDismissible,
+    barrierDismissible: barrierDismissible ?? false,
+    backDismissible: barrierDismissible ?? true,
     builder: (context, animation) => _AlertTransition(
       animation: animation,
       child: _IosAlert(title: title, message: message, actions: items, content: wrapped),
@@ -120,10 +126,13 @@ class _IosOverlayScope extends InheritedWidget {
 /// （如输入框按键盘「完成」时等同点了确定）。
 void dismissIosOverlay(BuildContext context, int? result) => _IosOverlayScope.dismissWith(context, result);
 
+/// [barrierDismissible]：点遮罩是否关闭；[backDismissible]：返回键 / Esc 是否关闭，
+/// 未指定时与 [barrierDismissible] 相同（操作列表两者一致，Alert 分开控制）。
 Future<int?> _present({
   required BuildContext context,
   required _OverlayBuilder builder,
   required bool barrierDismissible,
+  bool? backDismissible,
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return Future<int?>.value(null);
@@ -133,6 +142,7 @@ Future<int?> _present({
     builder: (context) => _IosOverlayLayer(
       builder: builder,
       barrierDismissible: barrierDismissible,
+      backDismissible: backDismissible ?? barrierDismissible,
       onClosed: (result) {
         entry.remove();
         entry.dispose();
@@ -148,10 +158,12 @@ Future<int?> _present({
 class _IosOverlayLayer extends StatefulWidget {
   final _OverlayBuilder builder;
   final bool barrierDismissible;
+  final bool backDismissible;
   final void Function(int? result) onClosed;
   const _IosOverlayLayer({
     required this.builder,
     required this.barrierDismissible,
+    required this.backDismissible,
     required this.onClosed,
   });
 
@@ -175,7 +187,7 @@ class _IosOverlayLayerState extends State<_IosOverlayLayer>
 
   @override
   void requestWindowClose() {
-    if (widget.barrierDismissible) _dismiss(null);
+    if (widget.backDismissible) _dismiss(null);
   }
 
   @override
@@ -438,7 +450,8 @@ class _AlertButtonState extends State<_AlertButton> {
         onTap: a.disabled
             ? null
             : () {
-                IosHaptics.light();
+                // 只在确认破坏性操作时给一次警示触感；普通按钮轻点不震（HIG）
+                if (a.destructive) IosHaptics.warning();
                 _IosOverlayScope.dismissWith(context, widget.index);
               },
         child: ColoredBox(
@@ -622,7 +635,8 @@ class _SheetButtonState extends State<_SheetButton> {
         onTap: a.disabled
             ? null
             : () {
-                IosHaptics.light();
+                // 只在确认破坏性操作时给一次警示触感；普通按钮轻点不震（HIG）
+                if (a.destructive) IosHaptics.warning();
                 _IosOverlayScope.dismissWith(context, widget.index);
               },
         child: ColoredBox(

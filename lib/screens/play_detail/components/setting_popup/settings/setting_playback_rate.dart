@@ -29,7 +29,6 @@ class _SettingPlaybackRateState extends State<SettingPlaybackRate> {
 
   void _handleReset() {
     if (legacyPrimitiveEqual(settingState.setting['player.playbackRate'], 1)) return;
-    IosHaptics.light();
     _sliderKey.currentState?.setSliderValue(100);
     setPlaybackRate(1).then((_) {
       updateMetaData(playerState.musicInfo, playerState.isPlay, true);

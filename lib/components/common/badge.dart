@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 
+import '../../lang/i18n.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart';
+import '../../utils/source_name.dart';
 import 'text.dart';
 
 /// type: 'normal' | 'secondary' | 'tertiary'
@@ -33,5 +35,22 @@ class MuseloBadge extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 来源徽标：传来源 id（kw/tx/bi…），显示本地化短名（酷我/QQ/B站…）而不是大写代号。
+/// 所有显示来源的地方都应用它，避免各处各自 `toUpperCase()` 出不一致的内部代号。
+class MuseloSourceBadge extends StatelessWidget {
+  final String? source;
+  final String type;
+  const MuseloSourceBadge(this.source, {super.key, this.type = 'normal'});
+
+  @override
+  Widget build(BuildContext context) {
+    // 订阅语言变化：切换语言时徽标文字跟着刷新。
+    I18nScope.of(context);
+    final name = sourceShortName(source);
+    if (name.isEmpty) return const SizedBox.shrink();
+    return MuseloBadge(name, type: type);
   }
 }

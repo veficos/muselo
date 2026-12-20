@@ -16,13 +16,19 @@ Map<String, dynamic> _build() {
     // PC 歌曲表格显示的可选列（逗号分隔：artist 歌手、album 专辑、fileName 文件名）；标题总是显示，
     // 时长列沿用 list.isShowInterval。在表头右键或表头右端的列按钮里切换。
     'desktop.trackColumns': 'artist,album',
+    // PC 歌曲表格拖动分隔线调整过的列宽，按表格类型分开（mylist=artist:180,album:150;local=…）；空为按比例分配。
+    'desktop.trackColumnWidths': '',
     'common.isAgreePact': false,
     // 启动时检查更新并提示；默认关闭，可在「设置 › Muselo」打开
     'common.checkUpdate': false,
     'common.autoHidePlayBar': true,
     'common.drawerLayoutPosition': 'left',
-    'common.homePageScroll': true,
+    // 手机竖屏左右滑动切换标签页（Android ViewPager 式），iOS 标签栏不这样做，默认关闭；旧默认值见 migrate_setting.dart
+    'common.homePageScroll': false,
+    'common.homePageScrollOffDefault': true,
     'common.allowProgressBarSeek': true,
+    // 触感反馈总开关（IosHaptics 与所有 HapticFeedback 调用都受它控制）；桌面没有触感，不显示
+    'common.haptics': true,
     'common.showBackBtn': false,
     'common.showExitBtn': true,
     'common.useSystemFileSelector': true,

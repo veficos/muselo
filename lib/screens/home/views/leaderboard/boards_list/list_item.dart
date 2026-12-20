@@ -39,7 +39,7 @@ class BoardListItem extends StatelessWidget {
     final active = activeId == item['id'].toString();
     return Builder(builder: (rowContext) {
       void longPress() {
-        IosHaptics.light();
+        IosHaptics.medium();
         onShowMenu(item['id'].toString(), name, iosMenuAnchorOf(rowContext));
       }
 

@@ -68,6 +68,13 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
     if (mounted && !_detail) _show(true);
   }
 
+  /// 再次点按「收藏」标签：打开着某个列表时退回列表网格（顺带退出多选）；已在网格时交给标签页容器滚回顶部。
+  void _handleReselect(TabReselect r) {
+    if (r.id != 'nav_love' || !mounted || !_detail) return;
+    r.handled = true;
+    _close();
+  }
+
   /// 从左边缘右滑返回（iOS 导航的标准手势）越过阈值松手时。
   void _onSwipeBack() {
     _musicListKey.currentState?.reset();
@@ -83,6 +90,7 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
       WidgetsBinding.instance.addPostFrameCallback((_) => _handleOpenRequest());
     }
     appEvent.on('jumpListPosition', _handleJumpListPosition);
+    appEvent.on('navTabReselected', _handleReselect);
     initListCovers().then((_) => pruneListCovers(listState.allList.map((l) => l['id'])));
   }
 
@@ -106,6 +114,7 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
     myListOpenRequest.removeListener(_handleOpenRequest);
     if (myListOpenedId.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => myListOpenedId.value = null);
     appEvent.off('jumpListPosition', _handleJumpListPosition);
+    appEvent.off('navTabReselected', _handleReselect);
     _push.dispose();
     super.dispose();
   }

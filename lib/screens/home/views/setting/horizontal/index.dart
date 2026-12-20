@@ -28,7 +28,8 @@ class _HorizontalState extends State<Horizontal> {
       child: LayoutBuilder(
         builder: (context, constraints) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
-            width: constraints.maxWidth * 0.22,
+            // 分页名不截断（sidebars.md：标签简短且完整显示）：按宽度比例，但不窄于能放下常见分页名的宽度。
+            width: (constraints.maxWidth * 0.28).clamp(scaleSizeW(180), scaleSizeW(320)).clamp(0.0, constraints.maxWidth * 0.4),
             decoration: BoxDecoration(border: MuseloViewBorder(density: View.of(context).devicePixelRatio, right: BorderSide(color: borderColor, width: hairline))),
             child: NavList(onChangeId: (id) => _mainKey.currentState?.setActiveId(id)),
           ),

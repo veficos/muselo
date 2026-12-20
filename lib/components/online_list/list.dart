@@ -27,6 +27,9 @@ typedef ListStatus = String;
 class OnlineListView extends StatefulWidget {
   /// 歌曲菜单：[anchor] 为「⋯」或整行的屏幕矩形；长按时带 [preview]（上下文菜单）。
   final void Function(Map<String, dynamic> musicInfo, int index, Rect? anchor, Widget? preview) onShowMenu;
+
+  /// 桌面：右键的行属于多行高亮选中时的菜单，作用于整组选中（按显示顺序）。
+  final void Function(List<Map<String, dynamic>> selection, Rect anchor)? onShowSelectionMenu;
   final VoidCallback onMuiltSelectMode;
   final void Function(bool isAll) onSelectAll;
 
@@ -49,6 +52,7 @@ class OnlineListView extends StatefulWidget {
   const OnlineListView({
     super.key,
     required this.onShowMenu,
+    this.onShowSelectionMenu,
     required this.onMuiltSelectMode,
     required this.onSelectAll,
     this.onSelectionChanged,
@@ -124,6 +128,9 @@ class OnlineListViewState extends State<OnlineListView> {
   }
 
   List<Map<String, dynamic>> getSelectedList() => _selectedList;
+
+  /// 桌面表格的列宽类型：排行榜（名次、没有时长）与歌单 / 搜索结果的列不同，列宽分开记住。
+  String get _desktopTable => widget.showRank ? 'chart' : 'online';
   void setStatus(ListStatus val) {
     setState(() => _status = val);
     if (val == 'refreshing') _endReached.reset();
@@ -332,6 +339,8 @@ class OnlineListViewState extends State<OnlineListView> {
                 onContextMenu: (anchor) => widget.onShowMenu(it, original, anchor, null),
                 onMore: (anchor) => widget.onShowMenu(it, original, anchor, null),
                 onModifierTap: (range) => _handleModifierTap(it, i, range, view),
+                rows: view,
+                onSelectionContextMenu: widget.onShowSelectionMenu,
               );
             }
             Widget item(int i) => OnlineListItem(
@@ -373,7 +382,7 @@ class OnlineListViewState extends State<OnlineListView> {
                       ),
                     if (isDesktopPlatform)
                       SliverLayoutBuilder(builder: (context, c) => DesktopTrackColumnsBuilder(builder: (context) {
-                        final columns = DesktopTrackColumns.of(c.crossAxisExtent - desktopTableInset * 2, time: widget.showInterval && isShowInterval);
+                        final columns = DesktopTrackColumns.of(c.crossAxisExtent - desktopTableInset * 2, time: widget.showInterval && isShowInterval, table: _desktopTable);
                         return SliverMainAxisGroup(slivers: [
                           SliverToBoxAdapter(
                             child: DesktopTrackHeader(

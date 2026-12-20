@@ -9,6 +9,7 @@ import '../../../../../../theme/theme.dart';
 import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/legacy_undefined.dart' show legacyNullish;
 import '../../../../../../theme/tokens/tokens.dart';
+import '../../../../../../utils/source_name.dart';
 
 class SonglistListItem extends StatelessWidget {
   final Map<String, dynamic> item;
@@ -86,7 +87,7 @@ class SonglistListItem extends StatelessWidget {
                         child: Container(
                           padding: EdgeInsets.symmetric(horizontal: MuseloSpace.xs + 1, vertical: scaleSizeH(1)),
                           decoration: ShapeDecoration(color: theme.tokens.artworkScrim, shape: const StadiumBorder()),
-                          child: MuseloText(source.toUpperCase(), size: MuseloType.ptCaption2, fontWeight: MuseloType.semibold, color: theme.tokens.onArtwork),
+                          child: MuseloText(sourceShortName(source), size: MuseloType.ptCaption2, fontWeight: MuseloType.semibold, color: theme.tokens.onArtwork),
                         ),
                       ),
                   ]),

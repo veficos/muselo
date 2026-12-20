@@ -10,6 +10,7 @@ import '../../components/ios/ios_nav_bar.dart';
 import '../../components/ios/ios_states.dart';
 import '../../components/ios/ios_theme.dart';
 import '../../components/music_add_modal/index.dart';
+import '../../components/music_multi_add_modal/index.dart';
 import '../../components/page_content.dart';
 import '../../config/constant.dart' show ListIds;
 import '../../core/list.dart' show setTempList;
@@ -22,9 +23,10 @@ import '../../models/types.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
-import '../../utils/tools.dart' show toast;
+import '../../utils/log.dart';
+import '../../utils/tools.dart' show showFailureAlert;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
-import '../cloud_drive/actions.dart' show handleUploadLocalSong;
+import '../cloud_drive/actions.dart' show handleUploadLocalSong, handleUploadSongs;
 import 'desktop.dart';
 import 'desktop_downloads.dart' show revealDesktopFile;
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
@@ -47,6 +49,7 @@ class LocalMusicScreen extends StatefulWidget {
 class _LocalMusicScreenState extends State<LocalMusicScreen> {
   final _library = LocalMusicLibrary.instance;
   final _addKey = GlobalKey<MusicAddModalState>();
+  final _multiAddKey = GlobalKey<MusicMultiAddModalState>();
 
   @override
   void initState() {
@@ -105,32 +108,62 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
         final path = song.meta['filePath']?.toString();
         if (path != null) await revealDesktopFile(path);
       case 6:
-        if (mounted) await _deleteFile(song);
+        if (mounted) await _deleteFiles([song]);
     }
   }
 
-  /// 删除已下载的歌曲文件（连同同名 .lrc 歌词），然后重新扫描。
-  Future<void> _deleteFile(MusicInfo song) async {
-    final path = song.meta['filePath']?.toString();
-    if (path == null || path.isEmpty) return;
+  /// PC：右键多行高亮选中时的菜单，作用于整组选中：稍后播放、添加到、上传到网盘；
+  /// 「下载」分页（[downloaded]）还可以一起删除文件。
+  Future<void> _selectionMenu(List<MusicInfo> selection, Rect anchor, bool downloaded) async {
+    if (selection.isEmpty) return;
+    final r = await showDesktopLocalSelectionMenu(context, anchor, downloaded: downloaded);
+    switch (r) {
+      case 1:
+        addTempPlayList([
+          for (final s in selection) {'listId': '', 'musicInfo': s},
+        ]);
+      case 2:
+        _multiAddKey.currentState?.show(MusicMultiAddSelectInfo(selectedList: selection, listId: _listId));
+      case 3:
+        if (mounted) await handleUploadSongs(context, selection);
+      case 6:
+        if (mounted) await _deleteFiles(selection);
+    }
+  }
+
+  /// 删除已下载的歌曲文件（连同同名 .lrc 歌词），然后重新扫描。多首时确认一次，删不掉的汇总提示一次。
+  Future<void> _deleteFiles(List<MusicInfo> songs) async {
+    final paths = [
+      for (final song in songs)
+        if ((song.meta['filePath']?.toString() ?? '').isNotEmpty) song.meta['filePath'].toString(),
+    ];
+    if (paths.isEmpty) return;
     final r = await showIosAlert(
       context: context,
       title: i18n.t('desktop_downloads_delete_file'),
-      message: i18n.t('desktop_downloads_delete_confirm', {'name': song.name}),
+      message: songs.length == 1
+          ? i18n.t('desktop_downloads_delete_confirm', {'name': songs.first.name})
+          : i18n.t('desktop_downloads_delete_multi_confirm', {'num': paths.length}),
       actions: [
         IosAlertAction(i18n.t('cancel'), cancel: true),
         IosAlertAction(i18n.t('desktop_downloads_delete_file'), destructive: true),
       ],
     );
     if (r != 1) return;
-    try {
-      await File(path).delete();
-      final dot = path.lastIndexOf('.');
-      final lrc = File('${dot > 0 ? path.substring(0, dot) : path}.lrc');
-      if (await lrc.exists()) await lrc.delete();
-    } on FileSystemException catch (e) {
-      toast(e.message);
+    var failed = false;
+    for (final path in paths) {
+      try {
+        await File(path).delete();
+        final dot = path.lastIndexOf('.');
+        final lrc = File('${dot > 0 ? path.substring(0, dot) : path}.lrc');
+        if (await lrc.exists()) await lrc.delete();
+      } on FileSystemException catch (e) {
+        // 系统给的错误信息用户看不懂：写日志，警告框说明没删掉、可能的原因
+        log.error('delete local file ($path) failed: ${e.message}');
+        failed = true;
+      }
     }
+    if (failed && mounted) await showFailureAlert(i18n.t('desktop_downloads_delete_failed'), message: i18n.t('desktop_downloads_delete_failed_tip'), context: context);
     unawaited(_library.scan());
   }
 
@@ -155,7 +188,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
             final songs = missing ? const <MusicInfo>[] : _library.songs(folder);
             final title = folder?.label ?? context.t(isDesktopPlatform ? 'local_music_nav' : 'local_music_all');
             if (isDesktopPlatform) {
-              return DesktopLocalMusicView(title: title, songs: songs, missing: missing, onPlay: _play, onMenu: _menu);
+              return DesktopLocalMusicView(title: title, songs: songs, missing: missing, onPlay: _play, onMenu: _menu, onSelectionMenu: _selectionMenu);
             }
             final chunks = (songs.length + _chunk - 1) ~/ _chunk;
             Widget body;
@@ -217,6 +250,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
           },
         )),
         MusicAddModal(key: _addKey),
+        MusicMultiAddModal(key: _multiAddKey),
       ]),
     );
   }

@@ -3,10 +3,11 @@ import 'package:flutter/widgets.dart';
 import '../core/common.dart';
 import '../core/desktop_lyric.dart';
 import '../lang/i18n.dart';
-import '../utils/tools.dart';
-import 'common/confirm_alert.dart';
-import '../utils/frame.dart';
+import '../utils/log.dart';
+import 'ios/ios_alert.dart';
 
+/// 开关桌面歌词。没有悬浮窗权限时用居中的 iOS 警告框说明并请用户前往开启
+/// （原先是底部 sheet + 两个并排胶囊按钮，与应用里其他确认框不一致）。
 class DesktopLyricEnable extends StatefulWidget {
   const DesktopLyricEnable({super.key});
   @override
@@ -14,25 +15,23 @@ class DesktopLyricEnable extends StatefulWidget {
 }
 
 class DesktopLyricEnableState extends State<DesktopLyricEnable> {
-  bool _visible = false;
-  final _alertKey = GlobalKey<MuseloConfirmAlertState>();
-
   void setEnabled(bool enabled) => _handleChangeEnableDesktopLyric(enabled);
 
-  void _handleShowModal() {
+  Future<void> _handlePermissionPrompt() async {
     if (!mounted) return;
-    if (_visible) {
-      _alertKey.currentState?.setVisible(true);
+    final r = await showIosAlert(
+      context: context,
+      message: i18n.t('setting_lyric_desktop_permission_tip'),
+      actions: [
+        IosAlertAction(i18n.t('disagree'), cancel: true),
+        IosAlertAction(i18n.t('agree_go'), preferred: true),
+      ],
+    );
+    if (r == 1) {
+      openDesktopLyricOverlayPermissionActivity();
     } else {
-      setState(() => _visible = true);
-      requestAnimationFrame(() {
-        final alert = _alertKey.currentState;
-        if (alert != null) {
-          alert.setVisible(true);
-          return;
-        }
-        requestLayoutFrame(() => _alertKey.currentState?.setVisible(true));
-      });
+      // 不同意：开关就地回到关闭，不再额外弹提示
+      updateSetting({'desktopLyric.enable': false});
     }
   }
 
@@ -42,9 +41,8 @@ class DesktopLyricEnableState extends State<DesktopLyricEnable> {
         await checkDesktopLyricOverlayPermission();
         await showDesktopLyric();
       } catch (err) {
-        // ignore: avoid_print
-        print(err);
-        _handleShowModal();
+        log.warn('enable desktop lyric failed: $err');
+        _handlePermissionPrompt();
       }
     } else {
       await hideDesktopLyric();
@@ -53,23 +51,5 @@ class DesktopLyricEnableState extends State<DesktopLyricEnable> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!_visible) return const SizedBox.shrink();
-    return MuseloConfirmAlert(
-      key: _alertKey,
-      onCancel: () {
-        updateSetting({'desktopLyric.enable': false});
-        toast(i18n.t('disagree_tip'), 'long');
-      },
-      onConfirm: () {
-        _alertKey.currentState?.setVisible(false);
-        openDesktopLyricOverlayPermissionActivity();
-      },
-      bgHide: false,
-      closeBtn: false,
-      cancelText: context.t('disagree'),
-      confirmText: context.t('agree_go'),
-      text: context.t('setting_lyric_desktop_permission_tip'),
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

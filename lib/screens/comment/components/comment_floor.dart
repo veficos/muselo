@@ -12,6 +12,7 @@ import '../../../theme/tokens/tokens.dart';
 import '../../../utils/pixel_ratio.dart';
 import 'comment_image.dart';
 import 'comment_text.dart';
+import 'comment_voice.dart';
 
 const _defaultUser = 'assets/images/defaultUser.jpg';
 
@@ -70,6 +71,8 @@ class _CommentFloorState extends State<CommentFloor> {
     final location = comment['location']?.toString();
     final reply = compact ? const <Map<String, dynamic>>[] : asMapList(comment['reply']);
     final time = comment['timeStr']?.toString() ?? '';
+    final text = comment['text']?.toString() ?? '';
+    final voice = commentVoiceOf(comment);
     final meta = [
       if (time.isNotEmpty) time,
       if (location != null && location.isNotEmpty) context.t('location', {'location': location}),
@@ -96,7 +99,9 @@ class _CommentFloorState extends State<CommentFloor> {
 
     final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       header,
-      CommentText(text: comment['text']?.toString() ?? '', compact: compact),
+      // 纯语音评论没有文字：只显示语音条，不留空行。
+      if (text.isNotEmpty || voice == null) CommentText(text: text, compact: compact),
+      if (voice != null) CommentVoice(url: voice.url, duration: voice.duration, compact: compact),
       if (images.isNotEmpty)
         CommentImageLayout(
           onLayout: _onImageLayout,

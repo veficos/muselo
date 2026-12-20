@@ -15,6 +15,7 @@ import '../../navigation/navigation.dart' as navigations;
 import '../../store/user_api/index.dart' as user_api;
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
+import '../../utils/log.dart' as logger;
 import '../../utils/pixel_ratio.dart';
 import '../../utils/request.dart';
 import '../../utils/tools.dart';
@@ -82,7 +83,8 @@ class _UserApiImportState extends State<UserApiImport> {
     final text = (await Clipboard.getData('text/plain'))?.text?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
-      toast(i18n.t('user_api_import_paste_empty'));
+      // 粘贴没有结果：用警告框说明（iOS 没有 toast）
+      await showFailureAlert(i18n.t('user_api_import_paste_empty'), context: context);
       return;
     }
     _urlController.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
@@ -98,10 +100,8 @@ class _UserApiImportState extends State<UserApiImport> {
   Future<void> _importOnline() async {
     if (_importing) return;
     final url = _urlController.text.trim();
-    if (!RegExp(r'^https?://').hasMatch(url)) {
-      toast(i18n.t('user_api_btn_import_online_input_tip'));
-      return;
-    }
+    // 链接不合法时「导入」按钮不可用、分组脚注已说明格式；这里只防键盘回车提交
+    if (!_validUrl) return;
     if (!_checkRoom()) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _importing = true);
@@ -112,12 +112,15 @@ class _UserApiImportState extends State<UserApiImport> {
       if (body == null) throw 'Empty response';
       final script = body is String ? body : (resp.rawBody.isNotEmpty ? resp.rawBody : body.toString());
       if (script.length > _maxScriptLength) {
-        toast(i18n.t('user_api_import_failed_tip', {'message': 'Too large script'}), 'long');
+        await showFailureAlert(i18n.t('user_api_import_failed_tip'), message: i18n.t('user_api_import_err_too_large'));
         return;
       }
       if (await handleImportScript(script) && mounted) _pop();
     } catch (err) {
-      toast(i18n.t('user_api_import_failed_tip', {'message': err.toString()}), 'long');
+      // 下载失败：HTTP 状态等原始信息写日志；警告框说明原因，链接还在，重试只需再点一次
+      logger.log.error('download user api ($url) failed: $err');
+      if (mounted) setState(() => _importing = false);
+      await showFailureAlert(i18n.t('user_api_import_failed_tip'), message: i18n.t('user_api_import_failed_download'), onRetry: mounted ? _importOnline : null);
     } finally {
       if (mounted) setState(() => _importing = false);
     }

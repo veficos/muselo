@@ -195,7 +195,6 @@ class TagState extends State<Tag> {
         Padding(
           padding: EdgeInsetsDirectional.only(end: IosMetrics.groupInset),
           child: _AllButton(onPress: () {
-            IosHaptics.light();
             appEvent.showSonglistTagList(_source, _activeId);
           }),
         ),

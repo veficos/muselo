@@ -11,7 +11,10 @@ class MetadataInputItem extends StatelessWidget {
   final String label;
   final ValueChanged<String> onChanged;
   final TextInputType? keyboardType;
-  const MetadataInputItem({super.key, required this.value, required this.label, required this.onChanged, this.keyboardType});
+
+  /// 校验不通过时显示在输入框下方的红色说明（iOS 表单的写法）。
+  final String? errorText;
+  const MetadataInputItem({super.key, required this.value, required this.label, required this.onChanged, this.keyboardType, this.errorText});
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +24,8 @@ class MetadataInputItem extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: EdgeInsets.only(bottom: 2), child: MuseloText(label, size: MuseloType.ptText)),
         MuseloInput(value: nativeText(value), onChangeText: onChanged, keyboardType: keyboardType, backgroundColor: theme.tokens.inputFill),
+        if (errorText != null)
+          Padding(padding: EdgeInsets.only(top: 4), child: MuseloText(errorText!, size: MuseloType.ptCaption, color: theme.tokens.destructiveText)),
       ]),
     );
   }

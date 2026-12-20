@@ -109,7 +109,6 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
                             current: list[i]['id'] == current,
                             onTap: () {
                               if (list[i]['id'] == current) return;
-                              IosHaptics.selection();
                               playList(listId, i);
                             },
                           ),
@@ -158,7 +157,7 @@ class _Row extends StatelessWidget {
     final name = info['name']?.toString() ?? '';
     final singer = info['singer']?.toString() ?? '';
     final interval = info['interval']?.toString() ?? '';
-    final source = (info['source']?.toString() ?? '').toUpperCase();
+    final source = info['source']?.toString() ?? '';
     final (tagType, tagText) = qualityTag(context, info);
     final fg = current ? theme.tokens.accent : theme.tokens.label;
     return Semantics(
@@ -183,7 +182,7 @@ class _Row extends StatelessWidget {
                 SizedBox(height: scaleSizeH(3)),
                 Row(children: [
                   if (tagType != null) MuseloBadge(tagText, type: tagType),
-                  if (source.isNotEmpty) MuseloBadge(source, type: 'tertiary'),
+                  if (source.isNotEmpty) MuseloSourceBadge(source, type: 'tertiary'),
                   Flexible(
                     child: MuseloText(singer, size: IosType.ptFootnote, color: theme.tokens.labelSecondary, numberOfLines: 1),
                   ),

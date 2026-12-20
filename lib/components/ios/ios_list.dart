@@ -221,7 +221,6 @@ class _IosRowState extends State<IosRow> {
 
   void _tap() {
     if (widget.disabled) return;
-    IosHaptics.light();
     widget.onTap?.call();
   }
 

@@ -13,6 +13,7 @@ import '../../../../../store/setting/state.dart';
 import '../../../../../utils/data.dart' show clearMusicUrlByMusic;
 import '../../../../../utils/index.dart';
 import '../../../../../utils/list_manage.dart' show getListMusicSync;
+import '../../../../../utils/log.dart';
 import '../../../../../utils/tools.dart';
 import '../../../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../../../utils/legacy_undefined.dart';
@@ -135,7 +136,9 @@ Future<void> clearMusicUrl(MusicInfo musicInfo) async {
   try {
     await clearMusicUrlByMusic(musicInfo);
   } catch (error) {
-    toast(i18n.t('list_remove_cache_fail_tip', {'msg': error.toString()}));
+    // 原始错误只写日志；警告框说明没清理成功，重试代价很低
+    log.error('clear music url cache failed: $error');
+    await showFailureAlert(i18n.t('list_remove_cache_fail_tip'), message: i18n.t('list_remove_cache_fail_reason'), onRetry: () => clearMusicUrl(musicInfo));
     return;
   }
   toast(i18n.t('list_remove_cache_success_tip'));

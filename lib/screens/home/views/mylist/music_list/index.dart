@@ -12,7 +12,7 @@ import '../../../../../components/music_toggle_sheet.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../models/types.dart';
 import '../../../../../store/list/state.dart';
-import '../../../../../screens/cloud_drive/actions.dart' show handleUploadSongs;
+import '../../../../../screens/cloud_drive/actions.dart' show handleSongsDownload, handleUploadSongs;
 import 'active_list.dart';
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../components/ios/ios_tab_header.dart';
@@ -177,6 +177,46 @@ class MusicListState extends State<MusicList> {
     );
   }
 
+  /// 桌面：右键多行高亮选中时的菜单，只列能批量执行的操作（与多选工具栏相同）：
+  /// 稍后播放、添加到、移动到、下载（跳过本地歌曲）、上传到网盘、移除。
+  Future<void> _showSelectionMenu(List<MusicInfo> selection, Rect anchor) async {
+    if (selection.isEmpty) return;
+    final id = await showIosPullDownMenu<String>(
+      context: context,
+      anchor: anchor,
+      sections: [
+        IosMenuSection([
+          IosMenuItem('playLater', context.t('play_later'), icon: CupertinoIcons.clock),
+          IosMenuItem('add', context.t('add_to'), icon: CupertinoIcons.folder_badge_plus),
+          IosMenuItem('move', context.t('move_to'), icon: CupertinoIcons.folder),
+        ]),
+        IosMenuSection([
+          if (selection.any((s) => s.source != 'local')) IosMenuItem('download', context.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
+          IosMenuItem('upload', context.t('cloud_upload_selected'), icon: CupertinoIcons.cloud_upload),
+        ]),
+        IosMenuSection([
+          IosMenuItem('remove', context.t('delete'), icon: CupertinoIcons.minus_circle, destructive: true),
+        ]),
+      ],
+    );
+    if (!mounted || id == null) return;
+    final info = MusicSelectInfo(musicInfo: selection.first, index: -1, listId: listState.activeListId, selectedList: selection);
+    switch (id) {
+      case 'playLater':
+        handlePlayLater(info.listId, info.musicInfo, info.selectedList, _handleExitSelect);
+      case 'add':
+        _handleAddMusic(info, false);
+      case 'move':
+        _handleAddMusic(info, true);
+      case 'download':
+        handleSongsDownload(selection);
+      case 'upload':
+        handleUploadSongs(context, selection);
+      case 'remove':
+        handleRemove(info.listId, info.musicInfo, info.selectedList, _handleExitSelect);
+    }
+  }
+
   void _handleShowSearch() {
     _isShowSearchBarModeBar = true;
     if (_isShowMultipleModeBar) {
@@ -260,6 +300,7 @@ class MusicListState extends State<MusicList> {
                   key: _listKey,
                   selectedCount: _selectedCount,
                   onShowMenu: _showMenu,
+                  onShowSelectionMenu: _showSelectionMenu,
                   onMuiltSelectMode: _handleMultiSelect,
                   onSelectAll: (isAll) => _multipleModeBarKey.currentState?.setIsSelectAll(isAll),
                 ),

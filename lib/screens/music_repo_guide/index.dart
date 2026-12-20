@@ -91,7 +91,6 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   String _nameOf(String id) => _sources.where((a) => a['id'] == id).firstOrNull?['name']?.toString() ?? '';
 
   Future<void> _download() async {
-    IosHaptics.light();
     final existing = _existingRepo;
     if (existing != null) {
       _openChoose([for (final a in user_api.state.list) if (a['repo'] == existing['id']) a]);
@@ -154,7 +153,6 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   /// 从还没试过失败的源里依次尝试，停在第一个成功的上。
   Future<void> _autoPick() async {
     if (_busy) return;
-    IosHaptics.light();
     final ids = [for (final a in _sources) if (_probe[a['id']] != _Probe.failed) a['id'] as String];
     setState(() {
       _busy = true;
@@ -190,14 +188,12 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   void _showNoneWorked() => setState(() => _error = i18n.t('music_repo_guide_none_worked'));
 
   void _finish() {
-    IosHaptics.light();
     _finished = true;
     markMusicRepoGuideDone();
     navigations.pop(widget.componentId);
   }
 
   void _toDone() {
-    IosHaptics.light();
     setState(() => _step = _Step.done);
   }
 

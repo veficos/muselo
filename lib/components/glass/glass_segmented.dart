@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 
 import '../../desktop/shell/controls.dart' show DesktopSegmented;
@@ -6,6 +5,7 @@ import '../../theme/theme.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../utils/pixel_ratio.dart';
 import '../common/text.dart';
+import '../ios/ios_theme.dart' show IosHaptics;
 import 'glass.dart';
 import '../../theme/tokens/tokens.dart';
 
@@ -87,7 +87,7 @@ class GlassSegmented<T> extends StatelessWidget {
                       onTap: v == selected
                           ? null
                           : () {
-                              HapticFeedback.selectionClick();
+                              IosHaptics.selection();
                               onChanged(v);
                             },
                       child: Center(

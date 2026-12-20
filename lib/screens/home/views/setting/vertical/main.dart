@@ -12,6 +12,7 @@ import '../../../../../components/ios/ios_edge_swipe_back.dart';
 import '../../../../../components/ios/ios_list.dart';
 import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../config/global_data.dart';
+import '../../../../../event/app_event.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../store/common/state.dart';
 import '../../../../../store/version/hook.dart';
@@ -54,6 +55,39 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
     });
   }
 
+  /// 从别的标签直接打开某个分页（如首页空状态的「添加平台源」）：切标签时不播推入动画，直接显示。
+  void _openDirect(SettingScreenIds id) {
+    muselo.settingActiveId = id;
+    setState(() => _pageId = id);
+    _push.value = 1;
+  }
+
+  void _handleOpenSettingScreen(String id) {
+    if (!mounted) return;
+    appEvent.takePendingSettingScreen();
+    _openDirect(id);
+  }
+
+  /// 再次点按「设置」标签：在分页里时退回设置首页；已在首页时交给标签页容器滚回顶部。
+  void _handleReselect(TabReselect r) {
+    if (r.id != 'nav_setting' || !mounted || _pageId == null || _push.status == AnimationStatus.reverse) return;
+    r.handled = true;
+    if (!_swiping) _close();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    appEvent.on('openSettingScreen', _handleOpenSettingScreen);
+    appEvent.on('navTabReselected', _handleReselect);
+    final pending = appEvent.takePendingSettingScreen();
+    if (pending != null) {
+      muselo.settingActiveId = pending;
+      _pageId = pending;
+      _push.value = 1;
+    }
+  }
+
   bool _handleBack() {
     if (_pageId == null || _push.status == AnimationStatus.reverse) return false;
     if (commonState.navActiveId != 'nav_setting') return false;
@@ -64,6 +98,8 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
 
   @override
   void dispose() {
+    appEvent.off('openSettingScreen', _handleOpenSettingScreen);
+    appEvent.off('navTabReselected', _handleReselect);
     _push.dispose();
     super.dispose();
   }
@@ -152,7 +188,6 @@ class _SettingRootState extends State<_SettingRoot> {
       children: [
         _AppCard(
           onTap: () {
-            IosHaptics.light();
             onOpen('version');
           },
         ),

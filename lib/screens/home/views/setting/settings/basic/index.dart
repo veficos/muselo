@@ -9,6 +9,7 @@ import 'font_size.dart';
 import 'is_allow_progress_bar_seek.dart';
 import 'is_always_keep_statusbar_height.dart';
 import 'is_auto_hide_play_bar.dart';
+import 'is_haptics.dart';
 import 'is_home_page_scroll.dart';
 import 'is_show_back_btn.dart';
 import 'is_startup_auto_play.dart';
@@ -33,6 +34,8 @@ class Basic extends StatelessWidget {
         Section(title: context.t('setting_basic_group_system'), children: const [IsShowBackBtn(), IsUseSystemFileSelector(), IsAlwaysKeepStatusbarHeight()]),
       Section(title: '', children: const [Language()]),
       Section(title: '', children: const [ShareType()]),
+      // 触感反馈开关：桌面没有触感，不显示
+      if (!isDesktopPlatform) Section(title: '', children: const [IsHaptics()]),
       if (isDesktopPlatform) Section(title: '', children: const [CloseAction()]),
     ]);
   }

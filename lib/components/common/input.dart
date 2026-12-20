@@ -167,8 +167,9 @@ class MuseloInputState extends State<MuseloInput> {
     super.dispose();
   }
 
-  /// iOS 清除按钮：放在输入框内尾部，只在有文字且可编辑时出现；圆形叉号，命中区 30pt
-  /// （text-fields.md › Best practices：提供清除按钮）。
+  /// iOS 清除按钮：放在输入框内尾部，只在有文字且可编辑时出现；圆形叉号
+  /// （text-fields.md › Best practices：提供清除按钮）。手机端命中区宽 44pt、高 44pt
+  /// （输入框本身更矮时由父级约束收到输入框高度，命中区无法超出输入框），叉号仍是 17pt；桌面保持 30pt。
   Widget _clearButton(MuseloTheme theme) {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: _controller,
@@ -181,8 +182,8 @@ class MuseloInputState extends State<MuseloInput> {
           child: MuseloTouchableOpacity(
             onPress: _clearText,
             child: SizedBox(
-              width: scaleSizeW(30),
-              height: scaleSizeH(30),
+              width: isDesktopPlatform ? scaleSizeW(30) : MuseloSize.touchTarget,
+              height: isDesktopPlatform ? scaleSizeH(30) : MuseloSize.touchTarget,
               child: Center(
                 child: Icon(
                   CupertinoIcons.clear_circled_solid,

@@ -87,7 +87,6 @@ class KeywordItem extends StatelessWidget {
             child: MuseloTouchableOpacity(
               activeOpacity: 0.4,
               onPress: () {
-                IosHaptics.light();
                 onRemove!(keyword);
               },
               child: SizedBox(

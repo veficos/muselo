@@ -29,6 +29,9 @@ class DesktopLocalMusicView extends StatefulWidget {
   final Future<void> Function(List<MusicInfo> songs, int index) onPlay;
   /// [downloaded] 为 true 时是「下载」分页里的已下载歌曲（菜单多出在文件夹中显示、删除文件）。
   final Future<void> Function(List<MusicInfo> songs, int index, Rect? anchor, bool downloaded) onMenu;
+
+  /// 右键的行属于多行高亮选中时的菜单：[selection] 为按显示顺序排列的整组选中，[downloaded] 同 [onMenu]。
+  final Future<void> Function(List<MusicInfo> selection, Rect anchor, bool downloaded)? onSelectionMenu;
   const DesktopLocalMusicView({
     super.key,
     required this.title,
@@ -36,6 +39,7 @@ class DesktopLocalMusicView extends StatefulWidget {
     required this.missing,
     required this.onPlay,
     required this.onMenu,
+    this.onSelectionMenu,
   });
 
   @override
@@ -136,12 +140,14 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
       ]),
     );
 
+    final selectionMenu = widget.onSelectionMenu;
     Widget body;
     if (tab == DesktopLocalTab.downloads) {
       body = DesktopDownloadsView(
         downloaded: downloaded,
         onPlay: widget.onPlay,
         onMenu: (songs, i, anchor) => widget.onMenu(songs, i, anchor, true),
+        onSelectionMenu: selectionMenu == null ? null : (selection, anchor) => selectionMenu(selection, anchor, true),
       );
     } else if (!library.loaded || (library.scanning && songs.isEmpty)) {
       body = const IosLoadingView();
@@ -157,7 +163,7 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
     } else {
       final songs = sorted;
       body = LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
-        final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2);
+        final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, table: 'local');
         return Column(children: [
           DesktopTrackHeader(
             columns: columns,
@@ -183,6 +189,8 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
                     onActivate: () => widget.onPlay(songs, i),
                     onContextMenu: (anchor) => widget.onMenu(songs, i, anchor, false),
                     onMore: (anchor) => widget.onMenu(songs, i, anchor, false),
+                    rows: songs,
+                    onSelectionContextMenu: selectionMenu == null ? null : (selection, anchor) => selectionMenu(selection, anchor, false),
                   ),
                 ),
               ),
@@ -213,6 +221,24 @@ Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor, {bool 
     if (downloaded)
       IosMenuSection([
         IosMenuItem(5, i18n.t('desktop_show_in_folder'), icon: CupertinoIcons.folder),
+        IosMenuItem(6, i18n.t('desktop_downloads_delete_file'), icon: CupertinoIcons.trash, destructive: true),
+      ]),
+  ],
+);
+
+/// 多行高亮选中时的歌曲菜单（PC）：只列能批量执行的操作——稍后播放 (1)、添加到 (2)、上传到网盘 (3)；
+/// [downloaded] 为 true 时（「下载」分页）多出「删除文件」(6)。序号与 [showDesktopLocalSongMenu] 一致。
+Future<int?> showDesktopLocalSelectionMenu(BuildContext context, Rect? anchor, {bool downloaded = false}) => showIosPullDownMenu<int>(
+  context: context,
+  anchor: anchor,
+  sections: [
+    IosMenuSection([
+      IosMenuItem(1, i18n.t('play_later'), icon: CupertinoIcons.text_insert),
+      IosMenuItem(2, i18n.t('add_to'), icon: CupertinoIcons.text_badge_plus),
+      IosMenuItem(3, i18n.t('cloud_upload_selected'), icon: CupertinoIcons.cloud_upload),
+    ]),
+    if (downloaded)
+      IosMenuSection([
         IosMenuItem(6, i18n.t('desktop_downloads_delete_file'), icon: CupertinoIcons.trash, destructive: true),
       ]),
   ],

@@ -45,6 +45,12 @@ String get tempFilePath => '$temporaryDirectoryPath/tempFile';
 
 /// 显示toast：两个平台统一为 iOS 风格的 HUD 胶囊（见 [showIosToast]）。
 /// Android 上应用不在前台（或界面尚未就绪）时改用系统 Toast，保证后台操作的提示仍能看到。
+///
+/// iOS 没有 toast，这个 HUD 只用于「用户刚完成的操作」的简短确认（已添加、已复制），
+/// 以及不是由用户直接触发的后台结果（后台下载 / 上传完成或失败）。不要用它报告：
+/// - 表单校验错误：在输入框下方用红色脚注说明，并禁用确认按钮；
+/// - 用户操作的失败：用 [showFailureAlert] 说明原因（可重试时带「重试」）；
+/// - 界面上本来就能看到的状态（计时剩余时间、开关状态）：直接显示在原处。
 void toast(String message, [String duration = 'short', String position = 'bottom']) {
   final text = nativeText(message);
   final foreground = defaultTargetPlatform != TargetPlatform.android || isActive();
@@ -58,6 +64,29 @@ void toast(String message, [String duration = 'short', String position = 'bottom
       position == 'center' ? 0 : 120,
     );
   }
+}
+
+/// 操作失败的警告框。iOS 没有 toast：直接响应用户操作的失败不能只闪一下提示，
+/// 要用警告框说清楚「什么没做成」（[title]）以及「为什么 / 接下来怎么办」（[message]）。
+/// 原始异常文本（e.toString()、平台或 HTTP 的错误信息）用户看不懂，由调用方写进日志，不要放进这里。
+/// [onRetry] 不为 null 时多一个「重试」按钮，只在重试代价很低（不必重新填写或选择）时提供。
+/// 没有可用界面（启动早期等）时退回普通提示，至少让用户知道失败了。
+Future<void> showFailureAlert(String title, {String message = '', FutureOr<void> Function()? onRetry, BuildContext? context}) async {
+  final ctx = context ?? rootContext;
+  if (ctx == null) {
+    toast(message.isEmpty ? title : '$title\n$message', 'long');
+    return;
+  }
+  final r = await showIosAlert(
+    context: ctx,
+    title: title,
+    message: message,
+    actions: [
+      IosAlertAction(i18n.t('ok'), cancel: true),
+      if (onRetry != null) IosAlertAction(i18n.t('retry'), preferred: true),
+    ],
+  );
+  if (r == 1 && onRetry != null) await onRetry();
 }
 
 /// 带一个操作按钮的提示（如「撤销」）。没有可用的界面层时退回普通提示（此时无法提供按钮）。
@@ -111,7 +140,8 @@ Future<int?> _alert({required String title, required String message, required Li
     context: ctx,
     title: title,
     message: message,
-    barrierDismissible: cancelable,
+    // 可取消：沿用 Alert 默认（点遮罩不关，返回键 / Esc 关）；不可取消：只能点按钮
+    barrierDismissible: cancelable ? null : false,
     actions: [
       for (var i = 0; i < buttons.length; i++)
         IosAlertAction(
@@ -205,19 +235,15 @@ Future<void> _permissionPrompt({
     buttons: [i18n.t('never_show'), i18n.t('disagree'), positiveText],
     cancelable: false,
   ).then((selection) {
+    // 用户自己选了不再提示 / 不同意，或在系统权限框里拒绝：都是用户的选择，不再额外弹「已取消」
     if (selection == 0) {
       unawaited(saveData(hideKey, '1'));
-      toast(i18n.t('disagree_tip'));
       completion.complete();
     } else if (selection == 1) {
-      toast(i18n.t('disagree_tip'));
       completion.complete();
     } else if (selection == 2) {
       requestAnimationFrame(() {
-        unawaited(request().then((result) {
-          if (!result) toast(i18n.t('disagree_tip'));
-          completion.complete();
-        }));
+        unawaited(request().then((_) => completion.complete()));
       });
     }
   }, onError: completion.completeError));

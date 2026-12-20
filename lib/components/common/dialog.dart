@@ -84,7 +84,8 @@ class MuseloDialogState extends State<MuseloDialog> {
             children: [
               IosSheetDrag.handle(
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const IosGrabber(),
+                  // 只有能拖动（可下拉关闭）时才画 grabber：bgHide 为 false 时拖不动
+                  IosSheetDrag.grabber(),
                   IosSheetHeader(title: widget.title, onClose: widget.closeBtn ? () => setVisible(false) : null),
                 ]),
               ),

@@ -82,7 +82,7 @@ class HeaderBarState extends State<HeaderBar> {
     }
   }
 
-  /// iOS 大标题式顶栏：平台名作标题（轻点展开平台菜单），右侧是搜索与「⋯」（排序、打开歌单、编辑分类）；
+  /// iOS 大标题式顶栏：平台名作标题（轻点展开平台菜单），右侧是「⋯」（桌面另有搜索）（排序、打开歌单、编辑分类）；
   /// 下面只留一行分类。
   @override
   Widget build(BuildContext context) {
@@ -104,7 +104,8 @@ class HeaderBarState extends State<HeaderBar> {
             KeyedSubtree(
               key: _buttonsKey,
               child: IosHeaderButtons(actions: [
-                IosHeaderAction(CupertinoIcons.search, context.t('nav_search'), () => setNavActiveId('nav_search')),
+                // 手机上搜索是标签栏末尾的标签，顶栏不再重复放搜索按钮；桌面没有搜索标签，保留这个入口
+                if (isDesktopPlatform) IosHeaderAction(CupertinoIcons.search, context.t('nav_search'), () => setNavActiveId('nav_search')),
                 IosHeaderAction(CupertinoIcons.ellipsis, context.t('list_more'), _showMore),
               ]),
             ),

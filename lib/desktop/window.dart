@@ -39,6 +39,10 @@ class DesktopWindow with WindowListener {
   Future<void> init() async {
     if (!isDesktopPlatform || _ready) return;
     await windowManager.ensureInitialized();
+    // Windows 插件的任务栏接口（ITaskbarList3）只在 waitUntilReadyToShow 里创建；不调用时它是空指针，
+    // 藏到托盘时 setSkipTaskbar 会让进程直接崩溃（连点任务栏图标最小化、点最小化按钮都会触发）。
+    // 不带参数调用只建这个接口，启动时窗口还没最大化 / 最小化，其余检查不改变窗口。
+    if (isWindowsPlatform) await windowManager.waitUntilReadyToShow();
     if (isWindowsPlatform) {
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: false);
     }
@@ -70,31 +74,38 @@ class DesktopWindow with WindowListener {
   /// 窗口已藏到托盘。
   bool get inTray => _inTray;
 
+  /// 藏到托盘 / 从托盘恢复按顺序逐个执行：连点任务栏或托盘图标时，上一次的隐藏还没做完就开始显示，
+  /// 原生端的任务栏按钮增删与显示隐藏会交错。
+  Future<void> _trayOps = Future.value();
+  Future<void> _serialTrayOp(Future<void> Function() op) {
+    final next = _trayOps.then((_) => op()).catchError((Object err) => debugPrint('tray window op failed: $err'));
+    _trayOps = next;
+    return next;
+  }
+
   /// 藏到托盘：隐藏窗口并从任务栏移除，音乐继续播放。
-  Future<void> hideToTray() async {
-    if (!_ready || _inTray) return;
+  Future<void> hideToTray() {
+    if (!_ready || _inTray || _quitting) return Future.value();
     _inTray = true;
     unawaited(DesktopTray.instance.refreshMenu());
-    try {
+    return _serialTrayOp(() async {
+      if (!_inTray || _quitting) return; // 排队期间已被恢复或正在退出
       await windowManager.setSkipTaskbar(true);
       await windowManager.hide();
-    } catch (err) {
-      debugPrint('hide to tray failed: $err');
-    }
+    });
   }
 
   /// 从托盘恢复窗口（单击托盘图标、托盘菜单「显示 Muselo」、再次启动应用时）。
-  Future<void> showFromTray() async {
-    if (!_ready) return;
+  Future<void> showFromTray() {
+    if (!_ready || _quitting) return Future.value();
     _inTray = false;
-    try {
+    return _serialTrayOp(() async {
+      if (_inTray || _quitting) return; // 排队期间又藏回托盘或正在退出
       await windowManager.setSkipTaskbar(false);
       await windowManager.show();
       if (await windowManager.isMinimized()) await windowManager.restore();
       await windowManager.focus();
-    } catch (err) {
-      debugPrint('show from tray failed: $err');
-    }
+    });
   }
 
   Future<void> toggleMaximize() async {

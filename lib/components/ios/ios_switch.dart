@@ -33,7 +33,7 @@ class IosSwitch extends StatelessWidget {
       onChanged: onChanged == null
           ? null
           : (v) {
-              IosHaptics.light();
+              IosHaptics.selection();
               onChanged!(v);
             },
     );

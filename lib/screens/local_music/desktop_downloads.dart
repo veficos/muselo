@@ -58,7 +58,10 @@ class DesktopDownloadsView extends StatefulWidget {
   final List<MusicInfo> downloaded;
   final Future<void> Function(List<MusicInfo> songs, int index) onPlay;
   final Future<void> Function(List<MusicInfo> songs, int index, Rect? anchor) onMenu;
-  const DesktopDownloadsView({super.key, required this.downloaded, required this.onPlay, required this.onMenu});
+
+  /// 右键的行属于多行高亮选中时的菜单：收到按显示顺序排列的整组选中。
+  final void Function(List<MusicInfo> selection, Rect anchor)? onSelectionMenu;
+  const DesktopDownloadsView({super.key, required this.downloaded, required this.onPlay, required this.onMenu, this.onSelectionMenu});
 
   @override
   State<DesktopDownloadsView> createState() => _DesktopDownloadsViewState();
@@ -104,7 +107,7 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
           final active = tasks.where((t) => t.active).length;
           final finished = tasks.length - active;
           return LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
-            final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2);
+            final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, table: 'downloads');
             return CustomScrollView(controller: _controller, slivers: [
               SliverToBoxAdapter(
                 child: Padding(
@@ -173,6 +176,8 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
                     onActivate: () => widget.onPlay(songs, i),
                     onContextMenu: (anchor) => widget.onMenu(songs, i, anchor),
                     onMore: (anchor) => widget.onMenu(songs, i, anchor),
+                    rows: songs,
+                    onSelectionContextMenu: widget.onSelectionMenu,
                   ),
                 ),
               ],

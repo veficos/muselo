@@ -1,4 +1,3 @@
-import '../../../core/platform_availability.dart' show platformSourceInstalled, visibleNavMenus;
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
@@ -277,7 +276,6 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
     final max = _maxPlayTime;
     setState(() => _dragProgress = null);
     if (max > 0) {
-      IosHaptics.light();
       appEvent.setProgress(p * max);
     }
   }
@@ -302,8 +300,11 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
     appEvent.jumpListPosition();
   }
 
+  /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final theme = context.theme;
     final h = widget.height == null ? HomeChromeMetrics.nav : HomeChromeMetrics.player;
     final pic = h - scaleChromeH(16);
@@ -393,7 +394,6 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
                           label: i18n.t(isPlay == true ? 'pause' : 'play'),
                           disabled: !hasMusic,
                           onPress: () {
-                            IosHaptics.light();
                             togglePlay();
                           },
                           // 取链 / 加载 / 缓冲时播放键换成转圈（仍可点按暂停或继续）。
@@ -424,7 +424,6 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
                         label: i18n.t('play_next'),
                         disabled: !hasMusic,
                         onPress: () {
-                          IosHaptics.light();
                           playNext();
                         },
                         child: MuseloIcon('nextMusic', size: (MuseloIconSize.lg - 2) * chromeFactor, color: MuseloGlass.accent(theme)),
@@ -530,12 +529,17 @@ class _MiniProgress extends StatelessWidget {
   }
 }
 
-/// 导航胶囊：[navMenus] 的 4 个页面入口（歌单、排行榜、收藏、设置）+ 滑动的选中指示器。
+/// 导航胶囊（手机标签栏）：[tabBarMenus] 的 5 个标签（首页、排行榜、收藏、设置、搜索）+ 滑动的选中指示器。
+/// 标签固定不变：没有平台源时首页、排行榜、搜索也照常显示，页面里是空状态（HIG tab-bars：不隐藏、不禁用标签）。
+/// 搜索作为第 5 项放进同一个胶囊（而不是胶囊旁单独的圆形按钮），选中样式、指示器与读屏语义都与其它标签一致。
 class GlassNavCapsule extends StatelessWidget {
   const GlassNavCapsule({super.key});
 
+  /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final theme = context.theme;
     final h = HomeChromeMetrics.nav;
     final pad = scaleChromeW(4);
@@ -544,8 +548,8 @@ class GlassNavCapsule extends StatelessWidget {
         radius: h / 2,
         child: SizedBox(
           height: h,
-          child: ValueListenableBuilder<bool>(valueListenable: platformSourceInstalled, builder: (context, _, _) => NavActiveIdBuilder(builder: (context, activeId) {
-            final navMenus = visibleNavMenus;
+          child: NavActiveIdBuilder(builder: (context, activeId) {
+            const navMenus = tabBarMenus;
             final index = navMenus.indexWhere((m) => m.id == activeId);
             return Padding(
               padding: EdgeInsets.all(pad),
@@ -571,7 +575,7 @@ class GlassNavCapsule extends StatelessWidget {
                 ]);
               }),
             );
-          })),
+          }),
         ),
       );
   }
@@ -583,6 +587,8 @@ const _navIcons = <String, (IconData, IconData)>{
   'nav_top': (CupertinoIcons.chart_bar, CupertinoIcons.chart_bar_fill),
   'nav_love': (CupertinoIcons.heart, CupertinoIcons.heart_fill),
   'nav_setting': (CupertinoIcons.gear_alt, CupertinoIcons.gear_alt_fill),
+  // SF Symbols 的 magnifyingglass 没有实心变体，选中时靠颜色与字重区分
+  'nav_search': (CupertinoIcons.search, CupertinoIcons.search),
 };
 
 class _NavItem extends StatelessWidget {
@@ -604,12 +610,14 @@ class _NavItem extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: active
-            ? null
-            : () {
-                IosHaptics.selection();
-                setNavActiveId(id);
-              },
+        // 点已选中的标签：退回该标签的首屏，已在首屏则滚回顶部（iOS 标签栏行为，见 AppEvent.navTabReselected）
+        onTap: () {
+          if (active) {
+            appEvent.navTabReselected(id);
+          } else {
+            setNavActiveId(id);
+          }
+        },
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           SizedBox.square(
             dimension: iconSize,
@@ -646,8 +654,11 @@ class HomeToolbar extends StatelessWidget {
   final List<HomeToolbarAction> actions;
   const HomeToolbar({super.key, required this.actions});
 
+  /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final theme = context.theme;
     final h = HomeChromeMetrics.nav;
     final iconSize = scaleChromeW(MuseloIconSize.md + 2);

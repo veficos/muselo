@@ -124,8 +124,10 @@ class _CloudBrowserState extends State<CloudBrowser> {
     try {
       await action();
     } catch (error) {
+      // 导入、备份、恢复是用户在本页等待结果的操作：失败用警告框说明并可重试；原始错误写日志
       log.warn('[网盘] 操作失败：$error');
-      toast(i18n.t('cloud_action_failed', {'message': cloudErrorText(error)}), 'long');
+      if (mounted) setState(() => _busy = false);
+      await showFailureAlert(i18n.t('cloud_action_failed'), message: cloudFailureReason(error), onRetry: mounted ? () => _run(action) : null);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -168,13 +170,26 @@ class _CloudBrowserState extends State<CloudBrowser> {
   /// 桌面表格的排序（点表头切换）。
   DesktopTrackSort? _sort;
 
+  /// 桌面表格的歌曲：文件列表不变时复用同一批对象——高亮选中按对象身份比较，每次重建都新建会丢掉选中。
+  List<MusicInfo> _tableSongs = const [];
+  (CloudAccount, List<CloudFile>?)? _tableSource;
+
+  List<MusicInfo> _desktopSongs(CloudAccount account) {
+    final source = _tableSource;
+    if (source == null || !identical(source.$1, account) || !identical(source.$2, _files)) {
+      _tableSource = (account, _files);
+      _tableSongs = cloudFolderSongs(account, _files ?? const []);
+    }
+    return _tableSongs;
+  }
+
   /// 桌面：文件夹里的歌曲用与歌单相同的多列表格（可排序、可选列，含文件名列）。
   Widget _desktopSongTable(CloudAccount account) {
-    final all = cloudFolderSongs(account, _files ?? const []);
+    final all = _desktopSongs(account);
     final sort = _sort;
     final songs = sort == null ? all : [for (final i in desktopTrackOrder(all, sort)) all[i]];
     return LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
-      final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2);
+      final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, table: 'cloud');
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         DesktopTrackHeader(columns: columns, sort: sort, onSort: (s) => setState(() => _sort = s)),
         for (final (i, m) in songs.indexed)
@@ -188,6 +203,8 @@ class _CloudBrowserState extends State<CloudBrowser> {
             onActivate: () => _play(i, songs),
             onContextMenu: (anchor) => _desktopSongMenu(songs, i, anchor),
             onMore: (anchor) => _desktopSongMenu(songs, i, anchor),
+            rows: songs,
+            onSelectionContextMenu: _desktopSelectionMenu,
           ),
         const SizedBox(height: 28),
       ]);
@@ -205,6 +222,22 @@ class _CloudBrowserState extends State<CloudBrowser> {
       await _play(index, songs);
     } else if (r == 1) {
       handleSongDownload(songs[index]);
+    }
+  }
+
+  /// 多行高亮选中时的菜单：播放选中的歌曲（按显示顺序作为临时列表）、全部下载。
+  Future<void> _desktopSelectionMenu(List<MusicInfo> selection, Rect anchor) async {
+    if (selection.isEmpty) return;
+    final r = await showIosPullDownMenu<int>(context: context, anchor: anchor, sections: [
+      IosMenuSection([
+        IosMenuItem(0, i18n.t('play'), icon: CupertinoIcons.play),
+        IosMenuItem(1, i18n.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
+      ]),
+    ]);
+    if (r == 0) {
+      await _play(0, selection);
+    } else if (r == 1) {
+      handleSongsDownload(selection);
     }
   }
 
@@ -246,7 +279,8 @@ class _CloudBrowserState extends State<CloudBrowser> {
   Future<void> _restore() => _run(() async {
     final bytes = await readCloudBackup(_account!);
     if (bytes == null) {
-      toast(i18n.t('cloud_backup_none'));
+      // 没有可恢复的备份：是对用户操作的结果说明，用警告框（iOS 没有 toast）
+      if (mounted) await showFailureAlert(i18n.t('cloud_backup_none'), context: context);
       return;
     }
     final data = legacyJsonDecode(utf8.decode(gzip.decode(bytes)));

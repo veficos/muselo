@@ -73,13 +73,20 @@ class NavMenu {
   const NavMenu(this.id);
 }
 
-/// 底部导航胶囊：首页（歌单）、排行榜、收藏（我的列表）、设置。
-/// 搜索不在胶囊里，由顶栏的搜索按钮进入（页面本身仍在 PageView 中，可横向滑到）。
+/// 一级页面：首页（歌单）、排行榜、收藏（我的列表）、设置。桌面侧边栏与快捷键用这份；
+/// 桌面的搜索在窗口顶栏的搜索框里，不占侧边栏。
 const navMenus = [
   NavMenu('nav_songlist'),
   NavMenu('nav_top'),
   NavMenu('nav_love'),
   NavMenu('nav_setting'),
+];
+
+/// 手机标签栏（底部导航胶囊）：[navMenus] 之后再加一个搜索标签。iOS 的搜索是标签栏末尾的标签，
+/// 而不是藏在首页顶栏里的按钮；在搜索页时胶囊里也有对应的选中项。竖屏分页的顺序与它一致。
+const tabBarMenus = [
+  ...navMenus,
+  NavMenu('nav_search'),
 ];
 
 const museloFileExtRxp = ['json', 'muselomc', 'bin'];

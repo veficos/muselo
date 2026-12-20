@@ -10,7 +10,6 @@ import '../store/setting/hook.dart';
 import '../store/setting/state.dart';
 import '../theme/theme.dart';
 import '../utils/pixel_ratio.dart';
-import '../utils/tools.dart';
 import 'common/button.dart';
 import 'common/input.dart';
 import 'common/popup.dart';
@@ -220,9 +219,35 @@ class TimeoutExitEditModalState extends State<TimeoutExitEditModal> {
   final _textController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _textController.addListener(_onTextChanged);
+  }
+
+  @override
   void dispose() {
+    _textController.removeListener(_onTextChanged);
     _textController.dispose();
     super.dispose();
+  }
+
+  /// 自定义分钟数的校验结果：null 表示可以开始；空字符串表示还没输入（不显示错误，只禁用按钮）；
+  /// 其余为显示在输入框下方的错误说明。
+  String? _customError = '';
+
+  String? _validate(String text) {
+    final timeStr = legacyTrim(text);
+    if (timeStr.isEmpty) return '';
+    final m = _rxp.firstMatch(timeStr);
+    if (m == null) return i18n.t('input_error');
+    final minutes = int.tryParse(m[1]!);
+    if (minutes == null || minutes > _maxMin) return i18n.t('timeout_exit_tip_max', {'num': _maxMin});
+    return null;
+  }
+
+  void _onTextChanged() {
+    final error = _validate(_textController.text);
+    if (error != _customError && mounted) setState(() => _customError = error);
   }
 
   void _handleShow() {
@@ -240,47 +265,30 @@ class TimeoutExitEditModalState extends State<TimeoutExitEditModal> {
     }
   }
 
-  void _hide() => _popupKey.currentState?.setVisible(false);
-
   void _handleCancel() {
-    IosHaptics.light();
     if (widget.timeInfo.isPlayedStop) {
       cancelTimeoutExit();
       return;
     }
     if (!widget.timeInfo.active) return;
+    // 顶部状态卡就地变为「未开启」，不再弹提示
     stopTimeoutExit();
-    toast(i18n.t('timeout_exit_tip_cancel'));
   }
 
+  /// 开始计时后面板保持打开：顶部状态卡就地显示剩余时间、所选时长高亮（iOS 没有 toast，状态显示在原处）。
   void _start(int minutes) {
-    if (minutes <= 0) return;
-    if (minutes > _maxMin) {
-      toast(i18n.t('timeout_exit_tip_max', {'num': _maxMin}));
-      return;
-    }
-    IosHaptics.light();
+    if (minutes <= 0 || minutes > _maxMin) return;
     cancelTimeoutExit();
     startTimeoutExit(minutes * 60);
-    toast(i18n.t('timeout_exit_tip_on', {'time': formatTime(getTimeoutExitTime())}));
     updateSetting({'player.timeoutExit': '$minutes'});
     _textController.text = '$minutes';
-    _hide();
+    FocusManager.instance.primaryFocus?.unfocus();
   }
 
   void _handleCustom() {
-    final timeStr = legacyTrim(_textController.text);
-    final m = _rxp.firstMatch(timeStr);
-    if (m == null) {
-      if (timeStr.isNotEmpty) toast(i18n.t('input_error'));
-      return;
-    }
-    final minutes = int.tryParse(m[1]!);
-    if (minutes == null || minutes > _maxMin) {
-      toast(i18n.t('timeout_exit_tip_max', {'num': _maxMin}));
-      return;
-    }
-    _start(minutes);
+    // 不合法时输入框下方已有红色说明、「开始」不可点；这里只防键盘回车提交
+    if (_validate(_textController.text) != null) return;
+    _start(int.parse(_rxp.firstMatch(legacyTrim(_textController.text))![1]!));
   }
 
   Widget _presetButton(BuildContext context, int minutes, bool selected) {
@@ -364,7 +372,8 @@ class TimeoutExitEditModalState extends State<TimeoutExitEditModal> {
               margin: sectionMargin,
               children: [
                 IosRowShell(
-                  child: Row(children: [
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
                     Expanded(
                       child: MuseloInput(
                         placeholder: context.t('timeout_exit_input_tip'),
@@ -381,6 +390,7 @@ class TimeoutExitEditModalState extends State<TimeoutExitEditModal> {
                     SizedBox(width: scaleSizeW(12)),
                     MuseloTouchableOpacity(
                       activeOpacity: 0.5,
+                      disabled: _customError != null,
                       onPress: _handleCustom,
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: scaleSizeH(6)),
@@ -388,9 +398,20 @@ class TimeoutExitEditModalState extends State<TimeoutExitEditModal> {
                         child: Text(
                           info.active ? info.confirmText : context.t('timeout_exit_start'),
                           maxLines: 1,
-                          style: TextStyle(fontSize: setSpText(IosType.ptBody), fontWeight: IosType.semibold, color: IosColors.tint(theme)),
+                          style: TextStyle(
+                            fontSize: setSpText(IosType.ptBody),
+                            fontWeight: IosType.semibold,
+                            color: _customError != null ? theme.tokens.labelDisabled : IosColors.tint(theme),
+                          ),
                         ),
                       ),
+                    ),
+                  ]),
+                  // 输入不合法：就在输入行下方用红色脚注说明（iOS 表单的写法），不弹提示
+                  if (_customError != null && _customError!.isNotEmpty)
+                    Padding(
+                      padding: EdgeInsets.only(top: scaleSizeH(4)),
+                      child: MuseloText(_customError!, size: IosType.ptFootnote, color: IosColors.destructiveText(theme)),
                     ),
                   ]),
                 ),

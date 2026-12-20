@@ -20,6 +20,7 @@ import '../../../../../../store/theme/state.dart';
 import '../../../../../../theme/theme.dart';
 import '../../../../../../theme/themes/index.dart';
 import '../../../../../../theme/tokens/tokens.dart';
+import '../../../../../../utils/log.dart';
 import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/tools.dart';
 import '../../../../../theme_config/preview.dart';
@@ -34,7 +35,11 @@ _Mode _currentMode() => switch (appearanceMode()) {
 
 String? get _homeId => commonState.componentIds[ComponentIds.home];
 
-/// 外观模式：浅色 / 深色 / 自动（iOS「显示与亮度」样式的三张卡片）。
+/// 外观覆盖：跟随系统（默认、第一项）/ 始终浅色 / 始终深色。
+///
+/// 为什么放在页面底部的「高级」里：HIG 不建议应用自带外观开关，默认应跟随系统；
+/// 浅色、深色各自选哪套主题才是常用设置（见 [ThemePicker]），强制浅色 / 深色只留给少数需要的人。
+/// 设备不支持跟随系统时只列浅色与深色，也不显示「默认跟随系统」的说明。
 class AppearanceMode extends StatefulWidget {
   const AppearanceMode({super.key});
   @override
@@ -47,210 +52,19 @@ class _AppearanceModeState extends State<AppearanceMode> with SettingWatcher {
   @override
   List<String> get watchSettingKeys => const ['theme.mode'];
 
-  void _choose(_Mode mode, _Mode current) {
-    if (mode == current) return;
-    IosHaptics.selection();
-    core_theme.setAppearanceMode(mode.name);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final current = _currentMode();
-    return IosSection(
-      header: context.t('appearance_mode'),
+    return IosSelectSection<_Mode>(
+      header: context.t('appearance_advanced'),
       footer: _supportsAuto ? context.t('appearance_auto_tip') : null,
-      children: [
-        IosRowShell(
-          padding: EdgeInsets.symmetric(horizontal: IosMetrics.rowInset, vertical: scaleSizeH(16)),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              for (final m in [_Mode.light, _Mode.dark, if (_supportsAuto) _Mode.auto])
-                _ModeCard(
-                  mode: m,
-                  label: context.t(switch (m) {
-                    _Mode.light => 'appearance_light',
-                    _Mode.dark => 'appearance_dark',
-                    _Mode.auto => 'appearance_auto',
-                  }),
-                  active: current == m,
-                  onPress: () => _choose(m, current),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 一张外观卡片：界面缩略图 + 名称 + 圆形勾选（iOS「显示与亮度」的样式）。
-class _ModeCard extends StatelessWidget {
-  final _Mode mode;
-  final String label;
-  final bool active;
-  final VoidCallback onPress;
-  const _ModeCard({required this.mode, required this.label, required this.active, required this.onPress});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final w = scaleSizeW(70);
-    final h = w * 1.55;
-    final radius = BorderRadius.circular(w * 0.18);
-    // 有槽位主题的渲染结果时画真实主题，否则退回通用的系统配色缩略图。
-    Widget mock(bool dark) {
-      final preview = slotRenderPreview(dark);
-      return preview != null
-          ? ThemePreview(result: preview, width: w, radius: BorderRadius.zero)
-          : _MockScreen(dark: dark, accent: theme.tokens.accentSolid);
-    }
-    final face = ClipRSuperellipse(
-      borderRadius: radius,
-      child: SizedBox(
-        width: w,
-        height: h,
-        child: switch (mode) {
-          _Mode.light => mock(false),
-          _Mode.dark => mock(true),
-          _Mode.auto => Stack(
-            children: [
-              Positioned.fill(child: mock(false)),
-              Positioned.fill(
-                child: ClipRect(clipper: const _RightHalf(), child: mock(true)),
-              ),
-            ],
-          ),
-        },
-      ),
-    );
-    return Semantics(
-      button: true,
-      selected: active,
-      label: label,
-      excludeSemantics: true,
-      child: MuseloTouchableOpacity(
-        activeOpacity: 0.7,
-        onPress: onPress,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              decoration: ShapeDecoration(
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: radius,
-                  side: BorderSide(color: theme.tokens.separator, width: 0.5),
-                ),
-                shadows: [BoxShadow(color: theme.tokens.shadow, blurRadius: 6, offset: const Offset(0, 2))],
-              ),
-              child: face,
-            ),
-            SizedBox(height: scaleSizeH(8)),
-            MuseloText(label, size: IosType.ptSubhead, color: IosColors.label(theme), fontWeight: active ? MuseloType.semibold : null),
-            SizedBox(height: scaleSizeH(6)),
-            _RadioMark(active: active),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RightHalf extends CustomClipper<Rect> {
-  const _RightHalf();
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(size.width / 2, 0, size.width, size.height);
-  @override
-  bool shouldReclip(covariant CustomClipper<Rect> oldClipper) => false;
-}
-
-/// 缩略界面：状态栏、标题条、几行列表、底部胶囊。
-class _MockScreen extends StatelessWidget {
-  final bool dark;
-  final Color accent;
-  const _MockScreen({required this.dark, required this.accent});
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = dark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7);
-    final card = dark ? const Color(0xFF2C2C2E) : const Color(0xFFFFFFFF);
-    final line = dark ? const Color(0xFF48484A) : const Color(0xFFD1D1D6);
-    Widget bar(double widthFactor, Color c, double height) => FractionallySizedBox(
-      widthFactor: widthFactor,
-      alignment: AlignmentDirectional.centerStart,
-      child: Container(
-        height: height,
-        decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(height / 2)),
-      ),
-    );
-    return LayoutBuilder(
-      builder: (context, c) {
-        final u = c.maxWidth / 70;
-        return Container(
-          color: bg,
-          padding: EdgeInsetsDirectional.fromSTEB(7 * u, 10 * u, 7 * u, 7 * u),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              bar(0.55, dark ? const Color(0xFFE5E5EA) : const Color(0xFF3A3A3C), 5 * u),
-              SizedBox(height: 7 * u),
-              Container(
-                padding: EdgeInsets.all(5 * u),
-                decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(5 * u)),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < 3; i++) ...[
-                      if (i > 0) SizedBox(height: 5 * u),
-                      Row(
-                        children: [
-                          Container(
-                            width: 7 * u,
-                            height: 7 * u,
-                            decoration: BoxDecoration(color: i == 0 ? accent : line, borderRadius: BorderRadius.circular(2 * u)),
-                          ),
-                          SizedBox(width: 4 * u),
-                          Expanded(child: bar(i == 1 ? 0.6 : 0.85, line, 3 * u)),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const Spacer(),
-              Center(
-                child: Container(
-                  width: 34 * u,
-                  height: 8 * u,
-                  decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(4 * u)),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// iOS 圆形勾选：选中为主色实心圆 + 白勾，未选中为灰色空心圆。
-class _RadioMark extends StatelessWidget {
-  final bool active;
-  const _RadioMark({required this.active});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final d = scaleSizeW(22);
-    return AnimatedContainer(
-      duration: MuseloMotion.of(context, MuseloMotion.control),
-      width: d,
-      height: d,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: active ? theme.tokens.accentSolid : MuseloColors.transparent,
-        border: active ? null : Border.all(color: IosColors.tertiaryLabel(theme), width: 1.5),
-      ),
-      child: active ? Icon(CupertinoIcons.checkmark_alt, size: scaleSizeW(15), color: theme.tokens.onAccent) : null,
+      values: [if (_supportsAuto) _Mode.auto, _Mode.light, _Mode.dark],
+      selected: _currentMode(),
+      labelOf: (m) => context.t(switch (m) {
+        _Mode.auto => 'appearance_auto',
+        _Mode.light => 'appearance_always_light',
+        _Mode.dark => 'appearance_always_dark',
+      }),
+      onChanged: (m) => core_theme.setAppearanceMode(m.name),
     );
   }
 }
@@ -305,7 +119,9 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
 
   void _pick(ThemeEntry e, bool side, bool active) {
     if (e.error != null) {
-      toast(context.t('theme_broken_tip', {'message': e.error!.split('\n').first}), 'long');
+      // 轻点用不了的主题是用户的直接操作：用警告框说明原因；脚本报错原文只写日志
+      log.warn('theme ${e.script.id} is broken: ${e.error}');
+      showFailureAlert(context.t('theme_broken_tip'), message: context.t('theme_broken_message'), context: context);
       return;
     }
     if (active) return;

@@ -273,7 +273,7 @@ class _DuplicateRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         // 与歌曲列表行同一种来源徽标
-                        MuseloBadge('${m['source']}'.toUpperCase()),
+                        MuseloSourceBadge('${m['source']}'),
                         MuseloText(
                           '${m['interval'] ?? ''}',
                           size: MuseloType.ptCaption,

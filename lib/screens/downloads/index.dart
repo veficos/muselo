@@ -494,7 +494,7 @@ class DownloadsBadge extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: scaleSizeW(4)),
           decoration: ShapeDecoration(color: IosColors.tint(theme), shape: const StadiumBorder()),
           alignment: Alignment.center,
-          child: MuseloText(n > 99 ? '99+' : '$n', size: 10, fontWeight: IosType.semibold, color: theme.tokens.onAccent),
+          child: MuseloText(n > 99 ? '99+' : '$n', size: MuseloType.ptCaption2, fontWeight: IosType.semibold, color: theme.tokens.onAccent),
         ),
       ),
     );

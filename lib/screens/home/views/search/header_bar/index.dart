@@ -1,5 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
@@ -10,9 +8,6 @@ import '../../../../../components/glass/glass.dart';
 import '../../../../../components/ios/ios_tab_header.dart';
 import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../components/source_selector.dart';
-import '../../../../../core/common.dart' show setNavActiveId;
-import '../../../../../store/common/state.dart' show commonState;
-import '../../../../../utils/hooks/use_back_handler.dart' show addBackHandler;
 import '../../../../../lang/i18n.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../theme/tokens/tokens.dart';
@@ -64,28 +59,17 @@ class HeaderBarState extends State<HeaderBar> {
     onTouch: () => widget.onShowTipList(),
   );
 
-  void Function()? _removeBack;
-
+  /// 手机上搜索是标签栏里的一个标签，与其它标签平级：没有左上角返回键，系统返回也不切换标签
+  /// （与设置等标签一致，交给系统处理）。
   @override
   void initState() {
     super.initState();
-    if (isDesktopPlatform) {
-      DesktopSearchBridge.attach(_desktopHandlers);
-    } else {
-      // 手机：搜索页是从首页推进来的一层，系统返回键 / 返回手势与左上角返回键一样回到首页，
-      // 而不是直接退出应用。推入的页面（歌单详情等）在导航里先出栈，轮不到这里。
-      _removeBack = addBackHandler(() {
-        if (commonState.navActiveId != 'nav_search') return false;
-        _back();
-        return true;
-      });
-    }
+    if (isDesktopPlatform) DesktopSearchBridge.attach(_desktopHandlers);
   }
 
   @override
   void dispose() {
     if (isDesktopPlatform) DesktopSearchBridge.detach(_desktopHandlers);
-    _removeBack?.call();
     super.dispose();
   }
 
@@ -107,18 +91,12 @@ class HeaderBarState extends State<HeaderBar> {
   }
 
   void _cancel() {
-    IosHaptics.light();
     blur();
     _searchInputKey.currentState?.clear();
     setState(() {
       _focused = false;
       _hasText = false;
     });
-  }
-
-  void _back() {
-    blur();
-    setNavActiveId('nav_songlist');
   }
 
   /// 桌面：一行大标题，右侧是内容类型分段与平台选择。搜索框在窗口顶栏里（[DesktopSearchBridge]）。
@@ -147,16 +125,6 @@ class HeaderBarState extends State<HeaderBar> {
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: MuseloSpace.sm),
             child: Row(children: [
-              // 桌面版的返回在窗口标题栏里（与侧边栏导航配合），这里不再放一个。
-              if (!isDesktopPlatform) GlassIconButton(
-                '',
-                iconData: CupertinoIcons.chevron_back,
-                size: 34,
-                iconSize: 15,
-                shadow: false,
-                semanticLabel: context.t('back'),
-                onPress: _back,
-              ),
               const Spacer(),
               SourceSelector(
                 key: _sourceSelectorKey,

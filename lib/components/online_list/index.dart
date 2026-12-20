@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
-import '../../screens/cloud_drive/actions.dart' show handleUploadSongs;
+import '../../screens/cloud_drive/actions.dart' show handleSongsDownload, handleUploadSongs;
 import '../../utils/hooks/use_back_handler.dart' show addBackHandler;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
@@ -9,6 +9,7 @@ import '../../core/list.dart';
 import '../../screens/home/components/bottom_chrome.dart' show HomeToolbar, HomeToolbarAction;
 import '../../store/common/hook.dart' show StatusbarHeightBuilder;
 import '../../store/setting/state.dart';
+import '../../utils/log.dart';
 import '../../utils/tools.dart';
 import '../ios/ios_pull_down_menu.dart';
 import '../music_add_modal/index.dart';
@@ -186,13 +187,18 @@ class OnlineListState extends State<OnlineList> {
   }
 
   /// 「加入播放列表」：把已选歌曲加入默认列表（播放列表）。
-  void _handleAddSelectedToPlayList() {
-    final list = _selected;
+  void _handleAddSelectedToPlayList() => _addToPlayList(_selected);
+
+  /// 加入失败用警告框说明并可重试（iOS 没有 toast）；原始错误写日志。
+  void _addToPlayList(List<Map<String, dynamic>> list) {
     if (list.isEmpty) return;
     addListMusics(ListIds.defaultList, list, settingState.setting['list.addMusicLocationType']).then<void>((_) {
       if (mounted) _handleExitSelect();
       toast(i18n.t('list_select_add_play_list_tip', {'num': list.length}));
-    }).catchError((_) => toast(i18n.t('list_edit_action_tip_add_failed')));
+    }).catchError((Object err) {
+      log.error('add to play list failed: $err');
+      showFailureAlert(i18n.t('list_edit_action_tip_add_failed'), onRetry: () => _addToPlayList(list));
+    });
   }
 
   void _showMenu(Map<String, dynamic> musicInfo, int index, Rect? anchor, Widget? preview) {
@@ -201,6 +207,40 @@ class OnlineListState extends State<OnlineList> {
       anchor: anchor,
       preview: preview,
     );
+  }
+
+  /// 桌面：右键多行高亮选中时的菜单，只列能批量执行的操作（与多选工具栏相同）：
+  /// 稍后播放、添加到、加入播放列表、下载、上传到网盘。
+  Future<void> _showSelectionMenu(List<Map<String, dynamic>> selection, Rect anchor) async {
+    if (selection.isEmpty) return;
+    final id = await showIosPullDownMenu<String>(
+      context: context,
+      anchor: anchor,
+      sections: [
+        IosMenuSection([
+          IosMenuItem('playLater', context.t('play_later'), icon: CupertinoIcons.clock),
+          IosMenuItem('add', context.t('add_to'), icon: CupertinoIcons.folder_badge_plus),
+          IosMenuItem('playList', context.t('list_select_add_play_list'), icon: CupertinoIcons.music_note_list),
+        ]),
+        IosMenuSection([
+          IosMenuItem('download', context.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
+          IosMenuItem('upload', context.t('cloud_upload_selected'), icon: CupertinoIcons.cloud_upload),
+        ]),
+      ],
+    );
+    if (!mounted || id == null) return;
+    switch (id) {
+      case 'playLater':
+        handlePlayLater(selection.first, selection, _handleExitSelect);
+      case 'add':
+        _handleAddMusic(OnlineListSelectInfo(musicInfo: const {}, selectedList: selection));
+      case 'playList':
+        _addToPlayList(selection);
+      case 'download':
+        handleSongsDownload(selection);
+      case 'upload':
+        handleUploadSongs(context, selection);
+    }
   }
 
   void _handleAddMusic(OnlineListSelectInfo info) {
@@ -230,6 +270,7 @@ class OnlineListState extends State<OnlineList> {
                   child: OnlineListView(
                     key: _listKey,
                     onShowMenu: _showMenu,
+                    onShowSelectionMenu: _showSelectionMenu,
                     onMuiltSelectMode: _handleMultiSelect,
                     onSelectAll: (isAll) => _barKey.currentState?.setIsSelectAll(isAll),
                     onSelectionChanged: (count) => _selectedCount.value = count,

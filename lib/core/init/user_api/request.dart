@@ -71,7 +71,9 @@ Future<Map<String, dynamic>> _handleRequestData(Map<String, dynamic> input) asyn
       headers['Content-Type'] = 'application/json';
     }
   }
-  if (headers['Content-Type'] == 'application/json' && legacyTruthy(options['body'])) {
+  // 已经是字符串的正文（脚本自己序列化过，常见于要对正文签名的接口）原样发送，不再编码一次——
+  // 否则字符串会被包成带引号的 JSON 字符串，服务器收到的内容与签名不符（QQ 音乐 musics.fcg 返回 2000）。
+  if (headers['Content-Type'] == 'application/json' && legacyTruthy(options['body']) && options['body'] is! String) {
     options['body'] = legacyJsonEncode(options['body']);
   }
   return {

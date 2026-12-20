@@ -81,7 +81,6 @@ class IosTabHeader extends StatelessWidget {
               child: MuseloTouchableOpacity(
                 activeOpacity: 0.4,
                 onPress: () {
-                  IosHaptics.light();
                   onBack!();
                 },
                 child: SizedBox(
@@ -116,7 +115,6 @@ class IosTabHeader extends StatelessWidget {
                 child: MuseloTouchableOpacity(
                   activeOpacity: 0.5,
                   onPress: () {
-                    IosHaptics.light();
                     onTitlePress!();
                   },
                   onLongPress: onTitleLongPress,
@@ -162,7 +160,7 @@ extension on IosTabHeader {
                       label: semanticLabel,
                       excludeSemantics: true,
                       child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
+                        cursor: MouseCursor.defer, // 标题是按钮（弹出菜单），用箭头指针
                         child: MuseloTouchableOpacity(activeOpacity: 0.6, onPress: onTitlePress!, onLongPress: onTitleLongPress, child: titleRow),
                       ),
                     ),
@@ -185,7 +183,6 @@ class IosHeaderButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     void press(IosHeaderAction a) {
-      IosHaptics.light();
       a.onPress();
     }
 

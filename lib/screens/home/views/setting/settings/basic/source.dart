@@ -25,6 +25,7 @@ import '../../../../../../theme/tokens/tokens.dart';
 import '../../../../../../utils/legacy_string.dart' show legacyJsonEqual;
 import '../../../../../../utils/music_sdk/api_source.dart' show userApiKindOf, userApiKinds;
 import 'user_api_edit_modal/action.dart' show userApiImportKind;
+import '../../../../../../utils/log.dart' as logger;
 import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/tools.dart';
 import 'music_repo_add_sheet.dart';
@@ -133,8 +134,10 @@ Future<void> _checkRepoUpdate(Map<String, dynamic> repo) async {
         'removed': '${sync.removed.length}',
       }), 'long');
     }
-  } catch (e) {
-    toast(i18n.t('music_repo_update_failed', {'message': e is MusicRepoException ? e.message : e.toString()}), 'long');
+  } catch (e, stack) {
+    // 检查更新是用户点的操作：失败用警告框说明并可重试；原始错误写日志
+    logger.log.error('update music repo ($name) failed: $e\n$stack');
+    await showFailureAlert(i18n.t('music_repo_update_failed'), message: musicRepoErrorText(e), onRetry: () => _checkRepoUpdate(repo));
   }
 }
 

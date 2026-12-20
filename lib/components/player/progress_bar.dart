@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../components/common/icon.dart';
 import '../../event/app_event.dart';
+import '../../lang/i18n.dart';
+import '../../utils/common.dart' show formatPlayTime2;
 import '../../utils/legacy_string.dart' show legacyJsonNumber;
 import '../../theme/theme.dart';
 import '../../utils/hooks/use_drag.dart';
@@ -65,14 +67,42 @@ class _MuseloProgressBarState extends State<MuseloProgressBar> {
     super.dispose();
   }
 
+  /// 读屏 / 键盘微调的步长：与 iOS 系统播放器一致，每次 ±10 秒。
+  static const _semanticStep = 10.0;
+
   @override
   Widget build(BuildContext context) {
-    if (context.theme.controls.progress == MuseloProgressStyle.ios) return _buildIos(context);
-    return _buildClassic(context);
+    final bar = context.theme.controls.progress == MuseloProgressStyle.ios ? _buildIos(context) : _buildClassic(context);
+    return _semantics(context, bar);
+  }
+
+  /// 给细轨道补上滑块语义：否则它只是个裸 GestureDetector，VoiceOver / TalkBack 完全读不到，
+  /// 视障用户也没法快进快退。value 读作「1:23 / 4:05」，上下轻扫各跳 10 秒。
+  Widget _semantics(BuildContext context, Widget child) {
+    final duration = legacyJsonNumber(widget.duration).toDouble();
+    final valid = duration.isFinite && duration > 0;
+    final p = widget.progress.isFinite ? widget.progress.clamp(0.0, 1.0) : 0.0;
+    final now = valid ? p * duration : 0.0;
+    String text(double sec) => '${formatPlayTime2(sec)} / ${formatPlayTime2(valid ? duration : 0)}';
+    final up = valid ? (now + _semanticStep).clamp(0.0, duration) : 0.0;
+    final down = valid ? (now - _semanticStep).clamp(0.0, duration) : 0.0;
+    return Semantics(
+      container: true,
+      slider: true,
+      label: context.t('player_progress'),
+      value: text(now),
+      increasedValue: valid ? text(up) : null,
+      decreasedValue: valid ? text(down) : null,
+      onIncrease: valid ? () => appEvent.setProgress(up) : null,
+      onDecrease: valid ? () => appEvent.setProgress(down) : null,
+      child: child,
+    );
   }
 
   Widget _gesture() => GestureDetector(
         behavior: HitTestBehavior.opaque,
+        // 语义由外层 Semantics(slider) 统一提供，避免手势再暴露一组 scroll / tap 动作
+        excludeFromSemantics: true,
         onHorizontalDragStart: (d) => _drag.onDragStart(d.globalPosition.dx, d.localPosition.dx),
         onHorizontalDragUpdate: (d) => _drag.onDrag(d.globalPosition.dx),
         onHorizontalDragEnd: (_) => _drag.onDragEnd(),

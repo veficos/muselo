@@ -1,0 +1,89 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/widgets.dart';
+
+import '../../../components/glass/chrome_inset.dart';
+import '../../../components/ios/ios_prominent_button.dart';
+import '../../../components/ios/ios_states.dart';
+import '../../../components/ios/ios_tab_header.dart';
+import '../../../config/global_data.dart' show muselo;
+import '../../../core/common.dart' show setNavActiveId;
+import '../../../core/platform_availability.dart' show needsPlatformSource, platformSourceInstalled;
+import '../../../desktop/shell/settings_window.dart' show openDesktopSettings;
+import '../../../event/app_event.dart';
+import '../../../lang/i18n.dart';
+import '../../../theme/tokens/tokens.dart';
+import '../../../utils/platform_features.dart' show isDesktopPlatform;
+
+/// 打开「设置 › 平台源」。PC 上设置是独立的浮窗；手机上设置是一个标签页，切过去并推入平台源分页。
+void openPlatformSourceSetting() {
+  if (isDesktopPlatform) {
+    openDesktopSettings('platform_source');
+    return;
+  }
+  // 横屏的设置页（左侧分页列表）创建时读取 settingActiveId；竖屏的设置页走 openSettingScreen。
+  muselo.settingActiveId = 'platform_source';
+  appEvent.openSettingScreen('platform_source');
+  setNavActiveId('nav_setting');
+  // 横屏时竖屏设置页不会来取，过一会儿清掉，免得之后旋转到竖屏时莫名推入平台源分页。
+  Timer(const Duration(seconds: 1), () => appEvent.pendingSettingScreen = null);
+}
+
+/// 依赖平台源的一级页面（首页歌单、排行榜、搜索）的外壳：没有平台源时用「还没有平台源」的空状态代替页面，
+/// 标签本身保留（HIG tab-bars：内容不可用时不隐藏标签，而是在页面里说明原因并给出操作）。
+/// 平台源增删（[platformSourceInstalled]、[muselo.platformRevision]）时立即切换，不用重启。
+class PlatformSourceGate extends StatelessWidget {
+  /// 导航 id，同时用作空状态顶部大标题的文案键。
+  final String navId;
+  final Widget child;
+  const PlatformSourceGate({super.key, required this.navId, required this.child});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([platformSourceInstalled, muselo.platformRevision]),
+        builder: (context, _) => needsPlatformSource(navId) ? _NoPlatformSource(navId: navId) : child,
+      );
+}
+
+class _NoPlatformSource extends StatelessWidget {
+  final String navId;
+  const _NoPlatformSource({required this.navId});
+
+  @override
+  Widget build(BuildContext context) {
+    final title = context.t(navId);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // 与其它一级页面相同的大标题，用户仍知道自己在哪个标签里
+      Padding(
+        padding: EdgeInsets.only(top: MuseloSpace.xs),
+        child: IosTabHeader(title: title, semanticLabel: title),
+      ),
+      // 在浮动的底栏（迷你播放器 + 标签栏，ChromeInset）上方的区域里居中；横屏或大字号放不下时可以滚动，
+      // 按钮不会被底栏盖住。
+      Expanded(
+        child: LayoutBuilder(builder: (context, constraints) {
+          final chrome = ChromeInset.bottomOf(context);
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(bottom: chrome),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: (constraints.maxHeight - chrome).clamp(0.0, double.infinity)),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                IosEmptyState(
+                  inline: true,
+                  icon: CupertinoIcons.square_grid_2x2,
+                  title: context.t('nav_no_platform_title'),
+                  message: context.t('nav_no_platform_desc'),
+                ),
+                // 主要操作用实心的醒目按钮（而不是空状态默认的文字按钮），宽度按文字收紧
+                IosProminentButton(context.t('nav_no_platform_action'), expand: false, onPress: openPlatformSourceSetting),
+                // 没有浮动底栏（PC）时略往上提，视觉上居中
+                SizedBox(height: chrome > 0 ? MuseloSpace.md : MuseloSpace.xxl * 2),
+              ]),
+            ),
+          );
+        }),
+      ),
+    ]);
+  }
+}

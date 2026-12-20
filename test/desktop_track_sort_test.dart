@@ -34,12 +34,12 @@ void main() {
     expect(desktopTrackFileName(songs[2]), '');
   });
 
-  test('header click cycles ascending, descending, off', () {
+  test('header click toggles ascending / descending only (default order is in the header menu)', () {
     final a = DesktopTrackSort.next(null, DesktopTrackField.album);
     expect(a, const DesktopTrackSort(DesktopTrackField.album));
     final d = DesktopTrackSort.next(a, DesktopTrackField.album);
     expect(d, const DesktopTrackSort(DesktopTrackField.album, descending: true));
-    expect(DesktopTrackSort.next(d, DesktopTrackField.album), isNull);
+    expect(DesktopTrackSort.next(d, DesktopTrackField.album), const DesktopTrackSort(DesktopTrackField.album));
     expect(DesktopTrackSort.next(d, DesktopTrackField.title), const DesktopTrackSort(DesktopTrackField.title));
   });
 }

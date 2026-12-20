@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/components/ios/ios_pull_down_menu.dart';
@@ -84,5 +85,82 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getBottomLeft(find.text('Item 8')).dy, lessThanOrEqualTo(top));
     expect(find.text('Item 1'), findsOneWidget);
+  });
+
+  group('desktop menu keyboard', () {
+    const desktopSections = [
+      IosMenuSection<String>([
+        IosMenuItem('a', 'Alpha'),
+        IosMenuItem('b', 'Beta', disabled: true),
+        IosMenuItem('c', 'Charlie'),
+      ]),
+      IosMenuSection<String>([IosMenuItem('d', 'Delta'), IosMenuItem('c2', 'Cobalt')]),
+    ];
+
+    Future<String?> Function() open(WidgetTester tester, BuildContext anchor) {
+      String? result = 'unset';
+      showIosPullDownMenu<String>(context: anchor, sections: desktopSections).then((r) => result = r);
+      return () async => result;
+    }
+
+    testWidgets('arrows skip disabled rows and wrap, Return selects', (tester) async {
+      final anchor = await pumpHost(tester);
+      final result = open(tester, anchor);
+      await tester.pumpAndSettle();
+      // 打开时没有高亮：回车不选任何项
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(await result(), 'unset');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // Alpha
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // Beta 禁用，跳到 Charlie
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp); // 回到 Alpha
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp); // 循环到最后一项 Cobalt
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(await result(), 'c2');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('type-select jumps to the first matching row, Space selects', (tester) async {
+      final anchor = await pumpHost(tester);
+      final result = open(tester, anchor);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC, character: 'c');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(await result(), 'c');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('Escape closes with null', (tester) async {
+      final anchor = await pumpHost(tester);
+      final result = open(tester, anchor);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(await result(), isNull);
+      expect(find.text('Alpha'), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+  });
+
+  testWidgets('pickIosMenuItemByLabel picks the matching enabled row without showing the menu', (tester) async {
+    final anchor = await pumpHost(tester);
+    String? result = 'unset';
+    final picked = pickIosMenuItemByLabel('Top', () {
+      showIosPullDownMenu<String>(context: anchor, sections: sections).then((r) => result = r);
+    });
+    await tester.pump();
+    expect(await picked, isTrue);
+    expect(result, 'hot');
+    expect(find.text('Latest'), findsNothing);
+
+    final missing = pickIosMenuItemByLabel('Nope', () {
+      showIosPullDownMenu<String>(context: anchor, sections: sections).then((r) => result = r);
+    });
+    await tester.pump();
+    expect(await missing, isFalse);
+    expect(result, isNull);
+    // 用掉之后下一次正常弹出
+    showIosPullDownMenu<String>(context: anchor, sections: sections);
+    await tester.pumpAndSettle();
+    expect(find.text('Latest'), findsOneWidget);
   });
 }

@@ -34,6 +34,21 @@ String cloudErrorText(Object error) {
   return s.startsWith('Exception: ') ? s.substring(11) : s;
 }
 
+/// 提示 / 警告框里给用户看的失败原因：登录失效、文件过大、网盘不支持、没有可上传的文件这几种有明确说明；
+/// 其余（HTTP 状态码、服务器或系统的原始报错）用户看不懂，一律给通用说明，原文由调用方写进日志。
+String cloudFailureReason(Object error) {
+  if (error is CloudAuthExpired) return i18n.t('cloud_login_expired_tip');
+  if (error is CloudUnsupported) return i18n.t('cloud_unsupported_tip');
+  if (error is CloudUploadTooLarge) return i18n.t('cloud_upload_too_large', {'size': '${cloudUploadMaxBytes ~/ 1024 ~/ 1024} MB'});
+  if (error is _NoUploadFile) return i18n.t('cloud_upload_no_file');
+  return i18n.t('failure_check_network');
+}
+
+/// 歌曲在本机没有文件、也不能下载（批量上传时跳过并计入失败）。
+class _NoUploadFile implements Exception {
+  const _NoUploadFile();
+}
+
 /// 下载歌曲到本机（歌单、排行榜、网盘等歌曲菜单中的「下载音乐」）：加入下载列表，进度在收藏页右上角的下载列表里查看。
 void handleSongDownload(MusicInfo musicInfo) {
   toast(i18n.t('cloud_download_start', {'name': musicInfo.name}));
@@ -41,9 +56,25 @@ void handleSongDownload(MusicInfo musicInfo) {
     toast(i18n.t('cloud_download_done', {'name': musicInfo.name}), 'long');
   }).catchError((Object error) {
     if (error is CloudDownloadCanceled) return;
+    // 下载在后台进行、完成时用户可能在做别的事：失败保留不打断的轻提示（原因用平实说明，原文写日志）
     log.warn('[下载] ${musicInfo.name} 下载失败：$error');
-    toast(i18n.t('cloud_download_failed', {'message': cloudErrorText(error)}), 'long');
+    toast(i18n.t('cloud_download_failed', {'message': cloudFailureReason(error)}), 'long');
   });
+}
+
+/// 批量下载（桌面多行选中时菜单里的「下载音乐」）：能下载的歌曲逐首加入下载列表，只提示一次；
+/// 不能下载的（本地歌曲等）跳过。完成与失败在下载列表里查看，失败原文写日志。
+void handleSongsDownload(List<MusicInfo> songs) {
+  final list = [for (final s in songs) if (songDownloadKeyOf(s) != null) s];
+  if (list.isEmpty) return;
+  if (list.length == 1) return handleSongDownload(list.first);
+  toast(i18n.t('cloud_download_batch_start', {'count': '${list.length}'}));
+  for (final song in list) {
+    CloudDownloads.instance.add(song).then<void>((_) {}, onError: (Object error) {
+      if (error is CloudDownloadCanceled) return;
+      log.warn('[下载] ${song.name} 下载失败：$error');
+    });
+  }
 }
 
 /// 网盘相关页面的通用外框：导航栏 + 可滚动内容。
@@ -129,9 +160,6 @@ Future<({CloudAccount account, CloudUploadTarget target})?> _pickUploadTarget(Bu
 String _driveLabel(CloudAccount account, CloudUploadTarget target) =>
     target.path.isEmpty ? account.name : '${account.name}/${target.display}';
 
-String _uploadErrorText(Object error) =>
-    error is CloudUploadTooLarge ? i18n.t('cloud_upload_too_large', {'size': '${cloudUploadMaxBytes ~/ 1024 ~/ 1024} MB'}) : cloudErrorText(error);
-
 /// 本地音乐「上传到网盘」：选择已登录的网盘后在后台上传，开始、完成与失败用轻提示告知。
 Future<void> handleUploadLocalSong(BuildContext context, MusicInfo song) async {
   final path = song.meta['filePath']?.toString() ?? '';
@@ -147,8 +175,9 @@ Future<void> handleUploadLocalSong(BuildContext context, MusicInfo song) async {
       'long',
     );
   } catch (error) {
+    // 上传在后台进行：失败保留不打断的轻提示（原因用平实说明，原文写日志）
     log.warn('[网盘] 上传 ${song.name} 失败：$error');
-    toast(i18n.t('cloud_upload_failed', {'message': _uploadErrorText(error)}), 'long');
+    toast(i18n.t('cloud_upload_failed', {'message': cloudFailureReason(error)}), 'long');
   }
 }
 
@@ -177,7 +206,7 @@ Future<void> handleUploadSongs(BuildContext context, List<MusicInfo> songs) asyn
   for (final song in songs) {
     try {
       final path = await _songFileForUpload(song);
-      if (path == null) throw Exception(i18n.t('cloud_upload_no_file'));
+      if (path == null) throw const _NoUploadFile();
       final result = await uploadLocalSong(account, path, folderId: target.folderId);
       if (result == CloudUploadResult.exists) {
         exists++;
@@ -196,7 +225,7 @@ Future<void> handleUploadSongs(BuildContext context, List<MusicInfo> songs) asyn
     'exists': '$exists',
     'failed': '${failed.length}',
   });
-  toast(lastError == null ? summary : '$summary\n${_uploadErrorText(lastError)}', 'long');
+  toast(lastError == null ? summary : '$summary\n${cloudFailureReason(lastError)}', 'long');
 }
 
 /// 设置项样式的输入框：输入即回调，不依赖失去焦点。

@@ -95,7 +95,8 @@ class OpenListModalState extends State<OpenListModal> {
     final text = legacyTrim((await Clipboard.getData('text/plain'))?.text ?? '');
     if (!mounted) return;
     if (text.isEmpty) {
-      toast(context.t('user_api_import_paste_empty'));
+      // 粘贴没有结果：用警告框说明（iOS 没有 toast）
+      await showFailureAlert(context.t('user_api_import_paste_empty'), context: context);
       return;
     }
     _controller.text = text;
@@ -106,7 +107,6 @@ class OpenListModalState extends State<OpenListModal> {
     var id = legacyTrim(_controller.text);
     if (id.isEmpty) return;
     if (id.length > 500) id = id.substring(0, 500);
-    IosHaptics.light();
     _inputKey.currentState?.blur();
     _popupKey.currentState?.setVisible(false);
     widget.onOpenId(id, _source);

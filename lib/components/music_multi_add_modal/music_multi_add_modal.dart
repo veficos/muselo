@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/list.dart';
 import '../../lang/i18n.dart';
 import '../../store/setting/state.dart';
+import '../../utils/log.dart';
 import '../../utils/tools.dart';
 import '../common/popup.dart';
 import '../../utils/pixel_ratio.dart';
@@ -39,20 +40,31 @@ class MusicMultiAddModalViewState extends State<MusicMultiAddModalView> {
     });
   }
 
+  /// 添加 / 移动失败：警告框说明并可重试（iOS 没有 toast）；原始错误写日志。
+  void _failed(String titleKey, Object err, VoidCallback retry) {
+    log.error('$titleKey: $err');
+    showFailureAlert(i18n.t(titleKey), onRetry: retry);
+  }
+
   void _handleSelect(Map<String, dynamic> listInfo) {
     _dialogKey.currentState?.setVisible(false);
+    _apply(_selectInfo, listInfo);
+  }
+
+  /// 选中的歌曲在关闭 sheet 后会被清空，重试时用这里捕获的 [info]。
+  void _apply(MusicMultiAddSelectInfo info, Map<String, dynamic> listInfo) {
     final type = settingState.setting['list.addMusicLocationType'];
-    final list = [..._selectInfo.selectedList];
-    if (_selectInfo.isMove) {
-      moveListMusics(_selectInfo.listId, listInfo['id'], list, type).then<void>((_) {
+    final list = [...info.selectedList];
+    if (info.isMove) {
+      moveListMusics(info.listId, listInfo['id'], list, type).then<void>((_) {
         widget.onAdded?.call();
         toast(i18n.t('list_edit_action_tip_move_success'));
-      }).catchError((_) => toast(i18n.t('list_edit_action_tip_move_failed')));
+      }).catchError((Object err) => _failed('list_edit_action_tip_move_failed', err, () => _apply(info, listInfo)));
     } else {
       addListMusics(listInfo['id'], list, type).then<void>((_) {
         widget.onAdded?.call();
         toast(i18n.t('list_edit_action_tip_add_success'));
-      }).catchError((_) => toast(i18n.t('list_edit_action_tip_add_failed')));
+      }).catchError((Object err) => _failed('list_edit_action_tip_add_failed', err, () => _apply(info, listInfo)));
     }
   }
 

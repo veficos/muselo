@@ -22,8 +22,7 @@ import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../local_folder_lists.dart' show scheduleLocalFolderAutoSync;
 import '../music_repo.dart' show initMusicRepos, scheduleMusicRepoAutoUpdate, shouldShowMusicRepoGuide;
 import 'user_api/index.dart';
-import '../platform_availability.dart';
-import '../../store/common/state.dart' show commonState;
+import '../platform_availability.dart' show initPlatformAvailability, platformSourceInstalled;
 
 bool _isFirstPush = true;
 Future<void> _handlePushedHomeScreen() async {
@@ -63,9 +62,9 @@ Future<Future<void> Function()> init() async {
   initPlatformAvailability();
   platformSourceInstalled.addListener(() {
     if (platformSourceInstalled.value) return;
-    // 最后一个平台源被删除：离开首页/排行榜/搜索；PC 上设置在浮窗里，顺带关掉主窗口里叠着的歌单详情等页面。
+    // 最后一个平台源被删除：标签不再消失、也不强制切去收藏页，首页/排行榜/搜索原地显示空状态。
+    // PC 上设置在浮窗里，主窗口里可能还叠着来自平台源的歌单详情等页面，已经失效，顺带关掉。
     if (isDesktopPlatform) unawaited(popToHomeScreen());
-    if (!navAvailable(commonState.navActiveId)) setNavActiveId(fallbackNavId);
   });
   await initMusicRepos();
   bootLog('User Api inited.');

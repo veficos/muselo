@@ -36,6 +36,7 @@ import 'desktop/window.dart' show DesktopWindow;
 import 'utils/log.dart' as log;
 import 'utils/native_modules/utils.dart' show androidSdkInt, exitApp, initAndroidSdkInt;
 import 'utils/native_modules/app_state.dart';
+import 'utils/native_modules/accessibility_prefs.dart' show initAccessibilityPrefs;
 import 'utils/pixel_ratio.dart';
 import 'utils/platform_features.dart' show isDesktopPlatform;
 import 'utils/string_case.dart' show initStringCase;
@@ -83,7 +84,9 @@ Future<void> _startApp() async {
     if (isDesktopPlatform && await loadDesktopFont()) setPlatformDefaultFamily(desktopFontFamily);
     final r = await Future.wait<dynamic>([getFontSize(), windowSizeTools.init(useStartupFrame: Platform.isAndroid).then((_) => windowSizeTools.getSize()), initFsPaths(), initStringCase(),
       if (Platform.isAndroid) initAndroidSdkInt(),
-      if (Platform.isAndroid) initSystemProxy()]);
+      if (Platform.isAndroid) initSystemProxy(),
+      // 系统「降低透明度」：玻璃材质据此退回不透明（iOS / macOS，其余平台空操作）
+      initAccessibilityPrefs()]);
     muselo.fontSize = r[0] as double;
     bootLog('Font size setting loaded.');
     await i18n.load();

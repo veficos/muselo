@@ -18,6 +18,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
     private var lastWindowSize: CGSize = .zero
     private let metadataQueue = DispatchQueue(label: "muselo.localMediaMetadata")
     private var documentImport: DocumentImport?
+    private var accessibilityPrefs: AccessibilityPrefs?
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let instance = MuseloNativeIosPlugin()
@@ -32,6 +33,9 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         let documentImport = FlutterMethodChannel(name: instance.prefix + "documentImport", binaryMessenger: messenger)
         registrar.addMethodCallDelegate(instance, channel: documentImport)
         instance.documentImport = DocumentImport(channel: documentImport)
+        // 系统无障碍偏好（降低透明度）：Dart 端 lib/utils/native_modules/accessibility_prefs.dart
+        instance.accessibilityPrefs = AccessibilityPrefs(
+            channel: FlutterMethodChannel(name: instance.prefix + "accessibility", binaryMessenger: messenger))
 
         instance.utilsEvents = EventSink(name: instance.prefix + "utils_event", messenger: messenger)
         instance.intentEvents = EventSink(name: instance.prefix + "intent_event", messenger: messenger)
@@ -473,6 +477,37 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
 }
 
 /// FlutterEventChannel with a single sink, matching the Android event channels.
+// MARK: - Accessibility
+
+/// 「降低透明度」（设置 › 辅助功能 › 显示与文字大小）：Flutter 的 MediaQuery 不暴露这个开关，
+/// 由这里上报给 Dart，玻璃材质据此退回不透明面板。
+/// 协议：Dart 调 getReduceTransparency → Bool；系统开关变化时原生调 reduceTransparencyChanged(Bool)。
+final class AccessibilityPrefs: NSObject {
+    private let channel: FlutterMethodChannel
+
+    init(channel: FlutterMethodChannel) {
+        self.channel = channel
+        super.init()
+        channel.setMethodCallHandler { call, result in
+            switch call.method {
+            case "getReduceTransparency":
+                result(UIAccessibility.isReduceTransparencyEnabled)
+            default:
+                result(FlutterMethodNotImplemented)
+            }
+        }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(reduceTransparencyChanged),
+            name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+    }
+
+    @objc private func reduceTransparencyChanged() {
+        DispatchQueue.main.async {
+            self.channel.invokeMethod("reduceTransparencyChanged", arguments: UIAccessibility.isReduceTransparencyEnabled)
+        }
+    }
+}
+
 final class EventSink: NSObject, FlutterStreamHandler {
     private var sink: FlutterEventSink?
     private let channel: FlutterEventChannel

@@ -243,7 +243,7 @@ class MusicListItemText extends StatelessWidget {
             padding: EdgeInsets.only(top: scaleSizeH(3)),
             child: Row(
               children: [
-                if (showSource) MuseloBadge(item.source.toUpperCase()),
+                if (showSource) MuseloSourceBadge(item.source),
                 Flexible(
                   child: MuseloText(
                     singer,

@@ -28,14 +28,15 @@ class PlayInfo extends StatelessWidget {
             builder: (context, buffered) => MuseloProgressBar(progress: progress, duration: maxPlayTime, buffered: buffered),
           ),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            MuseloText(p['nowPlayTimeStr']?.toString() ?? '00:00', color: theme.tokens.labelSecondary, style: _tabular),
+            // 两侧时间已由进度条的滑块语义值（「1:23 / 4:05」）播报，这里排除掉免得读两遍
+            ExcludeSemantics(child: MuseloText(p['nowPlayTimeStr']?.toString() ?? '00:00', color: theme.tokens.labelSecondary, style: _tabular)),
             Expanded(
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: scaleSizeW(10)),
                 child: const Status(),
               ),
             ),
-            MuseloText(p['maxPlayTimeStr']?.toString() ?? '00:00', color: theme.tokens.labelSecondary, style: _tabular),
+            ExcludeSemantics(child: MuseloText(p['maxPlayTimeStr']?.toString() ?? '00:00', color: theme.tokens.labelSecondary, style: _tabular)),
           ]),
         ]);
       },

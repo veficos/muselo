@@ -5,6 +5,7 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/platform_features.dart';
 import '../window.dart';
+import '../window_chrome.dart' show WindowsSnapMaximizeRegion;
 import 'controls.dart' show DesktopMetrics;
 
 /// Windows / Linux 的窗口按钮（最小化、最大化 / 还原、关闭）。macOS 用系统红绿灯按钮，这里不画。
@@ -35,7 +36,13 @@ class DesktopWindowButtons extends StatelessWidget {
           if (isWindowsPlatform) {
             return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               for (final (glyph, label, onTap) in buttons)
-                _WindowsCaptionButton(glyph: glyph, label: label, onTap: onTap, focused: focused),
+                if (glyph == _Glyph.minimize || glyph == _Glyph.close)
+                  _WindowsCaptionButton(glyph: glyph, label: label, onTap: onTap, focused: focused)
+                else
+                  // 最大化按钮报给原生端做 HTMAXBUTTON 命中测试，悬停时出现 Windows 11 贴靠布局。
+                  WindowsSnapMaximizeRegion(
+                    child: _WindowsCaptionButton(glyph: glyph, label: label, onTap: onTap, focused: focused),
+                  ),
             ]);
           }
           return Padding(

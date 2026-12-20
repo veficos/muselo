@@ -13,7 +13,6 @@ import '../../../../../../store/sync/hook.dart';
 import '../../../../../../store/sync/state.dart' as sync_store;
 import '../../../../../../utils/data.dart';
 import '../../../../../../utils/native_modules/utils.dart';
-import '../../../../../../utils/tools.dart';
 import '../../components/check_box_item.dart';
 import '../../components/input_item.dart';
 import '../../../../../../components/ios/ios_list.dart';
@@ -110,15 +109,13 @@ class _IsEnableState extends State<IsEnable> {
     if (!mounted) return;
     switch (message) {
       case SyncCode.authFailed:
-        toast(i18n.t('setting_sync_code_fail'));
-        _promptCode();
+        // 连接码错误直接写在重新输入的弹框里，不另弹提示
+        _promptCode(i18n.t('setting_sync_code_fail'));
         break;
       case SyncCode.missingAuthCode:
         _promptCode();
         break;
-      case SyncCode.msgBlockedIp:
-        toast(i18n.t('setting_sync_code_blocked_ip'));
-        break;
+      // IP 被封禁：同步状态行已就地显示原因（见 _getStatus），不再弹提示
       default:
         break;
     }
@@ -156,12 +153,14 @@ class _IsEnableState extends State<IsEnable> {
   }
 
   /// 连接码：iOS 文本输入提示框（取消则清掉同步消息，确认则带码重连）。
-  Future<void> _promptCode() async {
+  /// [error]：上一次输入的连接码被拒绝时的说明，显示在弹框正文里。
+  Future<void> _promptCode([String error = '']) async {
     if (_prompting) return;
     _prompting = true;
     final code = await showIosTextPrompt(
       context: context,
       title: i18n.t('setting_sync_code_label'),
+      message: error,
       placeholder: i18n.t('setting_sync_code_input_tip'),
     );
     _prompting = false;

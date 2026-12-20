@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../components/common/my_list_icon.dart' show myListName;
-import '../../components/common/text.dart';
 import '../../core/player/play_info.dart' show getList;
 import '../../core/player/player.dart' show playList;
 import '../../lang/i18n.dart';
@@ -123,7 +122,7 @@ class _PanelState extends State<_Panel> {
                   Expanded(
                     child: Semantics(
                       header: true,
-                      child: MuseloText(context.t('player_queue'), size: 17, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
+                      child: DesktopText(context.t('player_queue'), size: 15, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
                     ),
                   ),
                   if (!desktopCloseLeading) DesktopCloseButton(onTap: () => desktopQueueVisible.value = false),
@@ -131,12 +130,12 @@ class _PanelState extends State<_Panel> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-                child: MuseloText(context.t('player_queue_count', {'num': total}), size: 12, color: tokens.labelTertiary),
+                child: DesktopText(context.t('player_queue_count', {'num': total}), size: 11, color: tokens.labelTertiary),
               ),
               Container(height: 0.5, color: tokens.separator),
               Expanded(
                 child: total == 0
-                    ? Center(child: MuseloText(context.t('player__idle'), size: 13, color: tokens.labelSecondary))
+                    ? Center(child: DesktopText(context.t('player__idle'), size: 13, color: tokens.labelSecondary))
                     : CustomScrollView(controller: _scroll, slivers: [
                         if (temp.isNotEmpty) ...[
                           SliverToBoxAdapter(child: _Section(title: context.t('play_later'))),
@@ -185,7 +184,7 @@ class _Section extends StatelessWidget {
         alignment: AlignmentDirectional.bottomStart,
         child: Padding(
           padding: const EdgeInsets.only(bottom: 6),
-          child: MuseloText(title, size: 12, fontWeight: MuseloType.semibold, color: context.theme.tokens.labelTertiary, numberOfLines: 1),
+          child: DesktopText(title, size: 11, fontWeight: MuseloType.semibold, color: context.theme.tokens.labelTertiary, numberOfLines: 1),
         ),
       );
 }
@@ -234,17 +233,17 @@ class _RowState extends State<_Row> {
               const SizedBox(width: 6),
               Expanded(
                 flex: 3,
-                child: MuseloText(info['name']?.toString() ?? '', size: 13, color: nameColor, numberOfLines: 1),
+                child: DesktopText(info['name']?.toString() ?? '', size: 13, color: nameColor, numberOfLines: 1),
               ),
               const SizedBox(width: 10),
               Expanded(
                 flex: 2,
-                child: MuseloText(info['singer']?.toString() ?? '', size: 12, color: current ? tokens.accent : tokens.labelSecondary, numberOfLines: 1),
+                child: DesktopText(info['singer']?.toString() ?? '', size: 12, color: current ? tokens.accent : tokens.labelSecondary, numberOfLines: 1),
               ),
               const SizedBox(width: 10),
-              MuseloText(
+              DesktopText(
                 info['interval']?.toString() ?? '',
-                size: 12,
+                size: 11,
                 color: tokens.labelTertiary,
                 style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
               ),

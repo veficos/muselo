@@ -54,8 +54,9 @@ void handleImport(String path, int position) {
     if (listData == null) return;
     handleImportListPart(listData, position);
   }).catchError((Object err) {
+    // 原始错误只写日志；警告框说明没导入成功、该检查什么
     log.error(err.toString());
-    toast(i18n.t('setting_backup_part_import_list_tip_error'));
+    showFailureAlert(i18n.t('setting_backup_part_import_list_tip_error'), message: i18n.t('setting_backup_part_import_list_tip_error_reason'));
   });
 }
 
@@ -77,18 +78,23 @@ void handleExport(Map<String, dynamic> listInfo, String path) {
     toast(i18n.t('setting_backup_part_export_list_tip_success'));
   }).catchError((Object err) {
     log.error(err.toString());
-    toast('${i18n.t('setting_backup_part_export_list_tip_failed')}: $err');
+    showFailureAlert(i18n.t('setting_backup_part_export_list_tip_failed'), message: i18n.t('setting_backup_part_export_list_tip_failed_reason'));
   });
 }
 
 void handleSync(Map<String, dynamic> listInfo) {
   confirmDialog(message: i18n.t('list_sync_confirm_tip', {'name': listInfo['name']}), confirmButtonText: i18n.t('list_sync')).then((isSync) {
-    if (!isSync) return;
-    syncSourceList(listInfo).then((_) {
-      toast(i18n.t('list_update_success', {'name': listInfo['name']}));
-    }).catchError((_) {
-      toast(i18n.t('list_update_error', {'name': listInfo['name']}));
-    });
+    if (isSync) _syncList(listInfo);
+  });
+}
+
+/// 同步失败用警告框说明并可直接重试（已确认过，重试不再询问）；原始错误写日志。
+void _syncList(Map<String, dynamic> listInfo) {
+  syncSourceList(listInfo).then((_) {
+    toast(i18n.t('list_update_success', {'name': listInfo['name']}));
+  }).catchError((Object err) {
+    log.error('sync list (${listInfo['id']}) failed: $err');
+    showFailureAlert(i18n.t('list_update_error', {'name': listInfo['name']}), message: i18n.t('failure_check_network'), onRetry: () => _syncList(listInfo));
   });
 }
 
@@ -102,7 +108,7 @@ Future<void> handleChangeListCover(Map<String, dynamic> listInfo) async {
     await unlink(path);
   } catch (error) {
     log.error('Set list cover failed: $error');
-    toast(i18n.t('list_cover_change_failed'));
+    await showFailureAlert(i18n.t('list_cover_change_failed'), message: i18n.t('list_cover_change_failed_tip'));
   }
 }
 
@@ -220,6 +226,7 @@ Future<void> _importLocalFiles(Map<String, dynamic> listInfo, List<FileType> fil
     toast(i18n.t('list_select_local_file_temp_add_tip', {'total': files.length}), 'long');
     await _handleUpdateMusics(files.map((f) => f.path).toList(), throttleUpdateMusics);
   } else {
-    toast(i18n.t('list_select_local_file_empty_tip'), 'long');
+    // 选的文件夹里没有歌曲：是对用户操作的结果说明，用警告框（iOS 没有 toast）
+    await showFailureAlert(i18n.t('list_select_local_file_empty_tip'));
   }
 }

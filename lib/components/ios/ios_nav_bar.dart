@@ -34,8 +34,11 @@ class IosNavBar extends StatelessWidget {
     this.busy = false,
   });
 
+  /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     if (isDesktopPlatform) return _buildDesktop(context);
     final theme = context.theme;
     final side = sideWidth ?? scaleChromeW(96);
@@ -151,7 +154,6 @@ class IosBarIconButton extends StatelessWidget {
       child: MuseloTouchableOpacity(
         activeOpacity: 0.4,
         onPress: () {
-          IosHaptics.light();
           onPress();
         },
         child: SizedBox.square(
@@ -191,7 +193,6 @@ class IosBarTextButton extends StatelessWidget {
         activeOpacity: 0.4,
         disabled: !enabled,
         onPress: () {
-          IosHaptics.light();
           onPress?.call();
         },
         child: ConstrainedBox(

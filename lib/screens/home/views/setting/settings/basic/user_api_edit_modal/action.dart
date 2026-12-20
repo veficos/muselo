@@ -8,15 +8,6 @@ import '../../../../../../../utils/log.dart' as logger;
 import '../../../../../../../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../../../../../../../utils/tools.dart';
 
-String _errMessage(Object error) {
-  try {
-    final dynamic e = error;
-    final m = e.message;
-    if (m is String) return m;
-  } catch (_) {}
-  return error.toString();
-}
-
 /// 导入页的来源：音乐源页面为 `music`，音频源页面为 `audio`，平台源页面为 `platform`（脚本头未声明种类时按它归类）。
 String userApiImportKind = 'music';
 
@@ -38,8 +29,9 @@ Future<bool> handleImportScript(String script) async {
     if (id is String && !user_api.state.list.any((a) => a['id'] == active && a['id'] != id)) setApiSource(id);
     return true;
   } catch (error, stack) {
+    // 脚本解析 / 运行的原始报错只写日志，警告框说明没导入成功、该检查什么
     logger.log.error('$error\n$stack');
-    toast(i18n.t('user_api_import_failed_tip', {'message': _errMessage(error)}), 'long');
+    await showFailureAlert(i18n.t('user_api_import_failed_tip'), message: i18n.t('user_api_import_failed_script'));
     return false;
   }
 }
@@ -50,7 +42,8 @@ Future<bool> handleImportLocalFile(String path) async {
   try {
     script = await readFile(path);
   } catch (error) {
-    toast(i18n.t('user_api_import_failed_tip', {'message': _errMessage(error)}), 'long');
+    logger.log.error('read user api file ($path) failed: $error');
+    await showFailureAlert(i18n.t('user_api_import_failed_tip'), message: i18n.t('user_api_import_failed_file'));
     return false;
   }
   return handleImportScript(script);

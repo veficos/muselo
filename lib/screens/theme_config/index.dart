@@ -28,6 +28,7 @@ import '../../theme/theme.dart';
 import '../../theme/themes/index.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/fs.dart' as fs;
+import '../../utils/log.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
 import '../theme_manage/index.dart' show checkThemeUpdate, confirmRemoveTheme;
@@ -216,8 +217,10 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
       final name = '${widget.themeId}_${key}_${DateTime.now().millisecondsSinceEpoch}$ext';
       try {
         await fs.rename(picked, name);
-      } catch (_) {
-        toast(i18n.t('theme_image_failed'));
+      } catch (e) {
+        // 用户刚选的图片没存进来：警告框说明，原始错误写日志
+        log.error('theme image save failed: $e');
+        if (mounted) await showFailureAlert(i18n.t('theme_image_failed'), message: i18n.t('theme_image_failed_tip'), context: context);
         return;
       }
       _deleteImage(_values[key]?.toString());

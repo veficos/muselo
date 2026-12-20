@@ -4,6 +4,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "desktop_lyric_window.h"
+#include "window_chrome.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -28,6 +29,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   desktop_lyric::Register(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  window_chrome::Register(flutter_controller_->engine(), GetHandle(),
+                          flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -43,6 +46,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   desktop_lyric::Destroy();
+  window_chrome::Destroy();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -54,6 +58,13 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // 自绘最大化按钮的命中测试与非客户区鼠标消息（Windows 11 贴靠布局）。只认领最大化按钮矩形内的消息，
+  // 先于 window_manager 的委托处理：它对 WM_NCHITTEST 只在窗口不可调整大小时返回 HTNOWHERE，两者不冲突。
+  if (std::optional<LRESULT> chrome =
+          window_chrome::HandleTopLevelMessage(hwnd, message, wparam, lparam)) {
+    return *chrome;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

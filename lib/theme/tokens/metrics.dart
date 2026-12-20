@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../utils/pixel_ratio.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../appearance.dart';
 import '../typography.dart';
 
@@ -45,8 +46,11 @@ class MuseloType {
   /// 小号说明。
   static double get ptCaption2 => museloTypography.size('caption2');
 
-  /// 徽标、角标里的极小文字。
-  static double get ptMicro => museloTypography.size('micro');
+  /// 徽标、角标里的极小文字。手机端最小字号是 11pt，主题给得更小也按 11 处理。
+  static double get ptMicro {
+    final v = museloTypography.size('micro');
+    return v < 11 ? 11 : v;
+  }
 
   static const FontWeight regular = FontWeight.w400;
   static const FontWeight medium = FontWeight.w500;
@@ -139,7 +143,14 @@ class MuseloSize {
   /// 紧凑按钮高度（对话框底部按钮、列表内按钮）。
   static const double ptCompactButton = 32;
 
-  static double get touchTarget => scaleSizeH(ptTouchTarget);
+  /// 点按目标的逻辑像素。手机端恒不小于 44：以前直接 scaleSizeH(44)，向下取整并乘用户字号，
+  /// 80% 字号时只剩 35、360dp 窄屏上 42，低于 HIG 下限；现在只允许随字号 / 大屏放大，不再缩小。
+  /// 桌面是鼠标操作，沿用原来的换算（按钮另有桌面专用的最小点按区）。
+  static double get touchTarget {
+    final scaled = scaleSizeH(ptTouchTarget);
+    if (isDesktopPlatform) return scaled;
+    return scaled < ptTouchTarget ? ptTouchTarget : scaled;
+  }
 }
 
 /// 动效时长与曲线。时长按「移动距离 / 复杂度」分档，而不是到处复制同一个值。

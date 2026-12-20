@@ -54,7 +54,6 @@ class _DocPageState extends State<DocPage> {
   void _jump(String id) {
     final ctx = _keys[id]?.currentContext;
     if (ctx == null) return;
-    IosHaptics.selection();
     Scrollable.ensureVisible(ctx, duration: IosMotion.page, curve: IosMotion.pageCurve);
   }
 
@@ -746,7 +745,6 @@ class _DocCodeBlockState extends State<DocCodeBlock> {
 
   Future<void> _copy() async {
     await Clipboard.setData(ClipboardData(text: widget.block.code));
-    IosHaptics.light();
     if (!mounted) return;
     setState(() => _copied = true);
     _copiedTimer?.cancel();
@@ -928,7 +926,6 @@ class _DocCodeBlockState extends State<DocCodeBlock> {
             MuseloTouchableOpacity(
               activeOpacity: 0.5,
               onPress: () {
-                IosHaptics.selection();
                 setState(() => _expanded = !_expanded);
               },
               child: Container(

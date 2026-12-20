@@ -253,7 +253,7 @@
 
   // ---------------------------------------------------------------- typography
 
-  const SIZES = Object.freeze({ display: 34, title1: 28, title2: 22, title3: 20, heading: 18, body: 17, callout: 16, subhead: 15, text: 14, label: 13, caption: 12, caption2: 11, micro: 10 })
+  const SIZES = Object.freeze({ display: 34, title1: 28, title2: 22, title3: 20, heading: 18, body: 17, callout: 16, subhead: 15, text: 14, label: 13, caption: 12, caption2: 11, micro: 11 })
   const FAMILIES = ['system', 'serif', 'monospace', 'condensed']
 
   /** 字体设置：family 为系统字体族（system/serif/monospace/condensed 或具体字体名），scale 为整体文字缩放，sizes 覆盖字号阶梯（pt）。 */

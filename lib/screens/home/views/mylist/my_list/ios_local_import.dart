@@ -12,7 +12,7 @@ import '../../../../../theme/theme.dart';
 import '../../../../../utils/fs.dart' show externalStorageDirectoryPath;
 import '../../../../../utils/log.dart';
 import '../../../../../utils/pixel_ratio.dart';
-import '../../../../../utils/tools.dart' show toast;
+import '../../../../../utils/tools.dart' show showFailureAlert;
 import 'list_action.dart' show handleImportLocalPaths;
 
 /// iOS 的「添加本地歌曲」：iOS 没有可以随意浏览的共享存储，也没有存储权限可申请，
@@ -69,7 +69,7 @@ Future<void> _pickFromFiles(BuildContext context, Map<String, dynamic> listInfo,
     );
   } on Exception catch (error) {
     log.warn('[iOS 导入] 打开文件选择器失败：${error is PlatformException ? error.message : error}');
-    toast(i18n.t('list_ios_import_open_failed'), 'long');
+    if (context.mounted) await showFailureAlert(i18n.t('list_ios_import_open_failed'), context: context);
     return;
   } finally {
     finished.value = true;
@@ -83,7 +83,7 @@ Future<void> _pickFromFiles(BuildContext context, Map<String, dynamic> listInfo,
     );
   }
   if (result.files.isEmpty) {
-    if (result.failed == 0 && !result.cancelled) toast(i18n.t('list_select_local_file_empty_tip'), 'long');
+    if (result.failed == 0 && !result.cancelled && context.mounted) await showFailureAlert(i18n.t('list_select_local_file_empty_tip'), context: context);
     return;
   }
   await handleImportLocalPaths(listInfo, result.files);

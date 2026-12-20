@@ -22,7 +22,10 @@ class SingerLink extends StatelessWidget {
     if (!canOpenSinger(musicInfo)) return builder(context, false);
     void open() => openSingerOf(context, musicInfo, closePlayDetail: fromPlayDetail);
     final label = '${context.t('singer_open')} ${musicInfo['singer'] ?? ''}';
-    if (isDesktopPlatform) return DesktopHoverRegion(onTap: open, semanticLabel: label, builder: builder);
+    // 歌手名是真正的链接：桌面端保留手形指针（其余按钮、行都用箭头，见 DesktopHoverRegion）。
+    if (isDesktopPlatform) {
+      return DesktopHoverRegion(onTap: open, semanticLabel: label, cursor: SystemMouseCursors.click, builder: builder);
+    }
     return Semantics(
       button: true,
       label: label,

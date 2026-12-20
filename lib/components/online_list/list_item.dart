@@ -248,7 +248,7 @@ class OnlineListItemText extends StatelessWidget {
           padding: EdgeInsets.only(top: scaleSizeH(2)),
           child: Row(children: [
             if (tagType != null) MuseloBadge(tagText, type: tagType),
-            if (showSource) MuseloBadge(item['source']?.toString() ?? '', type: 'tertiary'),
+            if (showSource) MuseloSourceBadge(item['source']?.toString(), type: 'tertiary'),
             Flexible(child: MuseloText(singer, size: MuseloType.ptCaption, color: theme.tokens.labelSecondary, numberOfLines: 1)),
           ]),
         ),

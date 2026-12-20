@@ -3,15 +3,14 @@ import 'package:flutter/widgets.dart';
 import '../../../../../utils/interaction_manager.dart';
 import '../../../../../utils/legacy_type_error.dart';
 
-import '../../../../../components/common/confirm_alert.dart';
-import '../../../../../components/common/text.dart';
+import '../../../../../components/common/form_sheet.dart';
+import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../components/ios/ios_list.dart';
 import '../../../../../core/list.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import 'utils.dart';
 import '../../../../../utils/frame.dart';
-import '../../../../../theme/tokens/tokens.dart';
 
 const _fieldNames = ['name', 'singer', 'album', 'time', 'source'];
 const _fieldTypes = ['up', 'down', 'random'];
@@ -91,7 +90,7 @@ class ListMusicSort extends StatefulWidget {
 }
 
 class ListMusicSortState extends State<ListMusicSort> {
-  final _alertKey = GlobalKey<MuseloConfirmAlertState>();
+  final _alertKey = GlobalKey<MuseloFormSheetState>();
   String _title = '';
   Map<String, dynamic> _selectedListInfo = {};
   final _formKey = GlobalKey<_SortFormState>();
@@ -147,21 +146,15 @@ class ListMusicSortState extends State<ListMusicSort> {
   Widget build(BuildContext context) {
     _renderedVisible = _visible;
     if (!_visible) return const SizedBox.shrink();
-    return MuseloConfirmAlert(
+    // 两组单选是一个真正的表单：用标题栏带「取消 / 排序」的 sheet，不再用底部并排胶囊按钮
+    return MuseloFormSheet(
       key: _alertKey,
+      title: _title,
       onConfirm: _handleSort,
       confirmText: context.t('list_sort_confirm'),
-      width: MediaQuery.sizeOf(context).width * 0.9,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: EdgeInsets.only(bottom: scaleSizeH(25)),
-            child: MuseloText(_title, size: MuseloType.ptCallout, textAlign: TextAlign.center),
-          ),
-          _SortForm(key: _formKey),
-        ],
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(IosMetrics.groupInset, scaleSizeH(8), IosMetrics.groupInset, scaleSizeH(8)),
+        child: _SortForm(key: _formKey),
       ),
     );
   }

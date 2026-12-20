@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
@@ -5,6 +7,7 @@ import '../../lang/i18n.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart';
+import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../common/button.dart';
 import '../common/input.dart';
 import '../common/text.dart';
@@ -147,9 +150,11 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
           onChanged: (v) => _set(_hsv.withValue(v)),
         ),
         gap,
+        // 预设色块外观 26pt，手机端每块的点按区补到 44pt（HIG 最小点按目标），
+        // 原来 8pt 的间距并进点按区里，色块之间不再留不可点的空隙。
         Wrap(
-          spacing: scaleSizeW(8),
-          runSpacing: scaleSizeW(8),
+          spacing: isDesktopPlatform ? scaleSizeW(8) : 0,
+          runSpacing: isDesktopPlatform ? scaleSizeW(8) : 0,
           alignment: WrapAlignment.center,
           children: [
             for (final c in _presets)
@@ -159,7 +164,10 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
                   IosHaptics.selection();
                   _set(HSVColor.fromColor(c));
                 },
-                child: Container(
+                child: SizedBox.square(
+                  dimension: isDesktopPlatform ? scaleSizeW(26) : math.max(MuseloSize.touchTarget, scaleSizeW(34)),
+                  child: Center(
+                  child: Container(
                   width: scaleSizeW(26),
                   height: scaleSizeW(26),
                   decoration: BoxDecoration(
@@ -169,6 +177,8 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
                       color: colorToHex(c) == colorToHex(color) ? theme.tokens.label : theme.tokens.separator,
                       width: colorToHex(c) == colorToHex(color) ? 2 : 0.5,
                     ),
+                  ),
+                ),
                   ),
                 ),
               ),

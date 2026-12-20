@@ -40,6 +40,32 @@ class AppEvent extends Event {
     }
   }
 
+  /// 再次点按已选中的标签（iOS 标签栏行为）：标签里推入了二级页（设置的分页、收藏里打开的列表）时
+  /// 退回该标签的首屏；已在首屏时把主列表滚回顶部。
+  ///
+  /// 先同步发出 `navTabReselected`（参数为 [TabReselect]），有二级页的视图关掉二级页后把
+  /// [TabReselect.handled] 置为 true；没人处理时再发 `navTabScrollToTop`，由标签页容器滚回顶部。
+  void navTabReselected(String id) {
+    final r = TabReselect(id);
+    emitSync('navTabReselected', [r]);
+    if (!r.handled) emitSync('navTabScrollToTop', [id]);
+  }
+
+  /// 手机上打开设置的某个二级页（如空状态里的「添加平台源」）。设置页可能还没创建（标签页懒加载），
+  /// 先记在 [pendingSettingScreen]，设置页创建时取走；已创建的设置页监听 `openSettingScreen` 直接打开。
+  String? pendingSettingScreen;
+  void openSettingScreen(String id) {
+    pendingSettingScreen = id;
+    emitSync('openSettingScreen', [id]);
+  }
+
+  /// 取走待打开的设置二级页。
+  String? takePendingSettingScreen() {
+    final id = pendingSettingScreen;
+    pendingSettingScreen = null;
+    return id;
+  }
+
   void changeLoveListVisible(bool visible) => emit('changeLoveListVisible', [visible]);
   void showSonglistTagList(String source, String activeId, [bool edit = false]) => emit('showSonglistTagList', [source, activeId, edit]);
   void hideSonglistTagList() => emit('hideSonglistTagList');
@@ -47,3 +73,10 @@ class AppEvent extends Event {
 }
 
 final appEvent = AppEvent();
+
+/// [AppEvent.navTabReselected] 的请求：处理者把 [handled] 置为 true 表示已退回首屏，不再滚动。
+class TabReselect {
+  final String id;
+  bool handled = false;
+  TabReselect(this.id);
+}

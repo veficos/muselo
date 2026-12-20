@@ -71,7 +71,8 @@ class MuseloPopupState extends State<MuseloPopup> {
         final size = mq.size;
         final isVertical = widget.position == 'top' || widget.position == 'bottom';
         final header = IosSheetHeader(title: widget.title, onClose: widget.closeBtn ? () => setVisible(false) : null);
-        final grabber = widget.position == 'bottom' ? const IosGrabber() : null;
+        // 只有底部 sheet 且能拖动（可下拉关闭或有档位）时才画 grabber，见 IosSheetDrag.grabber
+        final grabber = widget.position == 'bottom' ? IosSheetDrag.grabber() : null;
         final content = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
