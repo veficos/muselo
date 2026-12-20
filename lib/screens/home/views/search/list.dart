@@ -30,9 +30,9 @@ class SearchListState extends State<SearchList> {
       });
       requestAnimationFrame(() => _afterCommit(
         () {
-          final songlist = _songlistListKey.currentState;
-          if (songlist != null) {
-            songlist.loadList(text, source);
+          // 按本次的类型选列表：刚从歌单切回歌曲时旧的歌单列表可能还没卸载，不能按谁还在来选
+          if (legacyJsonEqual(_listType, 'songlist')) {
+            _songlistListKey.currentState?.loadList(text, source);
           } else {
             _musicListKey.currentState?.loadList(text, source);
           }

@@ -22,13 +22,23 @@ class SearchSonglistListState extends State<SearchSonglistList> {
   int _seq = 0;
   bool _stale(int seq) => !mounted || seq != _seq;
 
-  String _statusOf(int page) =>
-      searchEqual(
-        searchRead(searchSonglistState.maxPages, searchSonglistState.source),
-        page,
-      )
-      ? 'end'
-      : 'idle';
+  /// 这一页没带来新条目（如听友FM搜不到时返回空列表）或已到最后一页时为 'end'，
+  /// 否则列表滚到底会以 'idle' 状态反复请求同一页，加载圈一直转。
+  String _statusOf(int page, [int before = 0]) {
+    final source = legacyString(searchSonglistState.source);
+    final info = searchSonglistState.listInfos[source];
+    if (info == null || info.list.length <= before) return 'end';
+    final num maxPage;
+    if (source == 'all') {
+      final pages = searchSonglistState.sources.where((s) => s != 'all')
+          .map((s) => searchNumber(searchRead(searchSonglistState.maxPages, s)));
+      maxPage = pages.any((p) => p.isNaN) ? double.infinity : searchMax([0, ...pages]);
+    } else {
+      final total = searchNumber(info.total), limit = searchNumber(info.limit);
+      maxPage = total.isNaN || total <= 0 || limit.isNaN || limit <= 0 ? double.infinity : (total / limit).ceil();
+    }
+    return page >= maxPage ? 'end' : 'idle';
+  }
 
   Future<void> loadList(String text, dynamic source) async {
     final seq = ++_seq;
@@ -83,11 +93,12 @@ class SearchSonglistListState extends State<SearchSonglistList> {
     _listKey.currentState?.setStatus('loading');
     final info = searchSonglistState.listInfos[legacyString(_source)]!;
     final page = info.list.isNotEmpty ? info.page + 1 : 1;
+    final before = page > 1 ? info.list.length : 0;
     search(_text, page, _source)
         .then((list) {
           if (_stale(seq)) return;
           _listKey.currentState?.setList(list, legacyJsonEqual(_source, 'all'));
-          _listKey.currentState?.setStatus(_statusOf(page));
+          _listKey.currentState?.setStatus(_statusOf(page, before));
         })
         .catchError((_) {
           if (!_stale(seq)) _listKey.currentState?.setStatus('error');

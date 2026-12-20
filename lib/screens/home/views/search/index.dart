@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../../../components/glass/glass.dart';
+import '../../../../config/global_data.dart' show muselo;
 
 import '../../../../core/search/search.dart';
 import '../../../../event/app_event.dart';
@@ -34,7 +35,22 @@ class _SearchState extends State<Search> {
   void _handleTypeChange(String type) {
     _searchType = type;
     saveSearchSetting({'type': type});
+    // 歌曲与歌单可搜的平台不同（如听友FM只有专辑），切换类型时换成该类型的平台列表
+    _syncSourceList();
     _listKey.currentState?.loadList(searchState.searchText, _source, type);
+  }
+
+  /// 按当前搜索类型刷新来源下拉列表；当前来源不在列表里时退回聚合搜索。
+  void _syncSourceList() {
+    if (_searchType != 'music' && _searchType != 'songlist') return;
+    final sources = [...(_searchType == 'songlist' ? searchSonglistState.sources : searchMusicState.sources)];
+    if (!sources.contains(_source)) _source = 'all';
+    _headerBarKey.currentState?.setSourceList(sources, _source);
+  }
+
+  /// 平台源增删后可搜的平台随之变化。
+  void _handlePlatformRevision() {
+    if (mounted) _syncSourceList();
   }
 
   @override
@@ -45,9 +61,7 @@ class _SearchState extends State<Search> {
       if (!mounted) return;
       _source = legacyProperty(info, 'source');
       _searchType = legacyProperty(info, 'type');
-      final sources = [...(_searchType == 'songlist' ? searchSonglistState.sources : searchMusicState.sources)];
-      if (!sources.contains(_source)) _source = 'all';
-      if (_searchType == 'music' || _searchType == 'songlist') _headerBarKey.currentState?.setSourceList(sources, _source);
+      _syncSourceList();
       _headerBarKey.currentState?.restoreText(searchState.searchText);
       _listKey.currentState?.loadList(
         searchState.searchText,
@@ -56,11 +70,13 @@ class _SearchState extends State<Search> {
       );
     });
     appEvent.on('searchTypeChanged', _handleTypeChange);
+    muselo.platformRevision.addListener(_handlePlatformRevision);
   }
 
   @override
   void dispose() {
     appEvent.off('searchTypeChanged', _handleTypeChange);
+    muselo.platformRevision.removeListener(_handlePlatformRevision);
     _timeout?.cancel();
     _edge.dispose();
     super.dispose();

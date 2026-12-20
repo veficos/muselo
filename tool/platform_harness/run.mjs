@@ -150,7 +150,8 @@ const natives = {
       const k = Buffer.from(keyB64, 'base64')
       let cipher
       if (mode === 'AES/CBC/PKCS7Padding') cipher = crypto.createCipheriv('aes-128-cbc', k, Buffer.from(ivB64, 'base64'))
-      else { cipher = crypto.createCipheriv('aes-128-ecb', k, null); cipher.setAutoPadding(false) }
+      // 与应用一致：'AES' 即 AES/ECB/PKCS5Padding（LX 原生约定），自动补位
+      else cipher = crypto.createCipheriv('aes-128-ecb', k, null)
       return Buffer.concat([cipher.update(data), cipher.final()]).toString('base64')
     } catch (_) { return '' }
   },
