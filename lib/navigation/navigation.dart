@@ -602,6 +602,9 @@ Future<void> pushUserApiScriptViewScreen(String? componentId, String apiId) =>
 
 Future<void> pushThemeManageScreen([String? componentId]) => _pushPage(componentId, themeManageScreen);
 
+/// 均衡器页。
+Future<void> pushEqualizerScreen([String? componentId]) => _pushPage(componentId, equalizerScreen);
+
 /// 「查看日志」页。
 Future<void> pushLogViewerScreen([String? componentId]) => _pushPage(componentId, logViewerScreen);
 

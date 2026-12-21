@@ -56,6 +56,11 @@ class StorageDataPrefix {
   static const appearanceThemes = '@appearance_themes';
   static const appearanceOptions = '@appearance_options';
   static const appearanceCache = '@appearance_cache';
+  static const equalizerScripts = '@equalizer_scripts';
+  static const equalizerOptions = '@equalizer_options';
+  static const equalizerRepos = '@equalizer_repos';
+  static const equalizerCache = '@equalizer_cache';
+  static const equalizerDefaultRepo = '@equalizer_default_repo';
 }
 
 class StorageDataPrefixOld {

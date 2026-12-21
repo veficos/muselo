@@ -674,6 +674,40 @@ Future<Map<String, dynamic>> getAppearanceCache() async =>
 Future<void> saveAppearanceCache(Map<String, dynamic> cache) =>
     saveData(StorageDataPrefix.appearanceCache, cache);
 
+/// 导入的均衡器脚本：[{id, script, sourceUrl, repo, repoDir, addedAt, updatedAt}]。
+Future<List<Map<String, dynamic>>> getEqualizerScripts() async =>
+    asMapList(await getData<dynamic>(StorageDataPrefix.equalizerScripts));
+
+Future<void> saveEqualizerScripts(List<Map<String, dynamic>> list) =>
+    saveData(StorageDataPrefix.equalizerScripts, list);
+
+/// 每个均衡器脚本的选项取值：{scriptId: {key: value}}。
+Future<Map<String, dynamic>> getEqualizerOptions() async =>
+    asMap(await getData<dynamic>(StorageDataPrefix.equalizerOptions));
+
+Future<void> saveEqualizerOptions(Map<String, dynamic> options) =>
+    saveData(StorageDataPrefix.equalizerOptions, options);
+
+/// 订阅的均衡器仓库（记录格式同音乐仓库）。
+Future<List<Map<String, dynamic>>> getEqualizerRepos() async =>
+    asMapList(await getData<dynamic>(StorageDataPrefix.equalizerRepos));
+
+Future<void> saveEqualizerRepos(List<Map<String, dynamic>> list) =>
+    saveData(StorageDataPrefix.equalizerRepos, list);
+
+/// describe 结果与当前生效的滤波器链缓存，启动时免跑脚本。
+Future<Map<String, dynamic>> getEqualizerCache() async =>
+    asMap(await getData<dynamic>(StorageDataPrefix.equalizerCache));
+
+Future<void> saveEqualizerCache(Map<String, dynamic> cache) =>
+    saveData(StorageDataPrefix.equalizerCache, cache);
+
+/// 已经自动订阅过的官方均衡器仓库地址；用户之后删掉也不会再自动加回来。
+Future<String?> getEqualizerDefaultRepoApplied() async =>
+    (await getData<dynamic>(StorageDataPrefix.equalizerDefaultRepo))?.toString();
+
+Future<void> saveEqualizerDefaultRepoApplied(String url) => saveData(StorageDataPrefix.equalizerDefaultRepo, url);
+
 Future<List<Map<String, dynamic>>> removeUserApi(List<String> ids) async {
   final removeKeys = <String>[];
   for (var index = _userApis.length - 1; index > -1; index--) {

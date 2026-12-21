@@ -15,6 +15,7 @@ import '../screens/theme_config/index.dart';
 import '../screens/theme_script_view/index.dart';
 import '../screens/user_api_script_view/index.dart';
 import '../screens/theme_manage/index.dart';
+import '../screens/equalizer/index.dart';
 import '../screens/theme_script_doc/index.dart';
 import '../screens/music_repo_guide/index.dart';
 import '../screens/log_viewer/index.dart';
@@ -48,6 +49,7 @@ final Map<String, ScreenBuilder> screens = {
   themeScriptViewScreen: (id, props) => ThemeScriptView(componentId: id, themeId: props['themeId'] as String),
   userApiScriptViewScreen: (id, props) => UserApiScriptView(componentId: id, apiId: props['apiId'] as String),
   themeManageScreen: (id, props) => ThemeManage(componentId: id),
+  equalizerScreen: (id, props) => EqualizerScreen(componentId: id),
   themeScriptDocScreen: (id, props) => ThemeScriptDoc(componentId: id),
   logViewerScreen: (id, props) => LogViewer(componentId: id),
   licenseScreen: (id, props) => LicenseScreen(componentId: id),

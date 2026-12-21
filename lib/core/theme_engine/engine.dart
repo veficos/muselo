@@ -36,22 +36,27 @@ class ThemeJobResult {
   bool get ok => error == null;
 }
 
-String? _runtimeScript;
+final Map<String, String> _runtimeScripts = {};
 
-Future<String> _loadRuntime() async => _runtimeScript ??= await rootBundle.loadString(_runtimeAsset);
+Future<String> _loadRuntime(String asset) async => _runtimeScripts[asset] ??= await rootBundle.loadString(asset);
 
 /// 依次执行 [jobs]，结果与输入一一对应；单个脚本出错不影响其他任务。
-Future<List<ThemeJobResult>> runThemeJobs(List<ThemeJob> jobs) async {
+Future<List<ThemeJobResult>> runThemeJobs(List<ThemeJob> jobs) => runHostedScriptJobs(_runtimeAsset, '__museloThemeHost', jobs);
+
+/// 同一套执行方式跑其他种类的宿主脚本（例如均衡器）：先执行运行时 [runtimeAsset]，再执行脚本，
+/// 最后调用全局对象 [host] 的 describe() / render(ctx)，二者都返回 JSON 字符串。
+Future<List<ThemeJobResult>> runHostedScriptJobs(String runtimeAsset, String host, List<ThemeJob> jobs) async {
   if (jobs.isEmpty) return const [];
-  final runtime = await _loadRuntime();
+  final runtime = await _loadRuntime(runtimeAsset);
+  Future<List<ThemeJobResult>> run(List<ThemeJob> batch, Duration timeout) => _runBatch(runtime, host, batch, timeout);
   try {
-    return await _runBatch(runtime, jobs, _jobTimeout * jobs.length);
+    return await run(jobs, _jobTimeout * jobs.length);
   } on TimeoutException {
     if (jobs.length == 1) return const [ThemeJobResult.fail('Script timed out')];
     final out = <ThemeJobResult>[];
     for (final job in jobs) {
       try {
-        out.addAll(await _runBatch(runtime, [job], _jobTimeout));
+        out.addAll(await run([job], _jobTimeout));
       } on TimeoutException {
         out.add(const ThemeJobResult.fail('Script timed out'));
       }
@@ -60,14 +65,14 @@ Future<List<ThemeJobResult>> runThemeJobs(List<ThemeJob> jobs) async {
   }
 }
 
-Future<List<ThemeJobResult>> _runBatch(String runtime, List<ThemeJob> jobs, Duration timeout) async {
+Future<List<ThemeJobResult>> _runBatch(String runtime, String host, List<ThemeJob> jobs, Duration timeout) async {
   final port = ReceivePort('ThemeEngine');
   Isolate? isolate;
   try {
     final payload = [
       for (final j in jobs) [j.script, j.kind.index, j.context == null ? null : jsonEncode(j.context)],
     ];
-    isolate = await Isolate.spawn(_engineMain, [port.sendPort, runtime, payload], debugName: 'ThemeEngine', onExit: port.sendPort);
+    isolate = await Isolate.spawn(_engineMain, [port.sendPort, runtime, payload, host], debugName: 'ThemeEngine', onExit: port.sendPort);
     final message = await port.first.timeout(timeout);
     if (message is! List) throw StateError('Theme engine exited unexpectedly');
     return [
@@ -87,17 +92,16 @@ void _engineMain(List args) {
   final send = args[0] as SendPort;
   final runtime = args[1] as String;
   final jobs = args[2] as List;
+  final host = args[3] as String;
   final results = <List>[];
   for (final raw in jobs) {
     final job = raw as List;
     QuickJsRuntime2? rt;
     try {
       rt = QuickJsRuntime2(memoryLimit: _memoryLimit);
-      _eval(rt, runtime, 'theme-runtime.js');
-      _eval(rt, job[0] as String, 'theme.js');
-      final call = job[1] == ThemeJobKind.describe.index
-          ? '__museloThemeHost.describe()'
-          : '__museloThemeHost.render(${jsonEncode(job[2] as String)})';
+      _eval(rt, runtime, 'runtime.js');
+      _eval(rt, job[0] as String, 'script.js');
+      final call = job[1] == ThemeJobKind.describe.index ? '$host.describe()' : '$host.render(${jsonEncode(job[2] as String)})';
       final value = _eval(rt, call, 'host');
       if (value is! String) throw StateError('Host call returned ${value.runtimeType}');
       results.add([true, value]);

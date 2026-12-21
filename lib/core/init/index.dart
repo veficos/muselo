@@ -21,6 +21,7 @@ import 'theme.dart';
 import '../../navigation/navigation.dart' show currentStackId, popToHomeScreen, pushMusicRepoGuideScreen;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../local_folder_lists.dart' show scheduleLocalFolderAutoSync;
+import '../equalizer/index.dart' show initEqualizer;
 import '../music_repo.dart' show initMusicRepos, scheduleMusicRepoAutoUpdate, shouldShowMusicRepoGuide;
 import 'user_api/index.dart';
 import '../platform_availability.dart' show initPlatformAvailability, platformSourceInstalled;
@@ -89,6 +90,8 @@ Future<Future<void> Function()> init() async {
 
   _isInited = true;
   scheduleMusicRepoAutoUpdate();
+  // 均衡器：套用上次的设置（播放器重建时由 trackPlayer 自动重新写入）。
+  unawaited(initEqualizer());
   scheduleLocalFolderAutoSync();
   unawaited(startCloudRelayForMediaServers().catchError((Object e) => log.warn('[网盘] 中转启动失败：$e')));
   return _handlePushedHomeScreen;

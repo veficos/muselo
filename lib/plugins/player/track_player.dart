@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' show AudioEffect;
 
 import '../../utils/android_file_uri.dart';
 import '../../utils/fs.dart';
@@ -81,6 +82,9 @@ class TrackPlayerImpl {
   bool _resumeAfterInterruption = false;
   bool _isDucking = false;
   double _volume = 1;
+
+  /// 当前的音效滤波器链（均衡器）；播放器重建后重新写入。
+  List<AudioEffect> _audioEffects = const [];
   int _maxCacheSize = 0;
   List<Capability> _notificationCapabilities = const [
     Capability.play,
@@ -239,6 +243,7 @@ class TrackPlayerImpl {
     );
     await engine.init();
     _engine = engine;
+    if (_audioEffects.isNotEmpty) await _writeAudioEffects(engine, _audioEffects);
 
     _handlerInit ??= AudioService.init<_MuseloAudioHandler>(
       builder: () => _MuseloAudioHandler(this),
@@ -438,6 +443,21 @@ class TrackPlayerImpl {
     final e = await _ready();
     if (e == null) return;
     await e.seek(Duration(milliseconds: originalSeekMilliseconds(seconds)));
+  }
+
+  /// 设置音效滤波器链（空列表为关闭）。播放器尚未创建时先记下，创建后写入。
+  Future<void> setAudioEffects(List<AudioEffect> effects) async {
+    _audioEffects = List.unmodifiable(effects);
+    final engine = _engine;
+    if (engine != null) await _writeAudioEffects(engine, _audioEffects);
+  }
+
+  Future<void> _writeAudioEffects(MpvPlaybackEngine engine, List<AudioEffect> effects) async {
+    try {
+      await engine.player.setAudioEffects(effects);
+    } catch (e) {
+      log.warn('set audio effects failed: $e');
+    }
   }
 
   Future<void> setVolume(dynamic volume) async {

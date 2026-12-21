@@ -150,6 +150,12 @@ Future<({String sha, String branch})> _fetchGiteeHead(RepoRef ref) async {
   return (sha: sha, branch: branch);
 }
 
+/// 取仓库的默认分支与最新提交（均衡器仓库等其他脚本仓库共用）。
+Future<({String sha, String branch})> fetchRepoHead(RepoRef ref) => _fetchHead(ref);
+
+/// 取仓库在 [sha] 时全部 `<目录>/latest.js`（均衡器仓库等其他脚本仓库共用）。
+Future<Map<String, String>> fetchRepoScripts(RepoRef ref, String sha) => _fetchSources(ref, sha);
+
 List<String> _archiveUrls(RepoRef ref, String sha) {
   final o = ref.owner, n = ref.name;
   switch (ref.host) {

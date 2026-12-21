@@ -43,6 +43,8 @@ Map<String, dynamic> _build() {
     'player.playbackRate': 1,
     'player.cacheSize': '1024',
     'player.cacheDir': '',
+    'player.equalizer.enable': false,
+    'player.equalizer.id': 'graphic10',
     'player.timeoutExit': '',
     'player.timeoutExitPlayed': true,
     'player.isAutoCleanPlayedList': false,

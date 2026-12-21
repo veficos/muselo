@@ -19,3 +19,4 @@ const downloadsScreen = 'muselo.DownloadsScreen';
 const localMusicScreen = 'muselo.LocalMusicScreen';
 const cloudLoginScreen = 'muselo.CloudLoginScreen';
 const cloudBrowserScreen = 'muselo.CloudBrowserScreen';
+const equalizerScreen = 'muselo.EqualizerScreen';
