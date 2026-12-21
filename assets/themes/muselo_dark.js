@@ -3,7 +3,7 @@
  * @name:zh-tw 繆斯夜色
  * @name:en-us Midnight
  * @id muselo_dark
- * @version 1.0.0
+ * @version 1.1.0
  * @author Muselo
  * @description Muselo 深色主题：星夜壁纸配柔和紫色强调色
  * @description:zh-tw Muselo 深色主題：星夜桌布配柔和紫色強調色
@@ -51,8 +51,9 @@ muselo.defineTheme({
       },
       badges: {
         primary: palette['c-primary-dark-200'],
-        secondary: palette['c-primary'],
-        tertiary: palette['c-primary-dark-300'],
+        // 无损音质与来源徽标：与浅色版 Muselo 同色相（蓝、琥珀）的提亮版，深底上文字均 ≥10:1。
+        secondary: '#9ebdff',
+        tertiary: '#f4c26a',
       },
       typography: muselo.typography.fromOptions(o),
       buttons: muselo.buttons.fromOptions(o),

@@ -3,7 +3,7 @@
  * @name:zh-tw 純白
  * @name:en-us Pure White
  * @id muselo_white
- * @version 1.0.0
+ * @version 1.1.0
  * @author Muselo
  * @description 默认浅色主题：纯白底色配紫色强调色
  * @description:zh-tw 預設淺色主題：純白底色配紫色強調色
@@ -21,6 +21,13 @@ const BASE = {
     '#aeaeaf', '#a3a3a3', '#979798', '#8c8c8d', '#808081', '#747476', '#69696a',
     '#5d5d5f', '#525253', '#464648', '#3b3b3c', '#2f2f31', '#242425', '#18181a',
   ],
+}
+
+// 播放页当前歌词行用主色；主色在白底上不足 min（大字 3:1）时顺着深色阶取第一个够深的。
+function readableAccent(palette, min) {
+  const bg = palette['c-primary-light-1000']
+  const keys = ['c-primary', ...muselo.palette.steps.map(s => `c-primary-dark-${s}`)]
+  return palette[keys.find(k => muselo.color.contrast(palette[k], bg) >= min) || 'c-primary-dark-1000']
 }
 
 muselo.defineTheme({
@@ -51,9 +58,11 @@ muselo.defineTheme({
       },
       badges: {
         primary: palette['c-primary'],
-        secondary: '#3b6cf0',
-        tertiary: '#e7aa36',
+        // 无损音质与来源徽标：与主色同亮度（OKLCH L≈0.55）的一组邻近色与对比色，白底上文字均 ≥4.5:1。
+        secondary: '#4c6ebd',
+        tertiary: '#9d6304',
       },
+      colors: { lyricActive: readableAccent(palette, 3) },
       typography: muselo.typography.fromOptions(o),
       buttons: muselo.buttons.fromOptions(o),
       shape: muselo.shape.fromOptions(o),
