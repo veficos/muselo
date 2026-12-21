@@ -95,7 +95,59 @@ class TrackPlayerImpl {
   /// 当前缓冲进度 0~1，随 mpv 的 duration / buffer 流更新。
   double bufferProgress = 0;
 
-  String get cacheDir => '$privateStorageDirectoryPath/TrackPlayerCache';
+  /// 默认的歌曲缓存目录（应用私有目录下）。
+  String get defaultCacheDir => '$privateStorageDirectoryPath/TrackPlayerCache';
+
+  /// 自定义缓存位置（设置 player.cacheDir）；为 null 时用默认目录。
+  String? _cacheRoot;
+
+  /// 当前歌曲缓存目录：自定义位置下的 [customCacheFolder] 子文件夹（清理缓存只动这个子文件夹，
+  /// 不会删到用户选的文件夹里原有的文件），未设置时为 [defaultCacheDir]。
+  String get cacheDir => cacheDirFor(_cacheRoot);
+
+  static const customCacheFolder = 'MuseloCache';
+
+  String cacheDirFor(String? root) {
+    final r = root?.trim() ?? '';
+    if (r.isEmpty) return defaultCacheDir;
+    final sep = Platform.pathSeparator;
+    return r.endsWith(sep) || r.endsWith('/') ? '$r$customCacheFolder' : '$r$sep$customCacheFolder';
+  }
+
+  /// 启动时按设置恢复缓存位置（不搬移文件）。
+  void setCacheRoot(String? root) {
+    final r = root?.trim() ?? '';
+    _cacheRoot = r.isEmpty ? null : r;
+  }
+
+  /// 更改缓存位置：建好新目录，把已缓存的歌曲搬过去（下载中的 .part 不搬），再切换。
+  /// 新目录无法写入时抛 [FileSystemException]，位置不变。
+  Future<void> changeCacheRoot(String? root) async {
+    final from = Directory(cacheDir);
+    final to = Directory(cacheDirFor(root));
+    if (from.absolute.path == to.absolute.path) {
+      setCacheRoot(root);
+      return;
+    }
+    await to.create(recursive: true);
+    final probe = File('${to.path}${Platform.pathSeparator}.muselo_probe');
+    await probe.writeAsBytes(const []);
+    await probe.delete();
+    final files = await from.exists() ? from.listSync().whereType<File>().where((f) => !f.path.endsWith('.part')).toList() : <File>[];
+    setCacheRoot(root);
+    for (final f in files) {
+      final target = '${to.path}${Platform.pathSeparator}${f.uri.pathSegments.last}';
+      try {
+        await f.rename(target);
+      } on FileSystemException {
+        // 跨磁盘不能 rename：复制后删除；失败的文件留在原处，不影响播放（只是不再算作缓存）。
+        try {
+          await f.copy(target);
+          await f.delete();
+        } catch (_) {}
+      }
+    }
+  }
 
   void Function() addEventListener(String event, void Function(Map<String, dynamic> data) listener) {
     (_listeners[event] ??= []).add(listener);

@@ -24,7 +24,9 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     delete globalThis[name]
     nativeFuncs[name.replace('__muselo_native_call__', '')] = (...args) => {
       for (const arg of args) checkLength(arg)
-      return nativeFunc(...args)
+      // 拼接出来的长字符串在 QuickJS 里是 rope（JS_TAG_STRING_ROPE），Dart 桥只认普通字符串，
+      // 原样传过去会变成空串（如超过 8192 字符的 base64）。String() 会把 rope 拍平成普通字符串。
+      return nativeFunc(...args.map((a) => (typeof a === 'string' ? String(a) : a)))
     }
   }
   const KEY_PREFIX = {

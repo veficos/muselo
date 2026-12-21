@@ -42,6 +42,7 @@ Map<String, dynamic> _build() {
     'player.volume': 1,
     'player.playbackRate': 1,
     'player.cacheSize': '1024',
+    'player.cacheDir': '',
     'player.timeoutExit': '',
     'player.timeoutExitPlayed': true,
     'player.isAutoCleanPlayedList': false,

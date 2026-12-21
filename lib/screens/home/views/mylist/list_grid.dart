@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
+import '../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../components/common/button.dart';
 import '../../../../components/common/my_list_icon.dart';
 import '../../../../components/common/song_artwork.dart';
@@ -149,7 +150,10 @@ class MyListCard extends StatelessWidget {
                 if (rect == null) return;
                 onMenu(rect, MyListCover(listId: listInfo['id'], musics: musics, size: rect.width));
               },
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              // PC：右键在指针处弹出同一个列表菜单（导入、导出、删除等）。
+              child: GestureDetector(
+                onSecondaryTapUp: isDesktopPlatform ? (d) => onMenu(d.globalPosition & Size.zero, null) : null,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
                 DecoratedBox(
                   key: coverKey,
                   decoration: ShapeDecoration(
@@ -199,6 +203,7 @@ class MyListCard extends StatelessWidget {
                   )),
                 ]),
               ]),
+              ),
             ),
           ),
         ),

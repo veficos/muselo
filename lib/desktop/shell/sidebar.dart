@@ -12,6 +12,7 @@ import '../../core/common.dart' show setNavActiveId;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' show popToHomeScreen, showLocalMusicScreen;
 import '../../screens/local_music/desktop.dart' show desktopLocalMusicOpen;
+import '../../screens/home/views/mylist/my_list/index.dart' show MyList, MyListState;
 import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
 import '../../store/common/hook.dart';
 import '../../store/common/state.dart' show commonState;
@@ -46,6 +47,9 @@ class DesktopSidebar extends StatefulWidget {
 class _DesktopSidebarState extends State<DesktopSidebar> {
   bool _listsExpanded = true;
 
+  /// 侧边栏列表右键菜单及其弹窗（导入、导出、重命名、删除等）；弹窗画在根 Overlay 上，这里本身不占位置。
+  final _listMenuHost = GlobalKey<MyListState>();
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -63,6 +67,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
             final localOpen = desktopLocalMusicOpen.value;
             final listOpen = activeId == 'nav_love' && openedListId != null;
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox.shrink(child: MyList(key: _listMenuHost, popup: false)),
               _TopStrip(collapsed: collapsed, onToggle: widget.onToggle),
               Expanded(
                 child: ListView(
@@ -114,6 +119,11 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                                   unawaited(popToHomeScreen());
                                   setNavActiveId('nav_love');
                                   requestOpenMyList(list['id']);
+                                },
+                                // 右键：与列表页「⋯」相同的菜单（重命名、导入、导出、删除列表等）。
+                                onSecondaryTap: (pos) {
+                                  final index = listState.allList.indexWhere((l) => l['id'] == list['id']);
+                                  if (index >= 0) _listMenuHost.currentState?.showMenu(list, index, anchor: pos & Size.zero);
                                 },
                               ),
                         ]),
@@ -260,6 +270,9 @@ class _SidebarRow extends StatefulWidget {
   final bool active;
   final bool collapsed;
   final VoidCallback onTap;
+
+  /// 右键：参数为指针的全局位置（列表行弹出列表菜单）。
+  final void Function(Offset position)? onSecondaryTap;
   const _SidebarRow({
     required this.icon,
     required this.label,
@@ -268,6 +281,7 @@ class _SidebarRow extends StatefulWidget {
     required this.onTap,
     this.iconColor,
     this.shortcut,
+    this.onSecondaryTap,
   });
   @override
   State<_SidebarRow> createState() => _SidebarRowState();
@@ -310,6 +324,7 @@ class _SidebarRowState extends State<_SidebarRow> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
+          onSecondaryTapUp: widget.onSecondaryTap == null ? null : (d) => widget.onSecondaryTap!(d.globalPosition),
           child: DesktopFocusRing(
             visible: _focus,
             radius: radius,

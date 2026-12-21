@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../config/global_data.dart';
 import '../../plugins/player/service.dart' show registerPlaybackService;
+import '../../plugins/player/track_player.dart' show trackPlayer;
 import '../../store/common/action.dart' as common_actions;
 import '../../utils/boot_log.dart';
 import '../../utils/log.dart';
@@ -47,6 +48,8 @@ Future<Future<void> Function()> init() async {
   bindAppEventNav();
   final setting = await initSetting();
   bootLog('Setting inited.');
+  // 歌曲缓存位置（设置 › 存储空间）：播放器初始化前就要用到（缓存大小统计、清理）。
+  trackPlayer.setCacheRoot(setting['player.cacheDir']?.toString());
   // 日志开关：关闭时丢弃启动早期缓冲的日志；同步与音乐源日志跟随总开关
   final logEnabled = setting['common.isEnableLog'] == true;
   setLogEnabled(logEnabled);

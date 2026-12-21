@@ -17,7 +17,9 @@ import 'list_music_sort.dart';
 import 'list_name_edit.dart';
 
 class MyList extends StatefulWidget {
-  const MyList({super.key});
+  /// 为 false 时只提供列表菜单及其弹窗（PC 侧边栏右键用），不响应「我的列表」弹出层事件。
+  final bool popup;
+  const MyList({super.key, this.popup = true});
   @override
   State<MyList> createState() => MyListState();
 }
@@ -55,12 +57,12 @@ class MyListState extends State<MyList> {
   @override
   void initState() {
     super.initState();
-    appEvent.on('changeLoveListVisible', _changeVisible);
+    if (widget.popup) appEvent.on('changeLoveListVisible', _changeVisible);
   }
 
   @override
   void dispose() {
-    appEvent.off('changeLoveListVisible', _changeVisible);
+    if (widget.popup) appEvent.off('changeLoveListVisible', _changeVisible);
     super.dispose();
   }
 
