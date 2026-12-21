@@ -9,10 +9,12 @@ class MoreBtn extends StatelessWidget {
   const MoreBtn({super.key});
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
+    return actions.EqualizerVisibility(builder: (context, equalizer) => LayoutBuilder(
       builder: (context, constraints) {
+        // 开启均衡器后多一个均衡器按钮。
+        final count = equalizer ? 5 : 4;
         final buttonHeight = btnWidth + scaleSizeH(5);
-        final availableGap = (constraints.maxHeight - buttonHeight * 4) / 3;
+        final availableGap = (constraints.maxHeight - buttonHeight * count) / (count - 1);
         final gapHeight = availableGap.clamp(0.0, scaleSizeW(16));
         final gap = SizedBox(height: gapHeight);
         final buttons = Column(
@@ -25,15 +27,16 @@ class MoreBtn extends StatelessWidget {
             const actions.PlayModeBtn(btn: Btn.build_),
             gap,
             const actions.PlayQueueBtn(btn: Btn.build_),
+            if (equalizer) ...[gap, const actions.EqualizerBtn(btn: Btn.build_)],
           ],
         );
         return SizedBox(
           width: btnWidth,
-          child: constraints.maxHeight < buttonHeight * 4
+          child: constraints.maxHeight < buttonHeight * count
               ? SingleChildScrollView(child: buttons)
               : Center(child: buttons),
         );
       },
-    );
+    ));
   }
 }

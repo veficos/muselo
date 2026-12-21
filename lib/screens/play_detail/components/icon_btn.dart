@@ -18,6 +18,7 @@ String? playDetailIconLabel(String icon) {
     'comment' => 'comment_nav_title',
     'add-music' => 'list_add_sheet_title',
     'play-queue' => 'player_queue',
+    'equalizer' => 'equalizer_title',
     'music_time' => 'timeout_exit_tip_off',
     'lyric-on' || 'lyric-off' => 'setting_lyric_desktop',
     'list-loop' => 'play_list_loop',

@@ -172,7 +172,7 @@ class _ActionRow extends StatelessWidget {
           color: tokens.separator,
         );
 
-    return Wrap(
+    return actions.EqualizerVisibility(builder: (context, equalizer) => Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 4,
@@ -196,12 +196,14 @@ class _ActionRow extends StatelessWidget {
         ),
         actions.CommentBtn(btn: builder()),
         divider(),
+        // 开启均衡器后才出现：切换均衡器与预设（右键打开均衡器页）
+        if (equalizer) actions.EqualizerBtn(btn: builder()),
         if (supportsDesktopLyric) actions.DesktopLyricBtn(btn: builder(shortcut: shortcutLabel('L', shift: true))),
         Stack(clipBehavior: Clip.none, children: [
           builder()(icon: 'slider', onPress: () => popupKey.currentState?.show()),
           SettingPopup(key: popupKey, position: 'top', direction: 'horizontal'),
         ]),
       ],
-    );
+    ));
   }
 }

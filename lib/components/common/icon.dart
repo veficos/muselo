@@ -30,6 +30,7 @@ const _symbolIcons = <String, IconData>{
   'music_time': CupertinoIcons.timer,
   'slider': CupertinoIcons.slider_horizontal_3,
   'play-queue': CupertinoIcons.music_note_list,
+  'equalizer': CupertinoIcons.waveform,
 };
 
 /// 主题图标风格的线框 / 实心版本（见 theme-runtime.js 的 muselo.icons）。

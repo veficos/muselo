@@ -1,14 +1,18 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import 'play_queue_sheet.dart';
 
 import '../../../components/desktop_lyric_enable.dart';
+import '../../../components/ios/ios_pull_down_menu.dart';
 import '../../../components/music_add_modal/index.dart';
 import '../../../components/timeout_exit_edit_modal.dart';
 import '../../../config/constant.dart';
 import '../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../core/common.dart';
 import '../../../core/desktop_lyric.dart';
+import '../../../core/equalizer/index.dart' as eq;
+import '../../../core/theme_engine/registry.dart' show localizedText;
 import '../../../lang/i18n.dart';
 import '../../../navigation/navigation.dart' as navigations;
 import '../../../store/common/state.dart';
@@ -158,5 +162,81 @@ class CommentBtn extends StatelessWidget {
   Widget build(BuildContext context) => btn(
         icon: 'comment',
         onPress: () => navigations.pushCommentScreen(commonState.componentIds[ComponentIds.playDetail]),
+      );
+}
+
+/// 只在开启均衡器（`player.equalizer.enable`）时由 [builder] 加入均衡器按钮；行布局按 [enabled] 决定是否放入 [EqualizerBtn]。
+class EqualizerVisibility extends StatelessWidget {
+  final Widget Function(BuildContext context, bool enabled) builder;
+  const EqualizerVisibility({super.key, required this.builder});
+  @override
+  Widget build(BuildContext context) => SettingValueBuilder<bool>(settingKey: eq.enableSettingKey, builder: builder);
+}
+
+const _eqOff = '@off';
+const _eqOpen = '@open';
+
+/// 均衡器下拉菜单：第一组切换均衡器脚本（当前项打勾），第二组套用当前脚本的预设（当前预设打勾，
+/// 没有预设的脚本不显示），最后是关闭均衡器与打开均衡器页。
+Future<void> showEqualizerMenu(BuildContext context) async {
+  await eq.initEqualizerRegistry();
+  final current = eq.selectedEqualizerScript;
+  eq.EqualizerDescriptor? d;
+  if (current != null) {
+    try {
+      d = await eq.describeEqualizer(current);
+    } catch (_) {
+      // 脚本描述失败时只是不显示预设组，切换与关闭仍可用。
+    }
+  }
+  if (!context.mounted) return;
+  final values = <String, dynamic>{...?d?.defaults, if (current != null) ...eq.equalizerOptionValues(current.id)};
+  final preset = d?.presetNameOf(values);
+  final presets = d?.presets ?? const <Map<String, dynamic>>[];
+  final id = await showIosPullDownMenu<String>(
+    context: context,
+    sections: [
+      IosMenuSection(title: i18n.t('equalizer_title'), [
+        for (final s in eq.allEqualizerScripts) IosMenuItem('s:${s.id}', s.name, checked: s.id == current?.id),
+      ]),
+      if (presets.isNotEmpty)
+        IosMenuSection(title: i18n.t('equalizer_preset'), [
+          for (var i = 0; i < presets.length; i++)
+            IosMenuItem('p:$i', localizedText(presets[i]['name']), checked: localizedText(presets[i]['name']) == preset),
+        ]),
+      IosMenuSection([
+        IosMenuItem(_eqOff, i18n.t('equalizer_turn_off'), icon: CupertinoIcons.power),
+        IosMenuItem(_eqOpen, i18n.t('equalizer_open_settings'), icon: CupertinoIcons.slider_horizontal_3),
+      ]),
+    ],
+  );
+  if (id == null) return;
+  if (id == _eqOff) {
+    eq.setEqualizerEnabled(false);
+    toast(i18n.t('equalizer_turned_off'));
+  } else if (id == _eqOpen) {
+    await navigations.pushEqualizerScreen(commonState.componentIds[ComponentIds.playDetail]);
+  } else if (id.startsWith('s:')) {
+    final sid = id.substring(2);
+    if (sid != current?.id) eq.selectEqualizer(sid);
+  } else if (id.startsWith('p:') && current != null && d != null) {
+    final i = int.tryParse(id.substring(2)) ?? -1;
+    if (i < 0 || i >= presets.length) return;
+    final v = ((presets[i]['values'] as Map?) ?? const {}).cast<String, dynamic>();
+    await eq.commitEqualizerOptions(current.id, {...d.defaults, ...v});
+  }
+}
+
+/// 均衡器按钮：轻点弹出 [showEqualizerMenu]，长按直接打开均衡器页。
+class EqualizerBtn extends StatelessWidget {
+  final PlayDetailBtnBuilder btn;
+  const EqualizerBtn({super.key, required this.btn});
+  @override
+  Widget build(BuildContext context) => Builder(
+        builder: (context) => btn(
+          icon: 'equalizer',
+          onPress: () => showEqualizerMenu(context),
+          onLongPress: () => navigations.pushEqualizerScreen(commonState.componentIds[ComponentIds.playDetail]),
+        ),
       );
 }
