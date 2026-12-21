@@ -970,6 +970,8 @@
   "share_card_title_music": "將「{name}」分享到…",
   "share_title_music": "歌曲分享",
   "singer": "演出者：{name}",
+  "album_open": "查看專輯",
+  "album_title": "專輯",
   "singer_choose": "選擇演出者",
   "singer_not_found": "沒有找到演出者「{name}」",
   "singer_open": "查看演出者",

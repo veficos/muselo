@@ -22,6 +22,7 @@ import '../store/setting/state.dart' show settingState;
 import 'shell/controls.dart';
 import 'song_row.dart';
 import '../components/common/singer_link.dart';
+import '../components/common/album_link.dart';
 
 /// 桌面歌曲表格的行高。比手机的 60pt 列表行紧凑，仍留出 30pt 封面。
 const double desktopTrackRowHeight = 44;
@@ -973,7 +974,14 @@ class DesktopTrackRow extends StatelessWidget {
           builder: (context, hover) => MuseloText(singer, numberOfLines: 1, color: hover ? tokens.accent : secondary, style: _desktopText(13)),
         ),
       ),
-      album: MuseloText(album, numberOfLines: 1, color: active ? secondary : tokens.labelSecondary, style: _desktopText(13)),
+      // 专辑名也是链接：点了打开专辑页（平台支持专辑、歌曲带专辑 id 时）。
+      album: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: AlbumLink(
+          musicInfo: item,
+          builder: (context, hover) => MuseloText(album, numberOfLines: 1, color: hover ? tokens.accent : (active ? secondary : tokens.labelSecondary), style: _desktopText(13)),
+        ),
+      ),
       fileName: columns.fileName
           ? MuseloText(desktopTrackFileName(item), numberOfLines: 1, color: active ? secondary : tokens.labelTertiary, style: _desktopText(13))
           : null,

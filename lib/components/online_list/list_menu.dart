@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../core/dislike_list.dart';
+import '../../core/album.dart' show canOpenAlbum, openAlbumOf;
 import '../../core/singer.dart' show canOpenSinger, openSingerOf;
 import '../../screens/cloud_drive/actions.dart' show handleSongDownload;
 import '../../lang/i18n.dart';
@@ -84,6 +85,7 @@ class OnlineListMenuState extends State<OnlineListMenu> {
         IosMenuItem('copyName', i18n.t('copy_name'), icon: CupertinoIcons.square_arrow_up),
         if (!isLocal) IosMenuItem('toggleSource', i18n.t('list_menu_toggle_source'), icon: CupertinoIcons.arrow_2_circlepath),
         if (canOpenSinger(musicInfo)) IosMenuItem('singer', i18n.t('singer_open'), icon: CupertinoIcons.person),
+        if (canOpenAlbum(musicInfo)) IosMenuItem('album', i18n.t('album_open'), icon: CupertinoIcons.music_albums),
         if (!isLocal) IosMenuItem('musicSourceDetail', i18n.t('music_source_comment'), icon: CupertinoIcons.bubble_left),
       ]),
       IosMenuSection([
@@ -110,6 +112,8 @@ class OnlineListMenuState extends State<OnlineListMenu> {
         widget.onCopyName(info);
       case 'singer':
         openSingerOf(context, info.musicInfo);
+      case 'album':
+        openAlbumOf(info.musicInfo);
       case 'musicSourceDetail':
         widget.onMusicSourceDetail(info);
       case 'select':

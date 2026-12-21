@@ -20,6 +20,7 @@ import '../components/icon_btn.dart' show playDetailIconLabel;
 import '../components/pic_state.dart';
 import '../components/setting_popup/index.dart';
 import 'lyric.dart';
+import '../../../components/common/album_link.dart';
 import '../../../components/common/singer_link.dart';
 
 /// 桌面版「歌曲详情」（正在播放）：铺满播放条以上的整个窗口（侧边栏与顶栏让开，见 DesktopShell），
@@ -80,6 +81,19 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
                           textAlign: TextAlign.center,
                           size: 17,
                           color: hover ? theme.tokens.accent : theme.tokens.labelSecondary,
+                        ),
+                      ),
+                      // 专辑名：可点时打开专辑页（先收起本页），悬停强调色
+                      PlayingAlbumLink(
+                        builder: (context, album, hover) => Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: MuseloText(
+                            album,
+                            numberOfLines: 1,
+                            textAlign: TextAlign.center,
+                            size: 14,
+                            color: hover ? theme.tokens.accent : theme.tokens.labelTertiary,
+                          ),
                         ),
                       ),
                     ]),

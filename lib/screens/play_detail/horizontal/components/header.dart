@@ -18,6 +18,7 @@ import '../../components/btn_actions.dart' as actions;
 import 'btn.dart';
 import '../../components/icon_btn.dart';
 import '../../../../theme/tokens/tokens.dart';
+import '../../../../components/common/album_link.dart';
 import '../../../../components/common/singer_link.dart';
 
 double get headerHeight => scaleSizeH(constant.headerHeight);
@@ -37,16 +38,31 @@ class _Title extends StatelessWidget {
             numberOfLines: 1,
             size: MuseloType.ptText,
           ),
-          SingerLink(
-            musicInfo: musicInfo,
-            fromPlayDetail: true,
-            builder: (context, _) => MuseloText(
-              musicInfo['singer']?.toString() ?? '',
-              numberOfLines: 1,
-              size: MuseloType.ptCaption,
-              color: theme.tokens.labelSecondary,
+          // 歌手 · 专辑：两段分别可点（歌手页 / 专辑页），没有专辑时只有歌手。
+          Row(children: [
+            Flexible(
+              child: SingerLink(
+                musicInfo: musicInfo,
+                fromPlayDetail: true,
+                builder: (context, _) => MuseloText(
+                  musicInfo['singer']?.toString() ?? '',
+                  numberOfLines: 1,
+                  size: MuseloType.ptCaption,
+                  color: theme.tokens.labelSecondary,
+                ),
+              ),
             ),
-          ),
+            Flexible(
+              child: PlayingAlbumLink(
+                builder: (context, album, _) => MuseloText(
+                  ' · $album',
+                  numberOfLines: 1,
+                  size: MuseloType.ptCaption,
+                  color: theme.tokens.labelSecondary,
+                ),
+              ),
+            ),
+          ]),
         ],
       ),
     );

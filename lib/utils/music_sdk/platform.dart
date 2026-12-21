@@ -58,6 +58,8 @@ class ScriptMusicSource extends MusicSource {
   CommentApi? get comment => has('comment.latest') || has('comment.hot') ? _Comment(this) : null;
   @override
   SingerApi? get singer => has('singer.find') && has('singer.songs') ? _Singer(this) : null;
+  @override
+  AlbumApi? get album => has('album.songs') ? _Album(this) : null;
 
   @override
   CancelableResult<Map<String, dynamic>> getLyric(Map<String, dynamic> songInfo) => CancelableResult(_lyric(songInfo));
@@ -229,4 +231,18 @@ class _Singer extends SingerApi {
 
   @override
   Future<Map<String, dynamic>> getSongs(String singerId, int page) => s.callMap('singer.songs', {'id': singerId, 'page': page});
+}
+
+class _Album extends AlbumApi {
+  final ScriptMusicSource s;
+  _Album(this.s);
+
+  @override
+  int get limit {
+    final m = s.def?.meta['album'];
+    return m is Map ? _int(m['limit'], 50) : 50;
+  }
+
+  @override
+  Future<Map<String, dynamic>> getSongs(String albumId, int page) => s.callMap('album.songs', {'id': albumId, 'page': page});
 }

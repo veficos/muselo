@@ -106,6 +106,15 @@ abstract class SingerApi {
   Future<Map<String, dynamic>> getSongs(String singerId, int page);
 }
 
+/// 专辑：按歌曲里的 albumId 分页取专辑的歌曲。
+abstract class AlbumApi {
+  /// 每页歌曲数。
+  int get limit => 50;
+
+  /// 专辑 [albumId] 的歌曲第 [page] 页（从 1 开始）：{list: [旧格式 musicInfo], total, info: {name, img, singer, desc}}
+  Future<Map<String, dynamic>> getSongs(String albumId, int page);
+}
+
 String _singerKey(String name) => name.replaceAll(RegExp(r'\s+'), '').toLowerCase();
 
 /// 从平台返回的候选歌手里按名字挑：名字或别名完全一致（忽略大小写与空白）优先，否则取第一个。
@@ -129,6 +138,7 @@ abstract class MusicSource {
   HotSearchApi? get hotSearch => null;
   CommentApi? get comment => null;
   SingerApi? get singer => null;
+  AlbumApi? get album => null;
 
   Future<void> init() async {}
 

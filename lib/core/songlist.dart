@@ -2,6 +2,7 @@ import '../store/songlist/action.dart';
 import '../store/songlist/state.dart' hide ListInfo, ListDetailInfo;
 import '../store/songlist/state.dart' as st show ListInfo, ListDetailInfo;
 import '../utils/index.dart' show deduplicationList, toNewMusicInfo;
+import 'album.dart' show getAlbumListDetail, isAlbumListId;
 import 'singer.dart' show getSingerListDetail, isSingerListId;
 import '../utils/music_sdk/index.dart' show musicSdk;
 import '../config/legacy_values.dart' show legacyNumber;
@@ -93,6 +94,9 @@ Future<dynamic> _getListDetailLimit(String source, String id, int page) async {
   if (isSingerListId(id)) {
     // 歌手页：歌单 id 是 singer__<歌手名>，歌曲来自平台的歌手接口。
     result = await getSingerListDetail(source, id, sourcePage + 1);
+  } else if (isAlbumListId(id)) {
+    // 专辑页：歌单 id 是 album__<albumId>，歌曲来自平台的专辑接口。
+    result = await getAlbumListDetail(source, id, sourcePage + 1);
   } else {
     final api = musicSdk[source]?.songList;
     if (api == null) throw Exception('source not found');

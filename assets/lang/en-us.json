@@ -970,6 +970,8 @@
   "share_card_title_music": "Share \"{name}\" To…",
   "share_title_music": "Song Sharing",
   "singer": "Artist: {name}",
+  "album_open": "Go to Album",
+  "album_title": "Album",
   "singer_choose": "Choose an Artist",
   "singer_not_found": "Couldn't find the artist \"{name}\"",
   "singer_open": "Go to Artist",

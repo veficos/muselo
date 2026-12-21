@@ -14,6 +14,7 @@ import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/legacy_undefined.dart' show legacyNullish;
+import '../../core/album.dart' show isAlbumListId;
 import '../../core/singer.dart' show isSingerListId;
 import 'action_bar.dart';
 import 'state.dart';
@@ -184,7 +185,7 @@ class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
           const SizedBox(width: 24),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              MuseloText(context.t(isSingerListId(useListInfo(context)['id']?.toString() ?? '') ? 'singer_title' : 'search_type_songlist'), size: 12, fontWeight: MuseloType.semibold, color: theme.tokens.labelSecondary),
+              MuseloText(context.t(_kindTitleKey(useListInfo(context)['id']?.toString() ?? '')), size: 12, fontWeight: MuseloType.semibold, color: theme.tokens.labelSecondary),
               const SizedBox(height: 4),
               Semantics(
                 header: true,
@@ -202,7 +203,7 @@ class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IosNavBar(
-          title: context.t(isSingerListId(useListInfo(context)['id']?.toString() ?? '') ? 'singer_title' : 'search_type_songlist'),
+          title: context.t(_kindTitleKey(useListInfo(context)['id']?.toString() ?? '')),
           onBack: () => navigations.pop(commonState.componentIds['songlistDetail']),
         ),
         SizedBox(height: MuseloSpace.md),
@@ -275,3 +276,10 @@ class _DescState extends State<_Desc> {
     );
   }
 }
+
+/// 详情页类别标题：歌手页、专辑页或普通歌单。
+String _kindTitleKey(String id) => isSingerListId(id)
+    ? 'singer_title'
+    : isAlbumListId(id)
+        ? 'album_title'
+        : 'search_type_songlist';

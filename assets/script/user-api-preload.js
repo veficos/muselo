@@ -161,9 +161,10 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     'songList.tags', 'songList.list', 'songList.detail', 'songList.search',
     'comment.latest', 'comment.hot',
     'singer.find', 'singer.songs',
+    'album.songs',
     'music.lyric', 'music.pic',
   ]
-  const platformMetaKeys = ['name', 'songList', 'singer', 'detailUrl']
+  const platformMetaKeys = ['name', 'songList', 'singer', 'album', 'detailUrl']
   const events = {
     request: null,
   }
