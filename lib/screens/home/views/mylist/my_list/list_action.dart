@@ -205,17 +205,18 @@ Future<void> handleImportMediaFile(Map<String, dynamic> listInfo, String path) a
   setFetchingListStatus(listInfo['id'], false);
 }
 
-/// 把指定的歌曲文件加入歌单（iOS 从「文件」App 导入时使用）：先按文件名加入，再逐个读取标签更新
-Future<void> handleImportLocalPaths(Map<String, dynamic> listInfo, List<String> paths) async {
+/// 把指定的歌曲文件加入歌单（iOS 从「文件」App 导入、PC 拖入文件时使用）：先按文件名加入，再逐个读取标签更新。
+/// [onAdded] 在歌曲按文件名加入列表后、读取标签前调用（拖入后立即播放并定位用）。
+Future<void> handleImportLocalPaths(Map<String, dynamic> listInfo, List<String> paths, {FutureOr<void> Function()? onAdded}) async {
   setFetchingListStatus(listInfo['id'], true);
   await _importLocalFiles(listInfo, [
     for (final path in paths)
-      FileType(name: path.substring(path.lastIndexOf('/') + 1), path: path, isDirectory: false, isFile: true, size: 0, lastModified: 0),
-  ]);
+      FileType(name: path.substring(path.lastIndexOf(RegExp(r'[/\\]')) + 1), path: path, isDirectory: false, isFile: true, size: 0, lastModified: 0),
+  ], onAdded: onAdded);
   setFetchingListStatus(listInfo['id'], false);
 }
 
-Future<void> _importLocalFiles(Map<String, dynamic> listInfo, List<FileType> files) async {
+Future<void> _importLocalFiles(Map<String, dynamic> listInfo, List<FileType> files, {FutureOr<void> Function()? onAdded}) async {
   if (files.isNotEmpty) {
     final throttleUpdateMusics = _createThrottleAddMusics(
       (listId, musicInfos) => updateListMusics(musicInfos.map((info) => <String, dynamic>{'id': listId, 'musicInfo': info}).toList()),
@@ -224,6 +225,7 @@ Future<void> _importLocalFiles(Map<String, dynamic> listInfo, List<FileType> fil
     );
     await addListMusics(listInfo['id'], files.map(buildLocalMusicInfoByFilePath).toList(), settingState.setting['list.addMusicLocationType']);
     toast(i18n.t('list_select_local_file_temp_add_tip', {'total': files.length}), 'long');
+    await onAdded?.call();
     await _handleUpdateMusics(files.map((f) => f.path).toList(), throttleUpdateMusics);
   } else {
     // 选的文件夹里没有歌曲：是对用户操作的结果说明，用警告框（iOS 没有 toast）

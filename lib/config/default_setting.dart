@@ -18,6 +18,7 @@ Map<String, dynamic> _build() {
     'desktop.trackColumns': 'artist,album',
     // PC 歌曲表格拖动分隔线调整过的列宽，按表格类型分开（mylist=artist:180,album:150;local=…）；空为按比例分配。
     'desktop.trackColumnWidths': '',
+    'desktop.trackColumnOrder': '',
     'common.isAgreePact': false,
     // 启动时检查更新并提示；默认关闭，可在「设置 › Muselo」打开
     'common.checkUpdate': false,

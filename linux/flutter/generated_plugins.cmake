@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  desktop_drop
   mpv_audio_kit
   quickjs_engine
   screen_retriever_linux

@@ -17,6 +17,8 @@ import '../../../components/common/native_text_view.dart';
 import '../../../config/legacy_values.dart';
 import '../../../event/app_event.dart';
 import '../../../event/state_event.dart';
+import '../../../components/common/text.dart';
+import '../../../lang/i18n.dart';
 import '../../../plugins/lyric.dart';
 import '../../../store/player/state.dart';
 import '../../../store/setting/hook.dart';
@@ -889,6 +891,30 @@ class _LyricListState extends State<LyricList> {
               ),
               if (_isShowLyricProgressSetting)
                 PlayLine(key: _playLineKey, onPlayLine: _handlePlayLine),
+              // 取不到歌词（获取失败或歌曲本身没有歌词）：歌词区中间写明「此歌没有歌词」，不留一片空白。
+              if (_lyricLines.isEmpty)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: lyricUnavailable,
+                      builder: (context, unavailable, _) {
+                        if (!unavailable) return const SizedBox.shrink();
+                        final text = context.t('lyric__load_error');
+                        return Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: padH),
+                            child: MuseloText(
+                              text,
+                              size: size * 0.9,
+                              color: context.theme.tokens.lyricInactive,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
             ],
           );
         },

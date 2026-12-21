@@ -260,6 +260,7 @@ void _loadPicAndLyric(
   }, onError: (Object _) {
   });
 
+  lyricUnavailable.value = false;
   music
       .getLyricInfo(musicInfo: musicInfo)
       .then((lyricInfo) {
@@ -274,12 +275,17 @@ void _loadPicAndLyric(
           'rawlrc': (lyricInfo['rawlrcInfo'] as Map?)?['lyric'],
         });
         appEvent.lyricUpdated();
+        // 取到了但没有歌词内容：与获取失败一样提示「此歌没有歌词」。
+        final lyric = lyricInfo['lyric']?.toString().trim() ?? '';
+        lyricUnavailable.value = lyric.isEmpty;
+        if (lyric.isEmpty) setStatusText(i18n.t('lyric__load_error'));
       })
       .catchError((Object err) {
         _log(err);
         if (!legacyJsonEqual(legacyProperty(musicInfo, 'id'), currentId())) {
           return;
         }
+        lyricUnavailable.value = true;
         setStatusText(i18n.t('lyric__load_error'));
       });
 }

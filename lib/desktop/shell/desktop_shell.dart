@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../components/page_content.dart';
 import '../../core/local_music.dart' show LocalMusicLibrary;
 import '../../theme/tokens/tokens.dart';
+import '../drop_import.dart' show DesktopDropTarget;
 import '../song_row.dart' show desktopSongSelection;
 import 'content_frame.dart';
 import 'controls.dart';
@@ -173,6 +174,8 @@ class _DesktopShellState extends State<DesktopShell> {
       ),
     );
 
+    // 把文件夹或歌曲文件拖进窗口导入（文件夹新建同名歌单，歌曲加入播放列表）。
+    shell = DesktopDropTarget(child: shell);
     shell = Material(type: MaterialType.transparency, child: shell);
     // 指定了行高的文字，多出来的行距上下平分（默认按字体上下伸比例分，文字会偏下）。
     // 配合随包字体重设过的垂直度量，按钮、行、输入框里的文字都上下居中。

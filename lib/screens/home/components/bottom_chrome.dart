@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../../components/common/button.dart';
 import '../../../components/common/icon.dart';
 import '../../../components/common/image.dart';
+import '../../../components/common/logo.dart';
 import '../../../components/common/text.dart';
 import '../../../components/glass/chrome_inset.dart';
 import '../../../components/glass/glass.dart';
@@ -352,7 +353,7 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
                                   setMusicInfo({'pic': null});
                                 },
                               )
-                            : ClipOval(child: Image.asset('assets/images/muselo-logo.png', width: pic, height: pic, fit: BoxFit.cover)),
+                            : MuseloLogo.artwork(size: pic),
                       ),
                       Expanded(
                         child: MuseloTouchableOpacity(

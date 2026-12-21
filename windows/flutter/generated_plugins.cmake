@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  desktop_drop
   flutter_inappwebview_windows
   mpv_audio_kit
   permission_handler_windows

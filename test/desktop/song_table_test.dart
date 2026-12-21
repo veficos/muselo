@@ -46,6 +46,43 @@ void main() {
     });
   });
 
+  group('column order', () {
+    const t = DesktopTrackField.title, ar = DesktopTrackField.artist, al = DesktopTrackField.album;
+    const fn = DesktopTrackField.fileName, tm = DesktopTrackField.time;
+
+    test('parse fills missing columns, drops junk and duplicates; default serializes to empty', () {
+      expect(parseDesktopTrackColumnOrder(null), desktopTrackDefaultOrder);
+      expect(parseDesktopTrackColumnOrder('time,nope,artist,time'), [tm, ar, t, al, fn]);
+      expect(serializeDesktopTrackColumnOrder(desktopTrackDefaultOrder), '');
+      expect(serializeDesktopTrackColumnOrder([fn, t]), 'fileName,title,artist,album,time');
+    });
+
+    test('move within visible columns keeps hidden ones in place', () {
+      // 文件名隐藏：把时长拖到最前，再把标题拖到最后。
+      final visible = [t, ar, al, tm];
+      final a = moveDesktopTrackColumn(desktopTrackDefaultOrder, visible, tm, 0);
+      expect(a, [tm, t, ar, al, fn]);
+      final b = moveDesktopTrackColumn(a, [tm, t, ar, al], t, 3);
+      expect(b, [tm, ar, al, t, fn]);
+    });
+
+    test('geometry follows the order; total width does not depend on it', () {
+      const base = DesktopTrackColumns(artist: true, album: true, time: true, fileName: true);
+      const moved = DesktopTrackColumns(artist: true, album: true, time: true, fileName: true, order: [tm, fn, t, al, ar]);
+      final a = DesktopTrackGeometry.of(1200, base);
+      final b = DesktopTrackGeometry.of(1200, moved);
+      expect(b.order, [tm, fn, t, al, ar]);
+      expect(b.title, closeTo(a.title, 0.001));
+      // 时长列紧跟序号列，与右边的列之间不加间距。
+      expect(b.startOf(tm), 44);
+      expect(b.startOf(fn), 44 + 64);
+      expect(b.startOf(t), closeTo(44 + 64 + b.widthOf(fn) + 16, 0.001));
+      expect(b.resizableEdges, [(fn, t), (t, al), (al, ar)]);
+      // 最后一列的右边缘与默认顺序相同（都铺满到「⋯」列）。
+      expect(b.startOf(ar) + b.widthOf(ar), closeTo(a.startOf(tm) + 64, 0.001));
+    });
+  });
+
   group('highlight selection', () {
     final a = <String, dynamic>{'id': 'a'};
     final b = <String, dynamic>{'id': 'b'};

@@ -49,6 +49,15 @@ class HeaderBarState extends State<HeaderBar> {
     _openListKey.currentState?.setInfo(source);
   }
 
+  /// 排序项文案：常见排序（hot、new…）用本地化的 songlist_<tid>；平台源脚本自定义的排序（例如哔哩哔哩的
+  /// click、pubdate）没有对应词条，显示脚本给的 name。
+  static String _sortLabel(BuildContext context, Map<String, dynamic> sort) {
+    final label = context.t('songlist_${sort['tid']}');
+    if (label.isNotEmpty) return label;
+    final name = sort['name']?.toString() ?? '';
+    return name.isNotEmpty ? name : '${sort['id']}';
+  }
+
   /// 「⋯」下拉菜单：第一组是排序（当前排序打勾，只有一种排序的平台不显示），
   /// 第二组是打开歌单链接与编辑首页分类。
   Future<void> _showMore() async {
@@ -61,7 +70,7 @@ class HeaderBarState extends State<HeaderBar> {
         if (sortList.length >= 2)
           IosMenuSection(title: context.t('songlist_sort_menu'), [
             for (final s in sortList)
-              IosMenuItem(s['id'].toString(), context.t('songlist_${s['tid']}'), checked: s['id'].toString() == _sortId),
+              IosMenuItem(s['id'].toString(), _sortLabel(context, s), checked: s['id'].toString() == _sortId),
           ]),
         IosMenuSection([
           IosMenuItem(_openListAction, context.t('songlist_open'), icon: CupertinoIcons.link),

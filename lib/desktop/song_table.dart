@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../components/common/badge.dart';
@@ -43,6 +44,58 @@ Set<DesktopTrackField> _chosenFields() {
   final raw = settingState.setting[desktopTrackColumnsKey];
   final names = (raw is String ? raw : 'artist,album').split(',').map((e) => e.trim()).toSet();
   return {for (final f in _optionalFields) if (names.contains(f.name)) f};
+}
+
+/// 列的左右顺序存在这个设置里（逗号分隔，含全部列）；空值为默认顺序。用户在表头拖动列名调整。
+const desktopTrackColumnOrderKey = 'desktop.trackColumnOrder';
+
+/// 默认列顺序：标题、歌手、专辑、文件名、时长。
+const desktopTrackDefaultOrder = [
+  DesktopTrackField.title,
+  DesktopTrackField.artist,
+  DesktopTrackField.album,
+  DesktopTrackField.fileName,
+  DesktopTrackField.time,
+];
+
+/// 解析 [desktopTrackColumnOrderKey]：未知或重复的列名忽略，缺少的列按默认顺序补在后面，结果总含全部列。
+List<DesktopTrackField> parseDesktopTrackColumnOrder(Object? raw) {
+  final order = <DesktopTrackField>[];
+  if (raw is String) {
+    for (final name in raw.split(',')) {
+      final f = DesktopTrackField.values.where((f) => f.name == name.trim()).firstOrNull;
+      if (f != null && !order.contains(f)) order.add(f);
+    }
+  }
+  for (final f in desktopTrackDefaultOrder) {
+    if (!order.contains(f)) order.add(f);
+  }
+  return order;
+}
+
+/// [parseDesktopTrackColumnOrder] 的逆操作；默认顺序存为空串。
+String serializeDesktopTrackColumnOrder(List<DesktopTrackField> order) {
+  final full = parseDesktopTrackColumnOrder(order.map((f) => f.name).join(','));
+  return listEquals(full, desktopTrackDefaultOrder) ? '' : full.map((f) => f.name).join(',');
+}
+
+/// 拖动表头调整列顺序时的临时顺序；松手后写进设置并清空。
+final ValueNotifier<List<DesktopTrackField>?> _liveOrder = ValueNotifier(null);
+
+List<DesktopTrackField> _currentOrder() => _liveOrder.value ?? parseDesktopTrackColumnOrder(settingState.setting[desktopTrackColumnOrderKey]);
+
+/// 把 [field] 移到 [visible]（当前显示的列，按顺序）里的第 [index] 位，隐藏的列留在原处附近。
+List<DesktopTrackField> moveDesktopTrackColumn(List<DesktopTrackField> order, List<DesktopTrackField> visible, DesktopTrackField field, int index) {
+  final others = [for (final f in visible) if (f != field) f];
+  final next = [for (final f in order) if (f != field) f];
+  if (others.isEmpty) return order;
+  final i = index.clamp(0, others.length);
+  if (i < others.length) {
+    next.insert(next.indexOf(others[i]), field);
+  } else {
+    next.insert(next.indexOf(others.last) + 1, field);
+  }
+  return next;
 }
 
 String _fieldLabel(DesktopTrackField f) => switch (f) {
@@ -120,6 +173,9 @@ class DesktopTrackColumns {
 
   /// 用户拖过的列宽；没有的列按比例分配。
   final Map<DesktopTrackField, double> widths;
+
+  /// 全部列的左右顺序（含隐藏的列）。
+  final List<DesktopTrackField> order;
   const DesktopTrackColumns({
     required this.artist,
     required this.album,
@@ -127,6 +183,7 @@ class DesktopTrackColumns {
     this.fileName = false,
     this.table = desktopTrackDefaultTable,
     this.widths = const {},
+    this.order = desktopTrackDefaultOrder,
   });
 
   /// [time] 为调用方是否允许时长列（例如部分在线列表没有时长）；还要「显示时长」设置开着。
@@ -146,15 +203,31 @@ class DesktopTrackColumns {
     final artist = take(DesktopTrackField.artist);
     final album = take(DesktopTrackField.album);
     final fileName = take(DesktopTrackField.fileName);
-    return DesktopTrackColumns(artist: artist, album: album, time: showTime, fileName: fileName, table: table, widths: widths);
+    return DesktopTrackColumns(
+      artist: artist,
+      album: album,
+      time: showTime,
+      fileName: fileName,
+      table: table,
+      widths: widths,
+      order: _currentOrder(),
+    );
   }
 
-  /// 显示中的可选列，从左到右。
-  List<DesktopTrackField> get optional => [
-        if (artist) DesktopTrackField.artist,
-        if (album) DesktopTrackField.album,
-        if (fileName) DesktopTrackField.fileName,
-      ];
+  bool shows(DesktopTrackField f) => switch (f) {
+        DesktopTrackField.title => true,
+        DesktopTrackField.artist => artist,
+        DesktopTrackField.album => album,
+        DesktopTrackField.fileName => fileName,
+        DesktopTrackField.time => time,
+      };
+
+  /// 显示中的全部列（含标题与时长），从左到右。
+  List<DesktopTrackField> get visible => [for (final f in order) if (shows(f)) f];
+
+  /// 显示中的可选列（歌手、专辑、文件名），从左到右。
+  List<DesktopTrackField> get optional =>
+      [for (final f in visible) if (f != DesktopTrackField.title && f != DesktopTrackField.time) f];
 }
 
 /// 一行在给定总宽度下各列的实际宽度：表头与每一行共用，保证各列对齐。
@@ -164,18 +237,39 @@ class DesktopTrackGeometry {
   /// 显示中的可选列宽度，按从左到右的顺序。
   final Map<DesktopTrackField, double> widths;
   final bool time;
-  const DesktopTrackGeometry({required this.title, required this.widths, required this.time});
 
-  /// [field] 列的左边缘（相对行的左边）。标题列从序号列之后开始。
+  /// 显示中的全部列，从左到右。
+  final List<DesktopTrackField> order;
+  const DesktopTrackGeometry({required this.title, required this.widths, required this.time, required this.order});
+
+  double widthOf(DesktopTrackField f) => switch (f) {
+        DesktopTrackField.title => title,
+        DesktopTrackField.time => _timeWidth,
+        _ => widths[f] ?? 0,
+      };
+
+  /// 相邻两列之间是否留间距：时长列靠自身对齐留白，与相邻列之间不再加间距（列宽合计因此与列的顺序无关）。
+  static bool gapBetween(DesktopTrackField? a, DesktopTrackField b) =>
+      a != null && a != DesktopTrackField.time && b != DesktopTrackField.time;
+
+  /// [field] 列的左边缘（相对行的左边）。第一列从序号列之后开始。
   double startOf(DesktopTrackField field) {
-    var x = _indexWidth + title;
-    for (final MapEntry(key: f, value: w) in widths.entries) {
-      x += _columnGap;
+    var x = _indexWidth;
+    DesktopTrackField? prev;
+    for (final f in order) {
+      if (gapBetween(prev, f)) x += _columnGap;
       if (f == field) return x;
-      x += w;
+      x += widthOf(f);
+      prev = f;
     }
     return x;
   }
+
+  /// 可拖动调整宽度的列边界：相邻且中间有间距的两列（其中至少一列是可选列）。
+  List<(DesktopTrackField, DesktopTrackField)> get resizableEdges => [
+        for (var i = 1; i < order.length; i++)
+          if (gapBetween(order[i - 1], order[i])) (order[i - 1], order[i]),
+      ];
 
   /// 按总宽度 [width] 分配：拖过的列用记住的宽度，其余可选列按「标题 5 : 其余各 3」的比例；
   /// 标题列占剩下的空间但不少于最小宽度——不够时按各列富余宽度收窄，仍不够再整体等比缩小，不会溢出。
@@ -206,7 +300,7 @@ class DesktopTrackGeometry {
       }
     }
     final title = avail - sum();
-    return DesktopTrackGeometry(title: title < 0 ? 0 : title, widths: widths, time: columns.time);
+    return DesktopTrackGeometry(title: title < 0 ? 0 : title, widths: widths, time: columns.time, order: columns.visible);
   }
 }
 
@@ -295,9 +389,15 @@ class DesktopTrackColumnsBuilder extends StatelessWidget {
           settingKey: 'list.isShowInterval',
           builder: (context, _) => SettingValueBuilder<dynamic>(
             settingKey: desktopTrackColumnWidthsKey,
-            builder: (context, _) => ValueListenableBuilder<Object?>(
-              valueListenable: _liveWidths,
-              builder: (context, _, _) => Builder(builder: builder),
+            builder: (context, _) => SettingValueBuilder<dynamic>(
+              settingKey: desktopTrackColumnOrderKey,
+              builder: (context, _) => ValueListenableBuilder<Object?>(
+                valueListenable: _liveOrder,
+                builder: (context, _, _) => ValueListenableBuilder<Object?>(
+                  valueListenable: _liveWidths,
+                  builder: (context, _, _) => Builder(builder: builder),
+                ),
+              ),
             ),
           ),
         ),
@@ -307,7 +407,10 @@ class DesktopTrackColumnsBuilder extends StatelessWidget {
 /// 表头右键菜单里「默认顺序」的 id（其余项的 id 是列）。
 const _defaultOrderId = '_defaultOrder';
 
-/// 表头菜单：选择显示哪些列（表头右键或表头右端的按钮），时长列写回「显示时长」设置。
+/// 表头菜单里「恢复默认列顺序」的 id。
+const _defaultColumnOrderId = '_defaultColumnOrder';
+
+/// 表头菜单：选择显示哪些列（表头右键或表头右端的按钮），时长列写回「显示时长」设置；另可恢复默认列顺序。
 /// 给了 [onDefaultOrder] 时另有「默认顺序」一项（[sorted] 为 false 时不可用）：点表头只在升序 / 降序之间切换，
 /// 回到原顺序走这里（与 Finder、音乐 App 的「排序方式 › 无」同类）。
 Future<void> showDesktopTrackColumnsMenu(
@@ -332,10 +435,22 @@ Future<void> showDesktopTrackColumnsMenu(
         if (timeAvailable) IosMenuItem<Object>(DesktopTrackField.time, _fieldLabel(DesktopTrackField.time), checked: showTime),
         IosMenuItem<Object>(DesktopTrackField.fileName, _fieldLabel(DesktopTrackField.fileName), checked: chosen.contains(DesktopTrackField.fileName)),
       ]),
+      // 列顺序在表头拖动列名调整（组标题即提示）；这里只放恢复（已是默认顺序时不可用）。
+      IosMenuSection(title: i18n.t('desktop_columns_order_hint'), [
+        IosMenuItem<Object>(
+          _defaultColumnOrderId,
+          i18n.t('desktop_columns_default_order'),
+          disabled: listEquals(_currentOrder(), desktopTrackDefaultOrder),
+        ),
+      ]),
     ],
   );
   if (picked == _defaultOrderId) {
     onDefaultOrder?.call();
+    return;
+  }
+  if (picked == _defaultColumnOrderId) {
+    updateSetting({desktopTrackColumnOrderKey: ''});
     return;
   }
   if (picked is! DesktopTrackField || picked == DesktopTrackField.title) return;
@@ -379,22 +494,34 @@ class _TrackLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
         final g = DesktopTrackGeometry.of(constraints.maxWidth, columns);
-        Widget optional(DesktopTrackField f, Widget? child) => SizedBox(width: g.widths[f], child: child ?? const SizedBox());
-        final row = Row(children: [
-          SizedBox(width: _indexWidth, child: Center(child: index)),
-          SizedBox(width: g.title, child: title),
-          for (final f in g.widths.keys) ...[
-            const SizedBox(width: _columnGap),
-            optional(f, switch (f) {
-              DesktopTrackField.artist => artist,
-              DesktopTrackField.album => album,
-              DesktopTrackField.fileName => fileName,
-              _ => null,
-            }),
-          ],
-          if (columns.time) SizedBox(width: _timeWidth, child: Align(alignment: AlignmentDirectional.centerEnd, child: time)),
-          SizedBox(width: _trailingWidth, child: Center(child: trailing)),
-        ]);
+        Widget cell(DesktopTrackField f) {
+          final child = switch (f) {
+            DesktopTrackField.title => title,
+            DesktopTrackField.artist => artist,
+            DesktopTrackField.album => album,
+            DesktopTrackField.fileName => fileName,
+            DesktopTrackField.time => Align(
+                // 时长数字靠近相邻列：在最后靠右、在最前靠左、夹在中间居中。
+                alignment: g.order.last == f
+                    ? AlignmentDirectional.centerEnd
+                    : g.order.first == f
+                        ? AlignmentDirectional.centerStart
+                        : Alignment.center,
+                child: time,
+              ),
+          };
+          // 按列给 key：拖动表头换列顺序时，正在拖的那一格保持同一个状态（手势不断）。
+          return SizedBox(key: ValueKey(f), width: g.widthOf(f), child: child ?? const SizedBox());
+        }
+        final children = <Widget>[SizedBox(width: _indexWidth, child: Center(child: index))];
+        DesktopTrackField? prev;
+        for (final f in g.order) {
+          if (DesktopTrackGeometry.gapBetween(prev, f)) children.add(SizedBox(key: ValueKey('gap_${f.name}'), width: _columnGap));
+          children.add(cell(f));
+          prev = f;
+        }
+        children.add(SizedBox(width: _trailingWidth, child: Center(child: trailing)));
+        final row = Row(children: children);
         final over = overlay;
         if (over == null) return row;
         return Stack(fit: StackFit.expand, children: [row, over(g)]);
@@ -404,7 +531,7 @@ class _TrackLayout extends StatelessWidget {
 /// 表头：#、标题、歌手、专辑、文件名、时长。名词短语、不加标点（lists-and-tables.md › Best practices）。
 /// 给了 [onSort] 时点列名排序（升序 ⇄ 降序），当前排序列显示箭头；右键表头或点右端的按钮选择显示的列，
 /// 右键菜单里的「默认顺序」恢复原顺序。可选列左侧的分隔线可拖动调整列宽（双击恢复按比例分配）。
-class DesktopTrackHeader extends StatelessWidget {
+class DesktopTrackHeader extends StatefulWidget {
   final DesktopTrackColumns columns;
   final bool rank;
   final DesktopTrackSort? sort;
@@ -415,9 +542,62 @@ class DesktopTrackHeader extends StatelessWidget {
   const DesktopTrackHeader({super.key, required this.columns, this.rank = false, this.sort, this.onSort, this.timeAvailable = true});
 
   @override
+  State<DesktopTrackHeader> createState() => _DesktopTrackHeaderState();
+}
+
+class _DesktopTrackHeaderState extends State<DesktopTrackHeader> {
+  /// 最近一次布局的列几何（拖动开始时取用）。
+  DesktopTrackGeometry? _geometry;
+
+  /// 正在拖动换位的列，及按下时的几何、全部列顺序与累计位移。
+  DesktopTrackField? _dragging;
+  DesktopTrackGeometry? _dragGeometry;
+  List<DesktopTrackField> _dragOrder = const [];
+  double _dx = 0;
+
+  void _onDragStart(DesktopTrackField field) {
+    final g = _geometry;
+    if (g == null || g.order.length < 2) return;
+    _dragGeometry = g;
+    _dragOrder = widget.columns.order;
+    _dx = 0;
+    setState(() => _dragging = field);
+  }
+
+  /// 拖着列名左右移动：列名中心越过哪些列的中心，就排到它们后面（按按下时的位置比较）；顺序随拖随变，表格各行跟着换列。
+  void _onDragUpdate(DragUpdateDetails d) {
+    final field = _dragging;
+    final g = _dragGeometry;
+    if (field == null || g == null) return;
+    _dx += Directionality.of(context) == TextDirection.rtl ? -d.delta.dx : d.delta.dx;
+    double center(DesktopTrackField f) => g.startOf(f) + g.widthOf(f) / 2;
+    final c = center(field) + _dx;
+    final index = [for (final f in g.order) if (f != field && center(f) < c) f].length;
+    final next = moveDesktopTrackColumn(_dragOrder, g.order, field, index);
+    if (!listEquals(next, _liveOrder.value ?? _dragOrder)) _liveOrder.value = next;
+  }
+
+  void _onDragEnd() {
+    final live = _liveOrder.value;
+    if (live != null) updateSetting({desktopTrackColumnOrderKey: serializeDesktopTrackColumnOrder(live)});
+    _liveOrder.value = null;
+    _dragGeometry = null;
+    if (mounted) setState(() => _dragging = null);
+  }
+
+  @override
+  void dispose() {
+    if (_dragging != null) _liveOrder.value = null;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final tokens = theme.tokens;
+    final sort = widget.sort;
+    final columns = widget.columns;
+    // 整格可点可拖：点列名排序（升序 ⇄ 降序），左右拖动换列的位置。拖动中的列垫浅底。
     Widget cell(DesktopTrackField field, {Widget? custom, AlignmentGeometry align = AlignmentDirectional.centerStart}) {
       final active = sort?.field == field;
       final color = active ? tokens.label : tokens.labelSecondary;
@@ -430,30 +610,39 @@ class DesktopTrackHeader extends StatelessWidget {
           Icon(sort!.descending ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_up, size: 10, color: color),
         ],
       ]);
-      final onSort = this.onSort;
-      if (onSort == null) return Align(alignment: align, child: content);
-      // 表头不是链接：保持箭头指针（手形只用于链接）。
-      return Align(
-        alignment: align,
-        child: DesktopTooltip(
-          message: context.t('desktop_sort_by', {'name': _fieldLabel(field)}),
-          child: Semantics(
-            button: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onSort(DesktopTrackSort.next(sort, field)),
-              child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: content),
-            ),
+      final onSort = widget.onSort;
+      final dragging = _dragging == field;
+      // 表头不是链接：保持箭头指针（手形只用于链接），拖动中为抓取形状。
+      Widget result = MouseRegion(
+        cursor: dragging ? SystemMouseCursors.grabbing : MouseCursor.defer,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onSort == null ? null : () => onSort(DesktopTrackSort.next(sort, field)),
+          onHorizontalDragStart: (_) => _onDragStart(field),
+          onHorizontalDragUpdate: _onDragUpdate,
+          onHorizontalDragEnd: (_) => _onDragEnd(),
+          onHorizontalDragCancel: _onDragEnd,
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            decoration: dragging ? BoxDecoration(color: tokens.fill, borderRadius: BorderRadius.circular(4)) : null,
+            child: Align(alignment: align, child: content),
           ),
         ),
       );
+      if (onSort != null) {
+        result = DesktopTooltip(
+          message: context.t('desktop_sort_by', {'name': _fieldLabel(field)}),
+          child: Semantics(button: true, child: result),
+        );
+      }
+      return result;
     }
 
-    final onSort = this.onSort;
+    final onSort = widget.onSort;
     void openMenu(Rect anchor) => showDesktopTrackColumnsMenu(
           context,
           anchor,
-          timeAvailable: timeAvailable,
+          timeAvailable: widget.timeAvailable,
           sorted: sort != null,
           onDefaultOrder: onSort == null ? null : () => onSort(null),
         );
@@ -491,30 +680,34 @@ class DesktopTrackHeader extends StatelessWidget {
               child: Icon(CupertinoIcons.slider_horizontal_3, size: 13, color: tokens.labelSecondary),
             ),
           ),
-          overlay: (g) => Stack(children: [
-            for (final f in g.widths.keys)
-              PositionedDirectional(
-                start: g.startOf(f) - _columnGap / 2 - _ColumnDivider.hitWidth / 2,
-                top: 0,
-                bottom: 0,
-                width: _ColumnDivider.hitWidth,
-                child: _ColumnDivider(columns: columns, geometry: g, field: f),
-              ),
-          ]),
+          overlay: (g) {
+            _geometry = g;
+            return Stack(children: [
+              for (final (left, right) in g.resizableEdges)
+                PositionedDirectional(
+                  start: g.startOf(right) - _columnGap / 2 - _ColumnDivider.hitWidth / 2,
+                  top: 0,
+                  bottom: 0,
+                  width: _ColumnDivider.hitWidth,
+                  child: _ColumnDivider(columns: columns, geometry: g, left: left, right: right),
+                ),
+            ]);
+          },
         ),
       ),
     );
   }
 }
 
-/// 表头里可选列左侧的分隔线：左右拖动在相邻两列之间挪动边界（左列变宽、右列变窄，其它列不动；
-/// 左边是标题列时由标题列吸收），两列都不小于最小宽度；松手后按表格类型记住列宽。双击恢复按比例分配。
+/// 表头里相邻两列之间的分隔线：左右拖动挪动两列的边界（左列变宽、右列变窄，其它列不动；
+/// 其中一边是标题列时由标题列吸收），两列都不小于最小宽度；松手后按表格类型记住列宽。双击恢复按比例分配。
 /// 指针为「调整列宽」形状。
 class _ColumnDivider extends StatefulWidget {
   final DesktopTrackColumns columns;
   final DesktopTrackGeometry geometry;
-  final DesktopTrackField field;
-  const _ColumnDivider({required this.columns, required this.geometry, required this.field});
+  final DesktopTrackField left;
+  final DesktopTrackField right;
+  const _ColumnDivider({required this.columns, required this.geometry, required this.left, required this.right});
 
   static const double hitWidth = 9;
 
@@ -531,13 +724,6 @@ class _ColumnDividerState extends State<_ColumnDivider> {
   double _startTitle = 0;
   double _dx = 0;
 
-  /// 分隔线左边的列；null 表示标题列。
-  DesktopTrackField? get _left {
-    final keys = widget.geometry.widths.keys.toList();
-    final i = keys.indexOf(widget.field);
-    return i > 0 ? keys[i - 1] : null;
-  }
-
   void _onStart(DragStartDetails _) {
     _start = Map.of(widget.geometry.widths);
     _startTitle = widget.geometry.title;
@@ -549,22 +735,22 @@ class _ColumnDividerState extends State<_ColumnDivider> {
     // 从右到左的语言里列从右往左排，拖动方向相反。
     final rtl = Directionality.of(context) == TextDirection.rtl;
     _dx += rtl ? -d.delta.dx : d.delta.dx;
-    final right = widget.field;
-    final left = _left;
-    final rightW = _start[right]!;
-    final leftW = left == null ? _startTitle : _start[left]!;
-    final leftMin = left == null ? _minTitleWidth : _minWidths[left]!;
-    final maxDx = rightW - _minWidths[right]!;
-    final minDx = -(leftW - leftMin);
+    const title = DesktopTrackField.title;
+    final right = widget.right;
+    final left = widget.left;
+    double width(DesktopTrackField f) => f == title ? _startTitle : _start[f]!;
+    double min(DesktopTrackField f) => f == title ? _minTitleWidth : _minWidths[f]!;
+    final rightW = width(right);
+    final leftW = width(left);
+    final maxDx = rightW - min(right);
+    final minDx = -(leftW - min(left));
     final dx = maxDx < minDx ? 0.0 : _dx.clamp(minDx, maxDx);
     final table = widget.columns.table;
     final all = {..._allWidths()};
-    all[table] = {
-      ...?all[table],
-      ..._start,
-      right: rightW - dx,
-    };
-    if (left != null) all[table]![left] = leftW + dx;
+    final widths = all[table] = {...?all[table], ..._start};
+    // 标题列不记宽度：占剩下的空间，另一边改了它自然跟着变。
+    if (right != title) widths[right] = rightW - dx;
+    if (left != title) widths[left] = leftW + dx;
     _liveWidths.value = all;
   }
 
@@ -575,11 +761,12 @@ class _ColumnDividerState extends State<_ColumnDivider> {
     if (mounted) setState(() => _dragging = false);
   }
 
-  /// 双击：这一列不再记住宽度，回到按比例分配。
+  /// 双击：分隔线右边的列（右边是标题列时取左边的列）不再记住宽度，回到按比例分配。
   void _reset() {
     final all = {..._allWidths()};
     final table = widget.columns.table;
-    final widths = {...?all[table]}..remove(widget.field);
+    final field = widget.right == DesktopTrackField.title ? widget.left : widget.right;
+    final widths = {...?all[table]}..remove(field);
     if (widths.isEmpty) {
       all.remove(table);
     } else {

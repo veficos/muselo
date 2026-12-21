@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import '../../models/types.dart';
 import '../../utils/legacy_undefined.dart';
 
@@ -53,6 +55,10 @@ class PlayerState {
 }
 
 final playerState = PlayerState();
+
+/// 当前歌曲取不到歌词（获取失败，或取到了但没有内容）。歌词页据此在中间显示「此歌没有歌词」；
+/// 不用 statusText 判断，因为它会被播放、加载等状态文字覆盖。换歌开始取歌词时复位。
+final ValueNotifier<bool> lyricUnavailable = ValueNotifier(false);
 final state = playerState;
 
 /// 'progress' in musicInfo

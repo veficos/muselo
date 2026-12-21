@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../components/common/icon.dart';
 import '../../components/common/image.dart';
+import '../../components/common/logo.dart';
 import '../../components/player/player_bar/components/event_arg_builder.dart';
 import '../../config/constant.dart' show ListIds;
 import '../../config/legacy_values.dart' show legacyNumber, legacyTruthy;
@@ -201,7 +202,7 @@ class _Cover extends StatelessWidget {
                         setMusicInfo({'pic': null});
                       },
                     )
-                  : Image.asset('assets/images/muselo-logo.png', width: size, height: size, fit: BoxFit.cover),
+                  : const MuseloLogo.artwork(size: size),
               if (hasMusic && hover)
                 ColoredBox(
                   color: const Color(0x66000000),
