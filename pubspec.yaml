@@ -40,6 +40,8 @@ dependencies:
   sqflite: ^2.4.2
   path: ^1.9.1
   path_provider: ^2.1.5
+  # Windows 绿色版：替换 path_provider 的平台实现，把数据目录指到程序目录下（lib/utils/portable_storage.dart）。
+  path_provider_platform_interface: ^2.1.2
   crypto: ^3.0.6
   pointycastle: ^4.0.0
   # WebDAV PROPFIND 响应解析

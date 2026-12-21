@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../plugins/storage.dart';
 import '../store/setting/state.dart';
+import '../utils/portable_storage.dart' show portableLayout;
 
 /// PC 版（Windows / Linux / macOS）的本地音乐目录：用户添加的音乐文件夹，以及下载目录。
 ///
@@ -94,8 +95,15 @@ Future<bool> insideDesktopMusicFolders(String path) async {
   return (await desktopMusicFolders()).any((f) => isSameOrInside(target, _normalize(f)));
 }
 
-/// 默认下载目录：「音乐/Muselo」，没有音乐文件夹时为应用目录下的 cloud_downloads。
+/// 默认下载目录：Windows 绿色版为程序目录下的 Downloads；其余为「音乐/Muselo」，没有音乐文件夹时为应用目录下的 cloud_downloads。
 Future<String> defaultDesktopDownloadDirectory() async {
+  final portable = portableLayout;
+  if (portable != null) return portable.downloads;
+  return legacyDesktopDownloadDirectory();
+}
+
+/// 非绿色版的默认下载目录。绿色版仍把它算作下载目录之一：之前下载到这里的歌曲照样出现在「下载」里。
+Future<String> legacyDesktopDownloadDirectory() async {
   final music = systemMusicDirectory();
   if (music != null) return '$music${Platform.pathSeparator}Muselo';
   return '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}cloud_downloads';

@@ -12,6 +12,7 @@ import '../../components/glass/chrome_inset.dart';
 import '../../core/cloud/downloads.dart';
 import '../../core/desktop_music_dirs.dart';
 import '../../core/local_music.dart';
+import '../../utils/portable_storage.dart' show portableLayout;
 import '../../desktop/shell/controls.dart' show DesktopButton, DesktopIconButton;
 import '../../desktop/song_table.dart';
 import '../../lang/i18n.dart';
@@ -25,6 +26,8 @@ import '../cloud_drive/actions.dart' show cloudErrorText;
 Future<List<String>> desktopDownloadRoots() async => [
   await desktopDownloadDirectory(),
   '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}cloud_downloads',
+  // Windows 绿色版之前的默认下载目录（音乐\Muselo）
+  if (portableLayout != null) await legacyDesktopDownloadDirectory(),
 ];
 
 String _norm(String path) {

@@ -21,7 +21,7 @@ Future<Database>? _opening;
 Future<Database> _getDb() async {
   if (_db != null) return _db!;
   _opening ??= () async {
-    // 桌面端没有原生 sqflite：改用 FFI 实现，数据库放在应用支持目录（Linux ~/.local/share/<id>，Windows %APPDATA%）。
+    // 桌面端没有原生 sqflite：改用 FFI 实现，数据库放在应用支持目录（Linux ~/.local/share/<id>；Windows 绿色版为程序目录下的 UserData，见 utils/portable_storage.dart）。
     final String path;
     if (isDesktopPlatform) {
       sqfliteFfiInit();

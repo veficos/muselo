@@ -39,6 +39,7 @@ import 'utils/native_modules/app_state.dart';
 import 'utils/native_modules/accessibility_prefs.dart' show initAccessibilityPrefs;
 import 'utils/pixel_ratio.dart';
 import 'utils/platform_features.dart' show isDesktopPlatform;
+import 'utils/portable_storage.dart' show initPortableStorage;
 import 'utils/string_case.dart' show initStringCase;
 import 'utils/tools.dart' show tipDialog;
 import 'utils/window_size_tools.dart';
@@ -78,6 +79,8 @@ Future<void> _startApp() async {
   try {
     if (Platform.isAndroid) await NativePaperEventDispatcher.initializeForCurrentScope();
     if (defaultTargetPlatform == TargetPlatform.android) await nativeAppState.initialize();
+    // Windows 绿色版：数据目录改到程序目录下，须在任何读写文件之前。
+    await initPortableStorage();
     // 桌面窗口要在读取窗口尺寸前恢复上次的位置与大小（窗口在首帧后才显示，不会闪一下）。
     if (isDesktopPlatform) await DesktopWindow.instance.init();
     // 桌面三平台统一界面字体（随包附带），在任何文字排版之前加载。

@@ -14,6 +14,7 @@ import '../../utils/native_bridge_text.dart';
 import '../../utils/native_modules/player_arguments.dart' as native_arguments;
 import 'mpv_engine.dart';
 import 'seek_position.dart';
+import '../../utils/portable_storage.dart' show portableLayout;
 
 /// 对应 RN TrackPlayer 的 State
 enum TPState { none, ready, playing, paused, stopped, buffering, connecting }
@@ -99,8 +100,8 @@ class TrackPlayerImpl {
   /// 当前缓冲进度 0~1，随 mpv 的 duration / buffer 流更新。
   double bufferProgress = 0;
 
-  /// 默认的歌曲缓存目录（应用私有目录下）。
-  String get defaultCacheDir => '$privateStorageDirectoryPath/TrackPlayerCache';
+  /// 默认的歌曲缓存目录（应用私有目录下；Windows 绿色版为程序目录下的 Cache\Songs）。
+  String get defaultCacheDir => portableLayout?.songCache ?? '$privateStorageDirectoryPath/TrackPlayerCache';
 
   /// 自定义缓存位置（设置 player.cacheDir）；为 null 时用默认目录。
   String? _cacheRoot;
