@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart' show TextInputAction, TextInputType;
 import 'package:flutter/widgets.dart';
 
@@ -23,7 +24,11 @@ Future<String?> showIosTextPrompt({
   bool Function(String text)? validator,
 }) async {
   final controller = TextEditingController(text: initialText);
-  controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+  // 原有文字默认全选，直接输入即替换。Windows 上中文输入法在「整段选中」时开始组字会打不进字
+  // （重命名列表时改不了名字），所以 Windows 改为光标放在末尾，需要时再 Ctrl+A 全选。
+  controller.selection = defaultTargetPlatform == TargetPlatform.windows
+      ? TextSelection.collapsed(offset: controller.text.length)
+      : TextSelection(baseOffset: 0, extentOffset: controller.text.length);
   try {
     final result = await showIosAlert(
       context: context,

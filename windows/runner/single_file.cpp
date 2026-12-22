@@ -296,3 +296,46 @@ void UseRuntimeDllDirectory(const std::wstring& dir) {
   // Dart 侧用它找 data\flutter_assets 下的文件（托盘图标等按 exe 目录拼路径的插件）。
   ::SetEnvironmentVariableW(L"MUSELO_RUNTIME_DIR", dir.c_str());
 }
+
+namespace {
+
+// 与 mpv_audio_kit（lib/src/internals/uri_resolver_io.dart 的 _fnv1a）相同的 FNV-1a，按 UTF-16 码元计算。
+std::wstring Fnv1aHex(const std::wstring& text) {
+  uint32_t hash = 0x811c9dc5u;
+  for (wchar_t unit : text) hash = (hash ^ static_cast<uint32_t>(unit)) * 0x01000193u;
+  wchar_t buf[9];
+  swprintf(buf, 9, L"%08x", hash);
+  return buf;
+}
+
+std::wstring EnvVar(const wchar_t* name) {
+  std::vector<wchar_t> buf(32768);
+  DWORD n = ::GetEnvironmentVariableW(name, buf.data(), static_cast<DWORD>(buf.size()));
+  return n > 0 && n < buf.size() ? std::wstring(buf.data(), n) : L"";
+}
+
+}  // namespace
+
+void UsePortableTempDir() {
+  const std::wstring exe = ModulePath();
+  if (exe.empty()) return;
+  const std::wstring root = DirName(exe);
+  // 与 lib/utils/portable_storage.dart 启用绿色版的条件一致：程序目录下的 UserData 可写。
+  if (!Writable(root + L"\\UserData")) return;
+  const std::wstring temp = root + L"\\Cache\\Temp";
+  if (!Writable(temp)) return;
+
+  // 旧版本留在系统临时目录里的 mpv 资源副本（静音占位音频等），按插件的命名规则找到后删掉。
+  wchar_t old_temp[MAX_PATH + 1];
+  DWORD n = ::GetTempPathW(MAX_PATH + 1, old_temp);
+  if (n > 0 && n <= MAX_PATH) {
+    std::wstring owner = EnvVar(L"USER");
+    if (owner.empty()) owner = EnvVar(L"USERNAME");
+    owner += L" " + exe;
+    RemoveTree(std::wstring(old_temp) + L"mpv_audio_kit_assets_" + Fnv1aHex(owner));
+  }
+
+  // GetTempPath 先看 TMP 再看 TEMP；两个都设，子进程也继承。
+  ::SetEnvironmentVariableW(L"TMP", temp.c_str());
+  ::SetEnvironmentVariableW(L"TEMP", temp.c_str());
+}

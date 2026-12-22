@@ -27,4 +27,9 @@ PackedRuntime PrepareRuntime(const std::wstring& exe_path = L"",
 // 让之后按名字加载的 DLL（延迟加载的引擎与插件、Dart FFI 打开的 sqlite3.dll 等）在 [dir] 里找到。
 void UseRuntimeDllDirectory(const std::wstring& dir);
 
+// 绿色版（程序目录可写）：把本进程的 TMP / TEMP 指到 <程序目录>\Cache\Temp，引擎、插件（mpv 的资源副本等）
+// 与 Dart 的 Directory.systemTemp 都不再往 %TEMP% 写文件；顺带删掉旧版本留在 %TEMP% 里的 mpv 资源副本。
+// 程序目录不可写时什么也不做。须在加载引擎和插件之前调用。
+void UsePortableTempDir();
+
 #endif  // RUNNER_SINGLE_FILE_H_

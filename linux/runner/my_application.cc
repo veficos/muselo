@@ -8,6 +8,8 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  // 主窗口；已创建后再次 activate（用户又打开了一次 Muselo）只把它调到前台。
+  GtkWindow* window;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -20,8 +22,15 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  // 同时只运行一个 Muselo：应用以唯一 id 注册到会话总线，再次启动的进程把 activate 转发到这里后退出。
+  // 窗口缩到托盘（隐藏）或最小化时，present 会一并显示并还原。
+  if (self->window != nullptr) {
+    gtk_window_present(self->window);
+    return;
+  }
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  self->window = window;
 
   // 标题栏由应用自己绘制（见 lib/desktop/shell/title_bar.dart）：放一个空的 titlebar，
   // GTK 仍按客户端装饰画窗口阴影、圆角和可拖动调整大小的边缘，但不再显示系统标题栏。
@@ -144,5 +153,5 @@ MyApplication* my_application_new() {
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     static_cast<GApplicationFlags>(0), nullptr));
 }

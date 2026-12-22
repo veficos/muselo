@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart' show MaxLengthEnforcement;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 
 import '../../lang/i18n.dart';
@@ -249,6 +250,11 @@ class MuseloInputState extends State<MuseloInput> {
       minLines: widget.multiline && h == null ? widget.numberOfLines : null,
       expands: widget.multiline && h != null,
       maxLength: widget.maxLength,
+      // Windows 默认 enforced：输入法组字过程中也按长度截断，中文输入法在有长度限制的框里会打不进字；
+      // 改为组字结束后再截断（与 macOS / Linux 的默认一致）。
+      maxLengthEnforcement: defaultTargetPlatform == TargetPlatform.windows
+          ? MaxLengthEnforcement.truncateAfterCompositionEnds
+          : null,
       textAlign: widget.textAlign,
       textAlignVertical:
           widget.textAlignVertical ??
