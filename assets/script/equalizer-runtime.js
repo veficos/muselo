@@ -132,8 +132,11 @@
 
   const GRID = Array.from({ length: 121 }, (_, i) => 20 * Math.pow(1000, i / 120))
 
-  /** 让最高的提升不超过 0 dB 的前级增益（负数或 0）。 */
-  const autoPreamp = list => -Math.max(0, ...response(list, GRID))
+  /**
+   * 自动前级增益（负数或 0）：抵消最高提升的一半。全部抵消时被提升的频段只是回到原来的响度、其余频段变小，
+   * 听起来像「音量变小了」而不是「低音变多了」；剩下的一半余量由链路末端的限幅器兜住，不会削波。
+   */
+  const autoPreamp = list => -Math.max(0, ...response(list, GRID)) / 2
 
   // ---------------------------------------------------------------- helpers
 

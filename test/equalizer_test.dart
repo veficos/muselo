@@ -57,8 +57,9 @@ void main() {
       expect(chain.stages.map((s) => s['freq']), [32, 1000, 16000]);
       // 超出滑杆范围的值被收回到 +12 dB。
       expect(chain.stages.last['gain'], 12);
-      expect(chain.preamp, lessThan(-11));
-      expect(chain.preamp, greaterThan(-14));
+      // 自动前级增益只抵消最高提升（约 +12 dB）的一半，余量交给末端限幅器。
+      expect(chain.preamp, lessThan(-5.5));
+      expect(chain.preamp, greaterThan(-7));
     }, skip: skipJs);
 
     test('scripts are sandboxed and validated', () async {

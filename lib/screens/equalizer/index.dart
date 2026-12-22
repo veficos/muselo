@@ -276,11 +276,18 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     final selected = selectedEqualizerScript;
     final descriptor = selected == null ? null : cachedEqualizerDescriptor(selected);
     final error = equalizerError.value;
+    final chain = currentEqualizerChain.value;
+    // 开着但没有任何滤波器（例如「平直」预设）：声音不会变，提示去选预设。
+    final flat = enabled && error == null && chain.stages.isEmpty && chain.preamp == 0;
     return ListView(
       padding: EdgeInsets.only(top: scaleSizeH(8), bottom: scaleSizeH(40)),
       children: [
         IosSection(
-          footer: error != null && enabled ? i18n.t('equalizer_script_error') : i18n.t('equalizer_enable_tip'),
+          footer: error != null && enabled
+              ? i18n.t('equalizer_script_error')
+              : flat
+                  ? i18n.t('equalizer_flat_tip')
+                  : i18n.t('equalizer_enable_tip'),
           children: [
             IosSwitchRow(
               title: i18n.t('equalizer_enable'),
@@ -290,7 +297,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
             ),
             IosRowShell(
               padding: EdgeInsets.fromLTRB(IosMetrics.rowInset, scaleSizeH(4), IosMetrics.rowInset, scaleSizeH(10)),
-              child: _ResponseCurve(chain: currentEqualizerChain.value, active: enabled && error == null),
+              child: _ResponseCurve(chain: chain, active: enabled && error == null),
             ),
           ],
         ),

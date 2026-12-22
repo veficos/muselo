@@ -278,9 +278,12 @@ Future<void> setEqualizerOptionValues(String id, Map<String, dynamic> values) as
 
 // ------------------------------------------------------------------ render
 
+/// 渲染规则（equalizer-runtime.js，如自动前级增益的算法）变了就加一，让冷启动缓存里的旧结果失效。
+const _renderRevision = 2;
+
 String _renderKey(EqualizerScript s, Map<String, dynamic> options) {
   final sorted = Map.fromEntries(options.entries.toList()..sort((a, b) => a.key.compareTo(b.key)));
-  return '${s.hash}|${jsonEncode(sorted)}|$_platform|$_localeKey';
+  return '$_renderRevision|${s.hash}|${jsonEncode(sorted)}|$_platform|$_localeKey';
 }
 
 /// 冷启动缓存里 [s] 在 [options] 下的结果（与上次生效的一致时），不用跑脚本。

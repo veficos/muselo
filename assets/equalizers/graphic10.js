@@ -27,7 +27,7 @@ muselo.defineEqualizer({
   options: bands.options,
   presets: PRESETS.map(([name, gains]) => ({ name, values: bands.values(gains) })),
   render(ctx) {
-    // preamp 'auto'：按频响最高点自动降低前级增益，提升频段时不削波。
+    // preamp 'auto'：按频响最高点把前级增益降低一半，余量由末端限幅器兜住。
     return { preamp: 'auto', stages: bands.stages(ctx.options) }
   },
 })
