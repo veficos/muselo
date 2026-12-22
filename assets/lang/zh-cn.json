@@ -183,6 +183,9 @@
   "desktop_col_file_name": "文件名",
   "desktop_col_time": "时长",
   "desktop_col_title": "标题",
+  "desktop_copy_name": "复制歌名",
+  "desktop_copy_name_singer": "复制「歌名 - 歌手」",
+  "desktop_copy_singer": "复制歌手",
   "desktop_columns": "显示的列",
   "desktop_columns_default_order": "恢复默认列顺序",
   "desktop_columns_order_hint": "拖动列名可调整顺序",
@@ -1299,5 +1302,10 @@
   "equalizer_import_err_too_many": "最多可导入 {max} 个均衡器",
   "equalizer_repo_err_url": "无法识别的仓库地址",
   "equalizer_repo_err_exists": "已经订阅过这个仓库",
-  "equalizer_repo_err_empty": "仓库里没有可用的均衡器"
+  "equalizer_repo_err_empty": "仓库里没有可用的均衡器",
+  "plugin_folder_title": "脚本文件夹",
+  "plugin_folder_rescan": "重新载入脚本",
+  "plugin_folder_footer": "把脚本文件（.js）放进此文件夹即可生效，删除文件即移除，修改后自动重新载入。",
+  "plugin_folder_rescan_done": "已重新载入",
+  "plugin_folder_copied": "已复制路径"
 }

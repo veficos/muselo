@@ -90,6 +90,8 @@ class MuseloRichText extends StatelessWidget {
           style: resolved,
           textAlign: textAlign,
           maxLines: maxLines,
+          // 同 MuseloText：iOS 上别让文字自身的滚动吃掉列表的竖向拖动
+          scrollPhysics: const NeverScrollableScrollPhysics(),
         );
       }
       return Text.rich(

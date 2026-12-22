@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../../lang/i18n.dart';
 import '../../utils/data.dart' as data;
 import '../../utils/log.dart' as logger;
+import '../../utils/plugin_folders.dart';
 import '../../utils/request.dart';
 import 'engine.dart';
 
@@ -111,15 +112,32 @@ class ThemeScript {
   final String? sourceUrl;
   final int? addedAt;
   final int? updatedAt;
-  ThemeScript({required this.id, required this.builtin, required this.script, this.sourceUrl, this.addedAt, this.updatedAt})
-    : hash = sha1.convert(utf8.encode(script)).toString(),
-      meta = parseThemeMeta(script);
+
+  /// 导入主题的脚本文件（相对插件根目录，如 `theme-source/ext_foo.js`）；内置主题为 null。
+  final String? file;
+
+  /// 文件大小与修改时间，扫描时据此判断文件是否被改过。
+  final String? stamp;
+  ThemeScript({
+    required this.id,
+    required this.builtin,
+    required this.script,
+    this.sourceUrl,
+    this.addedAt,
+    this.updatedAt,
+    this.file,
+    this.stamp,
+  }) : hash = sha1.convert(utf8.encode(script)).toString(),
+       meta = parseThemeMeta(script);
 
   String get name => meta.name.isEmpty ? id : meta.name;
 
+  /// 只存元数据；脚本正文在 [file] 里。
   Map<String, dynamic> toJson() => {
     'id': id,
-    'script': script,
+    if (file != null) 'file': file,
+    'fileHash': hash,
+    if (stamp != null) 'fileStamp': stamp,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
     if (addedAt != null) 'addedAt': addedAt,
     if (updatedAt != null) 'updatedAt': updatedAt,
@@ -184,18 +202,39 @@ Future<void> _init() async {
     for (final id in ids) ThemeScript(id: id, builtin: true, script: await rootBundle.loadString('assets/themes/$id.js')),
   ];
   final stored = await data.getAppearanceThemes();
-  _imported = [
-    for (final t in stored)
-      if (t['id'] is String && t['script'] is String)
-        ThemeScript(
-          id: t['id'] as String,
-          builtin: false,
-          script: t['script'] as String,
-          sourceUrl: t['sourceUrl'] as String?,
-          addedAt: (t['addedAt'] as num?)?.toInt(),
-          updatedAt: (t['updatedAt'] as num?)?.toInt(),
-        ),
-  ];
+  final imported = <ThemeScript>[];
+  var migrated = false;
+  for (final t in stored) {
+    final id = t['id'];
+    if (id is! String) continue;
+    String? rel = t['file'] is String ? t['file'] as String : null;
+    String? text;
+    if (rel == null && t['script'] is String) {
+      // 旧版把脚本存在数据库里：搬进主题脚本文件夹。
+      if (!pluginFoldersReady) continue;
+      text = t['script'] as String;
+      rel = newPluginRel(PluginKind.theme, id, taken: {for (final s in imported) ?s.file});
+      await writePluginFile(rel, text);
+      migrated = true;
+    } else if (rel != null && pluginFoldersReady) {
+      text = await readPluginFile(rel);
+      // 文件被删掉：主题随之移除。
+      if (text == null) migrated = true;
+    }
+    if (rel == null || text == null) continue;
+    imported.add(ThemeScript(
+      id: id,
+      builtin: false,
+      script: text,
+      sourceUrl: t['sourceUrl'] as String?,
+      addedAt: (t['addedAt'] as num?)?.toInt(),
+      updatedAt: (t['updatedAt'] as num?)?.toInt(),
+      file: rel,
+      stamp: await _stampOf(rel),
+    ));
+  }
+  _imported = imported;
+  if (migrated) await _saveImported();
   _options = {
     for (final e in (await data.getAppearanceOptions()).entries)
       if (e.value is Map) e.key: (e.value as Map).cast<String, dynamic>(),
@@ -211,6 +250,17 @@ Future<void> _init() async {
   if (renders is Map) _persistedRenders = renders.cast<String, dynamic>();
   await _migrateLegacyUserThemes();
 }
+
+Future<String?> _stampOf(String rel) async {
+  try {
+    final st = await pluginFileOf(rel).stat();
+    return '${st.size}:${st.modified.millisecondsSinceEpoch}';
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> _saveImported() => data.saveAppearanceThemes([for (final s in _imported) s.toJson()]);
 
 Future<void> _saveCache() {
   final live = {for (final s in allThemeScripts) s.hash};
@@ -402,23 +452,24 @@ Future<ThemeScript> importThemeScript(String script, {String? sourceUrl}) async 
   if (text.length > maxThemeScriptLength) throw ThemeException(i18n.t('theme_import_err_too_large'));
   final meta = parseThemeMeta(text);
   if (meta.names.isEmpty) throw ThemeException(i18n.t('theme_import_err_no_name'));
-  final probe = ThemeScript(id: '_probe', builtin: false, script: text);
-  final results = await runThemeJobs([ThemeJob.describe(text)]);
-  if (!results.single.ok) throw ThemeException(results.single.error!);
-  final descriptor = ThemeDescriptor.fromJson(results.single.data!);
-  // 用默认选项试渲染一次，确认脚本能产出主题。
-  final render = await runThemeJobs([
-    ThemeJob.render(text, _renderContext(descriptor.appearance == 'dark', const {})),
-  ]);
-  if (!render.single.ok) throw ThemeException(render.single.error!);
-  _describeCache[probe.hash] = results.single.data!;
+  // describe 并用默认选项试渲染一次，确认脚本能产出主题。
+  _describeCache[sha1.convert(utf8.encode(text)).toString()] = await _validate(text);
 
   final id = _importedId(meta, text);
-  final now = DateTime.now().millisecondsSinceEpoch;
   final prev = _imported.where((s) => s.id == id).firstOrNull;
   if (prev == null && _imported.length >= maxImportedThemes) {
     throw ThemeException(i18n.t('theme_import_err_too_many', {'max': maxImportedThemes}));
   }
+  final rel = prev?.file ?? newPluginRel(PluginKind.theme, id, taken: {for (final s in _imported) ?s.file});
+  return whilePluginWriting(rel, () async {
+    await writePluginFile(rel, text);
+    return _register(id, text, rel, prev: prev, sourceUrl: sourceUrl);
+  });
+}
+
+/// 把已写好的脚本文件 [rel] 登记为主题 [id]（替换同 id 的旧记录）。
+Future<ThemeScript> _register(String id, String text, String rel, {ThemeScript? prev, String? sourceUrl}) async {
+  final now = DateTime.now().millisecondsSinceEpoch;
   final next = ThemeScript(
     id: id,
     builtin: false,
@@ -426,16 +477,120 @@ Future<ThemeScript> importThemeScript(String script, {String? sourceUrl}) async 
     sourceUrl: sourceUrl ?? prev?.sourceUrl,
     addedAt: prev?.addedAt ?? now,
     updatedAt: now,
+    file: rel,
+    stamp: await _stampOf(rel),
   );
   _imported = [
     for (final s in _imported)
       if (s.id != id) s,
     next,
   ];
-  await data.saveAppearanceThemes([for (final s in _imported) s.toJson()]);
+  await _saveImported();
   await _saveCache();
   _bump();
   return next;
+}
+
+/// 校验脚本：能 describe，并能用默认选项渲染出主题。返回 describe 结果。
+Future<Map<String, dynamic>> _validate(String text) async {
+  final results = await runThemeJobs([ThemeJob.describe(text)]);
+  if (!results.single.ok) throw ThemeException(results.single.error!);
+  final descriptor = ThemeDescriptor.fromJson(results.single.data!);
+  final render = await runThemeJobs([
+    ThemeJob.render(text, _renderContext(descriptor.appearance == 'dark', const {})),
+  ]);
+  if (!render.single.ok) throw ThemeException(render.single.error!);
+  return results.single.data!;
+}
+
+/// 主题脚本文件夹同步的结果。
+class ThemeFileSync {
+  final added = <String>[];
+  final changed = <String>[];
+  final removed = <String>[];
+  bool get isEmpty => added.isEmpty && changed.isEmpty && removed.isEmpty;
+}
+
+/// 校验失败、已经记过日志的文件（路径+内容哈希），同一内容不再重试。
+final _rejectedThemeFiles = <String>{};
+
+/// 让导入主题与 `plugins/theme-source` 文件夹一致：文件被删的主题移除，被改过的重新载入，
+/// 新放入的 .js 经 describe 与试渲染校验后加为主题（id 为 ext_ 加脚本 @id，与已有主题重复时跳过）。
+Future<ThemeFileSync> syncThemeFiles() async {
+  final result = ThemeFileSync();
+  if (!pluginFoldersReady) return result;
+  await initThemeRegistry();
+  final files = {for (final f in await listPluginFiles(PluginKind.theme)) f.rel: f};
+  var dirty = false;
+  final kept = <ThemeScript>[];
+  for (final s in _imported) {
+    final rel = s.file;
+    if (rel != null && !files.containsKey(rel) && !pendingPluginWrites.contains(rel)) {
+      result.removed.add(s.id);
+      _options.remove(s.id);
+      _persistedRenders.removeWhere((_, v) => v is Map && v['id'] == s.id);
+      dirty = true;
+      continue;
+    }
+    if (rel == null || pendingPluginWrites.contains(rel)) {
+      kept.add(s);
+      continue;
+    }
+    final stamp = await _stampOf(rel);
+    if (stamp == null || stamp == s.stamp) {
+      kept.add(s);
+      continue;
+    }
+    final text = await readPluginFile(rel);
+    if (text == null) {
+      kept.add(s);
+      continue;
+    }
+    final next = ThemeScript(
+      id: s.id,
+      builtin: false,
+      script: text,
+      sourceUrl: s.sourceUrl,
+      addedAt: s.addedAt,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      file: rel,
+      stamp: stamp,
+    );
+    kept.add(next);
+    dirty = true;
+    if (next.hash != s.hash) result.changed.add(s.id);
+  }
+  _imported = kept;
+  final known = {for (final s in _imported) ?s.file};
+  for (final f in files.values) {
+    if (known.contains(f.rel) || pendingPluginWrites.contains(f.rel)) continue;
+    final text = await readPluginFile(f.rel);
+    if (text == null || text.trim().isEmpty) continue;
+    final key = '${f.rel}#${sha1.convert(utf8.encode(text))}';
+    if (_rejectedThemeFiles.contains(key)) continue;
+    try {
+      if (text.length > maxThemeScriptLength) throw ThemeException(i18n.t('theme_import_err_too_large'));
+      final meta = parseThemeMeta(text);
+      if (meta.names.isEmpty) throw ThemeException(i18n.t('theme_import_err_no_name'));
+      final id = _importedId(meta, text);
+      if (_imported.any((s) => s.id == id)) throw ThemeException('duplicate theme id $id');
+      if (_imported.length >= maxImportedThemes) throw ThemeException('too many themes');
+      final describe = await _validate(text);
+      _describeCache[sha1.convert(utf8.encode(text)).toString()] = describe;
+      await _register(id, text, f.rel);
+      result.added.add(id);
+    } catch (e) {
+      _rejectedThemeFiles.add(key);
+      logger.log.warn('theme plugin ${f.rel} skipped: $e');
+    }
+  }
+  if (dirty) {
+    await _saveImported();
+    await data.saveAppearanceOptions(_options);
+    await _saveCache();
+  }
+  if (!result.isEmpty) _bump();
+  return result;
 }
 
 /// 下载并导入主题脚本。
@@ -464,13 +619,15 @@ Future<ThemeScript?> updateThemeFromSource(String id) async {
 }
 
 Future<void> removeThemeScript(String id) async {
+  final file = _imported.where((s) => s.id == id).firstOrNull?.file;
   _imported = [
     for (final s in _imported)
       if (s.id != id) s,
   ];
   _options.remove(id);
   _persistedRenders.removeWhere((_, v) => v is Map && v['id'] == id);
-  await data.saveAppearanceThemes([for (final s in _imported) s.toJson()]);
+  await _saveImported();
+  await deletePluginFile(file);
   await data.saveAppearanceOptions(_options);
   await _saveCache();
   _bump();
@@ -488,11 +645,22 @@ Future<void> _migrateLegacyUserThemes() async {
     final id = t['id']?.toString() ?? '';
     final config = t['config'];
     if (id.isEmpty || known.contains(id) || config is! Map) continue;
-    added.add(ThemeScript(id: id, builtin: false, script: legacyThemeScript(t), addedAt: DateTime.now().millisecondsSinceEpoch));
+    if (!pluginFoldersReady) continue;
+    final script = legacyThemeScript(t);
+    final rel = newPluginRel(PluginKind.theme, id, taken: {for (final s in [..._imported, ...added]) ?s.file});
+    await writePluginFile(rel, script);
+    added.add(ThemeScript(
+      id: id,
+      builtin: false,
+      script: script,
+      addedAt: DateTime.now().millisecondsSinceEpoch,
+      file: rel,
+      stamp: await _stampOf(rel),
+    ));
   }
   if (added.isNotEmpty) {
     _imported = [..._imported, ...added];
-    await data.saveAppearanceThemes([for (final s in _imported) s.toJson()]);
+    await _saveImported();
   }
   await data.saveUserTheme(const []);
 }

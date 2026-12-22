@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:muselo/core/equalizer/index.dart';
 import 'package:muselo/core/theme_engine/engine.dart';
+import 'package:muselo/utils/plugin_folders.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show sqfliteFfiInit, databaseFactoryFfi;
 
@@ -189,6 +190,41 @@ void registryMain(Object skipJs) {
       await expectLater(importEqualizerScript('muselo.defineEqualizer({ render: () => ({}) })'), throwsA(isA<EqualizerException>()));
       await removeEqualizerScripts([s.id]);
       expect(importedEqualizerScripts.where((x) => x.id.startsWith('ext_')), isEmpty);
+    }, skip: skipJs);
+
+    test('scripts live in plugins/equalizer-source: imports write files, drop-ins load, deletes remove', () async {
+      final tmp = await Directory.systemTemp.createTemp('muselo_eq_plugins_');
+      addTearDown(() async {
+        resetPluginFoldersForTest();
+        await tmp.delete(recursive: true);
+      });
+      await initPluginFolders(root: tmp.path);
+      final folder = pluginFolderPath(PluginKind.equalizer);
+
+      final s = await importEqualizerScript(_script('Imported').replaceFirst(' * @version', ' * @id imp\n * @version'));
+      final rel = findEqualizerScript(s.id)!.file;
+      expect(rel, startsWith('equalizer-source/'));
+      expect(pluginFileOf(rel!).readAsStringSync(), contains('Imported'));
+      expect((await syncEqualizerFiles()).isEmpty, isTrue);
+
+      final drop = File('$folder/drop.js')..writeAsStringSync(_script('Dropped').replaceFirst(' * @version', ' * @id dropped\n * @version'));
+      File('$folder/broken.js').writeAsStringSync('/**\n * @name X\n */\nmuselo.defineEqualizer({})');
+      var r = await syncEqualizerFiles();
+      expect(r.added, ['ext_dropped']);
+      expect(findEqualizerScript('ext_dropped')!.name, 'Dropped');
+
+      drop.writeAsStringSync(_script('Dropped 2', gain: '7').replaceFirst(' * @version', ' * @id dropped\n * @version'));
+      r = await syncEqualizerFiles();
+      expect(r.changed, ['ext_dropped']);
+      expect((await renderEqualizer(findEqualizerScript('ext_dropped')!)).stages.single['gain'], 7);
+
+      drop.deleteSync();
+      r = await syncEqualizerFiles();
+      expect(r.removed, ['ext_dropped']);
+      expect(findEqualizerScript('ext_dropped'), isNull);
+
+      await removeEqualizerScripts([s.id]);
+      expect(pluginFileOf(rel).existsSync(), isFalse);
     }, skip: skipJs);
   });
 }

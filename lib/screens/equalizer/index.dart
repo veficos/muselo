@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
+import '../home/views/setting/components/plugin_folder_section.dart';
+import '../../utils/plugin_folders.dart' show PluginKind;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
@@ -304,6 +306,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         _listSection(context, selected),
         if (selected != null) ..._adjustSections(context, selected, descriptor),
         _subscriptionSection(context),
+        const PluginFolderSection(kind: PluginKind.equalizer),
         if (_loading)
           Padding(
             padding: EdgeInsets.only(top: scaleSizeH(12)),

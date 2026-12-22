@@ -29,6 +29,8 @@ import '../../../../../../utils/log.dart' as logger;
 import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/tools.dart';
 import 'music_repo_add_sheet.dart';
+import '../../components/plugin_folder_section.dart';
+import '../../../../../../utils/plugin_folders.dart' show PluginKind;
 
 String _versionName(String version) => RegExp(r'^\d').hasMatch(version) ? 'v$version' : version;
 
@@ -248,6 +250,7 @@ class Source extends StatelessWidget {
                       ]),
                     ]),
                   ),
+                PluginFolderSection(kind: PluginKind.ofSourceType(kind)),
                 if (!isAudio)
                   SettingValueBuilder<dynamic>(
                     settingKey: 'common.sourceNameType',

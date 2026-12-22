@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart' show Clipboard;
 import 'package:flutter/widgets.dart';
+import '../home/views/setting/components/plugin_folder_section.dart';
+import '../../utils/plugin_folders.dart' show PluginKind;
 
 import '../../components/common/choose_path/index.dart' show selectFile;
 import '../../components/common/text.dart';
@@ -261,6 +263,7 @@ class _ThemeManageState extends State<ThemeManage> {
                       ]),
                   ],
                 ),
+                const PluginFolderSection(kind: PluginKind.theme),
                 IosSection(
                   header: i18n.t('theme_safety_title'),
                   children: [

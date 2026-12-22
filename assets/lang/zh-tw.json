@@ -183,6 +183,9 @@
   "desktop_col_file_name": "檔案名稱",
   "desktop_col_time": "時長",
   "desktop_col_title": "標題",
+  "desktop_copy_name": "拷貝歌名",
+  "desktop_copy_name_singer": "拷貝「歌名 - 演出者」",
+  "desktop_copy_singer": "拷貝演出者",
   "desktop_columns": "顯示的欄位",
   "desktop_columns_default_order": "恢復預設欄位順序",
   "desktop_columns_order_hint": "拖曳欄位名稱可調整順序",
@@ -1299,5 +1302,10 @@
   "equalizer_import_err_too_many": "最多可匯入 {max} 個等化器",
   "equalizer_repo_err_url": "無法識別的倉庫位址",
   "equalizer_repo_err_exists": "已經訂閱過這個倉庫",
-  "equalizer_repo_err_empty": "倉庫裡沒有可用的等化器"
+  "equalizer_repo_err_empty": "倉庫裡沒有可用的等化器",
+  "plugin_folder_title": "腳本資料夾",
+  "plugin_folder_rescan": "重新載入腳本",
+  "plugin_folder_footer": "把腳本檔案（.js）放進此資料夾即可生效，刪除檔案即移除，修改後自動重新載入。",
+  "plugin_folder_rescan_done": "已重新載入",
+  "plugin_folder_copied": "已拷貝路徑"
 }

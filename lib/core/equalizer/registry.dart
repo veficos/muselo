@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../../lang/i18n.dart';
 import '../../utils/data.dart' as data;
 import '../../utils/log.dart' as logger;
+import '../../utils/plugin_folders.dart';
 import '../../utils/request.dart';
 import '../music_repo.dart' show RepoRef, parseRepoUrl, refOf, fetchRepoHead, fetchRepoScripts;
 import '../theme_engine/engine.dart';
@@ -56,6 +57,15 @@ class EqualizerScript {
   final String? repoDir;
   final int? addedAt;
   final int? updatedAt;
+
+  /// 脚本文件（相对插件根目录，如 `equalizer-source/ext_foo.js`）；内置脚本为 null。
+  final String? file;
+
+  /// 文件里现有内容的哈希；与 [hash] 不同（或 [file] 为 null）时保存会重写文件。
+  final String? fileHash;
+
+  /// 文件大小与修改时间，扫描时据此判断文件是否被改过。
+  final String? stamp;
   EqualizerScript({
     required this.id,
     required this.builtin,
@@ -65,14 +75,34 @@ class EqualizerScript {
     this.repoDir,
     this.addedAt,
     this.updatedAt,
+    this.file,
+    this.fileHash,
+    this.stamp,
   }) : hash = sha1.convert(utf8.encode(script)).toString(),
        meta = parseThemeMeta(script);
 
   String get name => meta.name.isEmpty ? (repoDir ?? id) : meta.name;
 
+  EqualizerScript withFile(String file, String? stamp, {String? script, int? updatedAt}) => EqualizerScript(
+    id: id,
+    builtin: builtin,
+    script: script ?? this.script,
+    sourceUrl: sourceUrl,
+    repo: repo,
+    repoDir: repoDir,
+    addedAt: addedAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    file: file,
+    fileHash: sha1.convert(utf8.encode(script ?? this.script)).toString(),
+    stamp: stamp,
+  );
+
+  /// 只存元数据；脚本正文在 [file] 里。
   Map<String, dynamic> toJson() => {
     'id': id,
-    'script': script,
+    if (file != null) 'file': file,
+    if (fileHash != null) 'fileHash': fileHash,
+    if (stamp != null) 'fileStamp': stamp,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
     if (repo != null) 'repo': repo,
     if (repoDir != null) 'repoDir': repoDir,
@@ -80,12 +110,17 @@ class EqualizerScript {
     if (updatedAt != null) 'updatedAt': updatedAt,
   };
 
-  static EqualizerScript? fromJson(Map<String, dynamic> j) {
-    if (j['id'] is! String || j['script'] is! String) return null;
+  /// 旧版记录把脚本存在 `script` 字段里；新版由 [file] 读出后经 [script] 传入。
+  static EqualizerScript? fromJson(Map<String, dynamic> j, {String? script, String? stamp}) {
+    final text = script ?? j['script'];
+    if (j['id'] is! String || text is! String) return null;
     return EqualizerScript(
       id: j['id'] as String,
       builtin: false,
-      script: j['script'] as String,
+      script: text,
+      file: script != null ? j['file'] as String? : null,
+      fileHash: script != null ? sha1.convert(utf8.encode(script)).toString() : null,
+      stamp: stamp,
       sourceUrl: j['sourceUrl'] as String?,
       repo: j['repo'] as String?,
       repoDir: j['repoDir'] as String?,
@@ -173,7 +208,29 @@ Future<void> _init() async {
   _builtin = [
     for (final id in ids) EqualizerScript(id: id, builtin: true, script: await rootBundle.loadString('assets/equalizers/$id.js')),
   ];
-  _imported = [for (final j in await data.getEqualizerScripts()) ?EqualizerScript.fromJson(j)];
+  final imported = <EqualizerScript>[];
+  var dirty = false;
+  for (final j in await data.getEqualizerScripts()) {
+    final rel = j['file'];
+    if (rel is String && pluginFoldersReady) {
+      final text = await readPluginFile(rel);
+      // 文件被删掉：脚本随之移除。
+      if (text == null) {
+        dirty = true;
+        continue;
+      }
+      final s = EqualizerScript.fromJson(j, script: text, stamp: await _stampOf(rel));
+      if (s != null) imported.add(s);
+    } else {
+      final s = EqualizerScript.fromJson(j);
+      if (s == null) continue;
+      imported.add(s);
+      // 旧版存在数据库里的脚本：保存时搬进文件夹。
+      if (pluginFoldersReady) dirty = true;
+    }
+  }
+  _imported = imported;
+  _savedFiles = {for (final s in imported) ?s.file};
   _options = {
     for (final e in (await data.getEqualizerOptions()).entries)
       if (e.value is Map) e.key: (e.value as Map).cast<String, dynamic>(),
@@ -187,6 +244,7 @@ Future<void> _init() async {
   }
   if (cache['render'] is Map) _persistedRender = (cache['render'] as Map).cast<String, dynamic>();
   equalizerRepoList.value = await data.getEqualizerRepos();
+  if (dirty) await _saveImported();
 }
 
 Future<void> _saveCache() {
@@ -195,7 +253,144 @@ Future<void> _saveCache() {
   return data.saveEqualizerCache({'describe': _describeCache, if (_persistedRender != null) 'render': _persistedRender});
 }
 
-Future<void> _saveImported() => data.saveEqualizerScripts([for (final s in _imported) s.toJson()]);
+Future<String?> _stampOf(String rel) async {
+  try {
+    final st = await pluginFileOf(rel).stat();
+    return '${st.size}:${st.modified.millisecondsSinceEpoch}';
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 上次保存时记录的脚本文件，用来删掉已移除脚本的文件。
+Set<String> _savedFiles = {};
+
+/// 把内容有变化的脚本写进 `plugins/equalizer-source`，删掉已移除脚本的文件，再保存元数据。
+Future<void> _saveImported() async {
+  if (pluginFoldersReady) {
+    final taken = {for (final s in _imported) ?s.file};
+    final writing = <String>[];
+    try {
+      final next = <EqualizerScript>[];
+      for (final s in _imported) {
+        if (s.file != null && s.fileHash == s.hash) {
+          next.add(s);
+          continue;
+        }
+        final rel = s.file ?? newPluginRel(PluginKind.equalizer, s.id, taken: taken);
+        taken.add(rel);
+        pendingPluginWrites.add(rel);
+        writing.add(rel);
+        await writePluginFile(rel, s.script);
+        next.add(s.withFile(rel, await _stampOf(rel)));
+      }
+      _imported = next;
+      final live = {for (final s in next) ?s.file};
+      for (final rel in _savedFiles.difference(live)) {
+        await deletePluginFile(rel);
+      }
+      _savedFiles = live;
+      await data.saveEqualizerScripts([for (final s in _imported) s.toJson()]);
+    } finally {
+      pendingPluginWrites.removeAll(writing);
+    }
+    return;
+  }
+  await data.saveEqualizerScripts([for (final s in _imported) s.toJson()]);
+}
+
+/// 均衡器脚本文件夹同步的结果。
+class EqualizerFileSync {
+  final added = <String>[];
+  final changed = <String>[];
+  final removed = <String>[];
+  bool get isEmpty => added.isEmpty && changed.isEmpty && removed.isEmpty;
+}
+
+/// 校验失败、已经记过日志的文件（路径+内容哈希），同一内容不再重试。
+final _rejectedFiles = <String>{};
+
+/// 让均衡器脚本与 `plugins/equalizer-source` 文件夹一致：文件被删的脚本移除（仓库里的目录记为不再导入），
+/// 被改过的重新载入，新放入的 .js 经 describe 与试渲染校验后加入（id 为 ext_ 加脚本 @id，重复时跳过）。
+Future<EqualizerFileSync> syncEqualizerFiles() async {
+  final result = EqualizerFileSync();
+  if (!pluginFoldersReady) return result;
+  await initEqualizerRegistry();
+  final files = {for (final f in await listPluginFiles(PluginKind.equalizer)) f.rel: f};
+  var dirty = false;
+  final kept = <EqualizerScript>[];
+  final excluded = <String, Set<String>>{};
+  for (final s in _imported) {
+    final rel = s.file;
+    if (rel == null || pendingPluginWrites.contains(rel)) {
+      kept.add(s);
+      continue;
+    }
+    if (!files.containsKey(rel)) {
+      result.removed.add(s.id);
+      if (s.repo != null && s.repoDir != null) (excluded[s.repo!] ??= {}).add(s.repoDir!);
+      dirty = true;
+      continue;
+    }
+    final stamp = await _stampOf(rel);
+    if (stamp == null || stamp == s.stamp) {
+      kept.add(s);
+      continue;
+    }
+    final text = await readPluginFile(rel);
+    if (text == null) {
+      kept.add(s);
+      continue;
+    }
+    final next = s.withFile(rel, stamp, script: text, updatedAt: DateTime.now().millisecondsSinceEpoch);
+    kept.add(next);
+    dirty = true;
+    if (next.hash != s.hash) result.changed.add(s.id);
+  }
+  _imported = kept;
+  _savedFiles.removeWhere((rel) => !files.containsKey(rel));
+  _options.removeWhere((k, _) => result.removed.contains(k));
+  final known = {for (final s in _imported) ?s.file};
+  for (final f in files.values) {
+    if (known.contains(f.rel) || pendingPluginWrites.contains(f.rel)) continue;
+    final text = await readPluginFile(f.rel);
+    if (text == null || text.trim().isEmpty) continue;
+    final key = '${f.rel}#${sha1.convert(utf8.encode(text))}';
+    if (_rejectedFiles.contains(key)) continue;
+    try {
+      final described = await _validate(text);
+      final id = _importedId(parseThemeMeta(text));
+      if (_imported.any((s) => s.id == id)) throw EqualizerException('duplicate equalizer id $id');
+      if (_imported.length >= maxImportedEqualizers) throw EqualizerException('too many equalizers');
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final s = EqualizerScript(id: id, builtin: false, script: text, addedAt: now, updatedAt: now)
+          .withFile(f.rel, await _stampOf(f.rel));
+      _describeCache[s.hash] = described;
+      _imported = [..._imported, s];
+      _savedFiles.add(f.rel);
+      result.added.add(id);
+      dirty = true;
+    } catch (e) {
+      _rejectedFiles.add(key);
+      logger.log.warn('equalizer plugin ${f.rel} skipped: $e');
+    }
+  }
+  if (dirty) {
+    await _saveImported();
+    await data.saveEqualizerOptions(_options);
+    await _saveCache();
+  }
+  for (final e in excluded.entries) {
+    final repo = equalizerRepoList.value.where((r) => r['id'] == e.key).firstOrNull;
+    if (repo == null) continue;
+    await _replaceRepo({
+      ...repo,
+      'excluded': {...(repo['excluded'] as List? ?? const []).map((v) => v.toString()), ...e.value}.toList(),
+    });
+  }
+  if (!result.isEmpty) _bump();
+  return result;
+}
 
 List<EqualizerScript> get builtinEqualizerScripts => _builtin;
 List<EqualizerScript> get importedEqualizerScripts => _imported;
@@ -328,14 +523,18 @@ Future<Map<String, dynamic>> _validate(String text) async {
   return results.first.data!;
 }
 
+/// 单独导入或放进文件夹的脚本 id：ext_ 加脚本 @id（没有 @id 时取名称与作者的哈希）。
+String _importedId(ThemeMeta meta) {
+  final raw = (meta.id ?? '').trim();
+  return 'ext_${raw.isNotEmpty ? _cleanId(raw) : sha1.convert(utf8.encode('${meta.names['']}|${meta.author}')).toString().substring(0, 12)}';
+}
+
 /// 校验并导入单个均衡器脚本；同 id 的已导入脚本会被原地更新（保留选项）。
 Future<EqualizerScript> importEqualizerScript(String script, {String? sourceUrl}) async {
   await initEqualizerRegistry();
   final text = script.replaceFirst('﻿', '');
   final described = await _validate(text);
-  final meta = parseThemeMeta(text);
-  final raw = (meta.id ?? '').trim();
-  final id = 'ext_${raw.isNotEmpty ? _cleanId(raw) : sha1.convert(utf8.encode('${meta.names['']}|${meta.author}')).toString().substring(0, 12)}';
+  final id = _importedId(parseThemeMeta(text));
   final prev = _imported.where((s) => s.id == id).firstOrNull;
   if (prev == null && _imported.length >= maxImportedEqualizers) {
     throw EqualizerException(i18n.t('equalizer_import_err_too_many', {'max': maxImportedEqualizers}));
@@ -348,6 +547,7 @@ Future<EqualizerScript> importEqualizerScript(String script, {String? sourceUrl}
     sourceUrl: sourceUrl ?? prev?.sourceUrl,
     addedAt: prev?.addedAt ?? now,
     updatedAt: now,
+    file: prev?.file,
   );
   _describeCache[next.hash] = described;
   _imported = [for (final s in _imported) if (s.id != id) s, next];
@@ -423,7 +623,11 @@ Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sou
   final existing = {for (final s in _imported) if (s.repo == repoId) s.repoDir!: s};
   final now = DateTime.now().millisecondsSinceEpoch;
   final next = <String, EqualizerScript>{};
+  final repo = equalizerRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
+  // 用户删掉了文件夹里的仓库脚本：之后更新不再导入该目录。
+  final excluded = {...(repo?['excluded'] as List? ?? const []).map((e) => e.toString())};
   for (final MapEntry(key: dir, value: raw) in sources.entries) {
+    if (excluded.contains(dir)) continue;
     final text = raw.replaceFirst('﻿', '');
     final prev = existing[dir];
     if (prev != null && prev.script == text) {
@@ -440,6 +644,7 @@ Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sou
         repoDir: dir,
         addedAt: prev?.addedAt ?? now,
         updatedAt: now,
+        file: prev?.file,
       );
       _describeCache[s.hash] = described;
       next[dir] = s;
@@ -452,7 +657,7 @@ Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sou
     }
   }
   for (final e in existing.entries) {
-    if (!sources.containsKey(e.key)) result.removed.add(e.value.id);
+    if (!next.containsKey(e.key)) result.removed.add(e.value.id);
   }
   _imported = [
     for (final s in _imported) if (s.repo != repoId) s,
@@ -586,5 +791,7 @@ void resetEqualizerRegistryForTest() {
   _describeErrors.clear();
   _renderMemo.clear();
   _persistedRender = null;
+  _savedFiles = {};
+  _rejectedFiles.clear();
   equalizerRepoList.value = const [];
 }

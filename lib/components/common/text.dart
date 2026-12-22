@@ -134,6 +134,9 @@ class MuseloText extends StatelessWidget {
             textScaler: scaler,
             maxLines: numberOfLines,
             textAlign: textAlign,
+            // 可选中文字内部自带竖向 Scrollable；iOS 回弹物理即使内容放得下也会接住拖动，
+            // 列表里滑过这段文字时就只在原地弹而页面不动，所以关掉它自身的滚动
+            scrollPhysics: const NeverScrollableScrollPhysics(),
           );
         }
         return Text(

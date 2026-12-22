@@ -1,0 +1,94 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muselo/utils/data.dart' as data;
+import 'package:muselo/utils/plugin_folders.dart';
+import 'package:sqflite/sqflite.dart' show databaseFactory;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show sqfliteFfiInit, databaseFactoryFfi;
+
+const _music = '/**\n * @name Drop In\n * @version 1.0.0\n */\nconsole.log(1)\n';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tmp;
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    tmp = await Directory.systemTemp.createTemp('muselo_plugins_');
+    // 数据库也放进临时目录，不与其他测试文件共用。
+    await databaseFactoryFfi.setDatabasesPath('${tmp.path}/db');
+    await initPluginFolders(root: '${tmp.path}/plugins');
+  });
+
+  tearDownAll(() async {
+    resetPluginFoldersForTest();
+    try {
+      await tmp.delete(recursive: true);
+    } catch (_) {}
+  });
+
+  test('plugin folder names and source-type mapping', () {
+    expect(PluginKind.values.map((k) => k.folder), ['music-source', 'audio-source', 'platform-source', 'theme-source', 'equalizer-source']);
+    expect(PluginKind.ofSourceType(''), PluginKind.music);
+    expect(PluginKind.ofSourceType('audio'), PluginKind.audio);
+    expect(PluginKind.ofSourceType('platform'), PluginKind.platform);
+    for (final k in PluginKind.values) {
+      expect(Directory(pluginFolderPath(k)).existsSync(), isTrue, reason: k.folder);
+    }
+  });
+
+  test('a dropped-in script becomes a source; edits reload it; deleting the file removes it', () async {
+    expect(await data.getUserApiList(), isEmpty);
+
+    // 放进音乐源文件夹。
+    final file = File('${pluginFolderPath(PluginKind.music)}/drop.js')..writeAsStringSync(_music);
+    var r = await data.syncUserApiFiles();
+    expect(r.added, hasLength(1));
+    final id = r.added.single;
+    var info = data.currentUserApiList().single;
+    expect(info['name'], 'Drop In');
+    expect(info['type'], '');
+    expect(info['file'], 'music-source/drop.js');
+    expect(await data.getUserApiScript(id), _music);
+
+    // 再扫描一次没有变化。
+    expect((await data.syncUserApiFiles()).isEmpty, isTrue);
+
+    // 修改文件：名称跟着脚本头更新，id 不变。
+    file.writeAsStringSync(_music.replaceFirst('Drop In', 'Renamed').replaceFirst('console.log(1)', 'console.log(22)'));
+    r = await data.syncUserApiFiles();
+    expect(r.changed, [id]);
+    info = data.currentUserApiList().single;
+    expect(info['name'], 'Renamed');
+    expect(info['id'], id);
+
+    // 没有 /* */ 头的文件被忽略；音频源文件夹里的脚本缺省为音频源。
+    File('${pluginFolderPath(PluginKind.music)}/bad.js').writeAsStringSync('console.log(1)');
+    File('${pluginFolderPath(PluginKind.audio)}/a.js').writeAsStringSync(_music.replaceFirst('Drop In', 'Audio'));
+    r = await data.syncUserApiFiles();
+    expect(r.added, hasLength(1));
+    expect(data.currentUserApiList().firstWhere((a) => a['name'] == 'Audio')['type'], 'audio');
+
+    // 删除文件即移除。
+    file.deleteSync();
+    r = await data.syncUserApiFiles();
+    expect(r.removed.map((a) => a['id']), [id]);
+    expect(data.currentUserApiList().map((a) => a['name']), ['Audio']);
+  });
+
+  test('sources added in the app are written as files, and removing deletes the file', () async {
+    final info = await data.addUserApi(_music.replaceFirst('Drop In', 'Imported'), null, 'platform');
+    expect(info['type'], 'platform');
+    final rel = info['file'] as String;
+    expect(rel, startsWith('platform-source/'));
+    expect(pluginFileOf(rel).readAsStringSync(), contains('Imported'));
+    expect(info.containsKey('script'), isFalse);
+    // 自己写入的文件不算新放入的脚本。
+    expect((await data.syncUserApiFiles()).isEmpty, isTrue);
+
+    await data.removeUserApi([info['id'] as String]);
+    expect(pluginFileOf(rel).existsSync(), isFalse);
+    expect((await data.syncUserApiFiles()).isEmpty, isTrue);
+  });
+}

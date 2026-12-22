@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../../desktop/shell/controls.dart';
+import '../../../desktop/shell/copy_menu.dart';
 import '../../../desktop/shell/desktop_navigation.dart' show unawaitedBack;
 import '../../../desktop/shell/queue_panel.dart' show desktopQueueVisible, toggleDesktopQueue;
 import '../../../desktop/shell/sidebar.dart' show DesktopDragArea;
@@ -62,25 +63,37 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
                 SizedBox(
                   width: art + 40,
                   child: PlayerMusicInfoBuilder(
-                    builder: (context, info) => Column(children: [
-                      MuseloText(
-                        info['name']?.toString() ?? '',
-                        numberOfLines: 2,
-                        textAlign: TextAlign.center,
-                        size: 24,
-                        fontWeight: MuseloType.bold,
-                        color: theme.tokens.label,
+                    builder: (context, info) {
+                      final name = info['name']?.toString() ?? '';
+                      final singer = info['singer']?.toString() ?? '';
+                      return Column(children: [
+                      // 歌名与歌手名右键可复制
+                      DesktopSongCopyRegion(
+                        name: name,
+                        singer: singer,
+                        child: MuseloText(
+                          name,
+                          numberOfLines: 2,
+                          textAlign: TextAlign.center,
+                          size: 24,
+                          fontWeight: MuseloType.bold,
+                          color: theme.tokens.label,
+                        ),
                       ),
                       const SizedBox(height: 4),
-                      SingerLink(
-                        musicInfo: info,
-                        fromPlayDetail: true,
-                        builder: (context, hover) => MuseloText(
-                          info['singer']?.toString() ?? '',
-                          numberOfLines: 1,
-                          textAlign: TextAlign.center,
-                          size: 17,
-                          color: hover ? theme.tokens.accent : theme.tokens.labelSecondary,
+                      DesktopSongCopyRegion(
+                        name: name,
+                        singer: singer,
+                        child: SingerLink(
+                          musicInfo: info,
+                          fromPlayDetail: true,
+                          builder: (context, hover) => MuseloText(
+                            singer,
+                            numberOfLines: 1,
+                            textAlign: TextAlign.center,
+                            size: 17,
+                            color: hover ? theme.tokens.accent : theme.tokens.labelSecondary,
+                          ),
                         ),
                       ),
                       // 专辑名：可点时打开专辑页（先收起本页），悬停强调色
@@ -96,7 +109,8 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
                           ),
                         ),
                       ),
-                    ]),
+                    ]);
+                    },
                   ),
                 ),
                 const SizedBox(height: 20),

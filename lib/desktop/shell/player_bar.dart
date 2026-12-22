@@ -30,6 +30,7 @@ import '../../utils/common.dart' show formatPlayTime2;
 import '../../utils/legacy_undefined.dart' show legacyProperty;
 import '../../utils/list_manage.dart' show getListMusicSync;
 import '../../utils/pixel_ratio.dart' show setDesktopSpText;
+import 'copy_menu.dart';
 import 'controls.dart';
 import 'desktop_navigation.dart' show desktopNowPlayingOpen, unawaitedBack;
 import 'glyphs.dart';
@@ -148,14 +149,18 @@ class _TrackInfo extends StatelessWidget {
                 ? Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Flexible(
-                        child: DesktopHoverRegion(
-                          onTap: openDesktopNowPlaying,
-                          builder: (context, hover) => DesktopText(
-                            name,
-                            size: 14,
-                            fontWeight: MuseloType.medium,
-                            color: hover ? theme.tokens.accent : theme.tokens.label,
-                            numberOfLines: 1,
+                        child: DesktopSongCopyRegion(
+                          name: name,
+                          singer: singer,
+                          child: DesktopHoverRegion(
+                            onTap: openDesktopNowPlaying,
+                            builder: (context, hover) => DesktopText(
+                              name,
+                              size: 14,
+                              fontWeight: MuseloType.medium,
+                              color: hover ? theme.tokens.accent : theme.tokens.label,
+                              numberOfLines: 1,
+                            ),
                           ),
                         ),
                       ),
@@ -232,9 +237,13 @@ class _StatusLine extends StatelessWidget {
       builder: (context, status) {
         final text = status?.toString() ?? '';
         if (text.isNotEmpty) return DesktopText(text, size: 12, color: theme.tokens.accent, numberOfLines: 1);
-        return SingerLink(
-          musicInfo: info,
-          builder: (context, hover) => DesktopText(singer, size: 12, color: hover ? theme.tokens.accent : theme.tokens.labelSecondary, numberOfLines: 1),
+        return DesktopSongCopyRegion(
+          name: info['name']?.toString() ?? '',
+          singer: singer,
+          child: SingerLink(
+            musicInfo: info,
+            builder: (context, hover) => DesktopText(singer, size: 12, color: hover ? theme.tokens.accent : theme.tokens.labelSecondary, numberOfLines: 1),
+          ),
         );
       },
     );

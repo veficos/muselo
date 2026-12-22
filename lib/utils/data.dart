@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'dart:math';
+
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../config/constant.dart';
 import '../config/legacy_values.dart' show legacyTruthy, legacyTrim, legacyNumberString;
@@ -9,6 +12,7 @@ import 'common.dart';
 import 'legacy_array.dart';
 import 'legacy_map.dart' show legacySameValueZero;
 import 'locale_date.dart';
+import 'plugin_folders.dart';
 import 'legacy_undefined.dart';
 import 'legacy_setting_object.dart';
 import 'legacy_string.dart' show legacyString, legacyJsonEqual;
@@ -515,6 +519,9 @@ Future<void> removeSyncHostHistory(dynamic index) async {
 }
 
 List<Map<String, dynamic>> _userApis = [];
+
+/// 源列表（元数据）。脚本正文存在插件文件夹 `plugins/<种类>-source/*.js`，记录里的 `file` 为相对路径。
+/// 首次运行把旧版存在数据库里的脚本搬进文件夹；随后与文件夹同步（新放入的脚本、被删除或改过的文件）。
 Future<List<Map<String, dynamic>>> getUserApiList() async {
   _userApis = asMapList(await getData<dynamic>(_userApiPrefix));
   var updated = false;
@@ -524,23 +531,155 @@ Future<List<Map<String, dynamic>>> getUserApiList() async {
       updated = true;
     }
   }
-  // 旧版本保存的源没有种类：读脚本头补上 `type`（音频源脚本标有 `@type audio`）。
-  for (final info in _userApis) {
-    if (info.containsKey('type')) continue;
-    var type = '';
-    try {
-      final script = await getUserApiScript(info['id'].toString());
-      if (script is String) type = _scriptHeaderInfo(script)['type'] ?? '';
-    } catch (_) {}
-    info['type'] = type;
-    updated = true;
+  if (pluginFoldersReady) {
+    final removeKeys = <String>[];
+    for (final info in [..._userApis]) {
+      if (info['file'] is String) continue;
+      final id = info['id'].toString();
+      final script = (await getData<dynamic>('$_userApiPrefix$id'))?.toString() ?? '';
+      removeKeys.add('$_userApiPrefix$id');
+      updated = true;
+      if (script.isEmpty) {
+        _userApis.remove(info);
+        continue;
+      }
+      // 旧版本保存的源没有种类：读脚本头补上 `type`（音频源脚本标有 `@type audio`）。
+      if (!info.containsKey('type')) {
+        var type = '';
+        try {
+          type = _scriptHeaderInfo(script)['type'] ?? '';
+        } catch (_) {}
+        info['type'] = type;
+      }
+      final rel = newPluginRel(PluginKind.ofSourceType(info['type']?.toString()), id, taken: _userApiFiles());
+      await writePluginFile(rel, script);
+      info['file'] = rel;
+      await _stampUserApiFile(info, script);
+    }
+    if (updated) await saveData(_userApiPrefix, _userApis);
+    if (removeKeys.isNotEmpty) await removeDataMultiple(removeKeys);
+    await syncUserApiFiles();
+  } else if (updated) {
+    await saveData(_userApiPrefix, _userApis);
   }
-  if (updated) saveData(_userApiPrefix, _userApis);
   return [..._userApis];
 }
 
-Future<dynamic> getUserApiScript(String id) async =>
-    (await getData<dynamic>('$_userApiPrefix$id')) ?? '';
+Set<String> _userApiFiles() => {for (final a in _userApis) if (a['file'] is String) a['file'] as String};
+
+Future<String> _fileStamp(File f) async {
+  final s = await f.stat();
+  return '${s.size}:${s.modified.millisecondsSinceEpoch}';
+}
+
+Future<void> _stampUserApiFile(Map<String, dynamic> info, String script) async {
+  info['fileHash'] = pluginTextHash(script);
+  try {
+    info['fileStamp'] = await _fileStamp(pluginFileOf(info['file'] as String));
+  } catch (_) {}
+}
+
+/// 文件夹同步的结果。
+class UserApiFileSync {
+  /// 用户新放入文件夹的源 id。
+  final added = <String>[];
+  /// 文件被修改、脚本需要重新加载的源 id。
+  final changed = <String>[];
+  /// 文件被删除而移除的源记录。
+  final removed = <Map<String, dynamic>>[];
+  bool get isEmpty => added.isEmpty && changed.isEmpty && removed.isEmpty;
+}
+
+/// 头部无效、已经提示过的文件（路径+内容），避免每次扫描都写日志。
+final _rejectedUserApiFiles = <String>{};
+
+/// 让源列表与音乐源、音频源、平台源文件夹一致：新放入的 .js 加为源（文件夹决定缺省种类，脚本头 `@type` 优先），
+/// 删除的文件移除对应的源，改过的文件按新脚本头更新名称等信息。
+Future<UserApiFileSync> syncUserApiFiles() async {
+  final result = UserApiFileSync();
+  if (!pluginFoldersReady) return result;
+  final byRel = {for (final a in _userApis) if (a['file'] is String) a['file'] as String: a};
+  final files = <String, PluginFile>{};
+  var stampsChanged = false;
+  for (final kind in const [PluginKind.music, PluginKind.audio, PluginKind.platform]) {
+    for (final f in await listPluginFiles(kind)) {
+      files[f.rel] = f;
+    }
+  }
+  for (final info in [..._userApis]) {
+    final rel = info['file'];
+    if (rel is! String || files.containsKey(rel) || pendingPluginWrites.contains(rel)) continue;
+    _userApis.remove(info);
+    result.removed.add(info);
+  }
+  for (final f in files.values) {
+    if (pendingPluginWrites.contains(f.rel)) continue;
+    final String stamp;
+    try {
+      stamp = await _fileStamp(f.file);
+    } catch (_) {
+      continue;
+    }
+    final info = byRel[f.rel];
+    if (info != null && info['fileStamp'] == stamp) continue;
+    final String script;
+    try {
+      script = (await f.file.readAsString()).replaceFirst('\uFEFF', '');
+    } catch (_) {
+      continue;
+    }
+    final hash = pluginTextHash(script);
+    if (info != null) {
+      info['fileStamp'] = stamp;
+      stampsChanged = true;
+      if (info['fileHash'] == hash) continue;
+      info['fileHash'] = hash;
+      try {
+        final header = _scriptHeaderInfo(script);
+        if (header['name']!.isEmpty) header['name'] = info['name']?.toString() ?? f.stem;
+        if (header['type']!.isEmpty) header['type'] = _folderType(f.rel);
+        info.addAll(header);
+      } catch (_) {}
+      result.changed.add(info['id'] as String);
+      continue;
+    }
+    final Map<String, String> header;
+    try {
+      header = _scriptHeaderInfo(script);
+    } catch (e) {
+      if (_rejectedUserApiFiles.add('${f.rel}#$hash')) debugPrint('plugin ${f.rel}: missing /* */ header, skipped');
+      continue;
+    }
+    if (header['name']!.isEmpty) header['name'] = f.stem;
+    if (header['type']!.isEmpty) header['type'] = _folderType(f.rel);
+    final id = 'user_api_f_${pluginTextHash(f.rel).substring(0, 10)}';
+    _userApis.add({
+      'id': id,
+      ...header,
+      'allowShowUpdateAlert': true,
+      'file': f.rel,
+      'fileHash': hash,
+      'fileStamp': stamp,
+    });
+    result.added.add(id);
+  }
+  if (!result.isEmpty || stampsChanged) await saveData(_userApiPrefix, _userApis);
+  return result;
+}
+
+String _folderType(String rel) => switch (rel.split('/').first) {
+  'audio-source' => 'audio',
+  'platform-source' => 'platform',
+  _ => '',
+};
+
+/// 源 [id] 的脚本正文（读自插件文件夹）；找不到时为空串。
+Future<dynamic> getUserApiScript(String id) async {
+  final info = _userApis.where((a) => a['id'] == id).firstOrNull;
+  final rel = info?['file'];
+  if (rel is String && pluginFoldersReady) return (await readPluginFile(rel)) ?? '';
+  return (await getData<dynamic>('$_userApiPrefix$id')) ?? '';
+}
 
 const _infoNames = {
   'name': 24,
@@ -597,16 +736,20 @@ Future<Map<String, dynamic>> addUserApi(String script, [Map<String, dynamic>? ex
     'allowShowUpdateAlert': true,
     ...?extra,
   };
-  _userApis.add(apiInfo);
-  try {
-    await saveDataMultiple([
-      MapEntry(_userApiPrefix, _userApis),
-      MapEntry('$_userApiPrefix${apiInfo['id']}', script),
-    ]);
-  } catch (_) {
-    _userApis.remove(apiInfo);
-    rethrow;
-  }
+  final rel = newPluginRel(PluginKind.ofSourceType(apiInfo['type']?.toString()), apiInfo['id'] as String, taken: _userApiFiles());
+  apiInfo['file'] = rel;
+  await whilePluginWriting(rel, () async {
+    await writePluginFile(rel, script);
+    await _stampUserApiFile(apiInfo, script);
+    _userApis.add(apiInfo);
+    try {
+      await saveData(_userApiPrefix, _userApis);
+    } catch (_) {
+      _userApis.remove(apiInfo);
+      await deletePluginFile(rel);
+      rethrow;
+    }
+  });
   return apiInfo;
 }
 
@@ -617,25 +760,52 @@ Future<Map<String, dynamic>?> updateUserApiScript(String id, String script, [Map
   final scriptInfo = _scriptHeaderInfo(script);
   final prev = _userApis[idx];
   if (scriptInfo['name']!.isEmpty) scriptInfo['name'] = prev['name']?.toString() ?? '';
+  if (scriptInfo['type']!.isEmpty) scriptInfo.remove('type');
   final next = <String, dynamic>{...prev, ...scriptInfo, ...?extra};
-  _userApis[idx] = next;
-  try {
-    await saveDataMultiple([
-      MapEntry(_userApiPrefix, _userApis),
-      MapEntry('$_userApiPrefix$id', script),
-    ]);
-  } catch (_) {
-    _userApis[idx] = prev;
-    rethrow;
-  }
+  final kind = PluginKind.ofSourceType(next['type']?.toString());
+  final oldRel = prev['file'] is String ? prev['file'] as String : null;
+  final rel = oldRel != null && oldRel.startsWith('${kind.folder}/')
+      ? oldRel
+      : newPluginRel(kind, id, taken: _userApiFiles());
+  next['file'] = rel;
+  await whilePluginWriting(rel, () async {
+    await writePluginFile(rel, script);
+    await _stampUserApiFile(next, script);
+    _userApis[idx] = next;
+    try {
+      await saveData(_userApiPrefix, _userApis);
+    } catch (_) {
+      _userApis[idx] = prev;
+      rethrow;
+    }
+  });
+  if (oldRel != null && oldRel != rel) await deletePluginFile(oldRel);
   return next;
 }
 
-/// 修改源的种类（`audio` 为音频源，空串为音乐源）。
+/// 修改源的种类（`audio` 为音频源，空串为音乐源），脚本文件随之移到对应文件夹。
 Future<void> setUserApiType(String id, String type) async {
   final idx = _userApis.indexWhere((a) => a['id'] == id);
   if (idx < 0) return;
-  _userApis[idx] = {..._userApis[idx], 'type': type};
+  final next = {..._userApis[idx], 'type': type};
+  final oldRel = next['file'];
+  final kind = PluginKind.ofSourceType(type);
+  if (oldRel is String && pluginFoldersReady && !oldRel.startsWith('${kind.folder}/')) {
+    final script = await readPluginFile(oldRel);
+    if (script != null) {
+      final rel = newPluginRel(kind, id, taken: _userApiFiles());
+      next['file'] = rel;
+      await whilePluginWriting(rel, () async {
+        await writePluginFile(rel, script);
+        await _stampUserApiFile(next, script);
+        _userApis[idx] = next;
+        await saveData(_userApiPrefix, _userApis);
+      });
+      await deletePluginFile(oldRel);
+      return;
+    }
+  }
+  _userApis[idx] = next;
   await saveData(_userApiPrefix, _userApis);
 }
 
@@ -710,15 +880,21 @@ Future<void> saveEqualizerDefaultRepoApplied(String url) => saveData(StorageData
 
 Future<List<Map<String, dynamic>>> removeUserApi(List<String> ids) async {
   final removeKeys = <String>[];
+  final removeFiles = <String>[];
   for (var index = _userApis.length - 1; index > -1; index--) {
     if (ids.contains(_userApis[index]['id'])) {
       removeKeys.add('$_userApiPrefix${_userApis[index]['id']}');
+      final rel = _userApis[index]['file'];
+      if (rel is String) removeFiles.add(rel);
       _userApis.removeAt(index);
       if (index < ids.length) ids.removeAt(index);
     }
   }
   await saveData(_userApiPrefix, _userApis);
   if (removeKeys.isNotEmpty) await removeDataMultiple(removeKeys);
+  for (final rel in removeFiles) {
+    await deletePluginFile(rel);
+  }
   return [..._userApis];
 }
 

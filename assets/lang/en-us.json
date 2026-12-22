@@ -183,6 +183,9 @@
   "desktop_col_file_name": "File Name",
   "desktop_col_time": "Time",
   "desktop_col_title": "Title",
+  "desktop_copy_name": "Copy Song Title",
+  "desktop_copy_name_singer": "Copy “Title - Artist”",
+  "desktop_copy_singer": "Copy Artist",
   "desktop_columns": "Columns",
   "desktop_columns_default_order": "Reset Column Order",
   "desktop_columns_order_hint": "Drag a column name to reorder",
@@ -1299,5 +1302,10 @@
   "equalizer_import_err_too_many": "You can add up to {max} equalizers",
   "equalizer_repo_err_url": "Unrecognized repository address",
   "equalizer_repo_err_exists": "You're already subscribed to this repository",
-  "equalizer_repo_err_empty": "The repository has no usable equalizers"
+  "equalizer_repo_err_empty": "The repository has no usable equalizers",
+  "plugin_folder_title": "Scripts Folder",
+  "plugin_folder_rescan": "Reload Scripts",
+  "plugin_folder_footer": "Put a script file (.js) in this folder to add it, delete the file to remove it; edited files are reloaded automatically.",
+  "plugin_folder_rescan_done": "Scripts Reloaded",
+  "plugin_folder_copied": "Path Copied"
 }

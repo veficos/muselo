@@ -9,6 +9,7 @@ import '../../../lang/i18n.dart';
 import '../../../theme/theme.dart';
 import '../../../utils/pixel_ratio.dart';
 import '../../../theme/tokens/tokens.dart';
+import '../emoticons.dart';
 
 const _textLimit = 160;
 const _subTextLimit = _textLimit * 1.2;
@@ -45,10 +46,22 @@ class _CommentTextState extends State<CommentText> {
     return 0;
   }
 
+  // 方括号表情（[难顶]、[呲牙]…）显示前换成 emoji，截断长度也按换完的文字算
+  late String _text = replaceCommentEmoticons(widget.text);
+
+  @override
+  void didUpdateWidget(CommentText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) _text = replaceCommentEmoticons(widget.text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final length = _computeLength(widget.text);
+    final text = _text;
+    var length = _computeLength(text);
+    // 别把 emoji 的代理对从中间截断
+    if (length > 0 && (text.codeUnitAt(length - 1) & 0xFC00) == 0xD800) length--;
     final fontSize = setSpText(widget.compact ? 14 : 16);
     Widget textWidget(String t, {bool ellipsis = false}) => Padding(
       padding: EdgeInsets.only(top: scaleSizeH(widget.compact ? 3 : 6)),
@@ -66,11 +79,11 @@ class _CommentTextState extends State<CommentText> {
         style: TextStyle(fontSize: fontSize, height: 1.45, color: theme.tokens.label),
       ),
     );
-    if (length == 0) return textWidget(widget.text);
+    if (length == 0) return textWidget(text);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _show ? textWidget(widget.text) : textWidget(widget.text.substring(0, length), ellipsis: true),
+        _show ? textWidget(text) : textWidget(text.substring(0, length), ellipsis: true),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: MuseloTouchableOpacity(

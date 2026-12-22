@@ -24,6 +24,8 @@ import '../local_folder_lists.dart' show scheduleLocalFolderAutoSync;
 import '../equalizer/index.dart' show initEqualizer;
 import '../music_repo.dart' show initMusicRepos, scheduleMusicRepoAutoUpdate, shouldShowMusicRepoGuide;
 import 'user_api/index.dart';
+import '../plugin_scripts.dart' show startPluginScriptWatch;
+import '../../utils/plugin_folders.dart' show initPluginFolders;
 import '../platform_availability.dart' show initPlatformAvailability, platformSourceInstalled;
 
 bool _isFirstPush = true;
@@ -56,6 +58,12 @@ Future<Future<void> Function()> init() async {
   setLogEnabled(logEnabled);
   muselo.isEnableSyncLog = logEnabled;
   muselo.isEnableUserApiLog = logEnabled;
+  // 脚本文件夹（plugins/）：主题、音乐源、均衡器等脚本都从这里读取，必须在它们初始化前定好位置。
+  try {
+    await initPluginFolders();
+  } catch (e) {
+    log.warn('plugins folder init failed: $e');
+  }
 
   await initTheme(setting);
   bootLog('Theme inited.');
@@ -91,7 +99,8 @@ Future<Future<void> Function()> init() async {
   _isInited = true;
   scheduleMusicRepoAutoUpdate();
   // 均衡器：套用上次的设置（播放器重建时由 trackPlayer 自动重新写入）。
-  unawaited(initEqualizer());
+  // 之后扫描一次脚本文件夹，并开始监视文件夹变化（用户放入/删除/修改脚本即生效）。
+  unawaited(initEqualizer().whenComplete(startPluginScriptWatch));
   scheduleLocalFolderAutoSync();
   unawaited(startCloudRelayForMediaServers().catchError((Object e) => log.warn('[网盘] 中转启动失败：$e')));
   return _handlePushedHomeScreen;
