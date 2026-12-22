@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "flutter_window.h"
+#include "single_file.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -17,7 +18,19 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
-  flutter::DartProject project(L"data");
+  // 单文件版：先把附带的引擎、插件与 data\ 解出来，再加载这些（延迟加载的）DLL。
+  // 在这之前不能调用 flutter_windows.dll 或任何插件 DLL 里的函数。
+  const PackedRuntime runtime = PrepareRuntime();
+  if (!runtime.error.empty()) {
+    const std::wstring text = L"Muselo \u65e0\u6cd5\u542f\u52a8\uff08\u89e3\u538b\u7a0b\u5e8f\u6587\u4ef6\u5931\u8d25\uff09\n"
+                              L"Muselo could not start (failed to unpack program files).\n\n" + runtime.error;
+    ::MessageBoxW(nullptr, text.c_str(), L"Muselo", MB_OK | MB_ICONERROR);
+    ::CoUninitialize();
+    return EXIT_FAILURE;
+  }
+  if (runtime.packed) UseRuntimeDllDirectory(runtime.dir);
+
+  flutter::DartProject project(runtime.packed ? runtime.dir + L"\\data" : L"data");
 
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();

@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""把 PC 版的程序目录打成单个可执行文件。
+
+Flutter 的引擎（flutter_windows.dll / libflutter_linux_gtk.so）只以动态库形式发布，没法静态链接进
+可执行文件，所以这里的做法是把整个程序目录附在可执行文件里，运行时解到缓存目录再加载：
+
+  windows  <Release 目录> <输出.exe>
+      在 muselo.exe 末尾追加其余文件（格式见 windows/runner/single_file.h），exe 启动时自己解包。
+  linux    <bundle 目录> <输出文件>
+      生成一个自解压的可执行文件：固定 8 KiB 的 sh 头 + tar.gz，解到
+      ${XDG_CACHE_HOME:-~/.cache}/muselo/runtime/<版本> 后 exec 里面的 muselo。
+
+同一份内容的版本哈希相同，只在第一次运行（或换了版本）时解包。
+"""
+
+import argparse
+import gzip
+import hashlib
+import io
+import os
+import stat
+import struct
+import sys
+import tarfile
+
+MAGIC = b"MUSELOPK"
+LINUX_HEADER_SIZE = 8192
+
+
+def _files(root, skip=()):
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        for name in sorted(filenames):
+            full = os.path.join(dirpath, name)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            if rel in skip:
+                continue
+            out.append((rel, full))
+    return out
+
+
+def pack_windows(bundle, out, exe_name="muselo.exe"):
+    exe_path = os.path.join(bundle, exe_name)
+    with open(exe_path, "rb") as f:
+        exe = f.read()
+    if exe[-40:-32] == MAGIC:
+        raise SystemExit(f"{exe_path} is already packed")
+    entries = _files(bundle, skip={exe_name})
+    if not any(rel == "flutter_windows.dll" for rel, _ in entries):
+        raise SystemExit(f"{bundle} does not look like a Flutter Windows build (no flutter_windows.dll)")
+    digest = hashlib.sha256()
+    tmp = out + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(exe)
+        offset = f.tell()
+        for rel, full in entries:
+            name = rel.encode("utf-8")
+            size = os.path.getsize(full)
+            head = struct.pack("<I", len(name)) + name + struct.pack("<Q", size)
+            f.write(head)
+            digest.update(head)
+            with open(full, "rb") as src:
+                while True:
+                    chunk = src.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    digest.update(chunk)
+        size = f.tell() - offset
+        version = digest.hexdigest()[:16].encode("ascii")
+        f.write(MAGIC + struct.pack("<QQ", offset, size) + version)
+    os.replace(tmp, out)
+    return version.decode(), len(entries)
+
+
+_LINUX_HEADER = """#!/bin/sh
+# Muselo — single-file build. The program files are appended to this script
+# (tar.gz from byte {offset}); they are unpacked once per version.
+set -e
+self=$(readlink -f "$0")
+base="${{XDG_CACHE_HOME:-$HOME/.cache}}/muselo/runtime"
+dir="$base/{version}"
+if [ ! -f "$dir/.complete" ]; then
+  mkdir -p "$base"
+  rm -rf "$dir"
+  tmp=$(mktemp -d "$base/.{version}.XXXXXX")
+  if ! tail -c +{offset} "$self" | tar -xzf - -C "$tmp"; then
+    rm -rf "$tmp"
+    echo "Muselo: failed to unpack program files" >&2
+    exit 1
+  fi
+  : > "$tmp/.complete"
+  mv "$tmp" "$dir" 2>/dev/null || rm -rf "$tmp"
+  # Remove other versions that are not running (needs fuser to tell).
+  command -v fuser >/dev/null 2>&1 && for old in "$base"/*; do
+    [ "$old" = "$dir" ] && continue
+    [ -d "$old" ] || continue
+    fuser "$old/muselo" >/dev/null 2>&1 && continue
+    rm -rf "$old"
+  done
+fi
+MUSELO_APP_DIR=$(dirname "$self")
+export MUSELO_APP_DIR
+exec "$dir/muselo" "$@"
+exit 1
+"""
+
+
+def pack_linux(bundle, out):
+    if not os.path.isfile(os.path.join(bundle, "muselo")):
+        raise SystemExit(f"{bundle} does not look like a Flutter Linux bundle (no muselo)")
+    raw = io.BytesIO()
+    # 固定时间戳与属主，同样的内容得到同样的版本哈希。
+    with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+        with tarfile.open(fileobj=gz, mode="w", format=tarfile.GNU_FORMAT) as tar:
+            for rel, full in _files(bundle):
+                info = tar.gettarinfo(full, arcname=rel)
+                info.uid = info.gid = 0
+                info.uname = info.gname = ""
+                info.mtime = 0
+                if info.isfile():
+                    with open(full, "rb") as src:
+                        tar.addfile(info, src)
+                else:
+                    tar.addfile(info)
+    payload = raw.getvalue()
+    version = hashlib.sha256(payload).hexdigest()[:16]
+    header = _LINUX_HEADER.format(offset=LINUX_HEADER_SIZE + 1, version=version).encode("utf-8")
+    if len(header) > LINUX_HEADER_SIZE - 2:
+        raise SystemExit("launcher header too large")
+    # 用注释行补齐到固定长度；exec/exit 之后的内容 sh 不会读到。
+    header += b"#" * (LINUX_HEADER_SIZE - len(header) - 1) + b"\n"
+    tmp = out + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(header)
+        f.write(payload)
+    mode = os.stat(tmp).st_mode
+    os.chmod(tmp, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.replace(tmp, out)
+    return version, payload
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("platform", choices=["windows", "linux"])
+    p.add_argument("bundle", help="Flutter build output directory")
+    p.add_argument("out", help="single executable to write")
+    a = p.parse_args(argv)
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    if a.platform == "windows":
+        version, count = pack_windows(a.bundle, a.out)
+        print(f"packed {count} files into {a.out} (version {version}, {os.path.getsize(a.out)} bytes)")
+    else:
+        version, _ = pack_linux(a.bundle, a.out)
+        print(f"packed {a.bundle} into {a.out} (version {version}, {os.path.getsize(a.out)} bytes)")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

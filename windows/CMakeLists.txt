@@ -60,6 +60,17 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# 单文件版（tool/pack_single_file.py 把整个程序目录附在 muselo.exe 末尾）：启动时先把引擎与插件 DLL
+# 解到 Cache\Runtime\<版本>（见 runner/single_file.cpp），所以这些 DLL 都改为延迟加载，
+# 首次调用其中的函数时才按 SetDllDirectory 设好的目录去找。普通目录版照常从 exe 旁边加载。
+if(MSVC)
+  target_link_options(${BINARY_NAME} PRIVATE "/DELAYLOAD:flutter_windows.dll")
+  foreach(plugin ${FLUTTER_PLUGIN_LIST})
+    target_link_options(${BINARY_NAME} PRIVATE "/DELAYLOAD:$<TARGET_FILE_NAME:${plugin}_plugin>")
+  endforeach(plugin)
+  target_link_libraries(${BINARY_NAME} PRIVATE delayimp.lib)
+endif()
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can

@@ -54,7 +54,7 @@ bool get pluginFoldersReady => _root != null;
 const _rootKey = '@plugins_root';
 
 /// 选定插件根目录并建好各类子文件夹：
-/// - Windows 绿色版：程序目录\plugins；Linux：程序所在目录/plugins（可写时）；
+/// - Windows 绿色版：程序目录\plugins；Linux：程序所在目录/plugins（可写时；单文件版为单文件所在目录）；
 /// - Android：应用专属外部存储（Android/data/<包名>/files/plugins，可用文件管理器或 USB 放入）；
 /// - iOS：Documents/plugins（「文件」App 可见）；macOS 及其他情况：应用支持目录/plugins。
 ///
@@ -105,7 +105,9 @@ Future<String> _chooseRoot() async {
   final portable = portableLayout;
   if (portable != null) return _join(portable.root, 'plugins');
   if (Platform.isLinux) {
-    final exeDir = _join(File(Platform.resolvedExecutable).parent.path, 'plugins');
+    // 单文件版由自解压头启动，程序解在缓存目录里：插件文件夹放在单文件旁边（MUSELO_APP_DIR）。
+    final appDir = Platform.environment['MUSELO_APP_DIR'];
+    final exeDir = _join(appDir != null && appDir.isNotEmpty ? appDir : File(Platform.resolvedExecutable).parent.path, 'plugins');
     if (await _writable(exeDir)) return exeDir;
   }
   if (Platform.isAndroid) {

@@ -36,7 +36,7 @@ class DesktopTray with TrayListener {
         debugPrint('tray: no StatusNotifier host, minimize stays in the taskbar');
         return;
       }
-      await trayManager.setIcon(isWindowsPlatform ? 'assets/desktop/tray/tray_icon.ico' : 'assets/desktop/tray/tray_icon.png');
+      await trayManager.setIcon(trayIconPath(isWindowsPlatform, Platform.environment['MUSELO_RUNTIME_DIR']));
       if (!isLinuxPlatform) await trayManager.setToolTip('Muselo');
       await refreshMenu();
       trayManager.addListener(this);
@@ -132,3 +132,14 @@ class DesktopTray with TrayListener {
     } catch (_) {}
   }
 }
+
+/// 托盘图标路径。tray_manager 按 exe 所在目录拼 data/flutter_assets/<路径>；Windows 单文件版的
+/// data 解在别处（[runtimeDir]，见 windows/runner/single_file.cpp），这时给绝对路径（拼接时会覆盖前面的部分）。
+@visibleForTesting
+String trayIconPath(bool windows, String? runtimeDir) {
+  final asset = windows ? 'assets/desktop/tray/tray_icon.ico' : 'assets/desktop/tray/tray_icon.png';
+  if (runtimeDir == null || runtimeDir.isEmpty) return asset;
+  final sep = windows ? r'\' : '/';
+  return [runtimeDir, 'data', 'flutter_assets', ...asset.split('/')].join(sep);
+}
+

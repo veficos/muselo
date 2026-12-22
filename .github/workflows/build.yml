@@ -161,13 +161,14 @@ jobs:
           fi
           flutter build windows --release --dart-define-from-file="$RUNNER_TEMP/defines.json" "${args[@]}"
           rm -f "$RUNNER_TEMP/defines.json"
+      # 单文件版：整个程序目录附在 muselo.exe 末尾，首次运行解到 <程序目录>\Cache\Runtime（见 windows/runner/single_file.cpp）。
       - name: Package
-        shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath muselo-windows-x64.zip
+        shell: bash
+        run: python tool/pack_single_file.py windows build/windows/x64/runner/Release dist/muselo.exe
       - uses: actions/upload-artifact@v4
         with:
           name: muselo-windows
-          path: muselo-windows-x64.zip
+          path: dist/muselo.exe
 
   linux:
     runs-on: ubuntu-24.04
@@ -197,8 +198,11 @@ jobs:
           fi
           flutter build linux --release --dart-define-from-file="$RUNNER_TEMP/defines.json" "${args[@]}"
           rm -f "$RUNNER_TEMP/defines.json"
+      # 单文件版：自解压的可执行文件（首次运行解到 ~/.cache/muselo/runtime）。装进 tar.gz 是为了保留可执行权限（artifact 的 zip 会丢掉）。
       - name: Package
-        run: tar -C build/linux/x64/release/bundle -czf muselo-linux-x64.tar.gz .
+        run: |
+          python3 tool/pack_single_file.py linux build/linux/x64/release/bundle dist/muselo
+          tar -C dist -czf muselo-linux-x64.tar.gz muselo
       - uses: actions/upload-artifact@v4
         with:
           name: muselo-linux
