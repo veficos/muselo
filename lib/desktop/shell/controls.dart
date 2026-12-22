@@ -201,13 +201,25 @@ class _DesktopIconButtonState extends State<DesktopIconButton> {
             child: DesktopFocusRing(
               visible: _focus,
               radius: radius,
-              child: AnimatedContainer(
+              // 实心按钮（播放 / 暂停）：底下一圈同色柔光，按下时略微缩小（减弱动态效果时不缩放）。
+              child: AnimatedScale(
+                scale: bg != null && _pressed && _enabled && !MediaQuery.disableAnimationsOf(context) ? 0.94 : 1,
                 duration: const Duration(milliseconds: 110),
-                width: widget.width ?? widget.size,
-                height: widget.size,
-                decoration: BoxDecoration(color: fill, borderRadius: radius),
-                alignment: Alignment.center,
-                child: widget.child,
+                curve: Curves.easeOut,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 110),
+                  width: widget.width ?? widget.size,
+                  height: widget.size,
+                  decoration: BoxDecoration(
+                    color: fill,
+                    borderRadius: radius,
+                    boxShadow: bg != null && _enabled
+                        ? [BoxShadow(color: bg.withValues(alpha: _hover ? 0.42 : 0.28), blurRadius: _hover ? 16 : 10, offset: const Offset(0, 3))]
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: widget.child,
+                ),
               ),
             ),
           ),
@@ -505,7 +517,7 @@ class DesktopMetrics {
   static const double titleBar = 52;
 
   /// 底部通栏播放条高度（封面、歌名 / 播放控制与进度 / 音量与播放队列）。
-  static const double playerBar = 72;
+  static const double playerBar = 80;
   static const double sidebar = 216;
   static const double sidebarCollapsed = 64;
 
@@ -591,7 +603,8 @@ class _DesktopButtonState extends State<DesktopButton> {
   Widget build(BuildContext context) {
     final tokens = context.theme.tokens;
     final enabled = widget.onTap != null;
-    final base = widget.primary ? tokens.accent : tokens.fill;
+    // 主按钮实底用 accentSolid（onAccent 按它选），不用为文字加深过的 accent。
+    final base = widget.primary ? tokens.accentSolid : tokens.fill;
     final fill = !enabled
         ? base
         : _pressed

@@ -52,6 +52,29 @@ void main() {
     }
   });
 
+  test('PC player bar: accent and secondary text stay readable on its raised surface', () {
+    for (final t in themes) {
+      final c = MuseloColors.of(MuseloTheme(_active(t)));
+      // 与 DesktopPlayerBar 相同的底色（surface 叠在 90% 的内容底色上），再落到窗口的纯黑 / 纯白上。
+      final bar = Color.alphaBlend(
+        Color.alphaBlend(c.surface, c.background.withValues(alpha: 0.9)),
+        c.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
+      );
+      final id = t['id'];
+      expect(MuseloColors.contrast(c.accent, bar), greaterThanOrEqualTo(kTextContrast), reason: '$id accent');
+      expect(MuseloColors.contrast(c.labelSecondary, bar), greaterThanOrEqualTo(kTextContrast), reason: '$id secondary');
+    }
+  });
+
+  test('a too-light accent darkens along the theme ramp, keeping its hue', () {
+    final orange = MuseloTheme(_active(themes.firstWhere((t) => t['id'] == 'orange')));
+    final c = MuseloColors.of(orange);
+    // 原色 #f5ab35 在白底上不够 4.5:1：取深色阶里第一个够的（不是混向正文灰的土色）。
+    expect(orange.color('c-primary'), isNot(c.accent));
+    expect([for (final s in [100, 200, 300, 400, 500, 600, 700, 800, 900]) orange.color('c-primary-dark-$s')], contains(c.accent));
+    expect(c.accentSolid, orange.color('c-primary'));
+  });
+
   test('tokens are cached per theme instance and rebuilt on theme change', () {
     final a = MuseloTheme(_active(themes.first));
     expect(identical(MuseloColors.of(a), MuseloColors.of(a)), isTrue);

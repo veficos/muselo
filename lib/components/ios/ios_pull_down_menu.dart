@@ -676,7 +676,7 @@ class _DesktopMenuRow<T> extends StatelessWidget {
               height: _kDesktopRow,
               padding: EdgeInsetsDirectional.only(start: checkColumn ? 4 : 10, end: 10),
               decoration: BoxDecoration(
-                color: highlighted ? theme.tokens.accent : MuseloColors.transparent,
+                color: highlighted ? theme.tokens.accentSolid : MuseloColors.transparent,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Row(children: [

@@ -13,8 +13,8 @@ Map<String, dynamic> _build() {
     // 桌面版点关闭按钮时：minimize 最小化（macOS 为隐藏窗口、继续在后台播放）/ exit 退出；
     // 空值按平台默认：macOS 最小化，Windows / Linux 退出（见 lib/desktop/window.dart）。
     'desktop.closeAction': '',
-    // PC 歌曲表格显示的可选列（逗号分隔：artist 歌手、album 专辑、fileName 文件名）；标题总是显示，
-    // 时长列沿用 list.isShowInterval。在表头右键或表头右端的列按钮里切换。
+    // PC 歌曲表格显示的可选列（逗号分隔：artist 歌手、album 专辑）；标题总是显示，
+    // 时长列沿用 list.isShowInterval，文件名列沿用 list.isShowFileName。在表头右键或表头右端的列按钮里切换。
     'desktop.trackColumns': 'artist,album',
     // PC 歌曲表格拖动分隔线调整过的列宽，按表格类型分开（mylist=artist:180,album:150;local=…）；空为按比例分配。
     'desktop.trackColumnWidths': '',
@@ -82,6 +82,8 @@ Map<String, dynamic> _build() {
     'list.isShowSource': true,
     'list.isShowAlbumName': false,
     'list.isShowInterval': true,
+    // 显示文件名（本地与网盘歌曲）：PC 为表格的「文件名」列，手机在歌手名后面。
+    'list.isShowFileName': false,
     'list.isSaveScrollLocation': true,
     'list.addMusicLocationType': 'top',
     'download.fileName': '歌名 - 歌手',

@@ -836,6 +836,8 @@
   "setting_list_click_action": "Automatically switch to the current list when tapping a song in it (only on the \"Playlists\" and \"Charts\" pages)",
   "setting_list_show interval": "Show Song Length",
   "setting_list_show_album_name": "Show Album Name",
+  "setting_list_show_file_name": "Show File Name",
+  "setting_list_show_file_name_tip": "Only local and cloud-drive songs have a file name. On a computer it's the File Name column in song lists; on a phone it follows the artist name.",
   "setting_local": "Local Music",
   "setting_lyric_desktop": "Desktop Lyric",
   "setting_lyric_desktop_enable": "Show Lyric Window",

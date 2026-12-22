@@ -836,6 +836,8 @@
   "setting_list_click_action": "轻点列表里的歌曲时自动切换到当前列表播放（仅对歌单和排行榜有效）",
   "setting_list_show interval": "显示歌曲时长",
   "setting_list_show_album_name": "显示歌曲专辑名",
+  "setting_list_show_file_name": "显示文件名",
+  "setting_list_show_file_name_tip": "本地歌曲与网盘歌曲才有文件名。电脑版显示为歌曲表格的「文件名」列，手机显示在歌手名后面。",
   "setting_local": "本地音乐",
   "setting_lyric_desktop": "桌面歌词",
   "setting_lyric_desktop_enable": "显示歌词",

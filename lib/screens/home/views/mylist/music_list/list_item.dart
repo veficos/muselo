@@ -6,7 +6,8 @@ import '../../../../../components/common/button.dart';
 import '../../../../../components/common/icon.dart';
 import '../../../../../components/ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
 import '../../../../../desktop/song_row.dart';
-import '../../../../../desktop/song_table.dart' show desktopTrackRowHeight;
+import '../../../../../desktop/song_table.dart' show desktopTrackFileName, desktopTrackRowHeight, showFileNameSettingKey;
+import '../../../../../store/setting/hook.dart' show SettingValueBuilder;
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../components/common/song_artwork.dart';
 import '../../../../../components/common/text.dart';
@@ -245,11 +246,18 @@ class MusicListItemText extends StatelessWidget {
               children: [
                 if (showSource) MuseloSourceBadge(item.source),
                 Flexible(
-                  child: MuseloText(
-                    singer,
-                    size: MuseloType.ptCaption,
-                    numberOfLines: 1,
-                    color: active ? theme.tokens.accent.withValues(alpha: 0.8) : theme.tokens.labelSecondary,
+                  // 「显示文件名」打开时，本地与网盘歌曲在歌手名后面接文件名。
+                  child: SettingValueBuilder<bool>(
+                    settingKey: showFileNameSettingKey,
+                    builder: (context, showFileName) {
+                      final file = showFileName ? desktopTrackFileName({'meta': item.meta}) : '';
+                      return MuseloText(
+                        file.isEmpty ? singer : '$singer · $file',
+                        size: MuseloType.ptCaption,
+                        numberOfLines: 1,
+                        color: active ? theme.tokens.accent.withValues(alpha: 0.8) : theme.tokens.labelSecondary,
+                      );
+                    },
                   ),
                 ),
               ],

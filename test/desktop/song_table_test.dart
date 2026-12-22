@@ -16,11 +16,12 @@ void main() {
 
     test('unresized columns share the width 5:3:3 and fill the row exactly', () {
       final g = DesktopTrackGeometry.of(1000, cols);
-      final avail = 1000 - 44 - 64 - 40 - 32;
+      final avail = 1000 - 44 - 42 - 64 - 40 - 32;
       expect(g.title, closeTo(avail * 5 / 11, 0.001));
       expect(g.widths[DesktopTrackField.artist], closeTo(avail * 3 / 11, 0.001));
       expect(g.title + g.widths.values.reduce((a, b) => a + b), closeTo(avail, 0.001));
-      expect(g.startOf(DesktopTrackField.artist), closeTo(44 + g.title + 16, 0.001));
+      // 封面固定在序号之后（42）。
+      expect(g.startOf(DesktopTrackField.artist), closeTo(44 + 42 + g.title + 16, 0.001));
     });
 
     test('remembered widths are used; title keeps its minimum without overflow', () {
@@ -31,8 +32,8 @@ void main() {
         widths: {DesktopTrackField.artist: 600, DesktopTrackField.album: 600},
       );
       final g = DesktopTrackGeometry.of(900, wide);
-      final avail = 900 - 44 - 64 - 40 - 32;
-      expect(g.title, closeTo(160, 0.001));
+      final avail = 900 - 44 - 42 - 64 - 40 - 32;
+      expect(g.title, closeTo(120, 0.001));
       expect(g.title + g.widths.values.reduce((a, b) => a + b), closeTo(avail, 0.001));
       // 极窄：整体缩小，不出现负宽度。
       final tiny = DesktopTrackGeometry.of(200, wide);
@@ -73,10 +74,10 @@ void main() {
       final b = DesktopTrackGeometry.of(1200, moved);
       expect(b.order, [tm, fn, t, al, ar]);
       expect(b.title, closeTo(a.title, 0.001));
-      // 时长列紧跟序号列，与右边的列之间不加间距。
-      expect(b.startOf(tm), 44);
-      expect(b.startOf(fn), 44 + 64);
-      expect(b.startOf(t), closeTo(44 + 64 + b.widthOf(fn) + 16, 0.001));
+      // 时长列紧跟序号与封面，与右边的列之间不加间距；封面不随标题列移动。
+      expect(b.startOf(tm), 44 + 42);
+      expect(b.startOf(fn), 44 + 42 + 64);
+      expect(b.startOf(t), closeTo(44 + 42 + 64 + b.widthOf(fn) + 16, 0.001));
       expect(b.resizableEdges, [(fn, t), (t, al), (al, ar)]);
       // 最后一列的右边缘与默认顺序相同（都铺满到「⋯」列）。
       expect(b.startOf(ar) + b.widthOf(ar), closeTo(a.startOf(tm) + 64, 0.001));

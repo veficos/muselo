@@ -139,7 +139,7 @@ class _TrackInfo extends StatelessWidget {
       final name = info['name']?.toString() ?? '';
       final singer = info['singer']?.toString() ?? '';
       return Padding(
-        padding: const EdgeInsetsDirectional.only(start: 14, end: 8),
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
         child: Row(children: [
           _Cover(info: info, hasMusic: hasMusic),
           const SizedBox(width: 12),
@@ -152,7 +152,7 @@ class _TrackInfo extends StatelessWidget {
                           onTap: openDesktopNowPlaying,
                           builder: (context, hover) => DesktopText(
                             name,
-                            size: 13,
+                            size: 14,
                             fontWeight: MuseloType.medium,
                             color: hover ? theme.tokens.accent : theme.tokens.label,
                             numberOfLines: 1,
@@ -162,7 +162,7 @@ class _TrackInfo extends StatelessWidget {
                       const SizedBox(width: 4),
                       _LoveButton(musicId: info['id']),
                     ]),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     _StatusLine(info: info, singer: singer),
                   ])
                 : DesktopText(context.t('player__idle'), size: 12, color: theme.tokens.labelTertiary, numberOfLines: 1),
@@ -181,14 +181,14 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const size = 48.0;
+    const size = 54.0;
     return ValueListenableBuilder<bool>(
       valueListenable: desktopNowPlayingOpen,
       builder: (context, open, _) => DesktopHoverRegion(
         onTap: hasMusic ? openDesktopNowPlaying : null,
         semanticLabel: hasMusic ? context.t('desktop_open_now_playing') : null,
         builder: (context, hover) => ClipRRect(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           child: SizedBox.square(
             dimension: size,
             child: Stack(fit: StackFit.expand, children: [
@@ -306,7 +306,7 @@ class _Center extends StatelessWidget {
         child: _musicInfoBuilder(
           (context, info, hasMusic) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             _Transport(hasMusic: hasMusic),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             _Progress(enabled: hasMusic),
           ]),
         ),
@@ -325,18 +325,21 @@ class _Transport extends StatelessWidget {
       PlayModeBtn(
         btn: ({required String icon, Color? color, required VoidCallback onPress, VoidCallback? onLongPress}) => DesktopIconButton(
           label: context.t('desktop_play_mode'),
+          size: 32,
           onTap: onPress,
-          child: MuseloIcon(icon, rawSize: 15, color: secondary),
+          child: MuseloIcon(icon, rawSize: 17, color: secondary),
         ),
       ),
-      const SizedBox(width: 14),
+      const SizedBox(width: 18),
       DesktopIconButton(
         label: context.t('play_prev'),
         shortcut: shortcutLabel('←'),
+        size: 36,
+        circle: true,
         onTap: hasMusic ? () => unawaited(playPrev()) : null,
-        child: MuseloIcon('prevMusic', rawSize: 17, color: theme.tokens.label),
+        child: MuseloIcon('prevMusic', rawSize: 20, color: theme.tokens.label),
       ),
-      const SizedBox(width: 10),
+      const SizedBox(width: 14),
       EventArgBuilder<dynamic>(
         event: stateEvent,
         eventName: 'playStateChanged',
@@ -351,33 +354,41 @@ class _Transport extends StatelessWidget {
             return DesktopIconButton(
               label: context.t(playing ? 'pause' : 'play'),
               shortcut: context.t('desktop_key_space'),
-              size: 36,
+              size: 44,
               circle: true,
-              background: theme.tokens.accent,
+              // 实底用主题原色（accentSolid），前景 onAccent 按它选；accent 是为文字加深过的，填充会发灰。
+              background: theme.tokens.accentSolid,
               onTap: hasMusic ? togglePlay : null,
               child: loading
-                  ? CupertinoActivityIndicator(radius: 7, color: theme.tokens.onAccent)
-                  : MuseloIcon(playing ? 'pause' : 'play', rawSize: 14, color: theme.tokens.onAccent),
+                  ? CupertinoActivityIndicator(radius: 9, color: theme.tokens.onAccent)
+                  // 播放三角形视觉重心偏左，右移 1.5pt 才看着居中。
+                  : Padding(
+                      padding: EdgeInsetsDirectional.only(start: playing ? 0 : 1.5),
+                      child: MuseloIcon(playing ? 'pause' : 'play', rawSize: 18, color: theme.tokens.onAccent),
+                    ),
             );
           },
         ),
       ),
-      const SizedBox(width: 10),
+      const SizedBox(width: 14),
       DesktopIconButton(
         label: context.t('play_next'),
         shortcut: shortcutLabel('→'),
+        size: 36,
+        circle: true,
         onTap: hasMusic ? () => unawaited(playNext()) : null,
-        child: MuseloIcon('nextMusic', rawSize: 17, color: theme.tokens.label),
+        child: MuseloIcon('nextMusic', rawSize: 20, color: theme.tokens.label),
       ),
-      const SizedBox(width: 14),
+      const SizedBox(width: 18),
       ValueListenableBuilder<bool>(
         valueListenable: desktopNowPlayingOpen,
         builder: (context, open, _) => DesktopIconButton(
           label: context.t(open ? 'desktop_now_playing_close' : 'desktop_open_now_playing'),
           shortcut: shortcutLabel('L'),
           active: open,
+          size: 32,
           onTap: hasMusic || open ? openDesktopNowPlaying : null,
-          child: SongDetailGlyph(size: 18, color: open ? theme.tokens.accent : secondary),
+          child: SongDetailGlyph(size: 20, color: open ? theme.tokens.accent : secondary),
         ),
       ),
     ]);
@@ -463,15 +474,16 @@ class _Extras extends StatelessWidget {
             child: DesktopIconButton(
               label: context.t(v <= 0 ? 'desktop_unmute' : 'desktop_mute'),
               shortcut: '${shortcutLabel('↑')} / ${shortcutLabel('↓')}',
+              size: 32,
               onTap: toggleDesktopMute,
-              child: Icon(icon, size: 16, color: color),
+              child: Icon(icon, size: 18, color: color),
             ),
           );
         },
       ),
       if (showSlider) ...[
         const SizedBox(width: 4),
-        const SizedBox(width: 96, child: _Volume()),
+        const SizedBox(width: 104, child: _Volume()),
       ],
       const SizedBox(width: 12),
       SettingValueBuilder<dynamic>(
@@ -482,8 +494,9 @@ class _Extras extends StatelessWidget {
             label: context.t(on ? 'desktop_floating_lyric_close' : 'desktop_floating_lyric_open'),
             shortcut: shortcutLabel('L', shift: true),
             active: on,
+            size: 32,
             onTap: () => unawaited(toggleDesktopFloatingLyric()),
-            child: DesktopLyricGlyph(size: 18, color: on ? theme.tokens.accent : color),
+            child: DesktopLyricGlyph(size: 20, color: on ? theme.tokens.accent : color),
           );
         },
       ),
@@ -494,8 +507,9 @@ class _Extras extends StatelessWidget {
           label: context.t('player_queue'),
           shortcut: shortcutLabel('P', shift: true),
           active: open,
+          size: 32,
           onTap: toggleDesktopQueue,
-          child: MuseloIcon('play-queue', rawSize: 17, color: open ? theme.tokens.accent : color),
+          child: MuseloIcon('play-queue', rawSize: 19, color: open ? theme.tokens.accent : color),
         ),
       ),
       const SizedBox(width: 16),

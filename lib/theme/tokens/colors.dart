@@ -218,7 +218,7 @@ class MuseloColors {
     }
     final label = _ensureContrast(t.color('c-font'), t.color('c-font'), background, kTextContrast);
     final accentRaw = t.color('c-primary-font');
-    final accent = _ensureContrast(accentRaw, label, background, kTextContrast);
+    final accent = _readableAccent(t, accentRaw, label, background);
     final solidRaw = t.color('c-primary');
     final solid = solidRaw.a == 0 ? accent : _opaque(solidRaw);
     Color nonEmpty(Color c, Color fallback) => c.a == 0 ? fallback : c;
@@ -334,6 +334,19 @@ class MuseloColors {
   }
 
   static Color _mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
+
+  /// 文字用的主色：原色已达 4.5:1 时原样返回；不够时顺着主题自己的色阶找第一个够的（浅色主题往深、深色主题往浅），
+  /// 色相与饱和度不变——混向正文灰会把橙、粉之类的主色变成发灰的土色。色阶都不够时再退回混色。
+  static Color _readableAccent(MuseloTheme t, Color raw, Color label, Color bg) {
+    if (contrast(raw, bg) >= kTextContrast) return raw;
+    final dir = bg.computeLuminance() > 0.4 ? 'dark' : 'light';
+    for (final step in const [100, 200, 300, 400, 500, 600, 700, 800, 900]) {
+      final c = t.color('c-primary-$dir-$step');
+      if (c.a < 1) continue;
+      if (contrast(c, bg) >= kTextContrast) return c;
+    }
+    return _ensureContrast(raw, label, bg, kTextContrast);
+  }
 
   /// 对比度不足时把 [c] 逐步混向 [toward]（通常是主文字色），直到达到 [ratio]。
   /// 已达标的颜色原样返回，保留主题作者的选择。

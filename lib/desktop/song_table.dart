@@ -33,18 +33,24 @@ const double desktopTrackHeaderHeight = 30;
 /// 表格左右留白，与页面标题对齐。
 const double desktopTableInset = 20;
 
-/// 表格的列。标题总是显示；歌手、专辑、文件名由用户在表头选择，时长跟随「显示时长」设置。
+/// 表格的列。标题总是显示；歌手、专辑由用户在表头选择，时长跟随「显示时长」、文件名跟随「显示文件名」设置。
 enum DesktopTrackField { title, artist, album, time, fileName }
 
-/// 用户选择显示的可选列存在这个设置里（逗号分隔）。
+/// 用户选择显示的歌手、专辑列存在这个设置里（逗号分隔）。
 const desktopTrackColumnsKey = 'desktop.trackColumns';
+
+/// 「搜索与列表 › 显示文件名」：文件名列是否显示（表头菜单与设置页共用这一项）。
+const showFileNameSettingKey = 'list.isShowFileName';
 
 const _optionalFields = [DesktopTrackField.artist, DesktopTrackField.album, DesktopTrackField.fileName];
 
 Set<DesktopTrackField> _chosenFields() {
   final raw = settingState.setting[desktopTrackColumnsKey];
   final names = (raw is String ? raw : 'artist,album').split(',').map((e) => e.trim()).toSet();
-  return {for (final f in _optionalFields) if (names.contains(f.name)) f};
+  return {
+    for (final f in const [DesktopTrackField.artist, DesktopTrackField.album]) if (names.contains(f.name)) f,
+    if (legacyTruthy(settingState.setting[showFileNameSettingKey])) DesktopTrackField.fileName,
+  };
 }
 
 /// 列的左右顺序存在这个设置里（逗号分隔，含全部列）；空值为默认顺序。用户在表头拖动列名调整。
@@ -114,16 +120,18 @@ const desktopTrackColumnWidthsKey = 'desktop.trackColumnWidths';
 /// 没有指定表格类型时共用的列宽。
 const desktopTrackDefaultTable = 'default';
 
-/// 各列的最小宽度：标题列含 30pt 封面，至少还要放下几个字；其余列至少放下列名。
-const double _minTitleWidth = 160;
+/// 各列的最小宽度：标题列至少放下几个字；其余列至少放下列名。
+const double _minTitleWidth = 120;
 const Map<DesktopTrackField, double> _minWidths = {
   DesktopTrackField.artist: 72,
   DesktopTrackField.album: 72,
   DesktopTrackField.fileName: 90,
 };
 
-/// 固定列：序号 44、时长 64、行尾「⋯」40；可选列之间留 16 的间距。
+/// 固定列：序号 44、封面 42（30pt 封面加 12 的间距）、时长 64、行尾「⋯」40；可选列之间留 16 的间距。
+/// 封面紧跟序号固定在最左，不随标题列移动（拖动换列顺序时标题列可以排到别处）。
 const double _indexWidth = 44;
+const double _artworkWidth = 42;
 const double _timeWidth = 64;
 const double _trailingWidth = 40;
 const double _columnGap = 16;
@@ -253,9 +261,9 @@ class DesktopTrackGeometry {
   static bool gapBetween(DesktopTrackField? a, DesktopTrackField b) =>
       a != null && a != DesktopTrackField.time && b != DesktopTrackField.time;
 
-  /// [field] 列的左边缘（相对行的左边）。第一列从序号列之后开始。
+  /// [field] 列的左边缘（相对行的左边）。第一列从序号与封面之后开始。
   double startOf(DesktopTrackField field) {
-    var x = _indexWidth;
+    var x = _indexWidth + _artworkWidth;
     DesktopTrackField? prev;
     for (final f in order) {
       if (gapBetween(prev, f)) x += _columnGap;
@@ -276,7 +284,7 @@ class DesktopTrackGeometry {
   /// 标题列占剩下的空间但不少于最小宽度——不够时按各列富余宽度收窄，仍不够再整体等比缩小，不会溢出。
   factory DesktopTrackGeometry.of(double width, DesktopTrackColumns columns) {
     final fields = columns.optional;
-    final avail = width - _indexWidth - (columns.time ? _timeWidth : 0) - _trailingWidth - _columnGap * fields.length;
+    final avail = width - _indexWidth - _artworkWidth - (columns.time ? _timeWidth : 0) - _trailingWidth - _columnGap * fields.length;
     final flex = fields.isEmpty ? 0.0 : avail * 3 / (5 + 3 * fields.length);
     final widths = <DesktopTrackField, double>{
       for (final f in fields) f: (columns.widths[f] ?? flex).clamp(_minWidths[f]!, double.infinity),
@@ -384,25 +392,25 @@ class DesktopTrackColumnsBuilder extends StatelessWidget {
   const DesktopTrackColumnsBuilder({super.key, required this.builder});
 
   @override
-  Widget build(BuildContext context) => SettingValueBuilder<dynamic>(
-        settingKey: desktopTrackColumnsKey,
-        builder: (context, _) => SettingValueBuilder<bool>(
-          settingKey: 'list.isShowInterval',
-          builder: (context, _) => SettingValueBuilder<dynamic>(
-            settingKey: desktopTrackColumnWidthsKey,
-            builder: (context, _) => SettingValueBuilder<dynamic>(
-              settingKey: desktopTrackColumnOrderKey,
-              builder: (context, _) => ValueListenableBuilder<Object?>(
-                valueListenable: _liveOrder,
-                builder: (context, _, _) => ValueListenableBuilder<Object?>(
-                  valueListenable: _liveWidths,
-                  builder: (context, _, _) => Builder(builder: builder),
-                ),
-              ),
+  Widget build(BuildContext context) {
+    // 任一列相关设置变了都重建：歌手 / 专辑列、显示时长、显示文件名、列宽、列顺序。
+    Widget watch(List<String> keys) => keys.isEmpty
+        ? ValueListenableBuilder<Object?>(
+            valueListenable: _liveOrder,
+            builder: (context, _, _) => ValueListenableBuilder<Object?>(
+              valueListenable: _liveWidths,
+              builder: (context, _, _) => Builder(builder: builder),
             ),
-          ),
-        ),
-      );
+          )
+        : SettingValueBuilder<dynamic>(settingKey: keys.first, builder: (context, _) => watch(keys.sublist(1)));
+    return watch(const [
+      desktopTrackColumnsKey,
+      'list.isShowInterval',
+      showFileNameSettingKey,
+      desktopTrackColumnWidthsKey,
+      desktopTrackColumnOrderKey,
+    ]);
+  }
 }
 
 /// 表头右键菜单里「默认顺序」的 id（其余项的 id 是列）。
@@ -459,9 +467,15 @@ Future<void> showDesktopTrackColumnsMenu(
     updateSetting({'list.isShowInterval': !showTime});
     return;
   }
+  if (picked == DesktopTrackField.fileName) {
+    updateSetting({showFileNameSettingKey: !chosen.contains(DesktopTrackField.fileName)});
+    return;
+  }
   final next = {...chosen};
   if (!next.remove(picked)) next.add(picked);
-  updateSetting({desktopTrackColumnsKey: [for (final f in _optionalFields) if (next.contains(f)) f.name].join(',')});
+  updateSetting({
+    desktopTrackColumnsKey: [for (final f in const [DesktopTrackField.artist, DesktopTrackField.album]) if (next.contains(f)) f.name].join(','),
+  });
 }
 
 /// 桌面专用字号（桌面 pt，不走手机 → 桌面曲线）：合进 MuseloText 的 style，覆盖它按手机字号算的大小。
@@ -471,6 +485,9 @@ TextStyle _desktopText(double pt, [TextStyle? extra]) => TextStyle(fontSize: set
 class _TrackLayout extends StatelessWidget {
   final DesktopTrackColumns columns;
   final Widget index;
+
+  /// 紧跟序号的封面格（表头为空）。
+  final Widget? artwork;
   final Widget title;
   final Widget? artist;
   final Widget? album;
@@ -483,6 +500,7 @@ class _TrackLayout extends StatelessWidget {
   const _TrackLayout({
     required this.columns,
     required this.index,
+    this.artwork,
     required this.title,
     this.artist,
     this.album,
@@ -514,7 +532,13 @@ class _TrackLayout extends StatelessWidget {
           // 按列给 key：拖动表头换列顺序时，正在拖的那一格保持同一个状态（手势不断）。
           return SizedBox(key: ValueKey(f), width: g.widthOf(f), child: child ?? const SizedBox());
         }
-        final children = <Widget>[SizedBox(width: _indexWidth, child: Center(child: index))];
+        final children = <Widget>[
+          SizedBox(width: _indexWidth, child: Center(child: index)),
+          SizedBox(
+            width: _artworkWidth,
+            child: Align(alignment: AlignmentDirectional.centerStart, child: artwork ?? const SizedBox()),
+          ),
+        ];
         DesktopTrackField? prev;
         for (final f in g.order) {
           if (DesktopTrackGeometry.gapBetween(prev, f)) children.add(SizedBox(key: ValueKey('gap_${f.name}'), width: _columnGap));
@@ -658,7 +682,7 @@ class _DesktopTrackHeaderState extends State<DesktopTrackHeader> {
         child: _TrackLayout(
           columns: columns,
           index: MuseloText('#', fontWeight: MuseloType.semibold, color: tokens.labelSecondary, numberOfLines: 1, style: _desktopText(11)),
-          title: Padding(padding: const EdgeInsetsDirectional.only(start: 42), child: cell(DesktopTrackField.title)),
+          title: cell(DesktopTrackField.title),
           artist: cell(DesktopTrackField.artist),
           album: cell(DesktopTrackField.album),
           fileName: cell(DesktopTrackField.fileName),
@@ -937,8 +961,6 @@ class DesktopTrackRow extends StatelessWidget {
       if (showSource) MuseloSourceBadge(item['source']?.toString(), type: 'tertiary'),
     ];
     final title = Row(children: [
-      SongArtwork(musicInfo: item, size: 30),
-      const SizedBox(width: 12),
       Expanded(
         child: columns.artist
             ? Row(children: [
@@ -965,6 +987,7 @@ class DesktopTrackRow extends StatelessWidget {
     return _TrackLayout(
       columns: columns,
       index: indexCell,
+      artwork: SongArtwork(musicInfo: item, size: 30),
       title: title,
       // 歌手名是链接：点了打开歌手页（悬停变强调色），点行的其它地方仍是选中 / 双击播放。
       artist: Align(

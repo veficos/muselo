@@ -3,7 +3,7 @@
  * @name:zh-tw 暗夜黑
  * @name:en-us Black
  * @id black
- * @version 1.0.0
+ * @version 1.1.0
  * @author Muselo
  * @description 深色主题：月夜壁纸配中性灰强调色
  * @description:zh-tw 深色主題：月夜桌布配中性灰強調色
@@ -14,12 +14,14 @@
 const BASE = {
   primary: '#bebebe',
   theme: '#4b4b4b',
-  light: ['#ababab', '#9a9a9a', '#8b8b8b', '#7d7d7d', '#717171', '#666666', '#5c5c5c', '#535353', '#4b4b4b', '#313131'],
+  // 最后一级是内容区底色：与主区 rgb(19, 19, 19) 一致（原 #313131 偏灰，抬高一层的播放条上次要文字不够 4.5:1）。
+  light: ['#ababab', '#9a9a9a', '#8b8b8b', '#7d7d7d', '#717171', '#666666', '#5c5c5c', '#535353', '#4b4b4b', '#141414'],
   dark: ['#cbcbcb', '#d5d5d5', '#dddddd', '#e4e4e4', '#e9e9e9', '#ededed', '#f1f1f1', '#f4f4f4', '#f6f6f6', '#f8f8f8'],
+  // 中性灰阶与「Muselo 深色」同一亮度（次要文字 c-450 ≈ #a2a2a2），抬高一层的播放条、面板上也够 4.5:1。
   grey: [
-    '#5c5c5c', '#616161', '#666666', '#6b6b6b', '#717171', '#777777', '#7d7d7d',
-    '#848484', '#8b8b8b', '#929292', '#9a9a9a', '#a2a2a2', '#aaaaaa', '#b3b3b3',
-    '#bcbcbc', '#c6c6c6', '#d0d0d0', '#dbdbdb', '#e6e6e6', '#f2f2f2', '#ffffff',
+    '#555555', '#5e5e5e', '#666666', '#6f6f6f', '#777777', '#7f7f7f', '#888888',
+    '#919191', '#999999', '#a2a2a2', '#aaaaaa', '#b2b2b2', '#bbbbbb', '#c3c3c3',
+    '#cccccc', '#d5d5d5', '#dddddd', '#e6e6e6', '#eeeeee', '#f6f6f6', '#ffffff',
   ],
 }
 

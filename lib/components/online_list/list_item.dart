@@ -14,7 +14,8 @@ import '../ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
 import '../ios/ios_theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../desktop/song_row.dart';
-import '../../desktop/song_table.dart' show desktopTrackRowHeight;
+import '../../desktop/song_table.dart' show desktopTrackFileName, desktopTrackRowHeight, showFileNameSettingKey;
+import '../../store/setting/hook.dart' show SettingValueBuilder;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
 double get onlineListItemHeight => isDesktopPlatform ? desktopTrackRowHeight : scaleSizeH(listItemHeight);
@@ -249,7 +250,16 @@ class OnlineListItemText extends StatelessWidget {
           child: Row(children: [
             if (tagType != null) MuseloBadge(tagText, type: tagType),
             if (showSource) MuseloSourceBadge(item['source']?.toString(), type: 'tertiary'),
-            Flexible(child: MuseloText(singer, size: MuseloType.ptCaption, color: theme.tokens.labelSecondary, numberOfLines: 1)),
+            Flexible(
+              // 「显示文件名」打开时，本地与网盘歌曲在歌手名后面接文件名。
+              child: SettingValueBuilder<bool>(
+                settingKey: showFileNameSettingKey,
+                builder: (context, showFileName) {
+                  final file = showFileName ? desktopTrackFileName(item) : '';
+                  return MuseloText(file.isEmpty ? singer : '$singer · $file', size: MuseloType.ptCaption, color: theme.tokens.labelSecondary, numberOfLines: 1);
+                },
+              ),
+            ),
           ]),
         ),
       ]),

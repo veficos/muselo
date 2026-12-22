@@ -836,6 +836,8 @@
   "setting_list_click_action": "輕點清單裡的歌曲時自動切換到目前清單播放（僅對歌單和排行榜有效）",
   "setting_list_show interval": "顯示歌曲時長",
   "setting_list_show_album_name": "顯示歌曲專輯",
+  "setting_list_show_file_name": "顯示檔案名稱",
+  "setting_list_show_file_name_tip": "只有本機歌曲與雲端硬碟歌曲有檔案名稱。電腦版顯示為歌曲表格的「檔案名稱」欄，手機顯示在演出者名稱後面。",
   "setting_local": "本機音樂",
   "setting_lyric_desktop": "桌面歌詞",
   "setting_lyric_desktop_enable": "顯示歌詞視窗",
