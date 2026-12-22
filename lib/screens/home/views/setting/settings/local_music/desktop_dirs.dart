@@ -10,6 +10,7 @@ import '../../../../../../components/ios/ios_theme.dart';
 import '../../../../../../core/common.dart';
 import '../../../../../../core/desktop_music_dirs.dart';
 import '../../../../../../core/local_music.dart';
+import '../../../../../../desktop/path_row.dart';
 import '../../../../../../lang/i18n.dart';
 import '../../../../../../store/setting/hook.dart';
 import '../../../../../../theme/theme.dart';
@@ -82,11 +83,6 @@ class _DesktopMusicDirsState extends State<DesktopMusicDirs> {
     await launchUrl(Uri.file(path));
   }
 
-  static String _name(String path) {
-    final parts = path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty);
-    return parts.isEmpty ? path : parts.last;
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -96,11 +92,11 @@ class _DesktopMusicDirsState extends State<DesktopMusicDirs> {
         footer: context.t('local_music_music_folders_tip'),
         children: [
           for (final path in _folders)
-            IosRow(
+            DesktopPathRow(
               key: ValueKey(path),
-              title: _name(path),
-              subtitle: path,
+              path: path,
               leading: const IosIconTile(CupertinoIcons.folder_fill, muted: true),
+              onOpen: () => _open(path),
               trailing: _RemoveButton(
                 label: context.t('local_music_remove_folder'),
                 color: IosColors.destructive(theme),
@@ -119,11 +115,11 @@ class _DesktopMusicDirsState extends State<DesktopMusicDirs> {
             header: context.t('local_music_download_dir'),
             footer: context.t('local_music_download_dir_tip'),
             children: [
-              IosRow(
-                title: _name(current),
-                subtitle: current,
-                value: custom.isEmpty ? context.t('local_music_download_dir_default') : null,
+              DesktopPathRow(
+                path: current,
+                badge: custom.isEmpty ? context.t('local_music_download_dir_default') : null,
                 leading: const IosIconTile(CupertinoIcons.arrow_down_circle_fill, muted: true),
+                onOpen: current.isEmpty ? null : () => _open(current),
               ),
               IosRow(title: context.t('local_music_download_dir_change'), tinted: true, onTap: _changeDownloads),
               IosRow(title: context.t('local_music_open_folder'), tinted: true, onTap: current.isEmpty ? null : () => _open(current)),

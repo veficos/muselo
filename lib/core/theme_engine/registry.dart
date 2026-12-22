@@ -514,7 +514,7 @@ class ThemeFileSync {
 /// 校验失败、已经记过日志的文件（路径+内容哈希），同一内容不再重试。
 final _rejectedThemeFiles = <String>{};
 
-/// 让导入主题与 `plugins/theme-source` 文件夹一致：文件被删的主题移除，被改过的重新载入，
+/// 让导入主题与 `Plugins/theme-source` 文件夹一致：文件被删的主题移除，被改过的重新载入，
 /// 新放入的 .js 经 describe 与试渲染校验后加为主题（id 为 ext_ 加脚本 @id，与已有主题重复时跳过）。
 Future<ThemeFileSync> syncThemeFiles() async {
   final result = ThemeFileSync();

@@ -1308,6 +1308,7 @@
   "plugin_folder_footer": "Put a script file (.js) in this folder to add it, delete the file to remove it; edited files are reloaded automatically.",
   "plugin_folder_rescan_done": "Scripts Reloaded",
   "plugin_folder_copied": "Path Copied",
+  "path_copy": "Copy Path",
   "plugin_folder_on_iphone": "On My iPhone",
   "plugin_folder_on_ipad": "On My iPad",
   "plugin_folder_internal_storage": "Internal Storage",

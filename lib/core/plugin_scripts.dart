@@ -18,7 +18,7 @@ import 'theme.dart' as core_theme;
 import 'theme_engine/registry.dart' show defaultDarkThemeId, defaultLightThemeId, syncThemeFiles;
 import 'user_api.dart' show setUserApiList, syncScriptSources;
 
-/// 插件脚本文件夹（`plugins/<种类>-source`）与已载入脚本的同步：
+/// 插件脚本文件夹（`Plugins/<种类>-source`）与已载入脚本的同步：
 /// PC 上监视文件夹变化，手机回到前台时检查，设置页也可以手动「重新载入脚本」。
 /// 用户放进去的 .js 会被载入，删除文件即移除，改过的文件重新加载。
 

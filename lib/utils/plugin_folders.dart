@@ -42,7 +42,7 @@ class PluginFile {
 
 Directory? _root;
 
-/// 插件根目录（`.../plugins`）。须先 [initPluginFolders]。
+/// 插件根目录（`.../Plugins`）。须先 [initPluginFolders]。
 Directory get pluginsRoot {
   final root = _root;
   if (root == null) throw StateError('plugin folders not initialized');
@@ -54,9 +54,9 @@ bool get pluginFoldersReady => _root != null;
 const _rootKey = '@plugins_root';
 
 /// 选定插件根目录并建好各类子文件夹：
-/// - Windows 绿色版：程序目录\plugins；Linux：程序所在目录/plugins（可写时；单文件版为单文件所在目录）；
-/// - Android：应用专属外部存储（Android/data/<包名>/files/plugins，可用文件管理器或 USB 放入）；
-/// - iOS：Documents/plugins（「文件」App 可见）；macOS 及其他情况：应用支持目录/plugins。
+/// - Windows 绿色版：程序目录\Plugins；Linux：程序所在目录/Plugins（可写时；单文件版为单文件所在目录）；
+/// - Android：应用专属外部存储（Android/data/<包名>/files/Plugins，可用文件管理器或 USB 放入）；
+/// - iOS：Documents/Plugins（「文件」App 可见）；macOS 及其他情况：应用支持目录/Plugins。
 ///
 /// 根目录换了位置（例如 Linux 程序目录变得不可写）时，把旧目录里的脚本复制过来，免得源全部消失。
 Future<void> initPluginFolders({String? root}) async {
@@ -103,24 +103,24 @@ List<String> pluginFolderDisplaySegments(
 
 Future<String> _chooseRoot() async {
   final portable = portableLayout;
-  if (portable != null) return _join(portable.root, 'plugins');
+  if (portable != null) return _pluginsIn(portable.root);
   if (Platform.isLinux) {
     // 单文件版由自解压头启动，程序解在缓存目录里：插件文件夹放在单文件旁边（MUSELO_APP_DIR）。
     final appDir = Platform.environment['MUSELO_APP_DIR'];
-    final exeDir = _join(appDir != null && appDir.isNotEmpty ? appDir : File(Platform.resolvedExecutable).parent.path, 'plugins');
+    final exeDir = await _pluginsIn(appDir != null && appDir.isNotEmpty ? appDir : File(Platform.resolvedExecutable).parent.path);
     if (await _writable(exeDir)) return exeDir;
   }
   if (Platform.isAndroid) {
     try {
       final ext = await getExternalStorageDirectory();
       if (ext != null) {
-        final dir = _join(ext.path, 'plugins');
+        final dir = await _pluginsIn(ext.path);
         if (await _writable(dir)) return dir;
       }
     } catch (_) {}
   }
-  if (Platform.isIOS) return _join((await getApplicationDocumentsDirectory()).path, 'plugins');
-  return _join((await getApplicationSupportDirectory()).path, 'plugins');
+  if (Platform.isIOS) return _pluginsIn((await getApplicationDocumentsDirectory()).path);
+  return _pluginsIn((await getApplicationSupportDirectory()).path);
 }
 
 Future<bool> _writable(String path) async {
@@ -134,6 +134,33 @@ Future<bool> _writable(String path) async {
   } catch (_) {
     return false;
   }
+}
+
+/// 插件根目录名。
+const pluginsFolderName = 'Plugins';
+
+/// [parent] 下的插件根目录（`Plugins`）。旧版本用的是小写 `plugins`：存在而 `Plugins` 不存在时改名过去
+/// （Windows 不区分大小写，同一个文件夹只改显示的大小写）。
+Future<String> _pluginsIn(String parent) async {
+  final target = _join(parent, pluginsFolderName);
+  try {
+    await renameLegacyPluginsFolder(parent);
+  } catch (e) {
+    debugPrint('plugin folders: rename failed: $e');
+  }
+  return target;
+}
+
+@visibleForTesting
+Future<void> renameLegacyPluginsFolder(String parent) async {
+  final dir = Directory(parent);
+  if (!await dir.exists()) return;
+  final names = <String>{};
+  await for (final e in dir.list(followLinks: false)) {
+    names.add(e.path.substring(e.path.lastIndexOf(RegExp(r'[\\/]')) + 1));
+  }
+  if (names.contains(pluginsFolderName) || !names.contains('plugins')) return;
+  await Directory(_join(parent, 'plugins')).rename(_join(parent, pluginsFolderName));
 }
 
 Future<void> _copyMissing(Directory from, Directory to) async {

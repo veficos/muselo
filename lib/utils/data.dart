@@ -520,7 +520,7 @@ Future<void> removeSyncHostHistory(dynamic index) async {
 
 List<Map<String, dynamic>> _userApis = [];
 
-/// 源列表（元数据）。脚本正文存在插件文件夹 `plugins/<种类>-source/*.js`，记录里的 `file` 为相对路径。
+/// 源列表（元数据）。脚本正文存在插件文件夹 `Plugins/<种类>-source/*.js`，记录里的 `file` 为相对路径。
 /// 首次运行把旧版存在数据库里的脚本搬进文件夹；随后与文件夹同步（新放入的脚本、被删除或改过的文件）。
 Future<List<Map<String, dynamic>>> getUserApiList() async {
   _userApis = asMapList(await getData<dynamic>(_userApiPrefix));

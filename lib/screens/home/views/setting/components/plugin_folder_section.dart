@@ -8,6 +8,7 @@ import '../../../../../components/common/text.dart';
 import '../../../../../components/ios/ios_list.dart';
 import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../core/plugin_scripts.dart' show rescanPluginScripts;
+import '../../../../../desktop/path_row.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../utils/pixel_ratio.dart';
@@ -15,9 +16,9 @@ import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../utils/plugin_folders.dart';
 import '../../../../../utils/tools.dart' show clipboardWriteText, toast;
 
-/// 「脚本文件夹」分组：显示某类脚本所在的 `plugins/<种类>-source` 文件夹，另有「重新载入脚本」。
-/// - PC：显示完整路径，点按在文件管理器里打开；
-/// - 手机：按文件管理器里的层级显示位置（iOS「我的 iPhone › Muselo › plugins › …」，Android「内部存储 › Android › …」），
+/// 「脚本文件夹」分组：显示某类脚本所在的 `Plugins/<种类>-source` 文件夹，另有「重新载入脚本」。
+/// - PC：路径单行中间省略（悬停看全路径、可复制），点按在文件管理器里打开；
+/// - 手机：按文件管理器里的层级显示位置（iOS「我的 iPhone › Muselo › Plugins › …」，Android「内部存储 › Android › …」），
 ///   点按复制完整路径；iOS 另有「在『文件』中打开」直接跳到该文件夹。
 class PluginFolderSection extends StatefulWidget {
   final PluginKind kind;
@@ -92,12 +93,11 @@ class _PluginFolderSectionState extends State<PluginFolderSection> {
         footer: i18n.t('plugin_folder_footer'),
         children: [
           IosRowDivided(children: [
-            IosRow(
+            DesktopPathRow(
+              path: path,
               title: widget.kind.folder,
-              subtitle: path,
               leading: const IosIconTile(CupertinoIcons.folder),
-              chevron: true,
-              onTap: () => _openOnDesktop(path),
+              onOpen: () => _openOnDesktop(path),
             ),
             reload,
           ]),

@@ -40,18 +40,34 @@ void main() {
 
   test('folder location is shown as the levels a file manager shows', () {
     expect(
-      pluginFolderDisplaySegments('/var/mobile/Containers/Data/Application/ABC/Documents/plugins/music-source',
+      pluginFolderDisplaySegments('/var/mobile/Containers/Data/Application/ABC/Documents/Plugins/music-source',
           ios: true, android: false, docsDir: '/var/mobile/Containers/Data/Application/ABC/Documents', deviceLabel: '我的 iPhone'),
-      ['我的 iPhone', 'Muselo', 'plugins', 'music-source'],
+      ['我的 iPhone', 'Muselo', 'Plugins', 'music-source'],
     );
     expect(
-      pluginFolderDisplaySegments('/storage/emulated/0/Android/data/com.muselo.app/files/plugins/theme-source',
+      pluginFolderDisplaySegments('/storage/emulated/0/Android/data/com.muselo.app/files/Plugins/theme-source',
           ios: false, android: true, storageLabel: '内部存储'),
-      ['内部存储', 'Android', 'data', 'com.muselo.app', 'files', 'plugins', 'theme-source'],
+      ['内部存储', 'Android', 'data', 'com.muselo.app', 'files', 'Plugins', 'theme-source'],
     );
     // 不在已知位置时按路径分隔符拆开。
     expect(pluginFolderDisplaySegments('/data/user/0/x/plugins/audio-source', ios: false, android: true), ['data', 'user', '0', 'x', 'plugins', 'audio-source']);
-    expect(pluginFolderDisplaySegments(r'D:\Muselo\plugins\music-source', ios: false, android: false), ['D:', 'Muselo', 'plugins', 'music-source']);
+    expect(pluginFolderDisplaySegments(r'D:\Muselo\Plugins\music-source', ios: false, android: false), ['D:', 'Muselo', 'Plugins', 'music-source']);
+  });
+
+  test('the legacy lowercase plugins folder is renamed to Plugins, keeping its scripts', () async {
+    final parent = await Directory.systemTemp.createTemp('muselo_rename_');
+    addTearDown(() => parent.delete(recursive: true));
+    File('${parent.path}/plugins/music-source/a.js')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('x');
+    await renameLegacyPluginsFolder(parent.path);
+    final names = parent.listSync().map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last).toList();
+    expect(names, ['Plugins']);
+    expect(File('${parent.path}/Plugins/music-source/a.js').readAsStringSync(), 'x');
+    // 已经是 Plugins 时不动；目录不存在也不报错。
+    await renameLegacyPluginsFolder(parent.path);
+    await renameLegacyPluginsFolder('${parent.path}/missing');
+    expect(Directory('${parent.path}/Plugins').existsSync(), isTrue);
   });
 
   test('a dropped-in script becomes a source; edits reload it; deleting the file removes it', () async {

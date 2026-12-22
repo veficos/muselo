@@ -76,7 +76,8 @@ void exitApp(String reason) {
 /// - 本地音乐文件夹监视与待执行的重新扫描；
 /// - 设置：写入有 1 秒节流，刚改完就退出时立即落盘。
 /// 每一步出错都不影响其他步骤。
-Future<void> releaseDesktopResources() async {
+/// [player] 为 false 时不释放播放器（Windows 随后直接结束进程，声音随进程停止）。
+Future<void> releaseDesktopResources({bool player = true}) async {
   Future<void> quietly(FutureOr<void> Function() task) async {
     try {
       await task();
@@ -88,7 +89,7 @@ Future<void> releaseDesktopResources() async {
 
   await Future.wait<void>([
     quietly(() => lyric_desktop.hideDesktopLyricView()),
-    quietly(player_utils.destroy),
+    if (player) quietly(player_utils.destroy),
     quietly(LocalMusicLibrary.instance.stopWatching),
     quietly(() => saveData(StorageDataPrefix.setting, settingState.setting)),
   ]);

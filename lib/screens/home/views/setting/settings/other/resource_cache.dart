@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../../../components/ios/ios_list.dart';
 import '../../../../../../core/common.dart' show updateSetting;
+import '../../../../../../desktop/path_row.dart';
 import '../../../../../../plugins/player/track_player.dart' show trackPlayer;
 import '../../../../../../store/setting/hook.dart' show SettingValueBuilder;
 import '../../../../../../utils/platform_features.dart' show isDesktopPlatform;
@@ -117,12 +118,20 @@ class _ResourceCacheState extends State<ResourceCache> {
         header: context.t('setting_storage_cache_dir'),
         footer: changeable ? context.t('setting_storage_cache_dir_tip') : null,
         children: [
-          IosRow(
-            title: name,
-            subtitle: current,
-            value: custom.isEmpty ? context.t('setting_storage_cache_dir_default') : null,
-            leading: const IosIconTile(CupertinoIcons.folder_fill, muted: true),
-          ),
+          if (isDesktopPlatform)
+            DesktopPathRow(
+              path: current,
+              badge: custom.isEmpty ? context.t('setting_storage_cache_dir_default') : null,
+              leading: const IosIconTile(CupertinoIcons.folder_fill, muted: true),
+              onOpen: _openCacheDir,
+            )
+          else
+            IosRow(
+              title: name,
+              subtitle: current,
+              value: custom.isEmpty ? context.t('setting_storage_cache_dir_default') : null,
+              leading: const IosIconTile(CupertinoIcons.folder_fill, muted: true),
+            ),
           if (changeable)
             IosRow(title: context.t('setting_storage_cache_dir_change'), tinted: true, disabled: _moving, onTap: _moving ? null : _changeCacheDir),
           if (isDesktopPlatform) IosRow(title: context.t('setting_storage_cache_dir_open'), tinted: true, onTap: _openCacheDir),

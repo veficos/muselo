@@ -1308,6 +1308,7 @@
   "plugin_folder_footer": "把腳本檔案（.js）放進此資料夾即可生效，刪除檔案即移除，修改後自動重新載入。",
   "plugin_folder_rescan_done": "已重新載入",
   "plugin_folder_copied": "已拷貝路徑",
+  "path_copy": "拷貝路徑",
   "plugin_folder_on_iphone": "我的 iPhone",
   "plugin_folder_on_ipad": "我的 iPad",
   "plugin_folder_internal_storage": "內部儲存空間",

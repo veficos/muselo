@@ -11,6 +11,7 @@ import '../core/common.dart' show releaseDesktopResources;
 import '../store/setting/state.dart';
 import '../utils/platform_features.dart';
 import 'tray.dart';
+import 'win32_exit.dart';
 
 /// 桌面窗口：系统标题栏隐藏后由应用自己绘制（见 desktop/shell/title_bar.dart），这里负责
 /// 窗口操作（拖动、最小化、最大化、关闭、全屏）、窗口状态通知，以及记住上次的窗口位置与大小。
@@ -163,7 +164,8 @@ class DesktopWindow with WindowListener {
   }
 
   /// 退出应用（关闭按钮、定时退出都走这里，只执行一次）：存下窗口位置与大小，立即隐藏窗口，
-  /// 释放播放器等原生资源（最多等 4 秒），最后销毁窗口结束进程。
+  /// 释放原生资源（最多等 4 秒），最后销毁窗口结束进程。Windows 只收起歌词窗、存好设置（最多 2 秒）
+  /// 就直接 TerminateProcess，不等引擎与 DLL 卸载，避免关闭后鼠标长时间转圈。
   Future<void> quit() async {
     if (_quitting) return;
     _quitting = true;
@@ -177,11 +179,20 @@ class DesktopWindow with WindowListener {
     } catch (_) {}
     await DesktopTray.instance.destroy();
     try {
-      await releaseDesktopResources().timeout(const Duration(seconds: 4));
+      // Windows 随后直接结束进程，播放器不必先释放（进程结束声音即停），只等歌词窗隐藏与设置落盘。
+      await releaseDesktopResources(player: !isWindowsPlatform).timeout(Duration(seconds: isWindowsPlatform ? 2 : 4));
     } catch (err) {
       debugPrint('release before exit failed: $err');
     }
     if (isMacOSPlatform) exit(0);
+    // Windows：不等引擎关闭与 DLL 卸载（可能拖几秒或卡住，期间鼠标转圈），直接结束进程。
+    if (isWindowsPlatform) {
+      if (terminateCurrentProcess()) return;
+      // 万一结束不了：按原流程先释放播放器再关引擎（带着运行中的 mpv 关引擎会在退出时崩溃）。
+      try {
+        await releaseDesktopResources().timeout(const Duration(seconds: 4));
+      } catch (_) {}
+    }
     // 兜底：窗口销毁后进程通常随即结束；万一没结束（原生端卡住），2 秒后直接退出。
     Timer(const Duration(seconds: 2), () => exit(0));
     try {

@@ -265,7 +265,7 @@ Future<String?> _stampOf(String rel) async {
 /// 上次保存时记录的脚本文件，用来删掉已移除脚本的文件。
 Set<String> _savedFiles = {};
 
-/// 把内容有变化的脚本写进 `plugins/equalizer-source`，删掉已移除脚本的文件，再保存元数据。
+/// 把内容有变化的脚本写进 `Plugins/equalizer-source`，删掉已移除脚本的文件，再保存元数据。
 Future<void> _saveImported() async {
   if (pluginFoldersReady) {
     final taken = {for (final s in _imported) ?s.file};
@@ -310,7 +310,7 @@ class EqualizerFileSync {
 /// 校验失败、已经记过日志的文件（路径+内容哈希），同一内容不再重试。
 final _rejectedFiles = <String>{};
 
-/// 让均衡器脚本与 `plugins/equalizer-source` 文件夹一致：文件被删的脚本移除（仓库里的目录记为不再导入），
+/// 让均衡器脚本与 `Plugins/equalizer-source` 文件夹一致：文件被删的脚本移除（仓库里的目录记为不再导入），
 /// 被改过的重新载入，新放入的 .js 经 describe 与试渲染校验后加入（id 为 ext_ 加脚本 @id，重复时跳过）。
 Future<EqualizerFileSync> syncEqualizerFiles() async {
   final result = EqualizerFileSync();
