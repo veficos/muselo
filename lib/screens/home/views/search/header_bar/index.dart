@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
@@ -8,9 +9,12 @@ import '../../../../../components/glass/glass.dart';
 import '../../../../../components/ios/ios_tab_header.dart';
 import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../components/source_selector.dart';
+import '../../../../../core/common.dart' show setNavActiveId;
 import '../../../../../lang/i18n.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../theme/tokens/tokens.dart';
+import '../../../../../store/common/state.dart' show commonState;
+import '../../../../../utils/hooks/use_back_handler.dart' show addBackHandler;
 import '../../../../../utils/pixel_ratio.dart';
 import '../search_type_selector.dart';
 import 'search_input.dart';
@@ -59,18 +63,34 @@ class HeaderBarState extends State<HeaderBar> {
     onTouch: () => widget.onShowTipList(),
   );
 
-  /// 手机上搜索是标签栏里的一个标签，与其它标签平级：没有左上角返回键，系统返回也不切换标签
-  /// （与设置等标签一致，交给系统处理）。
+  void Function()? _removeBack;
+
+  /// 手机：搜索页是从首页右上角的搜索按钮推进来的一层（不在底部标签栏里），系统返回键 / 返回手势
+  /// 与左上角返回键一样回到首页，而不是直接退出应用。推入的页面（歌单详情等）在导航里先出栈，轮不到这里。
   @override
   void initState() {
     super.initState();
-    if (isDesktopPlatform) DesktopSearchBridge.attach(_desktopHandlers);
+    if (isDesktopPlatform) {
+      DesktopSearchBridge.attach(_desktopHandlers);
+    } else {
+      _removeBack = addBackHandler(() {
+        if (commonState.navActiveId != 'nav_search') return false;
+        _back();
+        return true;
+      });
+    }
   }
 
   @override
   void dispose() {
     if (isDesktopPlatform) DesktopSearchBridge.detach(_desktopHandlers);
+    _removeBack?.call();
     super.dispose();
+  }
+
+  void _back() {
+    blur();
+    setNavActiveId('nav_songlist');
   }
 
   /// 打开搜索页时回填上次的关键词。桌面顶栏的搜索框常驻、自己保留着文字，里面有字（可能正在输入）时不覆盖。
@@ -125,6 +145,15 @@ class HeaderBarState extends State<HeaderBar> {
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: MuseloSpace.sm),
             child: Row(children: [
+              GlassIconButton(
+                '',
+                iconData: CupertinoIcons.chevron_back,
+                size: 34,
+                iconSize: 15,
+                shadow: false,
+                semanticLabel: context.t('back'),
+                onPress: _back,
+              ),
               const Spacer(),
               SourceSelector(
                 key: _sourceSelectorKey,

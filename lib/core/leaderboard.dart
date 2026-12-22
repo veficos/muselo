@@ -49,7 +49,7 @@ int _int(dynamic v) {
 }
 
 /// 打开排行榜页时用的平台与榜单：等平台源初始化完，保存的平台没有平台源提供时改用第一个可用平台的第一个榜单。
-/// 没有可用平台时返回 null。
+/// 没有可用平台时返回 null；保存的榜单已不在榜单列表里时由页面改用第一个榜单。
 Future<({String source, String boardId})?> resolveLeaderboardSetting() async {
   await waitPlatformSources();
   final setting = await getLeaderboardSetting();
@@ -58,7 +58,8 @@ Future<({String source, String boardId})?> resolveLeaderboardSetting() async {
   final saved = setting['source']?.toString() ?? '';
   if (sources.contains(saved)) return (source: saved, boardId: setting['boardId']?.toString() ?? '');
   final source = sources.first;
-  final boards = await getBoardsList(source);
+  // 取榜单列表失败（网络等）时 boardId 为空，页面会再取一次并显示加载失败 / 重试，而不是整页空着
+  final boards = await getBoardsList(source).catchError((Object _) => <BoardItem>[]);
   return (source: source, boardId: boards.isEmpty ? '' : boards.first['id'].toString());
 }
 

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../config/constant.dart' show tabBarMenus;
+import '../../../config/constant.dart' show pagerNavIds;
 import '../../../config/global_data.dart';
 import '../../../core/common.dart';
 import '../../../event/app_event.dart';
@@ -17,9 +17,9 @@ import '../../../theme/tokens/tokens.dart';
 
 const _hideKeys = ['list.isShowAlbumName', 'list.isShowInterval', 'theme.fontShadow'];
 
-/// 分页顺序与标签栏一致（首页、排行榜、收藏、设置、搜索），开启「左右滑动切换标签页」时滑动的方向与胶囊对得上。
-/// 没有平台源时也不少页：首页、排行榜、搜索显示空状态。
-final indexMap = [for (final m in tabBarMenus) m.id];
+/// 分页顺序：搜索、首页、排行榜、收藏、设置（后四个与底部标签栏一致，开启「左右滑动切换标签页」时方向对得上；
+/// 搜索在首页左边）。没有平台源时也不少页：首页、排行榜、搜索显示空状态。
+const indexMap = pagerNavIds;
 
 /// 再次点按已在首屏的标签时，把 [root] 里可见的竖向列表滚回顶部（iOS 标签栏行为）。
 /// 各页面的列表没有统一的控制器，这里在元素树里找：只滚竖向、已经滚动过、且确实显示在本页范围内的列表

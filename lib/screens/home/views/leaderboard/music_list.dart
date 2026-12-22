@@ -7,7 +7,9 @@ import 'list_action.dart';
 import '../../../../utils/frame.dart';
 
 class LeaderboardMusicList extends StatefulWidget {
-  const LeaderboardMusicList({super.key});
+  /// 还没有选中榜单（取榜单列表失败）时轻点「重试」调用，重新取榜单。
+  final VoidCallback? onReloadBoards;
+  const LeaderboardMusicList({super.key, this.onReloadBoards});
   @override
   State<LeaderboardMusicList> createState() => LeaderboardMusicListState();
 }
@@ -15,13 +17,34 @@ class LeaderboardMusicList extends StatefulWidget {
 class LeaderboardMusicListState extends State<LeaderboardMusicList> {
   final _listKey = GlobalKey<OnlineListState>();
 
+  /// 请求序号：切换榜单 / 平台时加一，晚到的旧请求结果（成功或失败）一律丢弃。
+  /// 否则慢的平台（如咪咕）在用户已切到别的平台后才返回，会把旧平台的歌曲显示在新平台下面。
+  int _req = 0;
+
   String _status(int page) => leaderboardState.listDetailInfo.maxPage <= page ? 'end' : 'idle';
   void _onError(int page) {
     if (leaderboardState.listDetailInfo.list.isNotEmpty && page == 1) clearListDetail();
     _listKey.currentState?.setStatus('error');
   }
 
+  /// 切换平台、还在取榜单列表时：清掉旧平台的歌曲并显示加载中。
+  void showLoading() {
+    _req++;
+    clearListDetail();
+    _listKey.currentState?.setList([]);
+    _listKey.currentState?.setStatus('loading');
+  }
+
+  /// 取榜单列表失败、没有可加载的榜单时：显示加载失败（轻点重试会调用 [LeaderboardMusicList.onReloadBoards]）。
+  void showError() {
+    _req++;
+    clearListDetail();
+    _listKey.currentState?.setList([]);
+    _listKey.currentState?.setStatus('error');
+  }
+
   Future<void> loadList(String source, String id) async {
+    final req = ++_req;
     final info = leaderboardState.listDetailInfo;
     _listKey.currentState?.setList([]);
     if (info.id == id && info.source == source && info.list.isNotEmpty) {
@@ -32,14 +55,15 @@ class LeaderboardMusicListState extends State<LeaderboardMusicList> {
       setListDetailInfo(id);
       try {
         final detail = await getListDetail(id, page);
+        if (req != _req || !mounted) return;
         final result = setListDetail(detail, id, page);
-        if (!mounted) return;
         requestAnimationFrame(() {
+          if (req != _req) return;
           _listKey.currentState?.setList(result.list);
           _listKey.currentState?.setStatus(_status(page));
         });
       } catch (_) {
-        _onError(page);
+        if (req == _req) _onError(page);
       }
     }
   }
@@ -54,29 +78,43 @@ class LeaderboardMusicListState extends State<LeaderboardMusicList> {
 
   Future<void> _handleRefresh() async {
     const page = 1;
-    _listKey.currentState?.setStatus('refreshing');
     final id = leaderboardState.listDetailInfo.id;
+    if (id.isEmpty) {
+      widget.onReloadBoards?.call();
+      return;
+    }
+    final req = ++_req;
+    _listKey.currentState?.setStatus('refreshing');
     try {
       final detail = await getListDetail(id, page, true);
-      final result = setListDetail(detail, leaderboardState.listDetailInfo.id, page);
-      if (!mounted) return;
+      if (req != _req || !mounted) return;
+      final result = setListDetail(detail, id, page);
       _listKey.currentState?.setList(result.list);
       _listKey.currentState?.setStatus(_status(page));
     } catch (_) {
-      _onError(page);
+      if (req == _req) _onError(page);
     }
   }
 
   void _handleLoadMore() {
-    _listKey.currentState?.setStatus('loading');
     final info = leaderboardState.listDetailInfo;
+    // 还没有榜单（取榜单列表失败后点了重试）：重新取榜单
+    if (info.id.isEmpty) {
+      widget.onReloadBoards?.call();
+      return;
+    }
+    final req = _req;
+    _listKey.currentState?.setStatus('loading');
+    final id = info.id;
     final page = info.list.isNotEmpty ? info.page + 1 : 1;
-    getListDetail(info.id, page).then<void>((detail) {
-      final result = setListDetail(detail, info.id, page);
-      if (!mounted) return;
+    getListDetail(id, page).then<void>((detail) {
+      if (req != _req || !mounted) return;
+      final result = setListDetail(detail, id, page);
       _listKey.currentState?.setList(result.list, isAppend: true);
       _listKey.currentState?.setStatus(_status(page));
-    }).catchError((_) => _onError(page));
+    }).catchError((_) {
+      if (req == _req) _onError(page);
+    });
   }
 
   @override

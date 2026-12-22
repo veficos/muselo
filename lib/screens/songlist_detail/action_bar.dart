@@ -26,6 +26,8 @@ class ActionBar extends StatelessWidget {
             onPress: onPress,
             primary: primary,
             color: color,
+            // 撑满 Expanded 给的宽度：两个大胶囊各占一半（不加 expand 时点按区外框会把胶囊缩成文字宽）
+            expand: true,
             height: 44,
             padding: EdgeInsets.symmetric(horizontal: scaleSizeW(8)),
           ),

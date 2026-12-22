@@ -36,18 +36,20 @@ class LeftBarState extends State<LeftBar> {
   void setBound(String source, String listId) {
     _source = source;
     _sourceKey.currentState?.setSourceList([...leaderboardState.sources], source);
-    getBoardsList(source).then((list) => _boardsKey.currentState?.setList(list, listId));
+    getBoardsList(source).then((list) => _boardsKey.currentState?.setList(list, listId), onError: (Object _) {});
   }
 
   void _onSourceChange(String source, void Function(String, String) onChangeList) {
     _source = source;
     getBoardsList(source).then((list) {
+      // 取完时已切到别的平台，或这个平台没有榜单：不动
+      if (!mounted || _source != source || list.isEmpty) return;
       final id = list[0]['id'].toString();
       requestAnimationFrame(() {
         _boardsKey.currentState?.setList(list, id);
         requestAnimationFrame(() => onChangeList(source, id));
       });
-    });
+    }).catchError((Object _) {});
   }
 
   @override

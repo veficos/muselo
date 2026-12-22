@@ -56,8 +56,9 @@ class ActiveListNameState extends State<ActiveListName> {
   @override
   Widget build(BuildContext context) => IosTabHeader(
         key: _headerKey,
-        title: _name,
-        semanticLabel: '${context.t('leaderboard_all_boards')}: $_name',
+        // 榜单列表还没取到时先显示「排行榜」
+        title: _name.isEmpty ? context.t('nav_top') : _name,
+        semanticLabel: '${context.t('leaderboard_all_boards')}: ${_name.isEmpty ? context.t('nav_top') : _name}',
         onTitlePress: widget.onShowBound,
         tile: const ChartIconTile(),
         actions: [

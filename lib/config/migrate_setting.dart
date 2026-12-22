@@ -121,5 +121,12 @@ Map<String, dynamic> migrateSetting(dynamic input) {
     if (legacyProperty(setting, 'common.homePageScroll') == true) setting['common.homePageScroll'] = false;
     setting['common.homePageScrollOffDefault'] = true;
   }
+  // 均衡器、「拖动歌词调整播放进度」的默认值由关改为开。旧版没有记录用户是否动过它们，关着的一律按旧默认值处理，
+  // 迁移一次改成开；之后用户再关掉就保留。
+  if (legacyProperty(setting, 'common.eqLyricSeekOnDefault') != true) {
+    if (legacyProperty(setting, 'player.equalizer.enable') == false) setting['player.equalizer.enable'] = true;
+    if (legacyProperty(setting, 'playDetail.isShowLyricProgressSetting') == false) setting['playDetail.isShowLyricProgressSetting'] = true;
+    setting['common.eqLyricSeekOnDefault'] = true;
+  }
   return setting;
 }

@@ -87,11 +87,14 @@ const navMenus = [
   NavMenu('nav_setting'),
 ];
 
-/// 手机标签栏（底部导航胶囊）：[navMenus] 之后再加一个搜索标签。iOS 的搜索是标签栏末尾的标签，
-/// 而不是藏在首页顶栏里的按钮；在搜索页时胶囊里也有对应的选中项。竖屏分页的顺序与它一致。
-const tabBarMenus = [
-  ...navMenus,
-  NavMenu('nav_search'),
+/// 手机竖屏分页的顺序：搜索在首页左边（从首页右上角的搜索按钮进入，向右滑也能回到首页），
+/// 后面是底部导航胶囊里的四个标签 [navMenus]。搜索不在标签栏里。
+const pagerNavIds = [
+  'nav_search',
+  'nav_songlist',
+  'nav_top',
+  'nav_love',
+  'nav_setting',
 ];
 
 const museloFileExtRxp = ['json', 'muselomc', 'bin'];

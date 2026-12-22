@@ -71,16 +71,40 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
     requestAnimationFrame(() => _loadBoard(_source, id));
   }
 
+  /// 切换平台：立刻清掉旧平台的歌曲、换上新平台的标签，再取榜单列表并打开第一个榜单。
   void _onSourceChange(String source) {
     _source = source;
-    getBoardsList(source).then((list) {
-      if (!mounted || list.isEmpty) return;
-      final id = list[0]['id'].toString();
-      requestAnimationFrame(() {
-        _setBoards(list, id);
-        requestAnimationFrame(() => _loadBoard(source, id));
-      });
+    setState(() {
+      _boards = [];
+      _boardId = '';
     });
+    _headerBarKey.currentState?.setBound(source, '', '');
+    _musicListKey.currentState?.showLoading();
+    _loadBoards(source, '');
+  }
+
+  /// 取 [source] 的榜单列表。[activeId] 为空或已不在列表里时打开第一个榜单；
+  /// 取榜单失败时（网络等）还没有榜单可显示就把列表置为加载失败，轻点重试会再取一次。
+  void _loadBoards(String source, String activeId) {
+    getBoardsList(source).then((list) {
+      if (!mounted || _source != source) return;
+      final keep = activeId.isNotEmpty && list.any((b) => b['id'].toString() == activeId);
+      final id = keep ? activeId : (list.isEmpty ? '' : list.first['id'].toString());
+      _setBoards(list, id);
+      if (id.isEmpty) {
+        _musicListKey.currentState?.showError();
+      } else if (!keep) {
+        _loadBoard(source, id);
+      }
+    }).catchError((Object _) {
+      if (!mounted || _source != source) return;
+      if (_boardId.isEmpty) _musicListKey.currentState?.showError();
+    });
+  }
+
+  void _reloadBoards() {
+    _musicListKey.currentState?.showLoading();
+    _loadBoards(_source, _boardId);
   }
 
   /// 长按全部榜单里的某个榜单：带预览的上下文菜单（播放、收藏为列表）。
@@ -125,10 +149,10 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
       final (:source, :boardId) = setting;
       _source = source;
       _boardId = boardId;
-      getBoardsList(source).then((list) {
-        if (mounted) _setBoards(list, boardId);
-      });
-      _musicListKey.currentState?.loadList(source, boardId);
+      // 平台标签先显示出来：榜单列表取不到时也能换别的平台
+      _headerBarKey.currentState?.setBound(source, boardId, '');
+      if (boardId.isNotEmpty) _musicListKey.currentState?.loadList(source, boardId);
+      _loadBoards(source, boardId);
     });
   }
 
@@ -146,7 +170,7 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
             },
             onMore: _showHeaderMenu,
           )),
-          Expanded(child: ScrollEdgeBody(controller: _edge, child: LeaderboardMusicList(key: _musicListKey))),
+          Expanded(child: ScrollEdgeBody(controller: _edge, child: LeaderboardMusicList(key: _musicListKey, onReloadBoards: _reloadBoards))),
         ]),
       ),
       if (_sheetMounted)

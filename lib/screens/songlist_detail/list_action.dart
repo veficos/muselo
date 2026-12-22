@@ -2,7 +2,6 @@ import '../../config/constant.dart';
 import '../../core/list.dart';
 import '../../core/player/player.dart';
 import '../../core/songlist.dart';
-import '../../core/sync_source_list.dart';
 import '../../lang/i18n.dart';
 import '../../models/types.dart';
 import '../../utils/legacy_string.dart' show legacyJsonEqual;
@@ -54,14 +53,16 @@ Map<String, dynamic>? findCollectedList(String id, String source, [List<Map<Stri
 Future<void> handleCollect(String id, String source, String name) async {
   final targetList = findCollectedList(id, source);
   final listId = _getListId(id, source);
+  // 已收藏时这个按钮就是「取消收藏」：确认后删掉收藏生成的那个「我的列表」（更新歌曲在收藏页列表的菜单里）。
   if (targetList != null) {
     final confirm = await confirmDialog(
-      message: i18n.t('duplicate_list_tip', {'name': targetList['name']}),
-      cancelButtonText: i18n.t('list_import_part_button_cancel'),
-      confirmButtonText: i18n.t('list_sync'),
+      message: i18n.t('collect_songlist_cancel_tip', {'name': targetList['name']}),
+      confirmButtonText: i18n.t('collect_songlist_cancel'),
+      destructive: true,
     );
     if (!confirm) return;
-    syncSourceList(targetList);
+    await removeUserList([targetList['id']]);
+    toast(i18n.t('collect_songlist_cancel_success'));
     return;
   }
   final list = await getListDetailAll(source, id);
