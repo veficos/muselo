@@ -31,7 +31,7 @@ import '../../utils/fs.dart' as fs;
 import '../../utils/log.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
-import '../theme_manage/index.dart' show checkThemeUpdate, confirmRemoveTheme;
+import '../source_manage/theme_actions.dart' show checkThemeUpdate, confirmRemoveTheme;
 import 'preview.dart';
 import '../../components/ios/ios_prominent_button.dart';
 

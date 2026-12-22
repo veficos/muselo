@@ -14,7 +14,9 @@ import '../screens/user_api_doc/index.dart';
 import '../screens/theme_config/index.dart';
 import '../screens/theme_script_view/index.dart';
 import '../screens/user_api_script_view/index.dart';
-import '../screens/theme_manage/index.dart';
+import '../screens/source_manage/adapters.dart' show SourceKind;
+import '../screens/source_manage/index.dart';
+import '../screens/theme_script_view/equalizer_script_view.dart';
 import '../screens/equalizer/index.dart';
 import '../screens/theme_script_doc/index.dart';
 import '../screens/music_repo_guide/index.dart';
@@ -48,7 +50,8 @@ final Map<String, ScreenBuilder> screens = {
   themeConfigScreen: (id, props) => ThemeConfig(componentId: id, themeId: props['themeId'] as String, dark: props['dark'] == true),
   themeScriptViewScreen: (id, props) => ThemeScriptView(componentId: id, themeId: props['themeId'] as String),
   userApiScriptViewScreen: (id, props) => UserApiScriptView(componentId: id, apiId: props['apiId'] as String),
-  themeManageScreen: (id, props) => ThemeManage(componentId: id),
+  sourceManageScreen: (id, props) => SourceManageScreen(componentId: id, kind: SourceKind.of(props['kind'] as String?)),
+  equalizerScriptViewScreen: (id, props) => EqualizerScriptView(componentId: id, equalizerId: props['id'] as String),
   equalizerScreen: (id, props) => EqualizerScreen(componentId: id),
   themeScriptDocScreen: (id, props) => ThemeScriptDoc(componentId: id),
   logViewerScreen: (id, props) => LogViewer(componentId: id),

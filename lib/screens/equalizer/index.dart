@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import '../home/views/setting/components/plugin_folder_section.dart';
-import '../../utils/plugin_folders.dart' show PluginKind;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
@@ -11,7 +9,6 @@ import '../../components/common/text.dart';
 import '../../components/ios/ios_alert.dart';
 import '../../components/ios/ios_list.dart';
 import '../../components/ios/ios_nav_bar.dart';
-import '../../components/ios/ios_text_prompt.dart';
 import '../../components/ios/ios_theme.dart';
 import '../../components/page_content.dart';
 import '../../core/equalizer/index.dart';
@@ -20,13 +17,10 @@ import '../../core/theme_engine/registry.dart' show localizedText;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../store/setting/hook.dart';
-import '../../store/setting/state.dart';
 import '../../theme/theme.dart';
-import '../../utils/log.dart';
 import '../../utils/pixel_ratio.dart';
-import '../../utils/tools.dart';
 
-/// 均衡器页：开关、频响曲线、选择均衡器脚本、调节所选脚本的选项、管理订阅。
+/// 均衡器页：开关、频响曲线、选择均衡器脚本、调节所选脚本的选项；导入与订阅在「源管理 › 均衡器」。
 class EqualizerScreen extends StatefulWidget {
   final String componentId;
   const EqualizerScreen({super.key, required this.componentId});
@@ -37,7 +31,6 @@ class EqualizerScreen extends StatefulWidget {
 
 class _EqualizerScreenState extends State<EqualizerScreen> {
   bool _loading = true;
-  bool _busy = false;
 
   /// 正在拖动的滑杆的值（未提交）。
   final Map<String, double> _dragging = {};
@@ -144,112 +137,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     await _commit(s, {...d.defaults, ...values});
   }
 
-  // ---------------------------------------------------------------- subscriptions
-
-  Future<void> _run(Future<void> Function() task, {required String failTitle, VoidCallback? retry}) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await task();
-    } catch (e) {
-      log.error('equalizer: $failTitle: $e');
-      if (mounted) setState(() => _busy = false);
-      final reason = e is EqualizerException && !e.message.contains('\n') && e.message.length < 80
-          ? e.message
-          : i18n.t('equalizer_subscribe_failed_tip');
-      await showFailureAlert(failTitle, message: reason, onRetry: retry);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _subscribe(String url) => _run(() async {
-    final u = url.trim();
-    if (RegExp(r'\.js(\?.*)?$', caseSensitive: false).hasMatch(u)) {
-      final s = await importEqualizerFromUrl(u);
-      toast(i18n.t('equalizer_import_success', {'name': s.name}));
-    } else {
-      final r = await addEqualizerRepo(u);
-      toast(i18n.t('equalizer_subscribe_success', {'count': r.added.length}));
-    }
-  }, failTitle: i18n.t('equalizer_subscribe_failed'), retry: () => _subscribe(url));
-
-  Future<void> _addSubscription() async {
-    final url = await showIosTextPrompt(
-      context: context,
-      title: i18n.t('equalizer_subscribe_add'),
-      message: i18n.t('equalizer_subscribe_add_tip'),
-      placeholder: 'https://',
-      confirmLabel: i18n.t('equalizer_subscribe_confirm'),
-    );
-    if (url == null || url.trim().isEmpty) return;
-    await _subscribe(url);
-  }
-
-  Future<void> _checkRepo(Map<String, dynamic> repo) => _run(() async {
-    toast(i18n.t('equalizer_update_checking'));
-    final r = await updateEqualizerRepo(repo['id'] as String);
-    if (r == null || !r.changed) {
-      toast(i18n.t('equalizer_update_latest'));
-      return;
-    }
-    toast(i18n.t('equalizer_update_done', {'added': r.added.length, 'updated': r.updated.length, 'removed': r.removed.length}));
-    await applyEqualizer();
-  }, failTitle: i18n.t('equalizer_update_failed'));
-
-  Future<void> _openRepo(Map<String, dynamic> repo) async {
-    final name = refOf(repo).fullName;
-    final r = await showIosActionSheet(
-      context: context,
-      title: name,
-      message: refOf(repo).url,
-      actions: [
-        IosAlertAction(i18n.t('equalizer_check_update')),
-        IosAlertAction(i18n.t('equalizer_unsubscribe'), destructive: true),
-        IosAlertAction(i18n.t('cancel'), cancel: true),
-      ],
-    );
-    if (!mounted) return;
-    if (r == 0) {
-      await _checkRepo(repo);
-    } else if (r == 1) {
-      final ok = await showIosAlert(
-        context: context,
-        title: i18n.t('equalizer_unsubscribe'),
-        message: i18n.t('equalizer_unsubscribe_message', {'name': name, 'count': equalizerRepoScriptCount(repo['id'] as String)}),
-        actions: [
-          IosAlertAction(i18n.t('cancel'), cancel: true),
-          IosAlertAction(i18n.t('equalizer_unsubscribe'), destructive: true),
-        ],
-      );
-      if (ok != 1) return;
-      final removed = await removeEqualizerRepo(repo['id'] as String);
-      if (removed.contains(settingState.setting[idSettingKey])) await applyEqualizer();
-    }
-  }
-
-  Future<void> _checkScript(EqualizerScript s) => _run(() async {
-    toast(i18n.t('equalizer_update_checking'));
-    final next = await updateEqualizerFromSource(s.id);
-    toast(next == null ? i18n.t('equalizer_update_latest') : i18n.t('equalizer_import_success', {'name': next.name}));
-    if (next != null && selectedEqualizerScript?.id == next.id) await applyEqualizer();
-  }, failTitle: i18n.t('equalizer_update_failed'));
-
-  Future<void> _removeScript(EqualizerScript s) async {
-    final ok = await showIosAlert(
-      context: context,
-      title: i18n.t('equalizer_remove'),
-      message: i18n.t('equalizer_remove_message', {'name': s.name}),
-      actions: [
-        IosAlertAction(i18n.t('cancel'), cancel: true),
-        IosAlertAction(i18n.t('equalizer_remove'), destructive: true),
-      ],
-    );
-    if (ok != 1) return;
-    await removeEqualizerScripts([s.id]);
-    await applyEqualizer();
-  }
-
   // ---------------------------------------------------------------- build
 
   @override
@@ -258,7 +145,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IosNavBar(title: i18n.t('equalizer_title'), onBack: _pop, busy: _busy),
+          IosNavBar(title: i18n.t('equalizer_title'), onBack: _pop),
           Expanded(
             child: SettingValueBuilder<bool>(
               settingKey: enableSettingKey,
@@ -305,8 +192,19 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         ),
         _listSection(context, selected),
         if (selected != null) ..._adjustSections(context, selected, descriptor),
-        _subscriptionSection(context),
-        const PluginFolderSection(kind: PluginKind.equalizer),
+        // 导入、订阅仓库、检查更新、删除统一在「源管理 › 均衡器」里
+        IosSection(
+          footer: i18n.t('equalizer_manage_sources_tip'),
+          children: [
+            IosRow(
+              title: i18n.t('equalizer_manage_sources'),
+              leading: const IosIconTile(CupertinoIcons.square_stack_3d_up_fill, color: IosTileColor.pink),
+              value: equalizerRepoList.value.isEmpty ? null : i18n.t('source_manage_repo_count_short', {'count': equalizerRepoList.value.length}),
+              chevron: true,
+              onTap: () => navigations.pushSourceManageScreen(widget.componentId, 'equalizer'),
+            ),
+          ],
+        ),
         if (_loading)
           Padding(
             padding: EdgeInsets.only(top: scaleSizeH(12)),
@@ -387,13 +285,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
           ]),
         ],
       ),
-      if (!s.builtin && s.repo == null)
-        IosSection(children: [
-          IosRowDivided(children: [
-            if (s.sourceUrl != null) IosRow(title: i18n.t('equalizer_check_update'), tinted: true, disabled: _busy, onTap: () => _checkScript(s)),
-            IosRow(title: i18n.t('equalizer_remove'), destructive: true, onTap: () => _removeScript(s)),
-          ]),
-        ]),
     ];
   }
 
@@ -501,43 +392,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         );
     }
     return const SizedBox.shrink();
-  }
-
-  Widget _subscriptionSection(BuildContext context) {
-    final repos = equalizerRepoList.value;
-    final busy = equalizerRepoBusy.value;
-    return IosSection(
-      header: i18n.t('equalizer_section_subscribe'),
-      footer: i18n.t('equalizer_subscribe_tip'),
-      children: [
-        IosRowDivided(children: [
-          for (final r in repos)
-            IosRow(
-              title: isOfficialEqualizerRepo(r) ? '${refOf(r).fullName} · ${i18n.t('equalizer_official')}' : refOf(r).fullName,
-              subtitle: '${i18n.t('equalizer_repo_count', {'count': equalizerRepoScriptCount(r['id'] as String)})} · ${refOf(r).host}',
-              leading: const IosIconTile(CupertinoIcons.cloud_download),
-              chevron: true,
-              disabled: _busy || busy.contains(r['id']),
-              onTap: () => _openRepo(r),
-            ),
-          if (!officialEqualizerRepoSubscribed)
-            IosRow(
-              title: i18n.t('equalizer_subscribe_official'),
-              leading: const IosIconTile(CupertinoIcons.checkmark_seal),
-              tinted: true,
-              disabled: _busy,
-              onTap: () => _subscribe(officialEqualizerRepoUrl),
-            ),
-          IosRow(
-            title: i18n.t('equalizer_subscribe_add'),
-            leading: const IosIconTile(CupertinoIcons.add),
-            tinted: true,
-            disabled: _busy,
-            onTap: _addSubscription,
-          ),
-        ]),
-      ],
-    );
   }
 }
 

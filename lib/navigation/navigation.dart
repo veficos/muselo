@@ -600,7 +600,13 @@ Future<void> pushThemeScriptViewScreen(String? componentId, String themeId) =>
 Future<void> pushUserApiScriptViewScreen(String? componentId, String apiId) =>
     _pushPage(componentId, userApiScriptViewScreen, {'apiId': apiId});
 
-Future<void> pushThemeManageScreen([String? componentId]) => _pushPage(componentId, themeManageScreen);
+/// 单一种类的源管理页：[kind] 取 SourceKind.id（platform / music / audio / theme / equalizer）。
+Future<void> pushSourceManageScreen(String? componentId, String kind) =>
+    _pushPage(componentId, sourceManageScreen, {'kind': kind});
+
+/// 均衡器脚本代码查看页。
+Future<void> pushEqualizerScriptViewScreen(String? componentId, String id) =>
+    _pushPage(componentId, equalizerScriptViewScreen, {'id': id});
 
 /// 均衡器页。
 Future<void> pushEqualizerScreen([String? componentId]) => _pushPage(componentId, equalizerScreen);

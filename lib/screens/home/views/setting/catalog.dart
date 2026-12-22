@@ -5,8 +5,6 @@ import '../../../../components/ios/ios_list.dart' show IosTileColor;
 import '../../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../../lang/i18n.dart';
 import '../../../../store/setting/hook.dart';
-import '../../../../store/user_api/hook.dart';
-import '../../../../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../../../../core/theme_engine/registry.dart' show findThemeScript;
 import '../../../../utils/platform_features.dart';
 import 'main.dart';
@@ -67,9 +65,7 @@ final settingGroups = <SettingGroup>[
     const SettingEntry('list', CupertinoIcons.list_bullet, IosTileColor.orange, titleKey: 'setting_group_content'),
   ]),
   SettingGroup('setting_group_playback', [
-    const SettingEntry('platform_source', CupertinoIcons.square_grid_2x2_fill, IosTileColor.teal),
-    const SettingEntry('source', CupertinoIcons.antenna_radiowaves_left_right, IosTileColor.green, summaryKey: 'common.apiSource'),
-    const SettingEntry('audio_source', CupertinoIcons.headphones, IosTileColor.indigo),
+    const SettingEntry('sources', CupertinoIcons.square_stack_3d_up_fill, IosTileColor.teal),
     SettingEntry('player', CupertinoIcons.music_note_2, IosTileColor.pink, summaryKey: 'player.playQuality', summary: (c, v) => playQualityShortLabel(c, v?.toString())),
     const SettingEntry('lyric_desktop', CupertinoIcons.text_quote, IosTileColor.purple, summaryKey: 'desktopLyric.enable', summary: _onOff),
   ]),
@@ -101,29 +97,8 @@ class SettingEntrySummaryBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 音频源全部同时运行：摘要列出它们的名称
-    if (entry.id == 'audio_source' || entry.id == 'platform_source') {
-      final kind = entry.id == 'audio_source' ? 'audio' : 'platform';
-      return UserApiListBuilder(
-        builder: (context, list) => builder(context, [
-          for (final a in list)
-            if (userApiKindOf(a) == kind) a['name']?.toString() ?? '',
-        ].join('、')),
-      );
-    }
     final key = entry.summaryKey;
     if (key == null) return builder(context, '');
-    if (entry.id == 'source') {
-      return SettingValueBuilder<dynamic>(
-        settingKey: key,
-        builder: (context, id) => UserApiListBuilder(
-          builder: (context, list) {
-            final api = list.where((a) => a['id'] == id).firstOrNull;
-            return builder(context, api?['name']?.toString() ?? '');
-          },
-        ),
-      );
-    }
     return SettingValueBuilder<dynamic>(
       settingKey: key,
       builder: (context, value) => builder(context, entry.summary?.call(context, value) ?? ''),

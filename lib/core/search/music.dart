@@ -38,8 +38,8 @@ Future<List<Map<String, dynamic>>> search(
     listInfo.key = key;
     final task = <Future<SearchResult>>[];
     for (final source in searchMusicState.sources) {
-      // 聚合搜索不含哔哩哔哩：视频结果会混进歌曲里
-      if (source == 'all' || source == 'bi') continue;
+      // 聚合搜索不含哔哩哔哩、听友FM：视频与有声书结果会混进歌曲里（可单独选它们搜索）
+      if (source == 'all' || source == 'bi' || source == 'ty') continue;
       final api = musicSdk[source]?.musicSearch;
       task.add(
         (api != null

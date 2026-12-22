@@ -6,7 +6,7 @@ import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import 'content.dart';
 
-/// 设置 › 音乐源 › 源编写说明：自定义源脚本 API 的阅读页，正文来自 [content.dart]。
+/// 设置 › 源管理 › 源编写说明：自定义源脚本 API 的阅读页，正文来自 [content.dart]。
 class UserApiDoc extends StatelessWidget {
   final String componentId;
   const UserApiDoc({super.key, required this.componentId});

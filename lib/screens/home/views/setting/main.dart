@@ -10,6 +10,8 @@ import 'settings/local_music/index.dart';
 import 'settings/other/index.dart';
 import 'settings/player/index.dart';
 import 'settings/services.dart';
+import 'settings/sources.dart';
+import '../../../source_manage/adapters.dart' show SourceKind;
 import 'settings/sync/index.dart';
 import 'settings/version.dart';
 
@@ -18,9 +20,7 @@ const SETTING_SCREENS = [
   'appearance',
   'basic',
   'list',
-  'platform_source',
-  'source',
-  'audio_source',
+  'sources',
   'player',
   'lyric_desktop',
   'local',
@@ -37,12 +37,15 @@ Widget buildSettingScreen(SettingScreenIds id) {
   switch (id) {
     case 'appearance':
       return const Appearance();
-    case 'source':
-      return const SourceSettings();
+    // 旧的平台源 / 音乐源 / 音频源页并入「源管理」，旧 id 打开时预选对应种类
+    case 'sources':
+      return const Sources();
     case 'platform_source':
-      return const SourceSettings(kind: 'platform');
+      return const Sources(initial: SourceKind.platform);
+    case 'source':
+      return const Sources(initial: SourceKind.music);
     case 'audio_source':
-      return const SourceSettings(kind: 'audio');
+      return const Sources(initial: SourceKind.audio);
     case 'player':
       return const Player();
     case 'lyric_desktop':

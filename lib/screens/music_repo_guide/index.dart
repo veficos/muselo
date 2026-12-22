@@ -32,7 +32,7 @@ enum _Probe { idle, testing, ok, failed }
 /// 首次启动的音乐仓库引导，共三步：欢迎 → 音乐源（下载默认仓库并挑一个能用的源）→ 完成。
 ///
 /// 首次启动只在还没有任何音乐源和仓库时出现（见 [shouldShowMusicRepoGuide]）；完成、跳过或返回离开后
-/// 不再自动出现，可在「设置 › 音乐源」里重新运行。重新运行时已下载过默认仓库则不再下载，直接进入挑选。
+/// 不再自动出现，可在「设置 › 源管理 › 音乐」里重新运行。重新运行时已下载过默认仓库则不再下载，直接进入挑选。
 class MusicRepoGuide extends StatefulWidget {
   final String componentId;
   const MusicRepoGuide({super.key, required this.componentId});

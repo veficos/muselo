@@ -205,7 +205,7 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
               value: importedThemeScripts.isEmpty ? null : '${importedThemeScripts.length}',
               chevron: true,
               leading: const IosIconTile(CupertinoIcons.square_stack_3d_up_fill),
-              onTap: () => navigations.pushThemeManageScreen(_homeId),
+              onTap: () => navigations.pushSourceManageScreen(_homeId, 'theme'),
             ),
           ],
         ),

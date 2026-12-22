@@ -17,7 +17,6 @@ import 'is_startup_push_play_detail_screen.dart';
 import 'is_use_system_file_selector.dart';
 import 'language.dart';
 import 'share_type.dart';
-import 'source.dart';
 
 class Basic extends StatelessWidget {
   const Basic({super.key});
@@ -51,13 +50,4 @@ class Appearance extends StatelessWidget {
       const FontSize(),
     ]);
   }
-}
-
-class SourceSettings extends StatelessWidget {
-  /// `music` 为音乐源页，`audio` 为音频源页（Bilibili、听友FM 等）。
-  final String kind;
-  const SourceSettings({super.key, this.kind = 'music'});
-
-  @override
-  Widget build(BuildContext context) => Source(key: ValueKey(kind), kind: kind);
 }

@@ -14,17 +14,20 @@ import '../../../desktop/shell/settings_window.dart' show openDesktopSettings;
 import '../../../event/app_event.dart';
 import '../../../lang/i18n.dart';
 import '../../../theme/tokens/tokens.dart';
+import '../../source_manage/adapters.dart' show SourceKind;
+import '../views/setting/settings/sources.dart' show sourceManageKind;
 import '../../../utils/platform_features.dart' show isDesktopPlatform;
 
-/// 打开「设置 › 平台源」。PC 上设置是独立的浮窗；手机上设置是一个标签页，切过去并推入平台源分页。
+/// 打开「设置 › 源管理」并选中平台源。PC 上设置是独立的浮窗；手机上设置是一个标签页，切过去并推入平台源分页。
 void openPlatformSourceSetting() {
+  sourceManageKind.value = SourceKind.platform;
   if (isDesktopPlatform) {
-    openDesktopSettings('platform_source');
+    openDesktopSettings('sources');
     return;
   }
   // 横屏的设置页（左侧分页列表）创建时读取 settingActiveId；竖屏的设置页走 openSettingScreen。
-  muselo.settingActiveId = 'platform_source';
-  appEvent.openSettingScreen('platform_source');
+  muselo.settingActiveId = 'sources';
+  appEvent.openSettingScreen('sources');
   setNavActiveId('nav_setting');
   // 横屏时竖屏设置页不会来取，过一会儿清掉，免得之后旋转到竖屏时莫名推入平台源分页。
   Timer(const Duration(seconds: 1), () => appEvent.pendingSettingScreen = null);
