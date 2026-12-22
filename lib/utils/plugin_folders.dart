@@ -76,6 +76,31 @@ Future<void> initPluginFolders({String? root}) async {
   }
 }
 
+/// 给用户看的文件夹位置：按文件管理器里的层级拆成几段（用 › 连起来显示），而不是一长串绝对路径。
+/// - iOS：[docsDir]（应用的 Documents）在「文件」App 里显示为「我的 iPhone › <应用名>」，首段用 [deviceLabel]；
+/// - Android：`/storage/emulated/0` 是「内部存储」，首段用 [storageLabel]；
+/// - 其他情况按路径分隔符拆开。
+List<String> pluginFolderDisplaySegments(
+  String path, {
+  required bool ios,
+  required bool android,
+  String? docsDir,
+  String appName = 'Muselo',
+  String deviceLabel = 'On My iPhone',
+  String storageLabel = 'Internal Storage',
+}) {
+  List<String> split(String p) => p.split(RegExp(r'[\\/]+')).where((e) => e.isNotEmpty).toList();
+  if (ios && docsDir != null && docsDir.isNotEmpty) {
+    final base = docsDir.endsWith('/') ? docsDir.substring(0, docsDir.length - 1) : docsDir;
+    if (path == base || path.startsWith('$base/')) return [deviceLabel, appName, ...split(path.substring(base.length))];
+  }
+  if (android) {
+    final m = RegExp(r'^/(?:storage/emulated/\d+|sdcard)(?=/|$)').firstMatch(path);
+    if (m != null) return [storageLabel, ...split(path.substring(m.end))];
+  }
+  return split(path);
+}
+
 Future<String> _chooseRoot() async {
   final portable = portableLayout;
   if (portable != null) return _join(portable.root, 'plugins');

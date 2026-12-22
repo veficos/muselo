@@ -1013,7 +1013,7 @@
   "songlist_tags": "Playlist Category",
   "songlist_ty_novel": "Audiobooks",
   "songlist_ty_pingshu": "Storytelling",
-  "source_alias_all": "Aggregated",
+  "source_alias_all": "All",
   "source_alias_bd": "BD Music",
   "source_alias_bi": "BL Video",
   "source_alias_kg": "KG Music",
@@ -1022,7 +1022,7 @@
   "source_alias_tx": "TX Music",
   "source_alias_ty": "TY Audiobooks",
   "source_alias_wy": "WY Music",
-  "source_real_all": "Aggregated",
+  "source_real_all": "All",
   "source_real_bd": "Baidu",
   "source_real_bi": "Bilibili",
   "source_real_kg": "Kugou",
@@ -1307,5 +1307,11 @@
   "plugin_folder_rescan": "Reload Scripts",
   "plugin_folder_footer": "Put a script file (.js) in this folder to add it, delete the file to remove it; edited files are reloaded automatically.",
   "plugin_folder_rescan_done": "Scripts Reloaded",
-  "plugin_folder_copied": "Path Copied"
+  "plugin_folder_copied": "Path Copied",
+  "plugin_folder_on_iphone": "On My iPhone",
+  "plugin_folder_on_ipad": "On My iPad",
+  "plugin_folder_internal_storage": "Internal Storage",
+  "plugin_folder_copy_path": "Tap to copy the full path",
+  "plugin_folder_open_in_files": "Open in Files",
+  "plugin_folder_android_tip": "On Android 11 and later some file managers can’t open Android/data; use the system Files app or a computer instead."
 }

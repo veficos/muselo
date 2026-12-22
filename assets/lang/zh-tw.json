@@ -1013,7 +1013,7 @@
   "songlist_tags": "歌單類別",
   "songlist_ty_novel": "有聲小說",
   "songlist_ty_pingshu": "評書",
-  "source_alias_all": "聚合",
+  "source_alias_all": "全部",
   "source_alias_bd": "小杜音樂",
   "source_alias_bi": "小嗶影片",
   "source_alias_kg": "小枸音樂",
@@ -1022,7 +1022,7 @@
   "source_alias_tx": "小秋音樂",
   "source_alias_ty": "小友聽書",
   "source_alias_wy": "小芸音樂",
-  "source_real_all": "聚合搜尋",
+  "source_real_all": "全部",
   "source_real_bd": "百度音樂",
   "source_real_bi": "嗶哩嗶哩",
   "source_real_kg": "酷狗音樂",
@@ -1307,5 +1307,11 @@
   "plugin_folder_rescan": "重新載入腳本",
   "plugin_folder_footer": "把腳本檔案（.js）放進此資料夾即可生效，刪除檔案即移除，修改後自動重新載入。",
   "plugin_folder_rescan_done": "已重新載入",
-  "plugin_folder_copied": "已拷貝路徑"
+  "plugin_folder_copied": "已拷貝路徑",
+  "plugin_folder_on_iphone": "我的 iPhone",
+  "plugin_folder_on_ipad": "我的 iPad",
+  "plugin_folder_internal_storage": "內部儲存空間",
+  "plugin_folder_copy_path": "輕點拷貝完整路徑",
+  "plugin_folder_open_in_files": "在「檔案」中打開",
+  "plugin_folder_android_tip": "Android 11 以上，部分檔案管理器打不開 Android/data，可改用系統內建的「檔案」或連接電腦放入。"
 }

@@ -38,6 +38,22 @@ void main() {
     }
   });
 
+  test('folder location is shown as the levels a file manager shows', () {
+    expect(
+      pluginFolderDisplaySegments('/var/mobile/Containers/Data/Application/ABC/Documents/plugins/music-source',
+          ios: true, android: false, docsDir: '/var/mobile/Containers/Data/Application/ABC/Documents', deviceLabel: '我的 iPhone'),
+      ['我的 iPhone', 'Muselo', 'plugins', 'music-source'],
+    );
+    expect(
+      pluginFolderDisplaySegments('/storage/emulated/0/Android/data/com.muselo.app/files/plugins/theme-source',
+          ios: false, android: true, storageLabel: '内部存储'),
+      ['内部存储', 'Android', 'data', 'com.muselo.app', 'files', 'plugins', 'theme-source'],
+    );
+    // 不在已知位置时按路径分隔符拆开。
+    expect(pluginFolderDisplaySegments('/data/user/0/x/plugins/audio-source', ios: false, android: true), ['data', 'user', '0', 'x', 'plugins', 'audio-source']);
+    expect(pluginFolderDisplaySegments(r'D:\Muselo\plugins\music-source', ios: false, android: false), ['D:', 'Muselo', 'plugins', 'music-source']);
+  });
+
   test('a dropped-in script becomes a source; edits reload it; deleting the file removes it', () async {
     expect(await data.getUserApiList(), isEmpty);
 

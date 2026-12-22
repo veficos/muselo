@@ -530,9 +530,9 @@ class _MiniProgress extends StatelessWidget {
   }
 }
 
-/// 导航胶囊（手机标签栏）：[tabBarMenus] 的 5 个标签（首页、排行榜、收藏、设置、搜索）+ 滑动的选中指示器。
+/// 导航区（手机标签栏）：左边单独一个圆形搜索胶囊，右边是其余标签（首页、排行榜、收藏、设置）的胶囊 + 滑动的选中指示器。
 /// 标签固定不变：没有平台源时首页、排行榜、搜索也照常显示，页面里是空状态（HIG tab-bars：不隐藏、不禁用标签）。
-/// 搜索作为第 5 项放进同一个胶囊（而不是胶囊旁单独的圆形按钮），选中样式、指示器与读屏语义都与其它标签一致。
+/// 搜索胶囊的选中样式（强调色底 + 强调色图标）与读屏语义（按钮 + 选中）与其它标签一致。
 class GlassNavCapsule extends StatelessWidget {
   const GlassNavCapsule({super.key});
 
@@ -541,6 +541,18 @@ class GlassNavCapsule extends StatelessWidget {
   Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
+    final h = HomeChromeMetrics.nav;
+    return SizedBox(
+      height: h,
+      child: NavActiveIdBuilder(builder: (context, activeId) => Row(children: [
+            _SearchCapsule(active: activeId == _searchId),
+            SizedBox(width: HomeChromeMetrics.gap),
+            Expanded(child: _tabs(context, activeId)),
+          ])),
+    );
+  }
+
+  Widget _tabs(BuildContext context, String activeId) {
     final theme = context.theme;
     final h = HomeChromeMetrics.nav;
     final pad = scaleChromeW(4);
@@ -549,8 +561,8 @@ class GlassNavCapsule extends StatelessWidget {
         radius: h / 2,
         child: SizedBox(
           height: h,
-          child: NavActiveIdBuilder(builder: (context, activeId) {
-            const navMenus = tabBarMenus;
+          child: Builder(builder: (context) {
+            final navMenus = [for (final m in tabBarMenus) if (m.id != _searchId) m];
             final index = navMenus.indexWhere((m) => m.id == activeId);
             return Padding(
               padding: EdgeInsets.all(pad),
@@ -579,6 +591,53 @@ class GlassNavCapsule extends StatelessWidget {
           }),
         ),
       );
+  }
+}
+
+const _searchId = 'nav_search';
+
+/// 标签栏左边单独的圆形搜索胶囊：与标签栏同高的正圆，只有图标；选中时铺强调色底。
+class _SearchCapsule extends StatelessWidget {
+  final bool active;
+  const _SearchCapsule({required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final h = HomeChromeMetrics.nav;
+    final pad = scaleChromeW(4);
+    final color = active ? MuseloGlass.accent(theme) : MuseloGlass.foreground(theme);
+    return Semantics(
+      button: true,
+      selected: active,
+      label: context.t(_searchId),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => active ? appEvent.navTabReselected(_searchId) : setNavActiveId(_searchId),
+        child: GlassSurface(
+          grouped: true,
+          radius: h / 2,
+          child: SizedBox.square(
+            dimension: h,
+            child: Padding(
+              padding: EdgeInsets.all(pad),
+              child: AnimatedContainer(
+                duration: MuseloMotion.of(context, MuseloMotion.indicator),
+                curve: MuseloMotion.indicatorCurve,
+                decoration: BoxDecoration(
+                  color: active ? MuseloGlass.accentWash(theme) : MuseloGlass.accentWash(theme).withValues(alpha: 0),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Icon(CupertinoIcons.search, size: scaleChromeW(MuseloIconSize.md + 6), color: color),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

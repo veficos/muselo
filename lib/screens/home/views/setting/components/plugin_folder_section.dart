@@ -4,15 +4,21 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../../components/common/text.dart';
 import '../../../../../components/ios/ios_list.dart';
+import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../core/plugin_scripts.dart' show rescanPluginScripts;
 import '../../../../../lang/i18n.dart';
+import '../../../../../theme/theme.dart';
+import '../../../../../utils/pixel_ratio.dart';
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../utils/plugin_folders.dart';
 import '../../../../../utils/tools.dart' show clipboardWriteText, toast;
 
-/// 「脚本文件夹」分组：显示某类脚本所在的 `plugins/<种类>-source` 文件夹，
-/// PC 上点击打开文件夹，手机上点击复制路径；另有「重新载入脚本」。
+/// 「脚本文件夹」分组：显示某类脚本所在的 `plugins/<种类>-source` 文件夹，另有「重新载入脚本」。
+/// - PC：显示完整路径，点按在文件管理器里打开；
+/// - 手机：按文件管理器里的层级显示位置（iOS「我的 iPhone › Muselo › plugins › …」，Android「内部存储 › Android › …」），
+///   点按复制完整路径；iOS 另有「在『文件』中打开」直接跳到该文件夹。
 class PluginFolderSection extends StatefulWidget {
   final PluginKind kind;
   const PluginFolderSection({super.key, required this.kind});
@@ -24,15 +30,26 @@ class PluginFolderSection extends StatefulWidget {
 class _PluginFolderSectionState extends State<PluginFolderSection> {
   var _busy = false;
 
-  Future<void> _open(String path) async {
-    if (isDesktopPlatform) {
-      try {
-        await Directory(path).create(recursive: true);
-        if (await launchUrl(Uri.file(path))) return;
-      } catch (_) {}
-    }
+  void _copy(String path) {
     clipboardWriteText(path);
     toast(i18n.t('plugin_folder_copied'));
+  }
+
+  Future<void> _openOnDesktop(String path) async {
+    try {
+      await Directory(path).create(recursive: true);
+      if (await launchUrl(Uri.file(path))) return;
+    } catch (_) {}
+    _copy(path);
+  }
+
+  /// iOS「文件」App 的 shareddocuments:// 链接直接打开 App 自己 Documents 下的文件夹（需 UIFileSharingEnabled）。
+  Future<void> _openInFiles(String path) async {
+    try {
+      await Directory(path).create(recursive: true);
+      if (await launchUrl(Uri(scheme: 'shareddocuments', path: path))) return;
+    } catch (_) {}
+    _copy(path);
   }
 
   Future<void> _rescan() async {
@@ -46,31 +63,99 @@ class _PluginFolderSectionState extends State<PluginFolderSection> {
     }
   }
 
+  List<String> _segments(BuildContext context, String path) {
+    final pad = MediaQuery.sizeOf(context).shortestSide >= 600;
+    return pluginFolderDisplaySegments(
+      path,
+      ios: Platform.isIOS,
+      android: Platform.isAndroid,
+      docsDir: Platform.isIOS ? pluginsRoot.parent.path : null,
+      deviceLabel: i18n.t(pad ? 'plugin_folder_on_ipad' : 'plugin_folder_on_iphone'),
+      storageLabel: i18n.t('plugin_folder_internal_storage'),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!pluginFoldersReady) return const SizedBox.shrink();
     final path = pluginFolderPath(widget.kind);
+    final reload = IosRow(
+      title: i18n.t('plugin_folder_rescan'),
+      tinted: true,
+      disabled: _busy,
+      leading: const IosIconTile(CupertinoIcons.arrow_clockwise),
+      onTap: _rescan,
+    );
+    if (isDesktopPlatform) {
+      return IosSection(
+        header: i18n.t('plugin_folder_title'),
+        footer: i18n.t('plugin_folder_footer'),
+        children: [
+          IosRowDivided(children: [
+            IosRow(
+              title: widget.kind.folder,
+              subtitle: path,
+              leading: const IosIconTile(CupertinoIcons.folder),
+              chevron: true,
+              onTap: () => _openOnDesktop(path),
+            ),
+            reload,
+          ]),
+        ],
+      );
+    }
+    final theme = context.theme;
+    final segments = _segments(context, path);
     return IosSection(
       header: i18n.t('plugin_folder_title'),
-      footer: i18n.t('plugin_folder_footer'),
+      footer: [
+        i18n.t('plugin_folder_footer'),
+        if (Platform.isAndroid) i18n.t('plugin_folder_android_tip'),
+      ].join('\n'),
       children: [
         IosRowDivided(children: [
-          IosRow(
-            title: widget.kind.folder,
-            subtitle: path,
-            leading: const IosIconTile(CupertinoIcons.folder),
-            chevron: isDesktopPlatform,
-            onTap: () => _open(path),
+          Semantics(
+            button: true,
+            label: '${segments.join(' ')}. ${i18n.t('plugin_folder_copy_path')}',
+            excludeSemantics: true,
+            child: IosRow(
+              title: widget.kind.folder,
+              leading: const IosIconTile(CupertinoIcons.folder_fill),
+              onTap: () => _copy(path),
+              trailing: Icon(CupertinoIcons.doc_on_doc, size: scaleSizeW(20), color: IosColors.tint(theme)),
+              content: _Breadcrumb(segments: segments),
+            ),
           ),
-          IosRow(
-            title: i18n.t('plugin_folder_rescan'),
-            tinted: true,
-            disabled: _busy,
-            leading: const IosIconTile(CupertinoIcons.arrow_clockwise),
-            onTap: _rescan,
-          ),
+          if (Platform.isIOS)
+            IosRow(
+              title: i18n.t('plugin_folder_open_in_files'),
+              tinted: true,
+              leading: const IosIconTile(CupertinoIcons.folder_badge_plus),
+              onTap: () => _openInFiles(path),
+            ),
+          reload,
         ]),
       ],
     );
+  }
+}
+
+/// 文件夹位置：最后一级（文件夹名）粗体单独一行，上一行是它所在的位置（用 › 连接，可折行）。
+class _Breadcrumb extends StatelessWidget {
+  final List<String> segments;
+  const _Breadcrumb({required this.segments});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final name = segments.isEmpty ? '' : segments.last;
+    final parent = segments.length > 1 ? segments.sublist(0, segments.length - 1).join(' › ') : '';
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      MuseloText(name, size: IosType.ptBody, fontWeight: IosType.semibold, color: IosColors.label(theme), numberOfLines: 1),
+      if (parent.isNotEmpty) ...[
+        SizedBox(height: scaleSizeH(2)),
+        MuseloText(parent, size: IosType.ptFootnote, color: IosColors.secondaryLabel(theme)),
+      ],
+    ]);
   }
 }
