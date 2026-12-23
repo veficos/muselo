@@ -40,12 +40,16 @@ class _SearchState extends State<_SearchView> {
   dynamic _searchType = 'music';
   Timer? _timeout;
 
+  /// 最近一次提交搜索的关键词。切换平台、类型时按它重新搜索：[searchState.searchText] 会随输入联想
+  /// （延迟 500 毫秒）变成正在输入、还没提交的文字。
+  dynamic _keyword = '';
+
   void _handleTypeChange(String type) {
     _searchType = type;
     saveSearchSetting({'type': type});
     // 歌曲与歌单可搜的平台不同（如听友FM只有专辑），切换类型时换成该类型的平台列表
     _syncSourceList();
-    _listKey.currentState?.loadList(searchState.searchText, _source, type);
+    _listKey.currentState?.loadList(_keyword, _source, type);
   }
 
   /// 按当前搜索类型刷新来源下拉列表；当前来源不在列表里时退回聚合搜索。
@@ -70,12 +74,9 @@ class _SearchState extends State<_SearchView> {
       _source = legacyProperty(info, 'source');
       _searchType = legacyProperty(info, 'type');
       _syncSourceList();
-      _headerBarKey.currentState?.restoreText(searchState.searchText);
-      _listKey.currentState?.loadList(
-        searchState.searchText,
-        _source,
-        _searchType,
-      );
+      _keyword = searchState.searchText;
+      _headerBarKey.currentState?.restoreText(_keyword);
+      _listKey.currentState?.loadList(_keyword, _source, _searchType);
     });
     appEvent.on('searchTypeChanged', _handleTypeChange);
     muselo.platformRevision.addListener(_handlePlatformRevision);
@@ -93,11 +94,7 @@ class _SearchState extends State<_SearchView> {
   void _handleSourceChange(String source) {
     _source = source;
     saveSearchSetting({'source': source});
-    _listKey.currentState?.loadList(
-      searchState.searchText,
-      source,
-      _searchType,
-    );
+    _listKey.currentState?.loadList(_keyword, source, _searchType);
   }
 
   void _handleTipSearch(String text) {
@@ -114,6 +111,10 @@ class _SearchState extends State<_SearchView> {
   }
 
   void _handleSearch(dynamic text) {
+    _keyword = text;
+    // 桌面顶栏在搜索页挂载前提交的搜索会在这里先到（列表还没建好）：先记下关键词，
+    // 页面初始化完按它搜索，不会变成「请输入关键词」
+    setSearchText(text);
     _handleHideTipList();
     _tipListKey.currentState?.search(text, _layoutHeight);
     _headerBarKey.currentState?.setText(text);

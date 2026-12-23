@@ -5,6 +5,7 @@ import '../../components/bottom_chrome.dart' show homeBottomToolbar;
 import '../../../../core/search/music.dart';
 import '../../../../utils/frame.dart';
 import '../../../../utils/legacy_string.dart';
+import '../../../../utils/log.dart' show log;
 import '../../../../store/search/response_values.dart';
 
 class SearchMusicList extends StatefulWidget {
@@ -25,6 +26,9 @@ class SearchMusicListState extends State<SearchMusicList> {
 
   Future<void> loadList(String text, dynamic source) async {
     final seq = ++_seq;
+    // 换来源或关键词后，加载更多、重试都要用这次的来源与关键词（复用缓存时也一样）
+    _text = text;
+    _source = source;
     _listKey.currentState?.setList(
       [],
       isAppend: false,
@@ -38,15 +42,15 @@ class SearchMusicListState extends State<SearchMusicList> {
       requestAnimationFrame(() {
         if (_stale(seq)) return;
         _listKey.currentState?.setList(
-          searchMusicState.listInfos[searchMusicState.source]!.list,
+          info.list,
           isAppend: false,
           showSource: legacyJsonEqual(source, 'all'),
         );
+        // 上一个来源留下的「加载失败」等状态不能带到这份结果上
+        _listKey.currentState?.setStatus(searchNumber(info.maxPage) <= info.page ? 'end' : 'idle');
       });
     } else {
       _listKey.currentState?.setStatus('loading');
-      _text = text;
-      _source = source;
       const page = 1;
       try {
         final list = await search(text, page, source);
@@ -69,11 +73,16 @@ class SearchMusicListState extends State<SearchMusicList> {
                 : 'idle',
           );
         });
-      } catch (_) {
+      } catch (e) {
+        _logError(source, page, e);
         if (!_stale(seq)) _listKey.currentState?.setStatus('error');
       }
     }
   }
+
+  /// 搜索失败的原因写入错误日志（列表里只显示「加载失败」）。
+  void _logError(dynamic source, int page, Object e) =>
+      log.warn('[搜索] 歌曲 ${legacyString(source)} 第 $page 页失败: $e');
 
   Future<void> _handleRefresh() async {
     const page = 1;
@@ -95,7 +104,8 @@ class SearchMusicListState extends State<SearchMusicList> {
             ? 'end'
             : 'idle',
       );
-    } catch (_) {
+    } catch (e) {
+      _logError(_source, page, e);
       if (!_stale(seq)) _listKey.currentState?.setStatus('error');
     }
   }
@@ -117,7 +127,8 @@ class SearchMusicListState extends State<SearchMusicList> {
             searchNumber(info.maxPage) <= page ? 'end' : 'idle',
           );
         })
-        .catchError((_) {
+        .catchError((Object e) {
+          _logError(_source, page, e);
           if (!_stale(seq)) _listKey.currentState?.setStatus('error');
         });
   }

@@ -4,6 +4,7 @@ import '../../../../core/search/songlist.dart';
 import '../song_list/components/songlist/index.dart';
 import '../../../../utils/frame.dart';
 import '../../../../utils/legacy_string.dart';
+import '../../../../utils/log.dart' show log;
 import '../../../../store/search/response_values.dart';
 
 class SearchSonglistList extends StatefulWidget {
@@ -42,6 +43,9 @@ class SearchSonglistListState extends State<SearchSonglistList> {
 
   Future<void> loadList(String text, dynamic source) async {
     final seq = ++_seq;
+    // 换来源或关键词后，加载更多、重试都要用这次的来源与关键词（复用缓存时也一样）
+    _text = text;
+    _source = source;
     _listKey.currentState?.setList([], legacyJsonEqual(source, 'all'));
     final info = searchSonglistState.listInfos[searchSonglistState.source];
     if (searchSonglistState.searchText == text &&
@@ -50,15 +54,12 @@ class SearchSonglistListState extends State<SearchSonglistList> {
         info.list.isNotEmpty) {
       requestAnimationFrame(() {
         if (_stale(seq)) return;
-        _listKey.currentState?.setList(
-          searchSonglistState.listInfos[searchSonglistState.source]!.list,
-          legacyJsonEqual(source, 'all'),
-        );
+        _listKey.currentState?.setList(info.list, legacyJsonEqual(source, 'all'));
+        // 上一个来源留下的「加载失败」等状态不能带到这份结果上
+        _listKey.currentState?.setStatus(_statusOf(info.page));
       });
     } else {
       _listKey.currentState?.setStatus('loading');
-      _text = text;
-      _source = source;
       const page = 1;
       try {
         final list = await search(text, page, source);
@@ -68,11 +69,16 @@ class SearchSonglistListState extends State<SearchSonglistList> {
           _listKey.currentState?.setList(list, legacyJsonEqual(source, 'all'));
           _listKey.currentState?.setStatus(_statusOf(page));
         });
-      } catch (_) {
+      } catch (e) {
+        _logError(source, page, e);
         if (!_stale(seq)) _listKey.currentState?.setStatus('error');
       }
     }
   }
+
+  /// 搜索失败的原因写入错误日志（列表里只显示「加载失败」）。
+  void _logError(dynamic source, int page, Object e) =>
+      log.warn('[搜索] 歌单 ${legacyString(source)} 第 $page 页失败: $e');
 
   Future<void> _handleRefresh() async {
     const page = 1;
@@ -83,7 +89,8 @@ class SearchSonglistListState extends State<SearchSonglistList> {
       if (_stale(seq)) return;
       _listKey.currentState?.setList(list, legacyJsonEqual(_source, 'all'));
       _listKey.currentState?.setStatus(_statusOf(page));
-    } catch (_) {
+    } catch (e) {
+      _logError(_source, page, e);
       if (!_stale(seq)) _listKey.currentState?.setStatus('error');
     }
   }
@@ -100,7 +107,8 @@ class SearchSonglistListState extends State<SearchSonglistList> {
           _listKey.currentState?.setList(list, legacyJsonEqual(_source, 'all'));
           _listKey.currentState?.setStatus(_statusOf(page, before));
         })
-        .catchError((_) {
+        .catchError((Object e) {
+          _logError(_source, page, e);
           if (!_stale(seq)) _listKey.currentState?.setStatus('error');
         });
   }

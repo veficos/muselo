@@ -150,6 +150,12 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
     throw error;
   });
 
+  /// 平台源接口失败写入错误日志（发布版看不到 print）：搜索、歌单等界面只显示「加载失败」。
+  Future<T> reportPlatformFailure<T>(String source, String action, Future<T> promise) => promise.catchError((Object error) {
+    app_log.log.warn('[平台源] $source $action 失败: ${_errMsg(error) ?? error}');
+    throw error;
+  });
+
   void handleStateChange(dynamic params) {
     final status = legacyProperty(params, 'status');
     final errorMessage = legacyProperty(params, 'errorMessage');
@@ -185,7 +191,7 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
               scriptId: scriptId!,
               actions: {for (final a in legacyIterable(sourceInfo['actions'])) legacyString(a)},
               meta: Map<String, dynamic>.from(sourceInfo),
-              call: (action, actionInfo) => reportFailure(sendUserApiRequest({
+              call: (action, actionInfo) => reportPlatformFailure(source, action, sendUserApiRequest({
                 'requestKey': _createRequestKey(),
                 'data': {'source': source, 'action': action, 'info': actionInfo},
               }, timeout: const Duration(seconds: 90)).then((res) => _responseProperty(res, 'data'))),
