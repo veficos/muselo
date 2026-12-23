@@ -6,7 +6,10 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../components/common/button.dart';
+import '../../../../components/common/drag_reorder.dart';
 import '../../../../components/common/my_list_icon.dart';
+import '../../../../core/list.dart' show moveUserList;
+import '../../../../utils/list_manage.dart' show getListMusicSync;
 import '../../../../components/common/song_artwork.dart';
 import '../../../../components/common/text.dart';
 import '../../../../components/glass/chrome_inset.dart';
@@ -41,6 +44,12 @@ class _MyListGridState extends State<MyListGrid> {
   final _scroll = ScrollController();
   final _edge = ScrollEdgeController();
 
+  /// 用户列表可拖拽排序（触屏长按拖动，PC 按住拖动）；「试听列表」「我的收藏」固定在最前。
+  final _reorder = DragReorderGroup(onReorder: (id, index) => moveUserList(id, index));
+  /// 卡片位置变了（换行）也保住拖动中的控件与长按菜单的定位。
+  final _itemKeys = <String, GlobalKey>{};
+  final _coverKeys = <String, GlobalKey>{};
+
   @override
   void initState() {
     super.initState();
@@ -51,6 +60,7 @@ class _MyListGridState extends State<MyListGrid> {
   void dispose() {
     _scroll.dispose();
     _edge.dispose();
+    _reorder.dispose();
     super.dispose();
   }
 
@@ -80,7 +90,8 @@ class _MyListGridState extends State<MyListGrid> {
       )),
       Expanded(
         child: ScrollEdgeBody(controller: _edge, child: MyListsBuilder(
-          builder: (context, lists) => LayoutBuilder(builder: (context, constraints) {
+          builder: (context, allLists) => ListenableBuilder(listenable: _reorder, builder: (context, _) => LayoutBuilder(builder: (context, constraints) {
+            final lists = _ordered(allLists);
             final minWidth = scaleSizeW(110);
             final gap = scaleSizeW(20);
             final width = constraints.maxWidth;
@@ -97,22 +108,55 @@ class _MyListGridState extends State<MyListGrid> {
                 itemBuilder: (context, row) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (var c = 0; c < columns; c++)
                     if (row * columns + c < lists.length)
-                      MyListCard(
-                        key: ValueKey(lists[row * columns + c]['id']),
-                        listInfo: lists[row * columns + c],
-                        width: itemWidth,
-                        onPress: () => widget.onOpen(lists[row * columns + c]),
-                        onMenu: (anchor, preview) => widget.onShowMenu(lists[row * columns + c], row * columns + c, anchor: anchor, preview: preview),
-                      )
+                      _card(lists[row * columns + c], allLists.indexOf(lists[row * columns + c]), itemWidth)
                     else
                       SizedBox(width: itemWidth),
                 ]),
               ),
             );
-          }),
+          })),
         )),
       ),
     ]);
+  }
+
+  /// 显示顺序：系统列表在前，用户列表按拖动中的预览顺序。
+  List<Map<String, dynamic>> _ordered(List<Map<String, dynamic>> lists) {
+    final system = [for (final l in lists) if (isSystemListId(l['id'])) l];
+    final byId = {for (final l in lists) if (!isSystemListId(l['id'])) l['id'].toString(): l};
+    return [...system, for (final id in _reorder.order(byId.keys.toList())) byId[id]!];
+  }
+
+  Widget _card(Map<String, dynamic> info, int index, double width) {
+    final id = info['id'].toString();
+    final coverKey = _coverKeys.putIfAbsent(id, GlobalKey.new);
+    void showMenu(Rect? anchor, Widget? preview) => widget.onShowMenu(info, index, anchor: anchor, preview: preview);
+    Widget card({required bool longPressMenu}) => MyListCard(
+          listInfo: info,
+          width: width,
+          coverKey: coverKey,
+          longPressMenu: longPressMenu,
+          onPress: () => widget.onOpen(info),
+          onMenu: showMenu,
+        );
+    if (isSystemListId(info['id'])) return KeyedSubtree(key: ValueKey(id), child: card(longPressMenu: true));
+    return DragReorderItem(
+      key: _itemKeys.putIfAbsent(id, GlobalKey.new),
+      group: _reorder,
+      id: id,
+      feedback: SizedBox(
+        width: width,
+        child: MyListCard(listInfo: info, width: width, longPressMenu: false, onPress: () {}, onMenu: (_, _) {}),
+      ),
+      // 触屏：长按没拖动就松手，弹出原来的长按菜单（带封面预览）
+      onLongPress: () {
+        final ctx = coverKey.currentContext;
+        final rect = ctx == null ? null : iosMenuAnchorOf(ctx);
+        if (rect == null) return;
+        showMenu(rect, MyListCover(listId: info['id'], musics: getListMusicSync(info['id']), size: rect.width));
+      },
+      child: card(longPressMenu: false),
+    );
   }
 }
 
@@ -123,11 +167,25 @@ class MyListCard extends StatelessWidget {
 
   /// 轻点「⋯」：(按钮矩形, null)；长按卡片：(封面矩形, 封面预览)。
   final void Function(Rect? anchor, Widget? preview) onMenu;
-  const MyListCard({super.key, required this.listInfo, required this.width, required this.onPress, required this.onMenu});
+
+  /// 封面的 key（长按菜单从这里定位）；不给时自己建一个。
+  final GlobalKey? coverKey;
+
+  /// 长按卡片弹出菜单。可拖拽排序的卡片由 [DragReorderItem] 处理长按，这里关掉。
+  final bool longPressMenu;
+  const MyListCard({
+    super.key,
+    required this.listInfo,
+    required this.width,
+    required this.onPress,
+    required this.onMenu,
+    this.coverKey,
+    this.longPressMenu = true,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final coverKey = GlobalKey();
+    final coverKey = this.coverKey ?? GlobalKey();
     final theme = context.theme;
     final coverSize = width - scaleSizeW(15);
     final name = myListName(context, listInfo);
@@ -144,7 +202,7 @@ class MyListCard extends StatelessWidget {
             child: MuseloTouchableOpacity(
               activeOpacity: 0.7,
               onPress: onPress,
-              onLongPress: () {
+              onLongPress: !longPressMenu ? null : () {
                 final ctx = coverKey.currentContext;
                 final rect = ctx == null ? null : iosMenuAnchorOf(ctx);
                 if (rect == null) return;

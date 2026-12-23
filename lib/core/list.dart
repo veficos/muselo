@@ -24,6 +24,9 @@ Future<void> removeUserList(List<dynamic> ids) => listEvent.list_remove(ids);
 /// 更新用户列表
 Future<void> updateUserList(List<Map<String, dynamic>> listInfos) => listEvent.list_update(listInfos);
 
+/// 调整用户列表的顺序：把 [id] 移到用户列表（不含「试听列表」「我的收藏」）中的第 [index] 位。
+Future<void> moveUserList(String id, int index) => listEvent.list_update_position(index, [id]);
+
 /// 批量添加歌曲到列表
 Future<void> addListMusics(dynamic id, List<MusicInfo> musicInfos, dynamic addMusicLocationType) => listEvent.list_music_add(id, musicInfos, addMusicLocationType);
 

@@ -5,7 +5,9 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../components/common/icon.dart' show styledIcon;
-import '../../components/common/my_list_icon.dart' show myListIcon, myListName;
+import '../../components/common/drag_reorder.dart';
+import '../../components/common/my_list_icon.dart' show isSystemListId, myListIcon, myListName;
+import '../../core/list.dart' show moveUserList;
 import '../../components/common/user_list_prompt.dart' show promptCreateUserList;
 import '../../config/constant.dart';
 import '../../core/common.dart' show setNavActiveId;
@@ -49,6 +51,52 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
 
   /// 侧边栏列表右键菜单及其弹窗（导入、导出、重命名、删除等）；弹窗画在根 Overlay 上，这里本身不占位置。
   final _listMenuHost = GlobalKey<MyListState>();
+
+  /// 自建列表按住拖动调整顺序（「播放列表」「我的收藏」固定在最前，不参与）。
+  final _reorder = DragReorderGroup(onReorder: (id, index) => unawaited(moveUserList(id, index)));
+  final _rowKeys = <String, GlobalKey>{};
+
+  @override
+  void dispose() {
+    _reorder.dispose();
+    super.dispose();
+  }
+
+  Widget _listRow(BuildContext context, Map<String, dynamic> list, {required bool active, required bool reorderable}) {
+    final String id = list['id'];
+    Widget row({required bool interactive}) => _SidebarRow(
+          icon: (myListIcon(context, id).$1, myListIcon(context, id).$1),
+          iconColor: myListIcon(context, id).$2,
+          label: myListName(context, list),
+          active: active,
+          collapsed: false,
+          onTap: !interactive
+              ? () {}
+              : () {
+                  unawaited(popToHomeScreen());
+                  setNavActiveId('nav_love');
+                  requestOpenMyList(id);
+                },
+          // 右键：与列表页「⋯」相同的菜单（重命名、导入、导出、删除列表等）。
+          onSecondaryTap: !interactive
+              ? null
+              : (pos) {
+                  final index = listState.allList.indexWhere((l) => l['id'] == id);
+                  if (index >= 0) _listMenuHost.currentState?.showMenu(list, index, anchor: pos & Size.zero);
+                },
+        );
+    if (!reorderable) return KeyedSubtree(key: ValueKey(id), child: row(interactive: true));
+    return LayoutBuilder(
+      key: _rowKeys.putIfAbsent(id, GlobalKey.new),
+      builder: (context, constraints) => DragReorderItem(
+        group: _reorder,
+        id: id,
+        axis: Axis.vertical,
+        feedback: SizedBox(width: constraints.maxWidth, child: row(interactive: false)),
+        child: row(interactive: true),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,24 +156,19 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                             onAdd: () => unawaited(promptCreateUserList(context, listState.userList.length)),
                           ),
                           if (_listsExpanded)
-                            for (final list in lists)
-                              _SidebarRow(
-                                icon: (myListIcon(context, list['id']).$1, myListIcon(context, list['id']).$1),
-                                iconColor: myListIcon(context, list['id']).$2,
-                                label: myListName(context, list),
-                                active: !localOpen && listOpen && openedListId == list['id'],
-                                collapsed: false,
-                                onTap: () {
-                                  unawaited(popToHomeScreen());
-                                  setNavActiveId('nav_love');
-                                  requestOpenMyList(list['id']);
-                                },
-                                // 右键：与列表页「⋯」相同的菜单（重命名、导入、导出、删除列表等）。
-                                onSecondaryTap: (pos) {
-                                  final index = listState.allList.indexWhere((l) => l['id'] == list['id']);
-                                  if (index >= 0) _listMenuHost.currentState?.showMenu(list, index, anchor: pos & Size.zero);
-                                },
-                              ),
+                            ListenableBuilder(
+                              listenable: _reorder,
+                              builder: (context, _) {
+                                final system = [for (final l in lists) if (isSystemListId(l['id'])) l];
+                                final byId = {for (final l in lists) if (!isSystemListId(l['id'])) l['id'] as String: l};
+                                final user = [for (final id in _reorder.order(byId.keys.toList())) byId[id]!];
+                                bool active(Map<String, dynamic> l) => !localOpen && listOpen && openedListId == l['id'];
+                                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                  for (final l in system) _listRow(context, l, active: active(l), reorderable: false),
+                                  for (final l in user) _listRow(context, l, active: active(l), reorderable: true),
+                                ]);
+                              },
+                            ),
                         ]),
                       ),
                   ],
