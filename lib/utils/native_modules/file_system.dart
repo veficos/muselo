@@ -34,3 +34,6 @@ Future<Map<String, dynamic>?> openDocument(Map<String, dynamic> options) async {
   final result = await _scoped.invokeMethod<Map>('openDocument', [options]);
   return result == null ? null : Map<String, dynamic>.from(result);
 }
+/// Android 系统「另存为」：用户选位置后写入 bytes，返回文档 URI；取消时为 null。
+Future<String?> createDocument(String name, String mimeType, Uint8List bytes) =>
+    _scoped.invokeMethod<String>('createDocument', [name, mimeType, bytes]);

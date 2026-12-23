@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show mergeSort;
-import '../../../../../utils/native_locale_sort.dart';
 import '../../../../../config/legacy_values.dart';
 
 import '../../../../../models/types.dart';
@@ -43,7 +42,7 @@ FutureOr<List<MusicInfo>> sortListMusicInfo(
           return d < 0 ? -1 : (d > 0 ? 1 : 0);
         });
       } else if (fieldName != null) {
-        final order = immediateSortOrder(
+        final order = sortOrder(
           list
               .map(
                 (m) => fieldName == 'album'
@@ -60,8 +59,7 @@ FutureOr<List<MusicInfo>> sortListMusicInfo(
           return list;
         }
 
-        if (order is Future<List<int>>) return order.then(apply);
-        return apply(order);
+        return order.then(apply);
       }
       break;
   }
@@ -111,6 +109,6 @@ Future<List<DuplicateMusicItem>> filterDuplicateMusic(
     }
   }
   final names = duplicateList.toList();
-  final order = await sortOrder(names, preserveCodeUnits: true);
+  final order = await sortOrder(names);
   return order.expand((index) => listMap[names[index]]!).toList();
 }

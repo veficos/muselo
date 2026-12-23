@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import '../../../utils/native_modules/timing.dart' show nativeTimeoutMilliseconds;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../../utils/legacy_undefined.dart';
 import '../../../utils/legacy_string.dart' show legacyString;
@@ -45,7 +44,7 @@ class _HeartbeatTools {
 
   void heartbeat() {
     pingTimeout?.cancel();
-    pingTimeout = nativeTimeoutMilliseconds(30000 + 1000, () {
+    pingTimeout = Timer(const Duration(milliseconds: 30000 + 1000), () {
       _client?.close();
     });
   }
@@ -62,7 +61,7 @@ class _HeartbeatTools {
 
     final waitTime = min(2000 + (failedNum / 2).floor() * stepMs, 30000);
 
-    delayRetryTimeout = nativeTimeoutMilliseconds(waitTime, () {
+    delayRetryTimeout = Timer(Duration(milliseconds: waitTime), () {
       delayRetryTimeout = null;
       final client = _client;
       if (client == null) return;
@@ -85,7 +84,7 @@ class _HeartbeatTools {
   }
 
   void connect(SyncSocket socket) {
-    connectTimeout = nativeTimeoutMilliseconds(120 * 1000, () {
+    connectTimeout = Timer(const Duration(milliseconds: 120 * 1000), () {
       connectTimeout = null;
       if (_client != null) {
         try {

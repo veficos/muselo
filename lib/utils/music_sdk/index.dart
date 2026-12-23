@@ -123,10 +123,7 @@ Future<List<Map<String, dynamic>>> findMusic(
     if (value is! String) throw ArgumentError('singer.split is not a function');
     return sortedSingers.putIfAbsent(value, () async {
       final parts = value.split(singersRxp);
-      final order = await native_locale.sortOrder(
-        parts,
-        preserveCodeUnits: true,
-      );
+      final order = await native_locale.sortOrder(parts);
       return order.map((i) => parts[i]).join('、');
     });
   }

@@ -46,8 +46,6 @@ dependencies:
   pointycastle: ^4.0.0
   # WebDAV PROPFIND 响应解析
   xml: ^6.6.1
-  # Synchronous calls into the original Android crypto implementation.
-  jni: 0.14.2
   archive: ^4.0.7
   # Pinned upstream 0.18.19 with ordered Android metadata publication.
   audio_service:
@@ -85,9 +83,6 @@ dependency_overrides:
   # Linux 桌面：上游实现依赖 WPE WebKit，换成不含原生代码的占位实现（见 vendor/flutter_inappwebview_linux）。
   flutter_inappwebview_linux:
     path: vendor/flutter_inappwebview_linux
-  # 0.14.2 原样拷贝，只去掉 linux/windows/macos 平台声明（见 vendor/jni/pubspec.yaml）。
-  jni:
-    path: vendor/jni
 
 dev_dependencies:
   flutter_test:

@@ -5,7 +5,6 @@ import '../../../../../components/ios/ios_states.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../components/common/virtualized_list.dart';
 
-import '../../../../../components/common/view_clipping.dart';
 import '../../../../../config/constant.dart' show ListIds;
 import '../../../../../config/global_data.dart';
 import '../../../../../config/legacy_values.dart' show legacyTruthy;
@@ -63,7 +62,7 @@ class MusicListView extends StatefulWidget {
 
 class MusicListViewState extends State<MusicListView>
     with SettingWatcher<MusicListView> {
-  final _controller = NativeClippingScrollController();
+  final _controller = ScrollController();
 
   /// 多选模式下隐藏「回到顶部」按钮（底部有多选操作条）。
   final _multiSelectNotifier = ValueNotifier(false);
@@ -429,9 +428,7 @@ class MusicListViewState extends State<MusicListView>
         final itemWidth = constraints.maxWidth * _rowInfo.rowWidth;
         // 打开了「左右滑动切换标签页」时横向手势归分页使用，行的左滑删除关掉（默认关闭该选项，左滑删除可用）
         final swipeEnabled = !_isMultiSelectMode && settingState.setting['common.homePageScroll'] != true;
-        return ViewClippingViewport(
-          scrollController: _controller,
-          child: VirtualizedListView(
+        return VirtualizedListView(
             padding: EdgeInsets.only(bottom: ChromeInset.bottomOf(context)),
             controller: _controller,
             rowKeys: virtualListRowKeys(_list, _rowNum),
@@ -443,11 +440,10 @@ class MusicListViewState extends State<MusicListView>
                   i < row * _rowNum + _rowNum && i < _list.length;
                   i++
                 )
-                  ViewClippingCell(
-                    key: ValueKey(_list[i]['id']),
-                    // 行尾左滑「移除」。首页开启左右滑动切换页面时不启用，避免与分页抢手势；
-                    // 多选模式下也不启用。
-                    child: IosSwipeActions(
+                  // 行尾左滑「移除」。首页开启左右滑动切换页面时不启用，避免与分页抢手势；
+                  // 多选模式下也不启用。
+                  IosSwipeActions(
+                      key: ValueKey(_list[i]['id']),
                       enabled: swipeEnabled,
                       action: IosSwipeAction(
                         label: i18n.t('list_remove'),
@@ -468,12 +464,10 @@ class MusicListViewState extends State<MusicListView>
                       onLongPress: (item, index, rect) => _handleLongPress(item, index, rect, isShowAlbumName),
                       onShowMenu: (item, index, anchor) => onShowMenu(item, index, anchor, null),
                     ),
-                    ),
                   ),
               ],
             ),
-          ),
-        );
+          );
       },
     );
   }
@@ -504,9 +498,7 @@ extension _DesktopTable on MusicListViewState {
           onSort: _setDesktopSort,
         ),
         Expanded(
-          child: ViewClippingViewport(
-            scrollController: _controller,
-            child: VirtualizedListView(
+          child: VirtualizedListView(
               padding: EdgeInsets.only(top: 4, bottom: ChromeInset.bottomOf(context)),
               controller: _controller,
               rowKeys: virtualListRowKeys(view, 1),
@@ -514,7 +506,7 @@ extension _DesktopTable on MusicListViewState {
               itemBuilder: (context, i) {
                 final item = view[i];
                 final original = order == null ? i : order[i];
-                return ViewClippingCell(
+                return KeyedSubtree(
                   key: ValueKey(item['id']),
                   child: AssertApiSupportBuilder(
                     source: item.source,
@@ -540,7 +532,6 @@ extension _DesktopTable on MusicListViewState {
                 );
               },
             ),
-          ),
         ),
       ]);
     }));

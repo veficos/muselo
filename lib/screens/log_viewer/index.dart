@@ -25,6 +25,7 @@ import '../../theme/tokens/tokens.dart';
 import '../../utils/log.dart' show clearLogs, getLogs, log;
 import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
+import '../../utils/native_modules/file_system.dart' as native_fs;
 
 /// 日志文件里条目之间的分隔行（见 utils/log.dart 的 _writeLog）。
 final _logSplitRxp = RegExp(r'^----muselo log----\n|\n----muselo log----\n|\n----muselo log----$');
@@ -163,11 +164,14 @@ class _LogViewerState extends State<LogViewer> {
     final name = 'muselo-log-${d.year}${_two(d.month)}${_two(d.day)}-${_two(d.hour)}${_two(d.minute)}${_two(d.second)}.log';
     try {
       // iOS 弹出「存储到文件」，Android 弹出系统的保存位置选择。
-      final path = await FilePicker.platform.saveFile(
-        dialogTitle: i18n.t('log_viewer_download'),
-        fileName: name,
-        bytes: Uint8List.fromList(utf8.encode(_fullText)),
-      );
+      final bytes = Uint8List.fromList(utf8.encode(_fullText));
+      final path = Platform.isAndroid
+          ? await native_fs.createDocument(name, 'text/plain', bytes)
+          : await FilePicker.platform.saveFile(
+              dialogTitle: i18n.t('log_viewer_download'),
+              fileName: name,
+              bytes: bytes,
+            );
       if (path != null) toast(i18n.t('log_viewer_saved', {'name': name}));
     } catch (e) {
       // 原始异常写日志；用户看到的是说明「没保存成功、可以再试」的警告框，重试只需再点一次

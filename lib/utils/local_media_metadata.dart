@@ -1,34 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
-
+import 'audio_tag_writer.dart';
 import 'audio_tags.dart';
 import 'fs.dart';
+import 'native_modules/file_system.dart' as native;
 
-class _MetadataMessageCodec extends StandardMessageCodec {
-  const _MetadataMessageCodec();
-
-  @override
-  dynamic readValueOfType(int type, ReadBuffer buffer) {
-    if (type != 7) return super.readValueOfType(type, buffer);
-    final bytes = buffer.getUint8List(readSize(buffer));
-    final text = utf8.decode(bytes);
-    return bytes.length >= 3 &&
-            bytes[0] == 0xef &&
-            bytes[1] == 0xbb &&
-            bytes[2] == 0xbf
-        ? '\uFEFF$text'
-        : text;
-  }
-}
-
-const _channel = MethodChannel(
-  'com.muselo.app/localMediaMetadata',
-  StandardMethodCodec(_MetadataMessageCodec()),
-);
-
-/// MusicMetadata {albumName, singer, name}
 typedef MusicMetadata = Map<String, dynamic>;
 
 /// MusicMetadataFull {type, bitrate, interval, size, ext, albumName, singer, name}
@@ -45,81 +21,95 @@ Future<void> _waitQueuePromise(String key, Future<void> Function() run) {
   return task;
 }
 
-/// 非 Android 平台没有原生元数据通道，改用纯 Dart 标签读取。
-bool get _useDartTags => !Platform.isAndroid;
-
 String _baseName(String filePath) {
   final name = filePath.split(RegExp(r'[\\/]')).last;
   final dot = name.lastIndexOf('.');
   return dot > 0 ? name.substring(0, dot) : name;
 }
 
-Future<MusicMetadataFull?> _readDartMetadata(String filePath) async {
-  final tags = await readAudioTags(filePath);
+int _tempId = 0;
+
+/// Android 的 content:// 文件先由原生流式复制到缓存目录，再用 Dart 读写标签；
+/// 写入后复制回原文档。普通路径直接操作。
+Future<T> _withLocalFile<T>(String filePath, Future<T> Function(String path) run,
+    {bool writeBack = false}) async {
+  if (!isContentUri(filePath)) return run(filePath);
+  final name = filePath.split('/').last;
+  final dot = name.lastIndexOf('.');
+  final temp = '$temporaryDirectoryPath/media-tags-${++_tempId}${dot > 0 ? name.substring(dot) : ''}';
+  await native.copy(filePath, temp);
+  try {
+    final result = await run(temp);
+    if (writeBack) await native.copy(temp, filePath);
+    return result;
+  } finally {
+    try {
+      await File(temp).delete();
+    } on FileSystemException {
+      // 临时文件已不存在
+    }
+  }
+}
+
+Future<MusicMetadataFull?> readMetadata(String filePath) async {
+  final size = (await statInfo(filePath))['size'];
+  final tags = await _withLocalFile(filePath, readAudioTags);
   return {
     'name': tags.title.isEmpty ? _baseName(filePath) : tags.title,
-    'singer': tags.artist,
+    'singer': tags.artist.replaceAll('\u0000', '、'),
     'albumName': tags.album,
     'interval': tags.duration,
     'bitrate': tags.bitrate > 0 ? '${tags.bitrate}' : '',
     'type': tags.type,
     'ext': extname(filePath.split(RegExp(r'[\\/]')).last),
-    'size': (await File(filePath).length()).toDouble(),
+    'size': (size is num ? size : 0).toDouble(),
   };
 }
 
-Future<MusicMetadataFull?> readMetadata(String filePath) async {
-  if (_useDartTags) return _readDartMetadata(filePath);
-  final r = await _channel.invokeMethod<dynamic>('readMetadata', [filePath]);
-  if (r is Map) return Map<String, dynamic>.from(r);
-  return null;
-}
+Future<void> _write(String filePath, Future<void> Function(String path) run) =>
+    _waitQueuePromise(filePath, () => _withLocalFile(filePath, run, writeBack: true));
 
+/// isOverwrite 时丢弃原有的歌词与封面，只保留新的标题、歌手、专辑。
 Future<void> writeMetadata(
   String filePath,
   MusicMetadata metadata, [
   bool isOverwrite = false,
 ]) {
-  return _waitQueuePromise(filePath, () async {
-    await _channel.invokeMethod<void>('writeMetadata', [
-      filePath,
-      metadata,
-      isOverwrite,
-    ]);
-  });
+  return _write(filePath, (path) => writeAudioTags(path,
+      title: '${metadata['name'] ?? ''}',
+      artist: '${metadata['singer'] ?? ''}',
+      album: '${metadata['albumName'] ?? ''}',
+      lyrics: isOverwrite ? '' : null,
+      removePicture: isOverwrite));
 }
 
+/// picPath 为空时删除封面。
 Future<void> writePic(String filePath, String picPath) {
-  return _waitQueuePromise(filePath, () async {
-    await _channel.invokeMethod<void>('writePic', [filePath, picPath]);
+  return _write(filePath, (path) async {
+    if (picPath.isEmpty) return writeAudioTags(path, removePicture: true);
+    final bytes = await readBytes(picPath);
+    await writeAudioTags(path, picture: bytes, removePicture: true);
   });
 }
 
 Future<String> readLyric(String filePath, [bool isReadLrcFile = true]) async {
-  if (_useDartTags) {
+  if (isReadLrcFile) {
     final dot = filePath.lastIndexOf('.');
-    final lrc = File('${dot > 0 ? filePath.substring(0, dot) : filePath}.lrc');
-    if (isReadLrcFile && await lrc.exists()) {
-      try {
-        final text = decodeUnknownText(await lrc.readAsBytes());
+    final lrc = '${dot > 0 ? filePath.substring(0, dot) : filePath}.lrc';
+    try {
+      if (await existsFile(lrc)) {
+        final text = decodeUnknownText(await readBytes(lrc));
         if (text.isNotEmpty) return text;
-      } on FileSystemException {
-        // 读不到歌词文件时回退内嵌歌词
       }
+    } catch (_) {
+      // 读不到歌词文件时回退内嵌歌词
     }
-    return (await readAudioTags(filePath)).lyrics;
   }
-  return (await _channel.invokeMethod<String>('readLyric', [
-        filePath,
-        isReadLrcFile,
-      ])) ??
-      '';
+  return (await _withLocalFile(filePath, readAudioTags)).lyrics;
 }
 
 Future<void> writeLyric(String filePath, String lyric) {
-  return _waitQueuePromise(filePath, () async {
-    await _channel.invokeMethod<void>('writeLyric', [filePath, lyric]);
-  });
+  return _write(filePath, (path) => writeAudioTags(path, lyrics: lyric));
 }
 
 bool _cleared = false;
@@ -141,19 +131,12 @@ Future<void> _clearPicCache() async {
 
 Future<String> readPic(String filePath) async {
   if (!_cleared) await _clearPicCache();
-  if (_useDartTags) {
-    final tags = await readAudioTags(filePath);
-    final pic = tags.picture;
-    if (pic == null || pic.isEmpty) return '';
-    final ext = tags.pictureMime.contains('png') ? 'png' : 'jpg';
-    final file = File('$_picCachePath/${_baseName(filePath)}.$ext');
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(pic);
-    return file.path;
-  }
-  return (await _channel.invokeMethod<String>('readPic', [
-        filePath,
-        _picCachePath,
-      ])) ??
-      '';
+  final tags = await _withLocalFile(filePath, readAudioTags);
+  final pic = tags.picture;
+  if (pic == null || pic.isEmpty) return '';
+  final ext = tags.pictureMime.contains('png') ? 'png' : 'jpg';
+  final file = File('$_picCachePath/${_baseName(filePath)}.$ext');
+  await file.parent.create(recursive: true);
+  await file.writeAsBytes(pic);
+  return file.path;
 }

@@ -75,9 +75,7 @@ class SearchInputState extends State<SearchInput> {
       child: HomeSearchField(
         inputKey: _inputKey,
         controller: _controller,
-        autofillHints: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-            ? const ['muselo.home.search.nativeEditText']
-            : const <String>[],
+        autofillHints: const <String>[],
         value: _text,
         placeholder: context.t('search_placeholder'),
         returnKeyType: TextInputAction.search,

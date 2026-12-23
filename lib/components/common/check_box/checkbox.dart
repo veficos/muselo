@@ -6,8 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../../theme/tokens/tokens.dart' show MuseloSize;
 import '../../../utils/pixel_ratio.dart';
 import '../../../utils/platform_features.dart' show isDesktopPlatform;
-import '../../../utils/native_modules/play_line_animation.dart';
-import '../../../utils/native_modules/play_line_easing.dart';
+import '../../../utils/animation_curve.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 class MuseloCheckboxIcon extends StatefulWidget {
@@ -33,23 +32,27 @@ class MuseloCheckboxIcon extends StatefulWidget {
 
 class _MuseloCheckboxIconState extends State<MuseloCheckboxIcon>
     with SingleTickerProviderStateMixin {
-  late final PlayLineOpacity _anim;
+  late final AnimationController _anim;
 
   @override
   void didUpdateWidget(covariant MuseloCheckboxIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
     final checked = widget.status == 'checked';
     if ((oldWidget.status == 'checked') != checked) {
-      _anim.animateTo(checked ? 1 : 0, playLineNativeFrames(200), (_) {});
+      _anim.animateTo(
+        checked ? 1 : 0,
+        duration: const Duration(milliseconds: 200),
+        curve: const ReactNativeTimingCurve(),
+      );
     }
   }
 
   @override
   void initState() {
     super.initState();
-    _anim = PlayLineOpacity(
+    _anim = AnimationController(
       vsync: this,
-      initialValue: widget.status == 'checked' ? 1 : 0,
+      value: widget.status == 'checked' ? 1 : 0,
     );
   }
 

@@ -6,8 +6,6 @@ import '../../utils/native_text.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 import 'text_shadow.dart';
-import 'native_text_view.dart';
-import 'native_text_backend.dart';
 import '../../theme/tokens/tokens.dart';
 
 /// 系统「粗体文字」辅助功能开启时，把字重上调约两档（+200），
@@ -85,47 +83,6 @@ class MuseloText extends StatelessWidget {
         // 调用方用 style 直接给了更小的字号时同样守住手机端最小字号（系统缩放之前）。
         if (!isDesktopPlatform && (s.fontSize ?? fs) < kMinMobileTextSize) {
           s = s.copyWith(fontSize: kMinMobileTextSize);
-        }
-        if (nativeTextEnabled) {
-          final shadowStyle = s.shadows?.isNotEmpty == true
-              ? s.shadows!.first
-              : null;
-          // 安卓原生文字按 scaledDensity 叠加系统文字大小（线性、不经过 MediaQuery）。
-          // 外层夹过缩放（框架区域、超过上限）或 Flutter 用非线性缩放（Android 14+）时，
-          // 把差值折进传给原生的字号，使原生与 Flutter 文字大小一致；未夹时 k == 1，原样传。
-          final base = s.fontSize ?? fs;
-          final sys = systemTextScale;
-          var k = base > 0 && sys > 0 ? scaler.scale(base) / (base * sys) : 1.0;
-          if ((k - 1).abs() < 1e-3) k = 1;
-          return NativeTextView(
-            props: {
-              'text': nativeText(text),
-              'fontSize': base * k,
-              'color': s.color!.toARGB32(),
-              'weight':
-                  (s.fontWeight?.index ?? FontWeight.w400.index) * 100 + 100,
-              'italic': s.fontStyle == FontStyle.italic,
-              'selectable': selectable,
-              if (s.decoration?.contains(TextDecoration.underline) == true)
-                'underline': true,
-              if (s.decoration?.contains(TextDecoration.lineThrough) == true)
-                'strikethrough': true,
-              if (s.fontFamily != null) 'family': s.fontFamily,
-              if (numberOfLines != null) 'maxLines': numberOfLines,
-              if (textAlign != null) 'align': textAlign!.name,
-              if (style?.height != null)
-                'lineHeight': base * style!.height! * k
-              else if (lineHeight != null)
-                'lineHeight': setSpText(lineHeight!) * k,
-              if (s.letterSpacing != null) 'letterSpacing': s.letterSpacing! * k,
-              if (shadowStyle != null) ...{
-                'shadowColor': shadowStyle.color.toARGB32(),
-                'shadowDx': shadowStyle.offset.dx,
-                'shadowDy': shadowStyle.offset.dy,
-                'shadowRadius': shadowStyle.blurRadius,
-              },
-            },
-          );
         }
         if (selectable) {
           return SelectableText(

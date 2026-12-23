@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../components/common/button.dart';
 import '../../../components/common/dashed_border.dart';
 import '../../../components/common/icon.dart';
 import '../../../components/common/text.dart';
@@ -9,9 +8,7 @@ import '../../../theme/theme.dart';
 import '../../../utils/common.dart';
 import '../../../utils/pixel_ratio.dart';
 import '../../../utils/frame.dart';
-import '../../../utils/native_modules/play_line_animation.dart';
-import '../../../utils/native_modules/play_line_native_view.dart';
-import '../../../components/common/text_shadow.dart';
+import '../../../utils/animation_curve.dart';
 import '../../../theme/tokens/tokens.dart';
 
 /// 对应 NativeScrollEvent 中用到的 contentOffset.y / layoutMeasurement.height
@@ -41,14 +38,22 @@ class PlayLineState extends State<PlayLine>
   LyricListLayoutInfo _listLayoutInfo = LyricListLayoutInfo();
   Lines _lyricLines = [];
   bool _visible = false;
-  late final PlayLineOpacity _opsAnim;
+  late final AnimationController _opsAnim;
   int _time = 0;
 
+  /// RN Animated.timing 默认：300ms、Easing.inOut(Easing.ease)，总是从当前值走满 300ms。
   void _setShow(bool visible) {
     if (!mounted) return;
-    _opsAnim.start(visible, (_) {
-      if (!visible && mounted) setState(() => _visible = false);
-    });
+    _opsAnim
+        .animateTo(
+          visible ? 1 : 0,
+          duration: const Duration(milliseconds: 300),
+          curve: const ReactNativeTimingCurve(),
+        )
+        .then((_) {
+          // 只在淡出真正走完时隐藏；中途又被显示打断时 TickerFuture 不会完成
+          if (!visible && mounted) setState(() => _visible = false);
+        });
   }
 
   void updateScrollInfo(LyricScrollInfo? scrollInfo) {
@@ -76,7 +81,7 @@ class PlayLineState extends State<PlayLine>
   @override
   void initState() {
     super.initState();
-    _opsAnim = PlayLineOpacity(vsync: this);
+    _opsAnim = AnimationController(vsync: this);
   }
 
   @override
@@ -120,102 +125,69 @@ class PlayLineState extends State<PlayLine>
                 left: 0,
                 right: 0,
                 height: boxHeight,
-                child: playLineNativeDisplayEnabled
-                    ? ValueListenableBuilder<bool>(
-                        valueListenable: textShadowNotifier,
-                        builder: (context, shadow, child) => PlayLineNativeView(
-                          animation: _opsAnim,
-                          onPlay: widget.onPlayLine,
-                          props: {
-                            'label': timeLabel,
-                            'time': _time,
-                            'fontSize': setSpText(13),
-                            'iconSize': scaleSizeW(18),
-                            'textColor': theme.tokens.accent.toARGB32(),
-                            'buttonColor': theme.tokens.accent.toARGB32(),
-                            'lineColor': theme.tokens.separator.toARGB32(),
-                            'lineWidth': 1.0,
-                            'lineMargin': scaleSizeW(30),
-                            'gap': scaleSizeW(5),
-                            'buttonPaddingLeft': scaleSizeW(5),
-                            'buttonPaddingRight': scaleSizeW(15),
-                            'lineTop': baseline + setSpText(-10),
-                            'contentHeight': lineContentHeight,
-                            'labelRight': setSpText(45),
-                            'labelBottom':
-                                boxHeight -
-                                baseline -
-                                scaleSizeH(2) +
-                                setSpText(3),
-                            'direction': Directionality.of(context).name,
-                            'shadow': shadow,
-                            'shadowColor': theme.tokens.shadow.toARGB32(),
-                          },
+                child: FadeTransition(
+                  opacity: _opsAnim,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        right: setSpText(45),
+                        bottom:
+                            boxHeight -
+                            baseline -
+                            scaleSizeH(2) +
+                            setSpText(3),
+                        child: IgnorePointer(
+                          child: MuseloText(
+                            timeLabel,
+                            color: theme.tokens.accent,
+                            size: MuseloType.ptLabel,
+                          ),
                         ),
-                      )
-                    : _PlayLineOpacityView(
-                        animation: _opsAnim,
-                        child: Stack(
-                          clipBehavior: Clip.none,
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: baseline + setSpText(-10),
+                        height: lineContentHeight,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Positioned(
-                              right: setSpText(45),
-                              bottom:
-                                  boxHeight -
-                                  baseline -
-                                  scaleSizeH(2) +
-                                  setSpText(3),
+                            Expanded(
                               child: IgnorePointer(
-                                child: MuseloText(
-                                  timeLabel,
-                                  color: theme.tokens.accent,
-                                  size: MuseloType.ptLabel,
+                                child: Padding(
+                                  padding: EdgeInsetsDirectional.only(
+                                    start: scaleSizeW(30),
+                                  ),
+                                  child: CustomPaint(
+                                    size: const Size(double.infinity, 1),
+                                    painter: _DashedLinePainter(
+                                      theme.tokens.separator,
+                                      View.of(context).devicePixelRatio,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: baseline + setSpText(-10),
-                              height: lineContentHeight,
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Expanded(
-                                    child: IgnorePointer(
-                                      child: Padding(
-                                        padding: EdgeInsetsDirectional.only(
-                                          start: scaleSizeW(30),
-                                        ),
-                                        child: CustomPaint(
-                                          size: const Size(double.infinity, 1),
-                                          painter: _DashedLinePainter(
-                                            theme.tokens.separator,
-                                            View.of(context).devicePixelRatio,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(width: scaleSizeW(5)),
-                                  MuseloTouchableOpacity(
-                                    onPress: _handlePlayLine,
-                                    padding: EdgeInsetsDirectional.only(
-                                      start: scaleSizeW(5),
-                                      end: scaleSizeW(15),
-                                    ),
-                                    child: MuseloIcon(
-                                      'play',
-                                      color: theme.tokens.accent,
-                                      size: 18,
-                                    ),
-                                  ),
-                                ],
+                            SizedBox(width: scaleSizeW(5)),
+                            _PlayButton(
+                              onPress: _handlePlayLine,
+                              padding: EdgeInsetsDirectional.only(
+                                start: scaleSizeW(5),
+                                end: scaleSizeW(15),
+                              ),
+                              child: MuseloIcon(
+                                'play',
+                                color: theme.tokens.accent,
+                                size: 18,
                               ),
                             ),
                           ],
                         ),
                       ),
+                    ],
+                  ),
+                ),
               ),
             ],
           );
@@ -225,31 +197,55 @@ class PlayLineState extends State<PlayLine>
   }
 }
 
-/// Native graph ownership follows the actual animated subtree lifecycle.
-class _PlayLineOpacityView extends StatefulWidget {
-  const _PlayLineOpacityView({required this.animation, required this.child});
-  final PlayLineOpacity animation;
+/// 播放按钮：按下立即降到 0.2 不透明度，松开/取消时 250ms easeInOutQuad 回到 1，
+/// 点击时播放系统点击音（对应 RN TouchableOpacity 的按压反馈）。
+class _PlayButton extends StatefulWidget {
+  const _PlayButton({
+    required this.onPress,
+    required this.padding,
+    required this.child,
+  });
+  final VoidCallback onPress;
+  final EdgeInsetsGeometry padding;
   final Widget child;
   @override
-  State<_PlayLineOpacityView> createState() => _PlayLineOpacityViewState();
+  State<_PlayButton> createState() => _PlayButtonState();
 }
 
-class _PlayLineOpacityViewState extends State<_PlayLineOpacityView> {
-  @override
-  void initState() {
-    super.initState();
-    widget.animation.attach();
-  }
+class _PlayButtonState extends State<_PlayButton>
+    with SingleTickerProviderStateMixin {
+  late final _opacity = AnimationController(vsync: this, value: 1);
+
+  void _release() => _opacity.animateTo(
+    1,
+    duration: const Duration(milliseconds: 250),
+    curve: Curves.easeInOutQuad,
+  );
 
   @override
   void dispose() {
-    widget.animation.detach();
+    _opacity.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      FadeTransition(opacity: widget.animation, child: widget.child);
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapDown: (_) {
+      _opacity.stop();
+      _opacity.value = 0.2;
+    },
+    onTapUp: (_) => _release(),
+    onTapCancel: _release,
+    onTap: () {
+      Feedback.forTap(context);
+      widget.onPress();
+    },
+    child: Padding(
+      padding: widget.padding,
+      child: FadeTransition(opacity: _opacity, child: widget.child),
+    ),
+  );
 }
 
 /// 底部 1 像素宽的虚线（由 [MuseloDashedBorder] 绘制，按 [density] 对齐像素）。

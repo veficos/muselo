@@ -1,19 +1,61 @@
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import '../../../../../../utils/songlist_commit_batch.dart';
 
 import '../../../../../../components/ios/ios_states.dart';
 import '../../../../../../components/common/native_pull_refresh.dart';
-import '../../../../../../components/common/native_text_view.dart'
-    show nativeTextMeasurementsReady;
 import '../../../../../../components/common/songlist_window_owner.dart';
-import '../../../../../../utils/native_modules/layout_events.dart';
-import '../../../../../../utils/native_modules/monotonic_clock.dart';
 import '../../../../../../utils/pixel_ratio.dart';
 import 'list_item.dart';
 import '../../../../../../components/glass/chrome_inset.dart';
+
+final _scrollClock = Stopwatch()..start();
+
+/// Layout reports geometry during performLayout, where no state may change.
+/// Deliver the latest payload of each event at the start of the next frame,
+/// inside one songlist commit batch.
+class _LayoutEvents {
+  _LayoutEvents(this._deliver);
+  final void Function(String event, Map<String, dynamic> payload) _deliver;
+  final _pending = <String, Map<String, dynamic>>{};
+  bool _scheduled = false, _closed = false;
+
+  void post(String event, Map<String, dynamic> payload) {
+    if (_closed) return;
+    _pending.remove(event);
+    _pending[event] = payload;
+    if (_scheduled) return;
+    _scheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _scheduled = false;
+      if (_closed) return;
+      final batch = Map.of(_pending);
+      _pending.clear();
+      runSonglistEventBatch(() {
+        for (final entry in batch.entries) {
+          try {
+            _deliver(entry.key, entry.value);
+          } catch (error, stack) {
+            FlutterError.reportError(FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'songlist',
+              context: ErrorDescription('while dispatching a layout event'),
+            ));
+          }
+        }
+      });
+    });
+  }
+
+  void dispose() {
+    _closed = true;
+    _pending.clear();
+  }
+}
 
 /// 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
 typedef SonglistStatus = String;
@@ -178,7 +220,7 @@ class _SonglistOuterLayout extends SingleChildRenderObjectWidget {
 class _OuterLayoutBox extends RenderProxyBox {
   ValueChanged<Size> onSize;
   Size? _observedSize;
-  late final LayoutEventOwner _events = LayoutEventOwner((_, payload) {
+  late final _LayoutEvents _events = _LayoutEvents((_, payload) {
     if (attached) {
       onSize(
         Size(
@@ -237,7 +279,7 @@ class _SonglistViewport extends StatefulWidget {
 class _SonglistViewportState extends State<_SonglistViewport> {
   final _scrollController = ScrollController(keepScrollOffset: false);
   late final SonglistWindowOwner _window;
-  late final LayoutEventOwner _events;
+  late final _LayoutEvents _events;
   bool _commitScheduled = false;
   double? _lastViewport;
   double _lastOffset = 0;
@@ -271,7 +313,7 @@ class _SonglistViewportState extends State<_SonglistViewport> {
         if (widget.status == 'idle') widget.onLoadMore();
       },
     );
-    _events = LayoutEventOwner(_deliver);
+    _events = _LayoutEvents(_deliver);
     _scrollController.addListener(_scroll);
   }
 
@@ -308,7 +350,7 @@ class _SonglistViewportState extends State<_SonglistViewport> {
     _events.post('scroll', {
       'offset': max(0.0, p.pixels - _top),
       'length': p.viewportDimension,
-      'timestamp': monotonicPerformanceNow(),
+      'timestamp': _scrollClock.elapsedMicroseconds / 1000.0,
     });
   }
 
@@ -477,7 +519,7 @@ class _WindowRowBox extends RenderProxyBox {
 }
 
 class _WindowContent extends MultiChildRenderObjectWidget {
-  final LayoutEventOwner events;
+  final _LayoutEvents events;
   const _WindowContent({required this.events, required super.children});
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -503,7 +545,7 @@ class _WindowContentBox extends RenderBox
           RenderBox,
           ContainerBoxParentData<RenderBox>
         > {
-  LayoutEventOwner events;
+  _LayoutEvents events;
   final _cellGeometry = <String, (int, double, double)>{};
   double? _contentLength;
   _WindowContentBox(this.events);
@@ -517,7 +559,6 @@ class _WindowContentBox extends RenderBox
   @override
   void performLayout() {
     var y = 0.0;
-    var ready = true;
     RenderBox? child = firstChild;
     while (child != null) {
       child.layout(
@@ -528,9 +569,7 @@ class _WindowContentBox extends RenderBox
         0,
         y,
       );
-      final childReady = nativeTextMeasurementsReady(child);
-      ready = ready && childReady;
-      if (child is _WindowRowBox && childReady) {
+      if (child is _WindowRowBox) {
         final geometry = (child.index, child.size.height, y);
         if (_cellGeometry[child.rowKey] != geometry) {
           _cellGeometry[child.rowKey] = geometry;
@@ -546,7 +585,7 @@ class _WindowContentBox extends RenderBox
       child = childAfter(child);
     }
     size = constraints.constrain(Size(constraints.maxWidth, y));
-    if (ready && _contentLength != size.height) {
+    if (_contentLength != size.height) {
       _contentLength = size.height;
       events.post('content', {'length': size.height});
     }

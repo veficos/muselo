@@ -53,7 +53,7 @@ void _flushSonglistWidgetCommits() {
   }
 }
 
-T runSonglistNativeEventBatch<T>(T Function() action) {
+T runSonglistEventBatch<T>(T Function() action) {
   _depth++;
   try {
     return action();

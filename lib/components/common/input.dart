@@ -316,14 +316,6 @@ class MuseloInputState extends State<MuseloInput> {
     );
     if (defaultTargetPlatform == TargetPlatform.android) {
       input = Semantics(
-        identifier: _supportsSemanticSetText
-            ? 'muselo_input_hint_text_set_v1'
-            : !widget.multiline &&
-                !widget.secureTextEntry &&
-                (widget.keyboardType == null ||
-                    widget.keyboardType == TextInputType.text)
-            ? 'muselo_input_hint_text_v1'
-            : 'muselo_input_hint_v1',
         customSemanticsActions: _supportsSemanticSetText
             ? {_clearFocusAction: blur}
             : null,

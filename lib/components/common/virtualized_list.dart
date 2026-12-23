@@ -1,16 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../utils/view_measurement.dart';
-import 'native_scroll_events.dart';
-import 'native_scroll_bridge.dart';
-import 'native_scroll_binding.dart';
-import 'native_paper_event_dispatcher.dart';
-import 'native_scroll_gestures.dart';
-import 'native_scroll_lifecycle.dart';
 import 'virtual_list_controller.dart';
 import 'virtual_list_window.dart';
 
@@ -68,39 +62,7 @@ class VirtualizedListView extends ListView {
          ),
        );
 
-  VirtualizedListView._withController(
-    VirtualizedListView source,
-    ScrollController controller,
-  ) : initialCount = source.initialCount,
-      batch = source.batch,
-      window = source.window,
-      super.custom(
-        controller: controller,
-        padding: source.padding,
-        physics: source.physics,
-        itemExtent: source.itemExtent,
-        semanticChildCount: source.semanticChildCount,
-        childrenDelegate: source.childrenDelegate,
-      );
-
   final int initialCount, batch, window;
-
-  @override
-  Widget build(BuildContext context) =>
-      controller == null &&
-          NativeScrollBridge.current.dispatcher is NativePaperEventDispatcher
-      ? _DefaultNativeListController(list: this)
-      : VirtualListScrollEvents(child: super.build(context));
-
-  @override
-  Widget buildViewport(
-    BuildContext context,
-    ViewportOffset offset,
-    AxisDirection axisDirection,
-    List<Widget> slivers,
-  ) => NativeScrollOwner(
-    child: super.buildViewport(context, offset, axisDirection, slivers),
-  );
 
   @override
   Widget buildChildLayout(BuildContext context) => VirtualizedSliverList(
@@ -110,27 +72,6 @@ class VirtualizedListView extends ListView {
     batch: batch,
     window: window,
   );
-}
-
-class _DefaultNativeListController extends StatefulWidget {
-  const _DefaultNativeListController({required this.list});
-  final VirtualizedListView list;
-  @override
-  State<_DefaultNativeListController> createState() =>
-      _DefaultNativeListControllerState();
-}
-
-class _DefaultNativeListControllerState
-    extends State<_DefaultNativeListController> {
-  final _controller = NativeScrollController();
-  @override
-  Widget build(BuildContext context) =>
-      VirtualizedListView._withController(widget.list, _controller);
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 }
 
 /// Mounts the union of RN's initial cells and current viewport window. Gaps
@@ -155,37 +96,19 @@ class VirtualizedSliverList extends SliverMultiBoxAdaptorWidget {
   SliverMultiBoxAdaptorElement createElement() => _VirtualListElement(this);
 
   @override
-  RenderVirtualizedList createRenderObject(BuildContext context) {
-    final owner = Scrollable.of(context);
-    final view = View.of(context);
-    final binding = NativeScrollBridge.current.acquireScrollBinding(
-      owner: owner,
-      mountLease: context,
-      position: owner.position,
-      viewId: view.viewId,
-    );
-    return RenderVirtualizedList(
-      childManager: context as SliverMultiBoxAdaptorElement,
-      configuration: this,
-      position: owner.position,
-      density: view.devicePixelRatio,
-      viewId: view.viewId,
-      nativeBinding: binding,
-      nativeOwner: owner,
-      nativeMountLease: context,
-    );
-  }
+  RenderVirtualizedList createRenderObject(BuildContext context) =>
+      RenderVirtualizedList(
+        childManager: context as SliverMultiBoxAdaptorElement,
+        configuration: this,
+        position: Scrollable.of(context).position,
+      );
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderVirtualizedList renderObject,
   ) {
-    final owner = Scrollable.of(context);
-    renderObject.updateNativeOwner(owner, context, View.of(context).viewId);
     renderObject.position = Scrollable.of(context).position;
-    renderObject.density = View.of(context).devicePixelRatio;
-    renderObject.viewId = View.of(context).viewId;
     renderObject.configuration = this;
   }
 }
@@ -232,153 +155,22 @@ class _VirtualListElement extends SliverMultiBoxAdaptorElement {
   }
 }
 
-final _virtualLists = <ScrollPosition, Set<RenderVirtualizedList>>{};
-
-class VirtualListScrollEvents extends StatefulWidget {
-  const VirtualListScrollEvents({super.key, required this.child});
-  final Widget child;
-  @override
-  State<VirtualListScrollEvents> createState() =>
-      _VirtualListScrollEventsState();
-}
-
-class _VirtualListScrollEventsState extends State<VirtualListScrollEvents> {
-  final _positions = <NativeScrollGesturePosition>{};
-  @override
-  Widget build(BuildContext context) => Listener(
-    onPointerCancel: (_) {
-      for (final position in _positions) {
-        position.recordPointerCancel();
-      }
-    },
-    child: NotificationListener<NativeScrollGestureNotification>(
-      onNotification: (event) {
-        _positions.removeWhere((p) => !_virtualLists.containsKey(p));
-        if (event.position is NativeScrollGesturePosition) {
-          _positions.add(event.position as NativeScrollGesturePosition);
-        }
-        final owners = [...?_virtualLists[event.position]];
-        final bindings = <NativeScrollBinding>{};
-        for (final list in owners) {
-          final binding = list.nativeBinding;
-          if (binding == null) {
-            list.scrollGesture(event);
-          } else if (bindings.add(binding)) {
-            binding.scrollGesture(event);
-          }
-        }
-        return owners.isNotEmpty;
-      },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (event) {
-          if (event.depth != 0) return false;
-          final origin = event.context;
-          if (origin == null) return false;
-          final ScrollableState? scrollable =
-              origin is StatefulElement && origin.state is ScrollableState
-              ? origin.state as ScrollableState
-              : Scrollable.maybeOf(origin);
-          final bindings = <NativeScrollBinding>{};
-          for (final list in [...?_virtualLists[scrollable?.position]]) {
-            final binding = list.nativeBinding;
-            if (binding == null) {
-              list.scrollNotification(event);
-            } else if (bindings.add(binding)) {
-              binding.scrollNotification(event);
-            }
-          }
-          return false;
-        },
-        child: widget.child,
-      ),
-    ),
-  );
-}
-
 class RenderVirtualizedList extends RenderSliverMultiBoxAdaptor {
   RenderVirtualizedList({
     required super.childManager,
     required VirtualizedSliverList configuration,
     required ScrollPosition position,
-    required this.density,
-    this.viewId,
-    NativeScrollBinding? nativeBinding,
-    Object? nativeOwner,
-    Object? nativeMountLease,
   }) : _configuration = configuration,
-       _position = position,
-       _nativeBinding = nativeBinding,
-       _nativeOwner = nativeOwner,
-       _nativeMountLease = nativeMountLease {
-    _bridge = NativeScrollBridge.current;
+       _position = position {
     _window = VirtualListWindowController(onChanged: _windowChanged);
-    if (nativeBinding == null) _createFallbackProducer();
-  }
-
-  void _createFallbackProducer() {
-    _target = _bridge.register(_deliver);
-    _fallbackEvents = _bridge.createEvents(_target!);
-    _fallbackLifecycle = NativeScrollLifecycle(
-      events: _fallbackEvents!,
-      scheduleFrame: scheduleNativeScrollFrame,
-      prepareEvent: _setEventMetrics,
-    );
   }
 
   VirtualizedSliverList _configuration;
   ScrollPosition _position;
-  double density;
-  int? viewId;
-  late final NativeScrollBridge _bridge;
-  int? _target;
   late final VirtualListWindowController _window;
-  NativeScrollBinding? _nativeBinding;
-  Object? _nativeOwner, _nativeMountLease;
-  NativeScrollEvents? _fallbackEvents;
-  NativeScrollLifecycle? _fallbackLifecycle;
-  NativeScrollEvents get _events => _nativeBinding?.events ?? _fallbackEvents!;
-  NativeScrollLifecycle get _lifecycle =>
-      _nativeBinding?.lifecycle ?? _fallbackLifecycle!;
-  NativeScrollBinding? get nativeBinding => _nativeBinding;
-  set nativeBinding(NativeScrollBinding? value) {
-    if (identical(value, _nativeBinding)) return;
-    if (attached) _unbind();
-    _fallbackLifecycle?.dispose();
-    if (_target case final target?) _bridge.unregister(target);
-    _target = null;
-    _fallbackLifecycle = null;
-    _fallbackEvents = null;
-    _nativeBinding = value;
-    if (value == null) _createFallbackProducer();
-    if (attached) _bind();
-  }
-
-  void updateNativeOwner(ScrollableState owner, Object lease, int viewId) {
-    if (!identical(_nativeOwner, owner) ||
-        !identical(_nativeMountLease, lease)) {
-      _releaseNativeLease();
-      _nativeOwner = owner;
-      _nativeMountLease = lease;
-    }
-    nativeBinding = _bridge.acquireScrollBinding(
-      owner: owner,
-      mountLease: lease,
-      position: owner.position,
-      viewId: viewId,
-    );
-  }
-
-  void _releaseNativeLease() {
-    final owner = _nativeOwner, lease = _nativeMountLease;
-    if (owner != null && lease != null) {
-      _bridge.releaseScrollBinding(owner: owner, mountLease: lease);
-    }
-    _nativeOwner = null;
-    _nativeMountLease = null;
-  }
 
   bool _configurationChanged = true, _inLayout = false, _windowDirty = false;
-  bool _metricsScheduled = false;
+  bool _metricsScheduled = false, _scrollScheduled = false;
   double? _layoutContent;
 
   ScrollPosition get position => _position;
@@ -400,88 +192,27 @@ class RenderVirtualizedList extends RenderSliverMultiBoxAdaptor {
     if (!_inLayout) markNeedsLayout();
   }
 
-  void _deliver(NativeScrollEvent event) {
-    final data = event.data;
-    switch (event.type) {
-      case NativeScrollEventType.scroll:
-        _window.onScroll(
-          offset: data['contentOffset']['y'],
-          visible: data['layoutMeasurement']['height'],
-          contentLength: data['contentSize']['height'],
-          timestamp: _bridge.wallTime,
-        );
-      case NativeScrollEventType.endDrag:
-        _window.endDrag(data['velocity']['y']);
-      case NativeScrollEventType.momentumEnd:
-        _window.momentumEnd();
-      case NativeScrollEventType.beginDrag:
-      case NativeScrollEventType.momentumBegin:
-        break;
-    }
-  }
-
-  int _pixel(double value) => measurementRoundPixel(value * density);
-  void _setEventMetrics() {
-    final binding = _nativeBinding;
-    if (binding != null) {
-      binding.configureMetrics(
-        density: density,
-        viewportWidth: constraints.crossAxisExtent,
-        viewportHeight: constraints.viewportMainAxisExtent,
-        contentWidth: constraints.crossAxisExtent,
-        contentHeight: _window.contentLength,
-      );
-      return;
-    }
-    _events.density = density;
-    _events.viewId = viewId;
-    _events.y = _pixel(position.hasPixels ? position.pixels : 0);
-    _events.width = _pixel(constraints.crossAxisExtent);
-    _events.height = _pixel(constraints.viewportMainAxisExtent);
-    _events.contentWidth = _events.width;
-    _events.contentHeight = _pixel(_window.contentLength);
-  }
-
+  /// Scroll offsets feed the window outside layout: pointer and ballistic
+  /// updates are coalesced into one delivery after the current task.
   void _rawScroll() {
-    if (_nativeBinding != null) return;
-    if (geometry == null) return;
-    final previousPixel = _events.y;
-    _setEventMetrics();
-    if (_events.y != previousPixel) _lifecycle.scrollChanged();
+    if (_scrollScheduled) return;
+    _scrollScheduled = true;
+    scheduleMicrotask(_deliverScroll);
   }
 
-  void scrollNotification(ScrollNotification event) {
-    if (_nativeBinding case final binding?) {
-      binding.scrollNotification(event);
-      return;
-    }
-    if (geometry == null) return;
-    _setEventMetrics();
-    if (event is ScrollUpdateNotification && (event.scrollDelta ?? 0) == 0) {
-      _lifecycle.scrollChanged();
-    }
+  void _deliverScroll() {
+    _scrollScheduled = false;
+    if (!attached || geometry == null || !position.hasPixels) return;
+    _window.onScroll(
+      offset: position.pixels,
+      visible: constraints.viewportMainAxisExtent,
+      contentLength: _window.contentLength,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    );
   }
 
-  void scrollGesture(NativeScrollGestureNotification event) {
-    if (_nativeBinding case final binding?) {
-      binding.scrollGesture(event);
-      return;
-    }
-    if (geometry == null) return;
-    _setEventMetrics();
-    switch (event.phase) {
-      case NativeScrollGesturePhase.down:
-        _lifecycle.down();
-      case NativeScrollGesturePhase.begin:
-        _lifecycle.beginDrag();
-      case NativeScrollGesturePhase.up:
-        _lifecycle.up(
-          event.velocity.dx * density / 1000,
-          event.velocity.dy * density / 1000,
-        );
-      case NativeScrollGesturePhase.cancel:
-        _lifecycle.cancelDrag();
-    }
+  void _scrollingChanged() {
+    if (!position.isScrollingNotifier.value) _window.momentumEnd();
   }
 
   void _configure(double contentLength) {
@@ -515,26 +246,18 @@ class RenderVirtualizedList extends RenderSliverMultiBoxAdaptor {
           sliver = viewport.childAfter(sliver);
         }
         if (length != _window.contentLength) _configure(length);
-        if (_nativeBinding != null) _setEventMetrics();
       }
     });
   }
 
   void _bind() {
-    (_virtualLists[position] ??= {}).add(this);
-    if (_nativeBinding case final binding?) {
-      binding.subscribe(this, _deliver);
-    } else {
-      position.addListener(_rawScroll);
-    }
+    position.addListener(_rawScroll);
+    position.isScrollingNotifier.addListener(_scrollingChanged);
   }
 
   void _unbind() {
     position.removeListener(_rawScroll);
-    _nativeBinding?.unsubscribe(this);
-    final lists = _virtualLists[position];
-    lists?.remove(this);
-    if (lists?.isEmpty ?? false) _virtualLists.remove(position);
+    position.isScrollingNotifier.removeListener(_scrollingChanged);
   }
 
   @override
@@ -553,7 +276,6 @@ class RenderVirtualizedList extends RenderSliverMultiBoxAdaptor {
           : estimatedContent,
     );
     _layoutContent = estimatedContent;
-    if (_nativeBinding != null) _setEventMetrics();
     final countChanged = oldCount != count;
     final metricsChanged = oldVisible != _window.visible;
     _scheduleContentMetrics();
@@ -608,22 +330,6 @@ class RenderVirtualizedList extends RenderSliverMultiBoxAdaptor {
       lastChild == null || indexOf(lastChild!) == count - 1,
     );
     childManager.didFinishLayout();
-    final binding = _nativeBinding;
-    if (binding != null && position.hasPixels) {
-      RenderObject? viewport = parent;
-      while (viewport != null && viewport is! RenderViewportBase) {
-        viewport = viewport.parent;
-      }
-      if (viewport is RenderViewportBase &&
-          identical(viewport.offset, position)) {
-        binding.bridge.recordViewportLayout(
-          viewport: viewport,
-          binding: binding,
-          logicalOffset: position.pixels,
-          density: density,
-        );
-      }
-    }
     _inLayout = false;
     final changed = _windowDirty;
     _windowDirty = false;
@@ -645,16 +351,12 @@ class RenderVirtualizedList extends RenderSliverMultiBoxAdaptor {
   void detach() {
     _unbind();
     _window.detach();
-    _fallbackLifecycle?.dispose();
     super.detach();
   }
 
   @override
   void dispose() {
     _window.dispose();
-    _fallbackLifecycle?.dispose();
-    if (_target case final target?) _bridge.unregister(target);
-    _releaseNativeLease();
     super.dispose();
   }
 }

@@ -8,12 +8,6 @@ import 'package:flutter/widgets.dart';
 import '../../../utils/animation_curve.dart';
 
 import '../../../components/common/text_shadow.dart';
-import '../../../components/common/view_clipping.dart';
-import '../../../components/common/native_scroll_bridge.dart';
-import '../../../components/common/native_scroll_events.dart';
-import '../../../components/common/native_scroll_gestures.dart';
-import '../../../components/common/native_text_backend.dart';
-import '../../../components/common/native_text_view.dart';
 import '../../../config/legacy_values.dart';
 import '../../../event/app_event.dart';
 import '../../../event/state_event.dart';
@@ -28,8 +22,6 @@ import '../../../utils/pixel_ratio.dart';
 import '../../../utils/scroll.dart';
 import 'play_line.dart';
 import '../../../utils/frame.dart';
-import '../../../utils/native_modules/timing.dart'
-    show nativeTimeoutMilliseconds;
 import '../../../theme/tokens/tokens.dart';
 
 const _animDuration = Duration(milliseconds: 800);
@@ -60,22 +52,9 @@ class _RenderSizeReporter extends RenderProxyBox {
   @override
   void performLayout() {
     super.performLayout();
-    onLayout(nativeTextMeasurementsReady(this) ? size : null, this);
+    onLayout(size, this);
   }
 }
-
-Map<String, Object?> _lyricTextMetrics(
-  String text,
-  double size,
-  double lineHeight,
-  TextAlign align,
-) => {
-  'text': nativeText(text),
-  'fontSize': setSpText(size),
-  'lineHeight': lineHeight,
-  'textBreakStrategy': 'simple',
-  'align': align.name,
-};
 
 class _LrcText extends StatelessWidget {
   final String text;
@@ -110,39 +89,26 @@ class _LrcText extends StatelessWidget {
             valueListenable: textShadowNotifier,
             builder: (context, shadow, _) => SizedBox(
               width: double.infinity,
-              child: nativeTextEnabled
-                  ? NativeTextView(
-                      props: {
-                        ..._lyricTextMetrics(text, size, lineHeight, textAlign),
-                        'color': cc.withValues(alpha: cc.a * o).toARGB32(),
-                        if (shadow) ...{
-                          'shadowColor': theme.tokens.shadow.toARGB32(),
-                          'shadowDx': 0.2,
-                          'shadowDy': 0.2,
-                          'shadowRadius': 2.0,
-                        },
-                      },
-                    )
-                  : Text(
-                      nativeText(text),
-                      textAlign: textAlign,
-                      style: TextStyle(
-                        fontSize: setSpText(size),
-                        height: setSpText(size) == 0
-                            ? 1.3
-                            : lineHeight / setSpText(size),
-                        color: cc.withValues(alpha: cc.a * o),
-                        shadows: shadow
-                            ? [
-                                Shadow(
-                                  color: theme.tokens.shadow,
-                                  offset: const Offset(0.2, 0.2),
-                                  blurRadius: 2,
-                                ),
-                              ]
-                            : null,
-                      ),
-                    ),
+              child: Text(
+                nativeText(text),
+                textAlign: textAlign,
+                style: TextStyle(
+                  fontSize: setSpText(size),
+                  height: setSpText(size) == 0
+                      ? 1.3
+                      : lineHeight / setSpText(size),
+                  color: cc.withValues(alpha: cc.a * o),
+                  shadows: shadow
+                      ? [
+                          Shadow(
+                            color: theme.tokens.shadow,
+                            offset: const Offset(0.2, 0.2),
+                            blurRadius: 2,
+                          ),
+                        ]
+                      : null,
+                ),
+              ),
             ),
           );
         },
@@ -296,51 +262,21 @@ class LyricList extends StatefulWidget {
 }
 
 class _LyricListState extends State<LyricList> {
-  late final _scrollController = NativeClippingScrollController(
-    onAttach: _attachNativeScroll,
-    onDetach: _detachNativeScroll,
-  );
+  late final _scrollController = ScrollController()
+    ..addListener(_handleControllerScroll);
 
-  void _attachNativeScroll(ScrollPosition position) {
-    NativeScrollBridge.current
-        .bindingForPosition(position)
-        ?.subscribe(this, _handleNativeScroll);
-  }
-
-  void _detachNativeScroll(ScrollPosition position) {
-    NativeScrollBridge.current.bindingForPosition(position)?.unsubscribe(this);
-  }
-
-  void _handleNativeScroll(NativeScrollEvent event) {
-    if (_disposed) return;
-    final data = event.data;
-    if (event.type == NativeScrollEventType.endDrag) {
-      _window.endDrag((data['velocity']['y'] as num).toDouble());
-    } else if (event.type == NativeScrollEventType.momentumEnd) {
-      _window.momentumEnd();
-    }
-    if (event.type != NativeScrollEventType.scroll) return;
+  /// Feeds the row window from every offset change, including programmatic
+  /// jumps and animations that dispatch no drag notifications.
+  void _handleControllerScroll() {
+    if (_disposed || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (!position.hasPixels || !position.hasContentDimensions) return;
     _window.onScroll(
-      offset: (data['contentOffset']['y'] as num).toDouble(),
-      visible: (data['layoutMeasurement']['height'] as num).toDouble(),
-      contentLength: (data['contentSize']['height'] as num).toDouble(),
-      timestamp: NativeScrollBridge.current.wallTime,
+      offset: position.pixels,
+      visible: position.viewportDimension,
+      contentLength: position.maxScrollExtent + position.viewportDimension,
+      timestamp: DateTime.now().millisecondsSinceEpoch,
     );
-    _scrollInfo = LyricScrollInfo(
-      (data['contentOffset']['y'] as num).toDouble(),
-      (data['layoutMeasurement']['height'] as num).toDouble(),
-    );
-    if (_isPauseScroll) {
-      _playLineKey.currentState?.updateScrollInfo(_scrollInfo);
-    }
-  }
-
-  bool _handleNativeGesture(NativeScrollGestureNotification event) {
-    if (!_scrollController.positions.contains(event.position)) return false;
-    NativeScrollBridge.current
-        .bindingForPosition(event.position)
-        ?.scrollGesture(event);
-    return true;
   }
 
   final _playLineKey = GlobalKey<PlayLineState>();
@@ -393,10 +329,7 @@ class _LyricListState extends State<LyricList> {
       if (content is RenderBox && content.attached) {
         for (final entry in _rowBoxes.entries) {
           final box = entry.value;
-          if (!box.attached ||
-              !box.hasSize ||
-              !nativeTextMeasurementsReady(box))
-            continue;
+          if (!box.attached || !box.hasSize) continue;
           _window.recordFrame(entry.key, (
             offset: box.localToGlobal(Offset.zero, ancestor: content).dy,
             length: box.size.height,
@@ -446,7 +379,7 @@ class _LyricListState extends State<LyricList> {
             .take(index + 1)
             .any((height) => height == null)) {
       final i = index;
-      nativeTimeoutMilliseconds(100, () {
+      Timer(const Duration(milliseconds: 100), () {
         scheduleMicrotask(() => _handleScrollToActive(i));
       });
       return;
@@ -470,7 +403,11 @@ class _LyricListState extends State<LyricList> {
       final target = (_lineOffset(index) - (viewport - itemHeight) * 0.42)
           .clamp(0.0, double.infinity)
           .toDouble();
-      _scrollController.nativeSmoothScrollTo(target);
+      _scrollController.animateTo(
+        math.min(target, _scrollController.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.decelerate,
+      );
     }
   }
 
@@ -494,7 +431,7 @@ class _LyricListState extends State<LyricList> {
   void _onScrollEndDrag() {
     if (!_isPauseScroll) return;
     _scrollTimout?.cancel();
-    _scrollTimout = nativeTimeoutMilliseconds(3000, () {
+    _scrollTimout = Timer(const Duration(milliseconds: 3000), () {
       _playLineKey.currentState?.setVisible(false);
       _scrollTimout = null;
       _isPauseScroll = false;
@@ -511,11 +448,6 @@ class _LyricListState extends State<LyricList> {
 
   bool _handleScrollNotification(ScrollNotification n) {
     if (n.depth != 0) return false;
-    if (_scrollController.hasClients) {
-      NativeScrollBridge.current
-          .bindingForPosition(_scrollController.position)
-          ?.scrollNotification(n);
-    }
     if (n is ScrollStartNotification && n.dragDetails != null) {
       _isUserDragging = true;
       _handleScrollBeginDrag();
@@ -528,6 +460,7 @@ class _LyricListState extends State<LyricList> {
     if (n is ScrollUpdateNotification || n is ScrollStartNotification)
       _handleScroll(n.metrics);
     if (n is ScrollEndNotification) {
+      _window.momentumEnd();
       _handleScroll(n.metrics);
       if (_isUserDragging) {
         _isUserDragging = false;
@@ -569,13 +502,13 @@ class _LyricListState extends State<LyricList> {
     requestAnimationFrame(() {
       if (_isFirstSetLrc) {
         _isFirstSetLrc = false;
-        nativeTimeoutMilliseconds(100, () {
+        Timer(const Duration(milliseconds: 100), () {
           _isPauseScroll = false;
           _handleScrollToActive();
         });
       } else {
         _delayScrollTimeout?.cancel();
-        _delayScrollTimeout = nativeTimeoutMilliseconds(100, () {
+        _delayScrollTimeout = Timer(const Duration(milliseconds: 100), () {
           _handleScrollToActive(0);
         });
       }
@@ -602,7 +535,7 @@ class _LyricListState extends State<LyricList> {
       _handleScrollToActive();
       return;
     }
-    _delayScrollTimeout = nativeTimeoutMilliseconds(600, () {
+    _delayScrollTimeout = Timer(const Duration(milliseconds: 600), () {
       _delayScrollTimeout = null;
       _handleScrollToActive();
     });
@@ -696,14 +629,6 @@ class _LyricListState extends State<LyricList> {
     super.dispose();
   }
 
-  Iterable<int> get _renderIndices sync* {
-    for (final region in _window.regions) {
-      for (var index = region.first; index <= region.last; index++) {
-        yield index;
-      }
-    }
-  }
-
   List<Widget> _buildWindowRows(double size, TextAlign textAlign) {
     final sections = <({int first, int last, bool spacer})>[];
     var cursor = 0;
@@ -746,31 +671,6 @@ class _LyricListState extends State<LyricList> {
     ];
   }
 
-  Widget _batchNativeLayout({
-    required double width,
-    required double size,
-    required TextAlign align,
-    required Widget child,
-    required Widget Function(Widget child, double width) layoutBuilder,
-  }) {
-    if (!nativeTextEnabled) return layoutBuilder(child, width);
-    final lineHeight = setSpText(size) * 1.3;
-    return NativeTextLayoutBatch(
-      width: width,
-      texts: [
-        for (final index in _renderIndices) ...[
-          for (final line in [_lyricLines[index]]) ...[
-            _lyricTextMetrics(line.text, size, lineHeight, align),
-            for (final text in line.extendedLyrics)
-              _lyricTextMetrics(text, size * 0.8, lineHeight * 0.8, align),
-          ],
-        ],
-      ],
-      child: child,
-      layoutBuilder: layoutBuilder,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final padH = scaleSizeW(20);
@@ -795,96 +695,65 @@ class _LyricListState extends State<LyricList> {
                     );
                     _scheduleWindowMetrics();
                     _scheduleWindowCommit();
-                    return _batchNativeLayout(
-                      width: spaceHeight,
-                      size: size,
-                      align: textAlign,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: padH),
-                        child: _LyricContentColumn(
-                          key: _contentKey,
-                          density: MediaQuery.devicePixelRatioOf(context),
-                          children: [
-                            SizedBox(height: spaceHeight),
-                            ..._buildWindowRows(size, textAlign),
-                            SizedBox(height: spaceHeight),
-                          ],
-                        ),
+                    final committedChild = Padding(
+                      padding: EdgeInsets.symmetric(horizontal: padH),
+                      child: _LyricContentColumn(
+                        key: _contentKey,
+                        density: MediaQuery.devicePixelRatioOf(context),
+                        children: [
+                          SizedBox(height: spaceHeight),
+                          ..._buildWindowRows(size, textAlign),
+                          SizedBox(height: spaceHeight),
+                        ],
                       ),
-                      layoutBuilder: (committedChild, committedWidth) {
-                        _listLayoutInfo.spaceHeight = committedWidth;
-                        return ClipRect(
-                          child: OverflowBox(
-                            alignment: Alignment.topLeft,
-                            minWidth: committedWidth + padH * 2,
-                            maxWidth: committedWidth + padH * 2,
-                            child: ShaderMask(
-                              shaderCallback: (rect) {
-                                final f = rect.height > 0
-                                    ? (100 / rect.height)
-                                          .clamp(0.0, 0.5)
-                                          .toDouble()
-                                    : 0.0;
-                                return LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: const [
-                                    Color(0x00000000),
-                                    Color(0xFF000000),
-                                    Color(0xFF000000),
-                                    Color(0x00000000),
-                                  ],
-                                  stops: [0, f, 1 - f, 1],
-                                ).createShader(rect);
-                              },
-                              blendMode: BlendMode.dstIn,
-                              child:
-                                  NotificationListener<
-                                    NativeScrollGestureNotification
-                                  >(
-                                    onNotification: _handleNativeGesture,
-                                    child: NotificationListener<ScrollNotification>(
-                                      onNotification: _handleScrollNotification,
-                                      child: ScrollConfiguration(
-                                        behavior:
-                                            ScrollConfiguration.of(
-                                              context,
-                                            ).copyWith(
-                                              scrollbars: false,
-                                              overscroll: false,
-                                            ),
-                                        child: Listener(
-                                          onPointerUp: _handlePointerRelease,
-                                          onPointerCancel: (event) {
-                                            for (final position
-                                                in _scrollController
-                                                    .positions) {
-                                              if (position
-                                                  is NativeScrollGesturePosition) {
-                                                position.recordPointerCancel();
-                                              }
-                                            }
-                                            _handlePointerRelease(event);
-                                          },
-                                          child: ViewClippingViewport(
-                                            enabled: false,
-                                            scrollController: _scrollController,
-                                            child: SingleChildScrollView(
-                                              controller: _scrollController,
-                                              child: ViewClippingContent(
-                                                enabled: false,
-                                                child: committedChild,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                    );
+                    _listLayoutInfo.spaceHeight = spaceHeight;
+                    return ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        minWidth: spaceHeight + padH * 2,
+                        maxWidth: spaceHeight + padH * 2,
+                        child: ShaderMask(
+                          shaderCallback: (rect) {
+                            final f = rect.height > 0
+                                ? (100 / rect.height)
+                                      .clamp(0.0, 0.5)
+                                      .toDouble()
+                                : 0.0;
+                            return LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: const [
+                                Color(0x00000000),
+                                Color(0xFF000000),
+                                Color(0xFF000000),
+                                Color(0x00000000),
+                              ],
+                              stops: [0, f, 1 - f, 1],
+                            ).createShader(rect);
+                          },
+                          blendMode: BlendMode.dstIn,
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: _handleScrollNotification,
+                            child: ScrollConfiguration(
+                              behavior: ScrollConfiguration.of(
+                                context,
+                              ).copyWith(
+                                scrollbars: false,
+                                overscroll: false,
+                              ),
+                              child: Listener(
+                                onPointerUp: _handlePointerRelease,
+                                onPointerCancel: _handlePointerRelease,
+                                child: SingleChildScrollView(
+                                  controller: _scrollController,
+                                  child: committedChild,
+                                ),
+                              ),
                             ),
                           ),
-                        );
-                      },
+                        ),
+                      ),
                     );
                   },
                 ),

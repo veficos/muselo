@@ -8,8 +8,6 @@ import 'java_utf8.dart';
 import 'legacy_undefined.dart' show legacyNullish;
 import 'legacy_string.dart' show legacyString;
 import 'legacy_type_error.dart';
-import 'native_modules/download.dart' as native_download;
-import 'package:flutter/services.dart' show MissingPluginException;
 
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart' as file_picker;
@@ -270,30 +268,7 @@ DownloadJob downloadFile(String url, String path, {
   final requestHeaders = headers ?? {'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36'};
   final connectMs = connectionTimeout == 0 ? 5000 : connectionTimeout;
   final readMs = readTimeout == 0 ? 15000 : readTimeout;
-  final nativeJob = native_download.downloadFile(url, path,
-    headers: requestHeaders, connectionTimeout: connectMs, readTimeout: readMs,
-    onProgress: onProgress);
-  DownloadJob? fallback;
-  var cancelled = false;
-  Future<int> run() async {
-    try {
-      return await nativeJob.promise;
-    } on MissingPluginException {
-      if (Platform.isAndroid) rethrow;
-      final job = _downloadFileDart(url, path, requestHeaders, onProgress, connectMs, readMs);
-      fallback = job;
-      if (cancelled) job.cancel();
-      return await job.promise;
-    }
-  }
-  return DownloadJob(run(), () {
-    cancelled = true;
-    if (fallback case final job?) {
-      job.cancel();
-    } else {
-      nativeJob.cancel();
-    }
-  });
+  return _downloadFileDart(url, path, requestHeaders, onProgress, connectMs, readMs);
 }
 
 DownloadJob _downloadFileDart(String url, String path, Map<String, String> headers,

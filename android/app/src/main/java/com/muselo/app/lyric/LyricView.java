@@ -7,7 +7,6 @@ import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.hardware.SensorManager;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.DisplayMetrics;
@@ -19,11 +18,11 @@ import android.view.OrientationEventListener;
 import android.view.View;
 import android.view.WindowManager;
 
-import com.facebook.react.bridge.Arguments;
-import com.facebook.react.bridge.ReactApplicationContext;
-import com.facebook.react.bridge.WritableMap;
+import com.muselo.app.flutter.ModuleHost;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,7 +32,8 @@ public class LyricView extends Activity implements View.OnTouchListener {
   LyricSwitchView textView = null;
   WindowManager windowManager = null;
   WindowManager.LayoutParams layoutParams = null;
-  final private ReactApplicationContext reactContext;
+  final private Context reactContext;
+  final private ModuleHost host;
   final private LyricEvent lyricEvent;
 
   private float lastX;
@@ -74,8 +74,9 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private boolean disposed;
   private Handler windowOwner;
 
-  LyricView(ReactApplicationContext reactContext, LyricEvent lyricEvent) {
-    this.reactContext = reactContext;
+  LyricView(ModuleHost host, LyricEvent lyricEvent) {
+    this.host = host;
+    this.reactContext = host.context;
     this.lyricEvent = lyricEvent;
     fixViewPositionHandler = new Handler();
   }
@@ -173,27 +174,40 @@ public class LyricView extends Activity implements View.OnTouchListener {
   }
 
   public void sendPositionEvent(float x, float y) {
-    WritableMap params = Arguments.createMap();
-    params.putDouble("x", x);
-    params.putDouble("y", y);
+    Map<String, Object> params = new HashMap<>();
+    params.put("x", (double) x);
+    params.put("y", (double) y);
     lyricEvent.sendEvent(lyricEvent.SET_VIEW_POSITION, params);
   }
 
-  public void showLyricView(Bundle options) {
-    isLock = options.getBoolean("isLock", isLock);
-    isSingleLine = options.getBoolean("isSingleLine", isSingleLine);
-    isShowToggleAnima = options.getBoolean("isShowToggleAnima", isShowToggleAnima);
-    unplayColor = options.getString("unplayColor", unplayColor);
-    playedColor = options.getString("playedColor", playedColor);
-    shadowColor = options.getString("shadowColor", shadowColor);
-    prevViewPercentageX = (float) options.getDouble("lyricViewX", 0f) / 100f;
-    prevViewPercentageY = (float) options.getDouble("lyricViewY", 0f) / 100f;
-    textX = options.getString("textX", textX);
-    textY = options.getString("textY", textY);
-    alpha = (float) options.getDouble("alpha", alpha);
-    textSize = (float) options.getDouble("textSize", textSize);
-    widthPercentage = (float) options.getDouble("width", 100) / 100f;
-    maxLineNum = (int) options.getDouble("maxLineNum", maxLineNum);
+  private static boolean optBool(Map<String, Object> o, String key, boolean fallback) {
+    Object v = o.get(key);
+    return v instanceof Boolean ? (Boolean) v : fallback;
+  }
+  private static String optString(Map<String, Object> o, String key, String fallback) {
+    Object v = o.get(key);
+    return v instanceof String ? (String) v : fallback;
+  }
+  private static double optDouble(Map<String, Object> o, String key, double fallback) {
+    Object v = o.get(key);
+    return v instanceof Number ? ((Number) v).doubleValue() : fallback;
+  }
+
+  public void showLyricView(Map<String, Object> options) {
+    isLock = optBool(options, "isLock", isLock);
+    isSingleLine = optBool(options, "isSingleLine", isSingleLine);
+    isShowToggleAnima = optBool(options, "isShowToggleAnima", isShowToggleAnima);
+    unplayColor = optString(options, "unplayColor", unplayColor);
+    playedColor = optString(options, "playedColor", playedColor);
+    shadowColor = optString(options, "shadowColor", shadowColor);
+    prevViewPercentageX = (float) optDouble(options, "lyricViewX", 0f) / 100f;
+    prevViewPercentageY = (float) optDouble(options, "lyricViewY", 0f) / 100f;
+    textX = optString(options, "textX", textX);
+    textY = optString(options, "textY", textY);
+    alpha = (float) optDouble(options, "alpha", alpha);
+    textSize = (float) optDouble(options, "textSize", textSize);
+    widthPercentage = (float) optDouble(options, "width", 100) / 100f;
+    maxLineNum = (int) optDouble(options, "maxLineNum", maxLineNum);
     handleShowLyric();
     listenOrientationEvent();
   }
@@ -317,7 +331,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
 
     windowManager.addView(textView, layoutParams);
     viewAttached = true;
-    reactContext.markDesktopLyricSessionStarted();
+    host.markDesktopLyricSessionStarted();
     windowOwner = new Handler(Looper.myLooper());
   }
 
@@ -500,7 +514,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     textView.setHeight(layoutParams.height);
     windowManager.addView(textView, layoutParams);
     viewAttached = true;
-    reactContext.markDesktopLyricSessionStarted();
+    host.markDesktopLyricSessionStarted();
     windowOwner = new Handler(Looper.myLooper());
 
     if (isLock) lockView();

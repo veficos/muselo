@@ -4,25 +4,23 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.os.Bundle;
 import android.util.Log;
 
 import androidx.core.content.ContextCompat;
 
-import com.facebook.react.bridge.Arguments;
-import com.facebook.react.bridge.Promise;
-import com.facebook.react.bridge.ReactApplicationContext;
-import com.facebook.react.bridge.WritableMap;
+import com.muselo.app.flutter.ModuleHost;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public class Lyric extends LyricPlayer {
   LyricView lyricView = null;
   LyricEvent lyricEvent = null;
-  ReactApplicationContext reactAppContext;
+  final ModuleHost host;
+  final Context reactAppContext;
   private BroadcastReceiver screenReceiver;
   private boolean disposed;
 
@@ -38,8 +36,10 @@ public class Lyric extends LyricPlayer {
   String translationText = "";
   String romaLyricText = "";
 
-  Lyric(ReactApplicationContext reactContext, boolean isShowTranslation, boolean isShowRoma, float playbackRate) {
-    this.reactAppContext = reactContext;
+  Lyric(ModuleHost host, LyricEvent lyricEvent, boolean isShowTranslation, boolean isShowRoma, float playbackRate) {
+    this.host = host;
+    this.reactAppContext = host.context;
+    this.lyricEvent = lyricEvent;
     this.isShowTranslation = isShowTranslation;
     this.isShowRoma = isShowRoma;
     this.playbackRate = playbackRate;
@@ -105,7 +105,7 @@ public class Lyric extends LyricPlayer {
   private void handleScreenOn() {
     isScreenOff = false;
     if (isDisableAutoPause()) return;
-    if (lyricView == null) lyricView = new LyricView(reactAppContext, lyricEvent);
+    if (lyricView == null) lyricView = new LyricView(host, lyricEvent);
     lyricView.runOnUiThread(() -> {
       synchronized (Lyric.this) {
         if (disposed) return;
@@ -126,9 +126,9 @@ public class Lyric extends LyricPlayer {
       lyricView.setLyric(lyric, extendedLyrics);
     }
     if (isSendLyricTextEvent) {
-      WritableMap params = Arguments.createMap();
-      params.putString("text", lyric);
-      params.putArray("extendedLyrics", Arguments.makeNativeArray(extendedLyrics));
+      Map<String, Object> params = new HashMap<>();
+      params.put("text", lyric);
+      params.put("extendedLyrics", new ArrayList<>(extendedLyrics));
       lyricEvent.sendEvent(lyricEvent.LYRIC_Line_PLAY, params);
     }
   }
@@ -148,27 +148,25 @@ public class Lyric extends LyricPlayer {
     if (isSendLyricTextEvent == isSend) return;
     isSendLyricTextEvent = isSend;
     if (isSend) {
-      if (lyricEvent == null) lyricEvent = new LyricEvent(reactAppContext);
       isRunPlayer = true;
     } else {
       pausePlayer();
     }
   }
 
-  public void showDesktopLyric(Bundle options, Promise promise) {
-    if (isShowLyricView) return;
-    if (lyricEvent == null) lyricEvent = new LyricEvent(reactAppContext);
+  /** Returns null on success, or the failure. */
+  public Exception showDesktopLyric(Map<String, Object> options) {
+    if (isShowLyricView) return null;
     isShowLyricView = true;
-    if (lyricView == null) lyricView = new LyricView(reactAppContext, lyricEvent);
+    if (lyricView == null) lyricView = new LyricView(host, lyricEvent);
     try {
       lyricView.showLyricView(options);
     } catch (Exception e) {
-      promise.reject(e);
-      Log.e("Lyric", e.getMessage());
-      return;
+      Log.e("Lyric", String.valueOf(e.getMessage()));
+      return e;
     }
     isRunPlayer = true;
-    promise.resolve(null);
+    return null;
   }
 
   public void hideDesktopLyric() {

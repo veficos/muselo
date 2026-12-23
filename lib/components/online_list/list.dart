@@ -7,7 +7,6 @@ import '../../core/player/player.dart' show playList;
 import '../../store/setting/hook.dart';
 import '../../store/setting/state.dart';
 import '../../utils/tools.dart';
-import '../common/view_clipping.dart';
 import '../common/virtualized_list.dart';
 import '../common/list_end_reached.dart';
 import '../common/native_pull_refresh.dart';
@@ -72,7 +71,7 @@ class OnlineListView extends StatefulWidget {
 }
 
 class OnlineListViewState extends State<OnlineListView> {
-  final scrollController = NativeClippingScrollController();
+  final scrollController = ScrollController();
 
   late final ListEndReached _endReached;
   List<Map<String, dynamic>> _currentList = [];
@@ -309,9 +308,7 @@ class OnlineListViewState extends State<OnlineListView> {
     final checkHomePagerIdle = widget.checkHomePagerIdle;
     final onPlayList = widget.onPlayList;
     final cols = _rowInfo.rowNum ?? 1;
-    final content = ViewClippingViewport(
-      scrollController: scrollController,
-      child: SettingValueBuilder<bool>(
+    final content = SettingValueBuilder<bool>(
         settingKey: 'list.isShowAlbumName',
         builder: (context, isShowAlbumName) => SettingValueBuilder<bool>(
           settingKey: 'list.isShowInterval',
@@ -366,8 +363,7 @@ class OnlineListViewState extends State<OnlineListView> {
             );
             final list = NotificationListener<ScrollMetricsNotification>(
               onNotification: _endReached.onMetrics,
-              child: VirtualListScrollEvents(
-                child: CustomScrollView(
+              child: CustomScrollView(
                   controller: scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
@@ -378,7 +374,7 @@ class OnlineListViewState extends State<OnlineListView> {
                       ),
                     if (widget.listHeader != null)
                       SliverToBoxAdapter(
-                        child: ViewClippingCell(child: widget.listHeader!),
+                        child: widget.listHeader!,
                       ),
                     if (isDesktopPlatform)
                       SliverLayoutBuilder(builder: (context, c) => DesktopTrackColumnsBuilder(builder: (context) {
@@ -399,7 +395,7 @@ class OnlineListViewState extends State<OnlineListView> {
                             onWindowChanged: _endReached.schedule,
                             delegate: virtualListDelegate(
                               rowKeys: virtualListRowKeys(view, 1),
-                              itemBuilder: (context, i) => ViewClippingCell(child: desktopItem(i, columns)),
+                              itemBuilder: (context, i) => desktopItem(i, columns),
                             ),
                           ),
                         ]);
@@ -413,15 +409,13 @@ class OnlineListViewState extends State<OnlineListView> {
                         rowKeys: virtualListRowKeys(_currentList, cols),
                         itemBuilder: (context, i) {
                           if (cols == 1)
-                            return ViewClippingCell(child: item(i));
+                            return item(i);
                           return Row(
                             children: [
                               for (var c = 0; c < cols; c++)
                                 Expanded(
                                   child: i * cols + c < _currentList.length
-                                      ? ViewClippingCell(
-                                          child: item(i * cols + c),
-                                        )
+                                      ? item(i * cols + c)
                                       : const SizedBox.shrink(),
                                 ),
                             ],
@@ -431,12 +425,11 @@ class OnlineListViewState extends State<OnlineListView> {
                     ),
                     if (_status != 'refreshing')
                       SliverToBoxAdapter(
-                        child: ViewClippingCell(child: _footer(context)),
+                        child: _footer(context),
                       ),
                     const SliverChromeBottomSpacer(),
                   ],
                 ),
-              ),
             );
             if (widget.onRefresh == null) return list;
             return NativePullRefresh(
@@ -447,8 +440,7 @@ class OnlineListViewState extends State<OnlineListView> {
 
           },
         ),
-      ),
-    );
+      );
     return Stack(children: [
       Positioned.fill(child: content),
       ScrollToTopButton(controller: scrollController, hidden: _visibleMultiSelect),

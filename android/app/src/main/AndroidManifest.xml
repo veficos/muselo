@@ -116,10 +116,6 @@
             </intent-filter>
         </activity>
 
-        <activity android:name="com.masteratul.exceptionhandler.DefaultErrorScreen"
-            android:theme="@style/NativeErrorTheme"
-            android:exported="false" />
-
         <!-- Define a FileProvider for API24+ -->
         <provider
             android:name="androidx.core.content.FileProvider"

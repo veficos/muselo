@@ -7,7 +7,6 @@ import '../../config/global_data.dart';
 import '../../core/common.dart';
 import '../../core/player/player.dart';
 import '../../event/app_event.dart';
-import '../../utils/native_modules/timing.dart';
 import 'play_list.dart';
 import 'track_player.dart';
 import 'utils.dart';
@@ -114,7 +113,7 @@ void _dispatchState(TPState state) {
 }
 
 /// 注册播放服务的事件监听（只注册一次）：Android 先请求原生播放服务（`register`），
-/// 待其回调 `start` 后在 headless task 中注册；其他平台直接注册。
+/// 待其回调 `start`（服务已配置）后注册；其他平台直接注册。
 void registerPlaybackService() {
   if (muselo.playerStatus.isRegisteredService) return;
   // ignore: avoid_print
@@ -122,10 +121,7 @@ void registerPlaybackService() {
   if (Platform.isAndroid) {
     _playbackServiceChannel.setMethodCallHandler((call) async {
       if (call.method != 'start') throw MissingPluginException(call.method);
-      await NativeTiming.current.runHeadlessTask(
-        call.arguments,
-        _registerPlaybackService,
-      );
+      await _registerPlaybackService();
       return null;
     });
     unawaited(_playbackServiceChannel.invokeMethod<void>('register'));

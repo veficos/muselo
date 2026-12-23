@@ -47,8 +47,8 @@ class SearchListState extends State<SearchList> {
   }
 
   /// Called from a RAF scheduled right after the setState above, so the key
-  /// usually already points at the newly mounted list. On Android the
-  /// native Choreographer RAF can arrive before Flutter builds that subtree;
+  /// usually already points at the newly mounted list. The RAF runs at the
+  /// start of a frame and can arrive before Flutter builds that subtree;
   /// in that case wait for the pending Flutter frame instead of dropping the
   /// call (device evidence: audit/2026-11-18-claude-nav s35/s57/s62).
   void _afterCommit(VoidCallback fn) {

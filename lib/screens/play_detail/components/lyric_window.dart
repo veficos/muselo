@@ -29,8 +29,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import '../../../components/common/virtual_list_window.dart';
 import '../../../utils/interaction_manager.dart';
-import '../../../utils/native_modules/timing.dart'
-    show nativeTimeoutMilliseconds;
 
 /// Variable-size lyric frames use the original VirtualizedList approximation:
 /// measured frames retain their native offset; unknown frames use mean length.
@@ -231,7 +229,7 @@ class LyricWindowController {
       _update();
     } else if (_pending == null) {
       final token = _pending = Object();
-      _timer = nativeTimeoutMilliseconds(50, () {
+      _timer = Timer(const Duration(milliseconds: 50), () {
         _timer = null;
         _interactionTask = runAfterInteractions(() {
           _interactionTask = null;

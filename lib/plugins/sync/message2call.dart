@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math';
-import '../../utils/native_modules/timing.dart' show nativeTimeoutMilliseconds;
 import '../../config/legacy_values.dart' show legacyTruthy, legacyNumber;
 import '../../utils/legacy_undefined.dart';
 import '../../utils/legacy_string.dart';
@@ -216,7 +215,7 @@ class _FuncsTools {
       }
     });
     events[eventName] = handler;
-    handler.timeout = nativeTimeoutMilliseconds(timeout, () {
+    handler.timeout = Timer(Duration(milliseconds: timeout), () {
       handler.timeout = null;
       handler.fn('timeout', null);
     });

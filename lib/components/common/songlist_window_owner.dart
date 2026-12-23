@@ -1,7 +1,5 @@
 import 'dart:async';
 import '../../utils/interaction_manager.dart';
-import '../../utils/native_modules/timing.dart';
-import '../../utils/native_modules/host_frame_dispatcher.dart';
 import 'songlist_render_window.dart';
 
 /// Vertical Songlist VirtualizedList state. Geometry is supplied only by layout
@@ -120,9 +118,7 @@ class SonglistWindowOwner {
         });
       }
 
-      _batchTimer = NativeTiming.isAvailable
-          ? nativeTimeoutMilliseconds(50, ready)
-          : HostFrameTimeout(50, ready);
+      _batchTimer = Timer(const Duration(milliseconds: 50), ready);
     }
   }
 

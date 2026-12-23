@@ -120,9 +120,6 @@ double get chromeFactor {
   return f <= kChromeScaleCap ? 1 : kChromeScaleCap / f;
 }
 
-/// 系统「文字大小」设置的当前倍数（实时读取，改设置后立即变化）。
-double get systemTextScale => WidgetsBinding.instance.platformDispatcher.textScaleFactor;
-
 /// 内容文字允许的系统缩放上限。iOS 辅助功能大字号可到 3 倍以上，而列表行、播放栏多为定高布局，
 /// 超过 2 倍（安卓系统设置的最大值）会大量截断；2 倍以内按系统设置原样放大。
 const double kMaxSystemTextScale = 2.0;

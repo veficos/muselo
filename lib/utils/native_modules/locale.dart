@@ -9,14 +9,10 @@ Future<List<int>> sortOrder(
   List<String?> values, {
   String? locale,
   bool descending = false,
-  bool preserveCodeUnits = false,
 }) async {
   if (!Platform.isAndroid) return _dartSortOrder(values, descending);
   return ((await _channel.invokeMethod<List>('sort', {
-  if (preserveCodeUnits)
-    'codeUnits': values.map((value) => value?.codeUnits).toList()
-  else
-    'values': values,
+  'values': values,
   'locale': locale?.replaceAll('_', '-'),
   'descending': descending,
 }))!).cast<int>();

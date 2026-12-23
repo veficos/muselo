@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import '../../utils/interaction_manager.dart';
-import '../../utils/native_modules/timing.dart' show nativeTimeoutMilliseconds;
 import 'virtual_list_window.dart';
 
 /// Window state advances at event/task delivery, independently of the next
@@ -102,7 +101,7 @@ class VirtualListWindowController {
       _update();
     } else if (_pending == null) {
       final token = _pending = Object();
-      _timer = nativeTimeoutMilliseconds(50, () {
+      _timer = Timer(const Duration(milliseconds: 50), () {
         _timer = null;
         _interactionTask = runAfterInteractions(() {
           _interactionTask = null;

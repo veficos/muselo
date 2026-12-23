@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
-import 'native_modules/timing.dart' show nativeTimeoutMilliseconds;
 
 double _easeInOutQuad(double t, double b, double c, double d) {
   t /= d / 2;
@@ -78,7 +77,7 @@ void Function() _start(
     ).truncateToDouble();
     controller.jumpTo(value);
     if (currentTime < request.duration) {
-      state.timer = nativeTimeoutMilliseconds(10, tick);
+      state.timer = Timer(const Duration(milliseconds: 10), tick);
     } else {
       final next = state.next;
       state.clean();

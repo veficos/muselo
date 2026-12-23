@@ -21,12 +21,6 @@ public final class LocaleChannel {
 
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final Handler main = new Handler(Looper.getMainLooper());
-  private static String fromCodeUnits(List<Number> units) {
-    if (units == null) return null;
-    char[] chars = new char[units.size()];
-    for (int i = 0; i < chars.length; i++) chars[i] = (char) units.get(i).intValue();
-    return new String(chars);
-  }
   public LocaleChannel(BinaryMessenger messenger) {
     this.messenger = messenger;
     channel = new MethodChannel(messenger, "com.muselo.app/locale");
@@ -40,17 +34,11 @@ public final class LocaleChannel {
     if (closed) { result.error("channel_closed", "Locale channel is closed", null); return; }
       if (!call.method.equals("sort")) { result.notImplemented(); return; }
       List<String> values = call.argument("values");
-      List<List<Number>> codeUnits = call.argument("codeUnits");
       String language = call.argument("locale");
       boolean descending = Boolean.TRUE.equals(call.argument("descending"));
       worker.execute(() -> {
         try {
-          List<String> strings = values;
-          if (codeUnits != null) {
-            strings = new ArrayList<>();
-            for (List<Number> units : codeUnits) strings.add(fromCodeUnits(units));
-          }
-          final List<String> sortValues = strings;
+          final List<String> sortValues = values;
           Locale locale = language == null || language.isEmpty() ? Locale.getDefault() : Locale.forLanguageTag(language.replace('_', '-'));
           Collator collator = Collator.getInstance(locale);
           collator.setDecomposition(Collator.CANONICAL_DECOMPOSITION);

@@ -9,7 +9,6 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart' show MpvAudioKit;
 
 import 'components/common/text_shadow.dart';
 import 'components/common/modal_host.dart';
-import 'components/common/native_paper_event_dispatcher.dart';
 import 'config/global_data.dart';
 import 'event/microtasks.dart';
 import 'core/init/index.dart' as core_init;
@@ -76,7 +75,6 @@ Future<void> _startApp() async {
   Object? preInitError;
   StackTrace? preInitStack;
   try {
-    if (Platform.isAndroid) await NativePaperEventDispatcher.initializeForCurrentScope();
     if (defaultTargetPlatform == TargetPlatform.android) await nativeAppState.initialize();
     // Windows 绿色版：数据目录改到程序目录下，须在任何读写文件之前。
     await initPortableStorage();

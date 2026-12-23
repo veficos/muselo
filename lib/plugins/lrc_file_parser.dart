@@ -3,8 +3,6 @@ import '../config/legacy_values.dart' show legacyTrim, legacyParseInt;
 import '../utils/legacy_string.dart';
 import '../utils/legacy_undefined.dart';
 import '../utils/legacy_type_error.dart';
-import '../utils/native_modules/monotonic_clock.dart';
-import '../utils/native_modules/timing.dart';
 
 final RegExp timeFieldExp = RegExp(r'^(?:\[[\d:.]+\])+');
 final RegExp timeExp = RegExp(r'\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})');
@@ -18,9 +16,10 @@ const Map<String, String> tagRegMap = {
   'by': 'by',
 };
 
-num _defaultGetNow() => NativeTiming.isAvailable
-    ? NativeTiming.current.performanceNow()
-    : monotonicPerformanceNow();
+final _clock = Stopwatch()..start();
+
+/// Monotonic milliseconds, like performance.now().
+num _defaultGetNow() => _clock.elapsedMicroseconds / 1000.0;
 
 /// 对应 lrc-file-parser 的 `Lines[number]`
 class LyricLine {
@@ -98,69 +97,10 @@ void _parseExtendedLyric(
   }
 }
 
-abstract interface class _LyricTimeout {
-  void start(void Function() callback, num timeout, num Function() getNow);
-  void clear();
-}
-
-final _nativeLyricTimeouts = Expando<_TimeoutTools>('lyric module timeout');
-
-class _TimeoutTools implements _LyricTimeout {
-  _TimeoutTools(this.timing);
-  final NativeTiming timing;
-  num _invokeTime = 0;
-  int? _animationFrameId;
-  int? _timeoutId;
-  void Function()? _callback;
-  late num Function() _getNow;
-
-  void _run() {
-    _animationFrameId = timing.requestAnimationFrame((_) {
-      _animationFrameId = null;
-      final diff = _invokeTime.toDouble() - _getNow().toDouble();
-      if (diff > 0) {
-        if (diff < 200) {
-          _run();
-        } else {
-          _timeoutId = timing.setTimeout(() {
-            _timeoutId = null;
-            _run();
-          }, diff - 200);
-        }
-        return;
-      }
-      _callback!();
-    });
-  }
-
-  @override
-  void start(void Function() callback, num timeout, num Function() getNow) {
-    _callback = callback;
-    _getNow = getNow;
-    _invokeTime = getNow().toDouble() + timeout.toDouble();
-    _run();
-  }
-
-  @override
-  void clear() {
-    if (_animationFrameId != null) {
-      timing.cancelAnimationFrame(_animationFrameId);
-      _animationFrameId = null;
-    }
-    if (_timeoutId != null) {
-      timing.clearTimeout(_timeoutId);
-      _timeoutId = null;
-    }
-    _callback = null;
-  }
-}
-
-/// Dart Timer fallback used when NativeTiming is unavailable (non-Android, e.g. iOS).
-/// A Lyric given an explicit [Lyric.timing] owner never uses it.
-class _PortableTimeoutTools implements _LyricTimeout {
+/// Line timer. Long waits are split into chunks that fit a Dart [Timer].
+class _TimeoutTools {
   Timer? _timer;
   static final _maximumChunk = BigInt.from(2147483647) * BigInt.from(1000);
-  @override
   void start(void Function() callback, num timeout, num Function() getNow) {
     clear();
     if (timeout == double.infinity) return;
@@ -190,7 +130,6 @@ class _PortableTimeoutTools implements _LyricTimeout {
     schedule();
   }
 
-  @override
   void clear() {
     _timer?.cancel();
     _timer = null;
@@ -226,14 +165,7 @@ class Lyric {
   num _performanceTime = 0;
   num _startTime = 0;
   final num Function() getNow;
-  final NativeTiming? timing;
-  late final _portableTimeout = _PortableTimeoutTools();
-
-  _LyricTimeout get _timeoutTools {
-    if (timing == null && !NativeTiming.isAvailable) return _portableTimeout;
-    final owner = timing ?? NativeTiming.current;
-    return _nativeLyricTimeouts[owner] ??= _TimeoutTools(owner);
-  }
+  final _timeoutTools = _TimeoutTools();
 
   Lyric({
     this.lyric = '',
@@ -244,12 +176,11 @@ class Lyric {
     OnSetLyric? onSetLyric,
     this.isRemoveBlankLine = true,
     num Function()? getNow,
-    this.timing,
   }) : onPlay = onPlay ?? _noopPlay,
        onSetLyric = onSetLyric ?? _noopSetLyric,
        // ignore: prefer_initializing_formals
        _playbackRate = playbackRate is LegacyUndefined ? 1 : playbackRate,
-       getNow = getNow ?? timing?.performanceNow ?? _defaultGetNow {
+       getNow = getNow ?? _defaultGetNow {
     _init();
   }
 

@@ -1,6 +1,4 @@
 import java.util.Properties
-import com.android.build.api.instrumentation.InstrumentationScope
-import com.android.build.api.instrumentation.FramesComputationMode
 
 plugins {
     id("com.android.application")
@@ -12,33 +10,6 @@ plugins {
 val releaseKeyFile = rootProject.file("key.properties")
 val releaseKeys = Properties().apply {
     if (releaseKeyFile.exists()) releaseKeyFile.inputStream().use { load(it) }
-}
-
-// The bytecode transforms below verify their target bytecode and fail the build if it moves.
-
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        variant.instrumentation.transformClassesWith(
-            muselo.build.SearchAutofillVisitorFactory::class.java, InstrumentationScope.ALL
-        ) {}
-        variant.instrumentation.transformClassesWith(
-            muselo.build.FlutterTextEditorIdentityVisitorFactory::class.java, InstrumentationScope.ALL
-        ) {}
-        val museloInputHintEmbedding = variant.runtimeConfiguration.incoming.artifactView {
-            componentFilter { id ->
-                id is org.gradle.api.artifacts.component.ModuleComponentIdentifier &&
-                    id.group == "io.flutter" && id.module.startsWith("flutter_embedding_")
-            }
-        }.files
-        variant.instrumentation.transformClassesWith(
-            muselo.build.MuseloInputHintVisitorFactory::class.java, InstrumentationScope.ALL
-        ) { params ->
-            params.embeddingArtifacts.from(museloInputHintEmbedding)
-        }
-        variant.instrumentation.setAsmFramesComputationMode(
-            FramesComputationMode.COMPUTE_FRAMES_FOR_INSTRUMENTED_METHODS
-        )
-    }
 }
 
 android {
@@ -130,17 +101,7 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core:1.16.0")
-    implementation("androidx.appcompat:appcompat:1.6.1")
-    implementation("androidx.coordinatorlayout:coordinatorlayout:1.1.0")
-    // localMediaMetadata（同 react-native-local-media-metadata/android/build.gradle）
-    implementation("com.github.albfernandez:juniversalchardet:2.5.0")
     implementation("androidx.documentfile:documentfile:1.1.0")
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
-    implementation("androidx.media3:media3-inspector:1.11.1")
-    // Match the RN 0.73.11 WebSocket transport used by lx-music-mobile.
-    implementation("com.squareup.okhttp3:okhttp:4.9.2") { version { strictly("4.9.2") } }
-    implementation("com.squareup.okhttp3:okhttp-urlconnection:4.9.2") { version { strictly("4.9.2") } }
-    implementation("com.squareup.okio:okio:2.9.0") { version { strictly("2.9.0") } }
 }
 
 flutter {
@@ -151,7 +112,8 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 
-// Isolated reference-version experiment.
+// file_picker only uses Tika to guess the MIME type in saveFile, which Android
+// replaces with the native createDocument picker (log viewer).
 configurations.configureEach {
-    resolutionStrategy.force("androidx.appcompat:appcompat:1.6.1", "androidx.appcompat:appcompat-resources:1.6.1")
+    exclude(group = "org.apache.tika")
 }

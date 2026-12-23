@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import '../../components/common/text.dart';
 import '../../components/ios/ios_pull_down_menu.dart';
 import '../../components/ios/ios_states.dart';
-import '../../components/common/view_clipping.dart';
 import '../../components/common/virtualized_list.dart';
 import '../../components/glass/chrome_inset.dart';
 import '../../core/local_music.dart';
@@ -171,14 +170,12 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
             onSort: (s) => setState(() => setDesktopTrackSort(_sortKey, s)),
           ),
           Expanded(
-            child: ViewClippingViewport(
-              scrollController: _controller,
-              child: VirtualizedListView(
+            child: VirtualizedListView(
                 padding: EdgeInsets.only(top: 4, bottom: ChromeInset.bottomOf(context)),
                 controller: _controller,
                 rowKeys: [for (final s in songs) s.id],
                 extent: desktopTrackRowHeight,
-                itemBuilder: (context, i) => ViewClippingCell(
+                itemBuilder: (context, i) => KeyedSubtree(
                   key: ValueKey(songs[i].id),
                   child: DesktopTrackRow(
                     item: songs[i],
@@ -194,7 +191,6 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
                   ),
                 ),
               ),
-            ),
           ),
         ]);
       }));
