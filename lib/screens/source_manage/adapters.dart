@@ -150,6 +150,9 @@ abstract class SourceAdapter {
   List<Map<String, dynamic>> get repos => const [];
   bool repoBusy(String id) => false;
   int repoCount(String id) => items.where((i) => i.repoId == id).length;
+
+  /// 删除仓库会一并删掉的脚本数（音乐仓库含各类脚本）。
+  int repoRemoveCount(String id) => musicRepoList.value.any((r) => r['id'] == id) ? repoScriptTotal(id) : repoCount(id);
   bool isOfficialRepo(Map<String, dynamic> repo) => false;
 
   /// 添加仓库（均衡器）；返回提示。自定义源的仓库由界面里带进度的「添加仓库」弹层处理。
@@ -306,9 +309,9 @@ class UserApiSourceAdapter extends SourceAdapter {
       if (sync == null || !sync.changed) return i18n.t('music_repo_up_to_date', {'name': name});
       return i18n.t('music_repo_updated', {
         'name': name,
-        'added': '${sync.added.length}',
-        'updated': '${sync.updated.length}',
-        'removed': '${sync.removed.length}',
+        'added': '${sync.addedCount}',
+        'updated': '${sync.updatedCount}',
+        'removed': '${sync.removedCount}',
       });
     } catch (e) {
       throw SourceManageException(musicRepoErrorText(e));
@@ -364,8 +367,16 @@ class ThemeSourceAdapter extends SourceAdapter {
   Future<void> init() => initThemeRegistry();
 
   @override
-  Widget listen(Widget Function(BuildContext context) child) =>
-      ValueListenableBuilder<int>(valueListenable: themeRegistryRevision, builder: (context, _, _) => child(context));
+  Widget listen(Widget Function(BuildContext context) child) => ValueListenableBuilder<int>(
+        valueListenable: themeRegistryRevision,
+        builder: (context, _, _) => ValueListenableBuilder<List<Map<String, dynamic>>>(
+          valueListenable: musicRepoList,
+          builder: (context, _, _) => ValueListenableBuilder<Set<String>>(
+            valueListenable: musicRepoBusy,
+            builder: (context, _, _) => child(context),
+          ),
+        ),
+      );
 
   @override
   List<SourceItem> get items {
@@ -376,10 +387,14 @@ class ThemeSourceAdapter extends SourceAdapter {
           id: s.id,
           name: s.name,
           builtin: s.builtin,
+          repoId: s.repo,
           meta: _join([
             _versionName(s.meta.version),
             s.meta.author,
-            s.builtin ? i18n.t('source_manage_builtin') : (_hostOf(s.sourceUrl) ?? i18n.t('source_manage_local')),
+            if (s.builtin)
+              i18n.t('source_manage_builtin')
+            else if (s.repo == null)
+              _hostOf(s.sourceUrl) ?? i18n.t('source_manage_local'),
           ]),
           status: themeDescribeError(s) != null
               ? SourceStatus(i18n.t('source_manage_status_error'), SourceStatusTone.failed)
@@ -406,7 +421,32 @@ class ThemeSourceAdapter extends SourceAdapter {
   }
 
   @override
-  String errorText(Object e) => themeErrorReason(e);
+  String errorText(Object e) => e is SourceManageException ? e.message : themeErrorReason(e);
+
+  // 主题随音乐仓库（muselo-source 的 theme/ 文件夹）一起订阅与更新。
+  @override
+  bool get supportsRepos => true;
+  @override
+  List<Map<String, dynamic>> get repos => [
+        for (final r in musicRepoList.value)
+          if (repoThemeCount(r['id'] as String) > 0) r,
+      ];
+  @override
+  bool repoBusy(String id) => musicRepoBusy.value.contains(id);
+  @override
+  int repoCount(String id) => repoThemeCount(id);
+  @override
+  bool isOfficialRepo(Map<String, dynamic> repo) => isOfficialMusicRepo(repo);
+  @override
+  String? get officialRepoUrl => defaultMusicRepoUrl;
+  @override
+  bool get officialRepoSubscribed => officialMusicRepoSubscribed;
+  @override
+  Future<String> addRepo(String url) => _addMusicRepoMessage(url);
+  @override
+  Future<String> checkRepo(Map<String, dynamic> repo) => _checkMusicRepoMessage(repo);
+  @override
+  Future<void> removeRepo(Map<String, dynamic> repo) => removeMusicRepo(repo['id'] as String);
 
   @override
   void viewScript(String componentId, SourceItem item) => navigations.pushThemeScriptViewScreen(componentId, item.id);
@@ -464,9 +504,9 @@ class EqualizerSourceAdapter extends SourceAdapter {
   @override
   Widget listen(Widget Function(BuildContext context) child) => ValueListenableBuilder<int>(
         valueListenable: equalizerRegistryRevision,
-        builder: (context, _, _) => ValueListenableBuilder<List<Map<String, dynamic>>>(
-          valueListenable: equalizerRepoList,
-          builder: (context, _, _) => ValueListenableBuilder<Set<String>>(
+        builder: (context, _, _) => ListenableBuilder(
+          listenable: Listenable.merge([equalizerRepoList, musicRepoList, musicRepoBusy]),
+          builder: (context, _) => ValueListenableBuilder<Set<String>>(
             valueListenable: equalizerRepoBusy,
             builder: (context, _, _) => SettingValueBuilder<dynamic>(
               settingKey: idSettingKey,
@@ -535,21 +575,35 @@ class EqualizerSourceAdapter extends SourceAdapter {
 
   @override
   bool get supportsRepos => true;
+  /// 提供均衡器的音乐仓库（muselo-source 的 equalizer/ 文件夹）与旧版单独订阅的均衡器仓库。
   @override
-  List<Map<String, dynamic>> get repos => equalizerRepoList.value;
+  List<Map<String, dynamic>> get repos => [
+        for (final r in musicRepoList.value)
+          if (repoEqualizerCount(r['id'] as String) > 0) r,
+        ...equalizerRepoList.value,
+      ];
+  bool _isMusicRepo(Map<String, dynamic> repo) => musicRepoList.value.any((r) => r['id'] == repo['id']);
   @override
-  bool repoBusy(String id) => equalizerRepoBusy.value.contains(id);
+  bool repoBusy(String id) => equalizerRepoBusy.value.contains(id) || musicRepoBusy.value.contains(id);
   @override
   int repoCount(String id) => equalizerRepoScriptCount(id);
   @override
   bool isOfficialRepo(Map<String, dynamic> repo) => isOfficialEqualizerRepo(repo);
   @override
-  String? get officialRepoUrl => officialEqualizerRepoUrl;
+  String? get officialRepoUrl => defaultMusicRepoUrl;
   @override
-  bool get officialRepoSubscribed => officialEqualizerRepoSubscribed;
+  bool get officialRepoSubscribed => officialMusicRepoSubscribed;
 
+  /// 官方 muselo-source 作为音乐仓库订阅（一并带来各类源）；其他地址按旧版均衡器仓库订阅。
   @override
   Future<String> addRepo(String url) async {
+    final ref = parseRepoUrl(url.trim());
+    final official = ref != null && ref.url.toLowerCase() == parseRepoUrl(defaultMusicRepoUrl)!.url.toLowerCase();
+    if (official) {
+      final msg = await _addMusicRepoMessage(url);
+      await describeEqualizers(allEqualizerScripts);
+      return msg;
+    }
     final r = await addEqualizerRepo(url.trim());
     await describeEqualizers(allEqualizerScripts);
     return i18n.t('equalizer_subscribe_success', {'count': r.added.length});
@@ -557,6 +611,11 @@ class EqualizerSourceAdapter extends SourceAdapter {
 
   @override
   Future<String> checkRepo(Map<String, dynamic> repo) async {
+    if (_isMusicRepo(repo)) {
+      final msg = await _checkMusicRepoMessage(repo);
+      await describeEqualizers(allEqualizerScripts);
+      return msg;
+    }
     final r = await updateEqualizerRepo(repo['id'] as String);
     if (r == null || !r.changed) return i18n.t('music_repo_up_to_date', {'name': refOf(repo).fullName});
     await describeEqualizers(allEqualizerScripts);
@@ -571,6 +630,7 @@ class EqualizerSourceAdapter extends SourceAdapter {
 
   @override
   Future<void> removeRepo(Map<String, dynamic> repo) async {
+    if (_isMusicRepo(repo)) return removeMusicRepo(repo['id'] as String);
     final removed = await removeEqualizerRepo(repo['id'] as String);
     if (removed.contains(settingState.setting[idSettingKey])) await applyEqualizer();
   }
@@ -608,6 +668,32 @@ class EqualizerSourceAdapter extends SourceAdapter {
     await removeEqualizerScripts([item.id]);
     await applyEqualizer();
     return true;
+  }
+}
+
+/// 订阅音乐仓库（主题、均衡器页里的「添加仓库」）；返回提示，失败抛 [SourceManageException]。
+Future<String> _addMusicRepoMessage(String url) async {
+  try {
+    final r = await addMusicRepo(url.trim());
+    return i18n.t('music_repo_add_success', {'count': '${r.sync.addedCount}'});
+  } catch (e) {
+    throw SourceManageException(musicRepoErrorText(e));
+  }
+}
+
+Future<String> _checkMusicRepoMessage(Map<String, dynamic> repo) async {
+  final name = refOf(repo).fullName;
+  try {
+    final sync = await updateMusicRepo(repo['id'] as String);
+    if (sync == null || !sync.changed) return i18n.t('music_repo_up_to_date', {'name': name});
+    return i18n.t('music_repo_updated', {
+      'name': name,
+      'added': '${sync.addedCount}',
+      'updated': '${sync.updatedCount}',
+      'removed': '${sync.removedCount}',
+    });
+  } catch (e) {
+    throw SourceManageException(musicRepoErrorText(e));
   }
 }
 

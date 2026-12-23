@@ -200,7 +200,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
 
   Future<void> _openRepo(Map<String, dynamic> repo) async {
     final ref = refOf(repo);
-    final count = _adapter.repoCount(repo['id'] as String);
+    final count = _adapter.repoRemoveCount(repo['id'] as String);
     final r = await showIosActionSheet(
       context: context,
       title: ref.fullName,

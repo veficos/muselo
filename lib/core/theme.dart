@@ -5,6 +5,8 @@ import '../store/theme/action.dart' as theme_actions;
 import '../theme/themes/index.dart';
 import '../utils/log.dart' as logger;
 import 'common.dart';
+import 'theme_engine/registry.dart'
+    show ThemeFileSync, defaultDarkThemeId, defaultLightThemeId, removeRepoThemeScripts, syncThemeRepoScripts;
 
 void setShouldUseDarkColors(bool shouldUseDarkColors) {
   theme_actions.setShouldUseDarkColors(shouldUseDarkColors);
@@ -61,4 +63,30 @@ void ensureAppearanceMode() {
   final m = settingState.setting['theme.mode']?.toString() ?? '';
   if (m.isNotEmpty) return;
   updateSetting({'theme.mode': appearanceMode()});
+}
+
+// ------------------------------------------------------------------ script changes
+
+/// 主题脚本被删或改之后让外观跟上：被删的主题正占某侧槽位则该侧回退默认，生效中的主题被改则重新渲染。
+Future<void> applyThemeScriptChanges({List<String> removed = const [], List<String> changed = const []}) async {
+  if (removed.isEmpty && changed.isEmpty) return;
+  final light = slotThemeId(false);
+  final dark = slotThemeId(true);
+  if (removed.contains(light)) await selectTheme(defaultLightThemeId, dark: false);
+  if (removed.contains(dark)) await selectTheme(defaultDarkThemeId, dark: true);
+  final active = slotThemeId(isEffectiveDark());
+  if (removed.contains(light) || removed.contains(dark) || changed.contains(active)) await refreshTheme();
+}
+
+/// 音乐仓库同步里的 `theme/` 部分。
+Future<ThemeFileSync> syncRepoThemes(String repoId, Map<String, String> sources, Set<String> excluded) async {
+  final r = await syncThemeRepoScripts(repoId, sources, excluded);
+  await applyThemeScriptChanges(removed: r.removed, changed: r.changed);
+  return r;
+}
+
+/// 删除音乐仓库时一并删除它的主题。
+Future<void> removeRepoThemes(String repoId) async {
+  final ids = await removeRepoThemeScripts(repoId);
+  await applyThemeScriptChanges(removed: ids);
 }

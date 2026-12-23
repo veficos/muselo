@@ -256,9 +256,12 @@ class MuseloInputState extends State<MuseloInput> {
           ? MaxLengthEnforcement.truncateAfterCompositionEnds
           : null,
       textAlign: widget.textAlign,
+      // 单行框本身按内容收缩、由外层 Container 上下居中。桌面上弹窗在 MaterialApp 之外，
+      // 拿到的是桌面默认的紧凑 VisualDensity，收起式 InputDecorator 用 center 会把文字往下挤约 4pt，
+      // 改用 top 才真正居中（手机端两者结果相同，保持原样）。
       textAlignVertical:
           widget.textAlignVertical ??
-          (widget.multiline ? TextAlignVertical.top : TextAlignVertical.center),
+          (widget.multiline || isDesktopPlatform ? TextAlignVertical.top : TextAlignVertical.center),
       onChanged: widget.onChangeText,
       onSubmitted: widget.onSubmitEditing,
       cursorColor: theme.tokens.accentSolid,

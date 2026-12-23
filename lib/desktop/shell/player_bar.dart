@@ -370,11 +370,10 @@ class _Transport extends StatelessWidget {
               onTap: hasMusic ? togglePlay : null,
               child: loading
                   ? CupertinoActivityIndicator(radius: 9, color: theme.tokens.onAccent)
-                  // 播放三角形视觉重心偏左，右移 1.5pt 才看着居中。
-                  : Padding(
-                      padding: EdgeInsetsDirectional.only(start: playing ? 0 : 1.5),
-                      child: MuseloIcon(playing ? 'pause' : 'play', rawSize: 18, color: theme.tokens.onAccent),
-                    ),
+                  // 播放三角形自绘、按重心居中：字形按包围盒居中会偏左，手调偏移在不同 DPI 下又对不准。
+                  : playing
+                      ? MuseloIcon('pause', rawSize: 18, color: theme.tokens.onAccent)
+                      : PlayTriangleGlyph(size: 16, color: theme.tokens.onAccent),
             );
           },
         ),

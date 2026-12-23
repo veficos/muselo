@@ -11,6 +11,7 @@ import '../../utils/data.dart' as data;
 import '../../utils/log.dart' as logger;
 import '../../utils/plugin_folders.dart';
 import '../../utils/request.dart';
+import '../music_repo.dart' show excludeRepoScript;
 import 'engine.dart';
 
 /// 外观主题注册表：内置主题脚本（assets/themes）、导入的主题脚本、各主题的选项取值与缓存。
@@ -118,6 +119,10 @@ class ThemeScript {
 
   /// 文件大小与修改时间，扫描时据此判断文件是否被改过。
   final String? stamp;
+
+  /// 来自音乐仓库 `theme/<目录>` 时的仓库 id 与目录名；手动导入为 null。
+  final String? repo;
+  final String? repoDir;
   ThemeScript({
     required this.id,
     required this.builtin,
@@ -127,6 +132,8 @@ class ThemeScript {
     this.updatedAt,
     this.file,
     this.stamp,
+    this.repo,
+    this.repoDir,
   }) : hash = sha1.convert(utf8.encode(script)).toString(),
        meta = parseThemeMeta(script);
 
@@ -141,6 +148,8 @@ class ThemeScript {
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
     if (addedAt != null) 'addedAt': addedAt,
     if (updatedAt != null) 'updatedAt': updatedAt,
+    if (repo != null) 'repo': repo,
+    if (repoDir != null) 'repoDir': repoDir,
   };
 }
 
@@ -231,6 +240,8 @@ Future<void> _init() async {
       updatedAt: (t['updatedAt'] as num?)?.toInt(),
       file: rel,
       stamp: await _stampOf(rel),
+      repo: t['repo'] as String?,
+      repoDir: t['repoDir'] as String?,
     ));
   }
   _imported = imported;
@@ -468,7 +479,15 @@ Future<ThemeScript> importThemeScript(String script, {String? sourceUrl}) async 
 }
 
 /// 把已写好的脚本文件 [rel] 登记为主题 [id]（替换同 id 的旧记录）。
-Future<ThemeScript> _register(String id, String text, String rel, {ThemeScript? prev, String? sourceUrl}) async {
+Future<ThemeScript> _register(
+  String id,
+  String text,
+  String rel, {
+  ThemeScript? prev,
+  String? sourceUrl,
+  String? repo,
+  String? repoDir,
+}) async {
   final now = DateTime.now().millisecondsSinceEpoch;
   final next = ThemeScript(
     id: id,
@@ -479,6 +498,8 @@ Future<ThemeScript> _register(String id, String text, String rel, {ThemeScript? 
     updatedAt: now,
     file: rel,
     stamp: await _stampOf(rel),
+    repo: repo,
+    repoDir: repoDir,
   );
   _imported = [
     for (final s in _imported)
@@ -527,6 +548,8 @@ Future<ThemeFileSync> syncThemeFiles() async {
     final rel = s.file;
     if (rel != null && !files.containsKey(rel) && !pendingPluginWrites.contains(rel)) {
       result.removed.add(s.id);
+      // 删掉了仓库主题的文件：之后同步不再导入该目录。
+      if (s.repo != null && s.repoDir != null) unawaited(excludeRepoScript(s.repo!, 'theme/${s.repoDir}'));
       _options.remove(s.id);
       _persistedRenders.removeWhere((_, v) => v is Map && v['id'] == s.id);
       dirty = true;
@@ -555,6 +578,8 @@ Future<ThemeFileSync> syncThemeFiles() async {
       updatedAt: DateTime.now().millisecondsSinceEpoch,
       file: rel,
       stamp: stamp,
+      repo: s.repo,
+      repoDir: s.repoDir,
     );
     kept.add(next);
     dirty = true;
@@ -619,19 +644,88 @@ Future<ThemeScript?> updateThemeFromSource(String id) async {
 }
 
 Future<void> removeThemeScript(String id) async {
-  final file = _imported.where((s) => s.id == id).firstOrNull?.file;
+  final prev = _imported.where((s) => s.id == id).firstOrNull;
+  if (prev?.repo != null && prev?.repoDir != null) await excludeRepoScript(prev!.repo!, 'theme/${prev.repoDir}');
+  await _dropThemes({id});
+}
+
+/// 删除主题记录、文件、选项与持久化渲染（不记入仓库排除）。
+Future<void> _dropThemes(Set<String> ids) async {
+  if (ids.isEmpty) return;
+  final files = [for (final s in _imported) if (ids.contains(s.id)) s.file];
   _imported = [
     for (final s in _imported)
-      if (s.id != id) s,
+      if (!ids.contains(s.id)) s,
   ];
-  _options.remove(id);
-  _persistedRenders.removeWhere((_, v) => v is Map && v['id'] == id);
+  _options.removeWhere((k, _) => ids.contains(k));
+  _persistedRenders.removeWhere((_, v) => v is Map && ids.contains(v['id']));
   await _saveImported();
-  await deletePluginFile(file);
+  for (final f in files) {
+    await deletePluginFile(f);
+  }
   await data.saveAppearanceOptions(_options);
   await _saveCache();
   _bump();
 }
+
+// ------------------------------------------------------------------ music repo
+
+/// 让音乐仓库 [repoId] 的 `theme/` 主题与 [sources]（目录名 → 脚本）一致：校验并新增、原地更新、
+/// 移除上游已删除的目录。主题 id 仍是 ext_ 加 @id；同 id 的手动导入主题被仓库接管（选项保留）。
+/// 校验不过的目录跳过，已有旧版本时保留旧版本。
+Future<ThemeFileSync> syncThemeRepoScripts(String repoId, Map<String, String> sources, Set<String> excluded) async {
+  final result = ThemeFileSync();
+  await initThemeRegistry();
+  if (!pluginFoldersReady) return result;
+  final existing = {for (final s in _imported) if (s.repo == repoId && s.repoDir != null) s.repoDir!: s};
+  final keep = <String>{};
+  for (final MapEntry(key: dir, value: raw) in sources.entries) {
+    if (excluded.contains(dir)) continue;
+    final text = raw.replaceFirst('\uFEFF', '');
+    final prev = existing[dir];
+    if (prev != null && prev.script == text) {
+      keep.add(prev.id);
+      continue;
+    }
+    try {
+      if (text.trim().isEmpty) throw ThemeException(i18n.t('theme_import_err_empty'));
+      if (text.length > maxThemeScriptLength) throw ThemeException(i18n.t('theme_import_err_too_large'));
+      final meta = parseThemeMeta(text);
+      if (meta.names.isEmpty) throw ThemeException(i18n.t('theme_import_err_no_name'));
+      final id = _importedId(meta, text);
+      final owner = _imported.where((s) => s.id == id).firstOrNull;
+      if (owner != null && owner.repo != null && owner.repo != repoId) throw ThemeException('duplicate theme id $id');
+      if (owner == null && _imported.length >= maxImportedThemes) throw ThemeException('too many themes');
+      _describeCache[sha1.convert(utf8.encode(text)).toString()] = await _validate(text);
+      final base = owner ?? prev;
+      final rel = base?.file ?? newPluginRel(PluginKind.theme, id, taken: {for (final s in _imported) ?s.file});
+      await whilePluginWriting(rel, () async {
+        await writePluginFile(rel, text);
+        await _register(id, text, rel, prev: base, repo: repoId, repoDir: dir);
+      });
+      keep.add(id);
+      (owner == null && prev == null ? result.added : result.changed).add(id);
+    } catch (e) {
+      logger.log.warn('theme repo: skip $dir: $e');
+      if (prev != null) keep.add(prev.id);
+    }
+  }
+  // 上游删掉的目录，以及新版本换了 @id 留下的旧主题。
+  final stale = {for (final s in existing.values) if (!keep.contains(s.id)) s.id};
+  result.removed.addAll(stale);
+  await _dropThemes(stale);
+  return result;
+}
+
+/// 删除音乐仓库导入的主题；返回被删的 id。
+Future<List<String>> removeRepoThemeScripts(String repoId) async {
+  await initThemeRegistry();
+  final ids = [for (final s in _imported) if (s.repo == repoId) s.id];
+  await _dropThemes(ids.toSet());
+  return ids;
+}
+
+int repoThemeCount(String repoId) => _imported.where((s) => s.repo == repoId).length;
 
 // ------------------------------------------------------------------ legacy
 

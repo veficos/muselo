@@ -90,7 +90,7 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
       final result = await addMusicRepo(url, onProgress: (p) {
         if (mounted) setState(() => _progress = p);
       });
-      final count = '${result.sync.added.length}';
+      final count = '${result.sync.addedCount}';
       String message;
       if (result.activeName != null) {
         message = i18n.t('music_repo_add_success_active', {'count': count, 'name': result.activeName!});

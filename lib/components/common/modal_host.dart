@@ -123,7 +123,18 @@ class MuseloModalHostState extends State<MuseloModalHost> with WidgetsBindingObs
       // 保持原来的 LTR，避免本地化改变整体布局方向。
       child: Directionality(
         textDirection: TextDirection.ltr,
-        child: Overlay(key: _overlayKey, initialEntries: [_application]),
+        // 根 Overlay 在 MaterialApp 之外，拿不到 WidgetsApp 提供的默认快捷键：弹窗里的输入框
+        // 在桌面上按退格、方向键、Ctrl+A 等都没反应（中文输入法组字不走按键所以能打字）。
+        // 按 WidgetsApp 的顺序补上；应用本身的路由仍以 MaterialApp 里那一套为准。
+        child: Shortcuts(
+          shortcuts: WidgetsApp.defaultShortcuts,
+          child: DefaultTextEditingShortcuts(
+            child: Actions(
+              actions: WidgetsApp.defaultActions,
+              child: Overlay(key: _overlayKey, initialEntries: [_application]),
+            ),
+          ),
+        ),
       ),
     ),
   );

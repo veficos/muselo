@@ -48,11 +48,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     await initEqualizerRegistry();
     await describeEqualizers(allEqualizerScripts);
     if (mounted) setState(() => _loading = false);
-    // 第一次打开时自动订阅官方均衡器仓库（只自动订阅一次）。
-    if (!officialEqualizerRepoSubscribed) {
-      await ensureOfficialEqualizerRepo();
-      await describeEqualizers(allEqualizerScripts);
-    }
   }
 
   @override
@@ -199,7 +194,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
             IosRow(
               title: i18n.t('equalizer_manage_sources'),
               leading: const IosIconTile(CupertinoIcons.square_stack_3d_up_fill, color: IosTileColor.pink),
-              value: equalizerRepoList.value.isEmpty ? null : i18n.t('source_manage_repo_count_short', {'count': equalizerRepoList.value.length}),
+              value: _repoCount == 0 ? null : i18n.t('source_manage_repo_count_short', {'count': _repoCount}),
               chevron: true,
               onTap: () => navigations.pushSourceManageScreen(widget.componentId, 'equalizer'),
             ),
@@ -214,10 +209,13 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     );
   }
 
+  /// 提供了均衡器脚本的仓库数（音乐仓库与旧版均衡器仓库）。
+  int get _repoCount => {for (final s in importedEqualizerScripts) ?s.repo}.length;
+
   String _subtitleOf(EqualizerScript s) {
     final error = equalizerDescribeError(s);
     if (error != null) return i18n.t('equalizer_script_error');
-    final repo = s.repo == null ? null : equalizerRepoList.value.where((r) => r['id'] == s.repo).firstOrNull;
+    final repo = equalizerRepoOf(s.repo);
     final parts = [
       if ((s.meta.version ?? '').isNotEmpty) 'v${s.meta.version}',
       if ((s.meta.author ?? '').isNotEmpty) s.meta.author!,

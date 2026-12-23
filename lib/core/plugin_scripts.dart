@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import '../store/setting/state.dart';
-import '../theme/themes/index.dart' show isEffectiveDark, slotThemeId;
 import '../utils/data.dart' as data;
 import '../utils/log.dart' as logger;
 import '../utils/music_sdk/api_source.dart' show userApiKindOf;
@@ -15,7 +14,7 @@ import 'equalizer/index.dart' show applyEqualizer;
 import 'equalizer/registry.dart' show syncEqualizerFiles;
 import 'music_repo.dart' show excludeRepoSource;
 import 'theme.dart' as core_theme;
-import 'theme_engine/registry.dart' show defaultDarkThemeId, defaultLightThemeId, syncThemeFiles;
+import 'theme_engine/registry.dart' show syncThemeFiles;
 import 'user_api.dart' show setUserApiList, syncScriptSources;
 
 /// 插件脚本文件夹（`Plugins/<种类>-source`）与已载入脚本的同步：
@@ -91,14 +90,7 @@ Future<void> _scanUserApis() async {
 Future<void> _scanThemes() async {
   final r = await syncThemeFiles();
   if (r.isEmpty) return;
-  final light = slotThemeId(false);
-  final dark = slotThemeId(true);
-  if (r.removed.contains(light)) await core_theme.selectTheme(defaultLightThemeId, dark: false);
-  if (r.removed.contains(dark)) await core_theme.selectTheme(defaultDarkThemeId, dark: true);
-  final active = slotThemeId(isEffectiveDark());
-  if (r.removed.contains(light) || r.removed.contains(dark) || r.changed.contains(active)) {
-    await core_theme.refreshTheme();
-  }
+  await core_theme.applyThemeScriptChanges(removed: r.removed, changed: r.changed);
 }
 
 Future<void> _scanEqualizers() async {

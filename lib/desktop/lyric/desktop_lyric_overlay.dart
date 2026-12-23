@@ -16,6 +16,7 @@ import '../../store/player/state.dart';
 import '../../theme/color_parser.dart';
 import '../../theme/typography.dart' show platformDefaultFamily;
 import '../../utils/legacy_undefined.dart' show legacyProperty;
+import '../shell/glyphs.dart' show paintPlayTriangle;
 
 /// 桌面版的桌面歌词：置顶、透明、不进任务栏的独立小窗，浮在所有窗口之上（网易云音乐的「桌面歌词」）。
 ///
@@ -585,6 +586,11 @@ class _Frame {
           final rect = buttons[i].$2;
           if (id == 'toggle') canvas.drawCircle(rect.center, btn / 2, Paint()..color = const Color(0x33FFFFFF));
           if (id == 'unlock') canvas.drawCircle(rect.center, btn / 2, Paint()..color = const Color(0x8C101018));
+          if (icon == CupertinoIcons.play_fill) {
+            // 播放三角形按重心自绘居中，字形按包围盒居中会偏左。
+            paintPlayTriangle(canvas, rect.center, 12, const Color(0xEEFFFFFF));
+            continue;
+          }
           final b = ui.ParagraphBuilder(ui.ParagraphStyle(fontFamily: _iconFamily(icon), fontSize: 15, textAlign: TextAlign.center))
             ..pushStyle(ui.TextStyle(color: const Color(0xEEFFFFFF), fontFamily: _iconFamily(icon), fontSize: 15))
             ..addText(String.fromCharCode(icon.codePoint));

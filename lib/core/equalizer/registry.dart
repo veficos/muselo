@@ -11,15 +11,17 @@ import '../../utils/data.dart' as data;
 import '../../utils/log.dart' as logger;
 import '../../utils/plugin_folders.dart';
 import '../../utils/request.dart';
-import '../music_repo.dart' show RepoRef, parseRepoUrl, refOf, fetchRepoHead, fetchRepoScripts;
+import '../music_repo.dart'
+    show parseRepoUrl, refOf, fetchRepoHead, fetchRepoScripts, excludeRepoScript, isOfficialMusicRepo, musicRepoList;
 import '../theme_engine/engine.dart';
 import '../theme_engine/registry.dart' show ThemeMeta, parseThemeMeta, localizedText;
 
 /// 均衡器注册表：内置均衡器脚本（assets/equalizers）、订阅仓库与单独导入的脚本、各脚本的选项取值与缓存。
 ///
 /// 均衡器脚本只描述「由选项算出哪些滤波器」（见 assets/script/equalizer-runtime.js）；本文件负责运行脚本、
-/// 缓存 describe（按脚本哈希）与 render（按脚本与选项）结果，并管理订阅的均衡器仓库。
-/// 仓库格式与音乐仓库相同：每个顶层目录下一个 `latest.js`。
+/// 缓存 describe（按脚本哈希）与 render（按脚本与选项）结果。
+/// 脚本仓库有两种来源：音乐仓库（分类布局的 `equalizer/<目录>/latest.js`，由 music_repo 同步，
+/// 脚本的 repo 是音乐仓库 id），以及旧版单独订阅的均衡器仓库（[equalizerRepoList]，每个顶层目录一个 `latest.js`）。
 
 const builtinEqualizerIndexAsset = 'assets/equalizers/index.json';
 const defaultEqualizerId = 'graphic10';
@@ -28,8 +30,8 @@ const equalizerHost = '__museloEqualizerHost';
 const maxEqualizerScriptLength = 500000;
 const maxImportedEqualizers = 100;
 
-/// 官方均衡器仓库：第一次打开均衡器页时自动订阅。
-const officialEqualizerRepoUrl = 'https://gitee.com/veficos/muselo-equalizer.git';
+/// 旧版官方均衡器仓库：均衡器已并入 muselo-source 的 `equalizer/` 文件夹，订阅了 muselo-source 后自动迁走。
+const legacyEqualizerRepoUrl = 'https://gitee.com/veficos/muselo-equalizer.git';
 
 const _autoCheckInterval = Duration(hours: 12);
 
@@ -382,7 +384,13 @@ Future<EqualizerFileSync> syncEqualizerFiles() async {
   }
   for (final e in excluded.entries) {
     final repo = equalizerRepoList.value.where((r) => r['id'] == e.key).firstOrNull;
-    if (repo == null) continue;
+    if (repo == null) {
+      // 来自音乐仓库（分类布局）的脚本：记到音乐仓库的 excluded 里。
+      for (final dir in e.value) {
+        await excludeRepoScript(e.key, 'equalizer/$dir');
+      }
+      continue;
+    }
     await _replaceRepo({
       ...repo,
       'excluded': {...(repo['excluded'] as List? ?? const []).map((v) => v.toString()), ...e.value}.toList(),
@@ -618,14 +626,15 @@ void _setBusy(String id, bool busy) {
 String _repoScriptId(String repoId, String dir) => '$repoId.${_cleanId(dir)}';
 
 /// 让仓库的脚本与 [sources] 一致：校验并新增、原地更新、移除上游已删除的目录。校验不过的目录跳过。
-Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sources) async {
+/// [excluded] 为空时取旧版均衡器仓库记录里的 excluded。
+Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sources, {Set<String>? excluded}) async {
   final result = EqualizerRepoSyncResult();
   final existing = {for (final s in _imported) if (s.repo == repoId) s.repoDir!: s};
   final now = DateTime.now().millisecondsSinceEpoch;
   final next = <String, EqualizerScript>{};
   final repo = equalizerRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
   // 用户删掉了文件夹里的仓库脚本：之后更新不再导入该目录。
-  final excluded = {...(repo?['excluded'] as List? ?? const []).map((e) => e.toString())};
+  excluded ??= {...(repo?['excluded'] as List? ?? const []).map((e) => e.toString())};
   for (final MapEntry(key: dir, value: raw) in sources.entries) {
     if (excluded.contains(dir)) continue;
     final text = raw.replaceFirst('﻿', '');
@@ -671,7 +680,43 @@ Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sou
   return result;
 }
 
-/// 订阅均衡器仓库：下载并导入其中每个 `<目录>/latest.js`。
+/// 音乐仓库（分类布局）的 `equalizer/` 脚本同步；[sources] 为目录名 → 脚本。
+Future<EqualizerRepoSyncResult> syncEqualizerRepoScripts(String repoId, Map<String, String> sources, Set<String> excluded) async {
+  await initEqualizerRegistry();
+  if (sources.isEmpty && !_imported.any((s) => s.repo == repoId)) return EqualizerRepoSyncResult();
+  return _syncRepo(repoId, sources, excluded: excluded);
+}
+
+/// 删除音乐仓库导入的均衡器脚本；返回被删的 id。
+Future<List<String>> removeRepoEqualizerScripts(String repoId) async {
+  await initEqualizerRegistry();
+  final ids = [for (final s in _imported) if (s.repo == repoId) s.id];
+  await removeEqualizerScripts(ids);
+  return ids;
+}
+
+/// 订阅了带均衡器的音乐仓库 [newRepoId] 后，把旧版官方均衡器仓库（muselo-equalizer）迁过去：
+/// 同目录的脚本沿用旧脚本的选项，然后取消旧仓库的订阅。返回 旧脚本 id → 新脚本 id。
+Future<Map<String, String>> adoptLegacyEqualizerRepo(String newRepoId) async {
+  await initEqualizerRegistry();
+  final legacy = equalizerRepoList.value.where(_isLegacyOfficialRepo).firstOrNull;
+  if (legacy == null || !_imported.any((s) => s.repo == newRepoId)) return const {};
+  final oldId = legacy['id'] as String;
+  final map = <String, String>{};
+  for (final s in _imported) {
+    if (s.repo != oldId || s.repoDir == null) continue;
+    final target = _imported.where((t) => t.repo == newRepoId && t.repoDir == s.repoDir).firstOrNull;
+    if (target == null) continue;
+    map[s.id] = target.id;
+    final opts = _options[s.id];
+    if (opts != null && !_options.containsKey(target.id)) _options[target.id] = Map.of(opts);
+  }
+  await data.saveEqualizerOptions(_options);
+  await removeEqualizerRepo(oldId);
+  return map;
+}
+
+/// 订阅均衡器仓库：下载并导入其中的均衡器脚本（分类布局取 `equalizer/` 下的，平铺布局取全部 `<目录>/latest.js`）。
 Future<EqualizerRepoSyncResult> addEqualizerRepo(String url) async {
   await initEqualizerRegistry();
   final ref = parseRepoUrl(url);
@@ -741,24 +786,17 @@ Future<List<String>> removeEqualizerRepo(String repoId) async {
 
 int equalizerRepoScriptCount(String repoId) => _imported.where((s) => s.repo == repoId).length;
 
-RepoRef? get officialEqualizerRepoRef => parseRepoUrl(officialEqualizerRepoUrl);
+bool _isLegacyOfficialRepo(Map<String, dynamic> repo) =>
+    refOf(repo).url.toLowerCase() == parseRepoUrl(legacyEqualizerRepoUrl)!.url.toLowerCase();
 
-bool isOfficialEqualizerRepo(Map<String, dynamic> repo) =>
-    refOf(repo).url.toLowerCase() == officialEqualizerRepoRef!.url.toLowerCase();
+/// 官方仓库：muselo-source，或旧版的 muselo-equalizer。
+bool isOfficialEqualizerRepo(Map<String, dynamic> repo) => isOfficialMusicRepo(repo) || _isLegacyOfficialRepo(repo);
 
-bool get officialEqualizerRepoSubscribed => equalizerRepoList.value.any(isOfficialEqualizerRepo);
-
-/// 第一次打开均衡器时自动订阅官方仓库（成功一次后不再自动加，用户删掉后也不会加回来）。
-Future<void> ensureOfficialEqualizerRepo() async {
-  await initEqualizerRegistry();
-  if (await data.getEqualizerDefaultRepoApplied() != null || officialEqualizerRepoSubscribed) return;
-  try {
-    await addEqualizerRepo(officialEqualizerRepoUrl);
-    await data.saveEqualizerDefaultRepoApplied(officialEqualizerRepoRef!.url);
-  } catch (e) {
-    logger.log.warn('subscribe official equalizer repo failed: $e');
-  }
-}
+/// 脚本所属的仓库记录：音乐仓库或旧版均衡器仓库。
+Map<String, dynamic>? equalizerRepoOf(String? repoId) => repoId == null
+    ? null
+    : musicRepoList.value.where((r) => r['id'] == repoId).firstOrNull ??
+        equalizerRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
 
 /// 启动后在后台检查超过 12 小时未检查的均衡器仓库，有变化时静默更新；返回有变化的仓库的同步结果。
 Future<List<EqualizerRepoSyncResult>> autoUpdateEqualizerRepos() async {

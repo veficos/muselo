@@ -17,17 +17,33 @@ import '../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../utils/request.dart';
 import '../utils/tools.dart' show toast;
 import 'api_source.dart';
+import 'equalizer/index.dart' show removeRepoEqualizers, syncRepoEqualizers, repoEqualizerCount;
+import 'theme.dart' show removeRepoThemes, syncRepoThemes;
+import 'theme_engine/registry.dart' show repoThemeCount;
 import 'user_api.dart' show removeUserApi, scriptGroups, setUserApiList;
 
-/// 音乐仓库：订阅一个公开 Git 仓库，导入其中每个顶层目录下的 `latest.js` 音乐源。
+/// 音乐仓库：订阅一个公开 Git 仓库，导入其中的 `latest.js` 脚本。
+///
+/// 两种布局：
+/// - 分类布局：`<种类>/<目录>/latest.js`，种类为 [repoScriptKinds]（音乐源、音频源、平台源、主题、均衡器），
+///   一个仓库就能提供五类脚本（官方 muselo-source 即此布局）；
+/// - 旧的平铺布局：`<目录>/latest.js`，全部当作自定义源（种类看脚本头 @type）。
+/// 仓库里只要有一个分类目录，就按分类布局处理，顶层的平铺目录忽略。
 ///
 /// 仓库记录（存储键 `@music_repo`）：
 /// `{id, url, host, owner, name, branch, commit, addedAt, updatedAt, checkedAt, excluded: [dir]}`。
+/// `excluded` 里自定义源记目录名，主题与均衡器记 `theme/<目录>`、`equalizer/<目录>`。
 /// 从仓库导入的源在源信息里带 `repo`（仓库 id）、`repoDir`（目录名）与 `repoHash`（脚本 md5），
 /// 更新时据此原地替换脚本，源 id 不变，当前选中的源不受影响。
 
 const _maxScriptLength = 9000000;
-const _maxSources = 100;
+const _maxSources = 200;
+
+/// 分类布局的种类文件夹。
+const repoScriptKinds = {'music', 'audio', 'platform', 'theme', 'equalizer'};
+
+/// 自定义源（user_api）的三类。
+const _userApiKinds = {'music', 'audio', 'platform'};
 const _autoCheckInterval = Duration(hours: 12);
 const _initTimeout = Duration(seconds: 20);
 
@@ -153,8 +169,42 @@ Future<({String sha, String branch})> _fetchGiteeHead(RepoRef ref) async {
 /// 取仓库的默认分支与最新提交（均衡器仓库等其他脚本仓库共用）。
 Future<({String sha, String branch})> fetchRepoHead(RepoRef ref) => _fetchHead(ref);
 
-/// 取仓库在 [sha] 时全部 `<目录>/latest.js`（均衡器仓库等其他脚本仓库共用）。
-Future<Map<String, String>> fetchRepoScripts(RepoRef ref, String sha) => _fetchSources(ref, sha);
+/// 取均衡器仓库在 [sha] 时的均衡器脚本：分类布局取 `equalizer/` 下的，旧的平铺布局取全部 `<目录>/latest.js`。
+Future<Map<String, String>> fetchRepoScripts(RepoRef ref, String sha) async =>
+    repoScriptsOfKinds(await _fetchSources(ref, sha), const {'equalizer'}, legacy: true);
+
+/// 仓库是分类布局（键形如 `<种类>/<目录>`）。
+bool isKindLayout(Map<String, String> all) => all.keys.any((k) => k.contains('/'));
+
+/// 从 [_fetchSources] 的结果里挑出 [kinds] 类脚本，键为目录名。平铺布局的仓库只在 [legacy] 时整体返回。
+Map<String, String> repoScriptsOfKinds(Map<String, String> all, Set<String> kinds, {bool legacy = false}) {
+  if (!isKindLayout(all)) return legacy ? Map.of(all) : <String, String>{};
+  return {
+    for (final e in all.entries)
+      if (e.key.contains('/') && kinds.contains(e.key.substring(0, e.key.indexOf('/'))))
+        e.key.substring(e.key.indexOf('/') + 1): e.value,
+  };
+}
+
+/// 有分类目录时丢掉顶层平铺目录。
+List<String> _layoutKeys(Iterable<String> keys) {
+  final list = keys.toList();
+  return list.any((k) => k.contains('/')) ? [for (final k in list) if (k.contains('/')) k] : list;
+}
+
+/// `latest.js` 的路径（压缩包内去掉第一层之后，或 Gitee 目录树里）→ 脚本键：`<目录>` 或 `<种类>/<目录>`。
+String? _scriptKeyOf(List<String> parts) {
+  if (parts.isEmpty || parts.last != 'latest.js') return null;
+  if (parts.length == 2) {
+    final dir = parts[0];
+    return dir.isEmpty || dir.startsWith('.') ? null : dir;
+  }
+  if (parts.length == 3 && repoScriptKinds.contains(parts[0])) {
+    final dir = parts[1];
+    return dir.isEmpty || dir.startsWith('.') ? null : '${parts[0]}/$dir';
+  }
+  return null;
+}
 
 List<String> _archiveUrls(RepoRef ref, String sha) {
   final o = ref.owner, n = ref.name;
@@ -182,23 +232,26 @@ Future<Uint8List> _download(RepoRef ref, String sha) async {
   throw MusicRepoException('${i18n.t('music_repo_err_download')} ($lastError)');
 }
 
-/// 解压并挑出 `<目录>/latest.js`（只看顶层目录，隐藏目录除外），按目录名排序。
+/// 解压并挑出 `<目录>/latest.js` 与 `<种类>/<目录>/latest.js`（隐藏目录除外），按键排序。
 Map<String, String> _extractSources(Uint8List bytes) {
   final archive = ZipDecoder().decodeBytes(bytes);
-  final out = <String, String>{};
+  final found = <String, ArchiveFile>{};
   for (final file in archive.files) {
     if (!file.isFile) continue;
     final parts = file.name.replaceAll('\\', '/').split('/');
     // 压缩包里第一层是 <仓库名>-<提交> 目录。
-    if (parts.length != 3 || parts[2] != 'latest.js') continue;
-    final dir = parts[1];
-    if (dir.isEmpty || dir.startsWith('.')) continue;
-    final content = file.readBytes();
+    if (parts.length < 3) continue;
+    final key = _scriptKeyOf(parts.sublist(1));
+    if (key != null) found[key] = file;
+  }
+  final out = <String, String>{};
+  for (final key in _layoutKeys(found.keys)..sort()) {
+    final content = found[key]!.readBytes();
     if (content == null || content.length > _maxScriptLength) continue;
-    out[dir] = utf8.decode(content, allowMalformed: true);
+    out[key] = utf8.decode(content, allowMalformed: true);
     if (out.length >= _maxSources) break;
   }
-  return Map.fromEntries(out.entries.toList()..sort((a, b) => a.key.compareTo(b.key)));
+  return out;
 }
 
 /// 取仓库在 [sha] 时全部 `<目录>/latest.js`。
@@ -217,12 +270,11 @@ Future<Map<String, String>> _fetchSources(RepoRef ref, String sha) async {
     throw MusicRepoException('${i18n.t('music_repo_err_download')} (HTTP ${tree.statusCode})');
   }
   final blobs = <String, String>{};
-  final dirs = <String>[
+  final dirs = _layoutKeys([
     for (final item in body['tree'] as List)
-      if (item is Map && item['type'] == 'blob')
-        if (RegExp(r'^([^/.][^/]*)/latest\.js$').firstMatch(item['path']?.toString() ?? '') case final m?)
-          if (((item['size'] as num?) ?? 0) <= _maxScriptLength) m.group(1)!,
-  ]..sort();
+      if (item is Map && item['type'] == 'blob' && ((item['size'] as num?) ?? 0) <= _maxScriptLength)
+        ?_scriptKeyOf((item['path']?.toString() ?? '').split('/')),
+  ])..sort();
   for (final item in body['tree'] as List) {
     if (item is Map && item['sha'] != null) blobs[item['path']?.toString() ?? ''] = item['sha'].toString();
   }
@@ -261,22 +313,33 @@ Future<Map<String, String>> _fetchSources(RepoRef ref, String sha) async {
 String _hash(String script) => md5.convert(utf8.encode(script)).toString();
 
 class RepoSyncResult {
+  /// 自定义源（音乐源、音频源、平台源）的 id。
   final List<String> added = [];
   final List<String> updated = [];
   final List<String> removed = [];
   final List<String> failed = [];
-  bool get changed => added.isNotEmpty || updated.isNotEmpty || removed.isNotEmpty;
+
+  /// 同一仓库里的主题与均衡器脚本 id（分类布局）。
+  final List<String> extraAdded = [];
+  final List<String> extraUpdated = [];
+  final List<String> extraRemoved = [];
+  int get addedCount => added.length + extraAdded.length;
+  int get updatedCount => updated.length + extraUpdated.length;
+  int get removedCount => removed.length + extraRemoved.length;
+  bool get changed => addedCount > 0 || updatedCount > 0 || removedCount > 0;
 }
 
-/// 让该仓库的源与 [sources] 一致：新增、原地更新、移除上游已删除的目录。
+/// 让该仓库的脚本与 [all]（[_fetchSources] 的结果）一致：新增、原地更新、移除上游已删除的目录。
+/// 分类布局时主题与均衡器也一并同步。
 Future<RepoSyncResult> _sync(
   Map<String, dynamic> repo,
-  Map<String, String> sources, {
+  Map<String, String> all, {
   void Function(int done, int total)? onProgress,
 }) async {
   final result = RepoSyncResult();
   final repoId = repo['id'] as String;
   final excluded = {...(repo['excluded'] as List? ?? const []).map((e) => e.toString())};
+  final sources = repoScriptsOfKinds(all, _userApiKinds, legacy: true);
   final existing = {
     for (final api in data.currentUserApiList())
       if (api['repo'] == repoId) api['repoDir'].toString(): api,
@@ -314,7 +377,42 @@ Future<RepoSyncResult> _sync(
     _fallbackIfActiveRemoved(stale);
   }
   setUserApiList(data.currentUserApiList());
+  await _syncExtraKinds(repoId, all, excluded, result);
   return result;
+}
+
+Set<String> _excludedOfKind(Set<String> excluded, String kind) => {
+      for (final e in excluded)
+        if (e.startsWith('$kind/')) e.substring(kind.length + 1),
+    };
+
+/// 分类布局仓库里的主题与均衡器；平铺布局的仓库不含这两类，跳过（仓库从分类改回平铺时也清掉已导入的）。
+Future<void> _syncExtraKinds(String repoId, Map<String, String> all, Set<String> excluded, RepoSyncResult result) async {
+  final kinded = isKindLayout(all);
+  try {
+    final eq = await syncRepoEqualizers(
+      repoId,
+      kinded ? repoScriptsOfKinds(all, const {'equalizer'}) : const {},
+      _excludedOfKind(excluded, 'equalizer'),
+    );
+    result.extraAdded.addAll(eq.added);
+    result.extraUpdated.addAll(eq.updated);
+    result.extraRemoved.addAll(eq.removed);
+  } catch (e) {
+    logger.log.warn('music repo: equalizer sync failed: $e');
+  }
+  try {
+    final th = await syncRepoThemes(
+      repoId,
+      kinded ? repoScriptsOfKinds(all, const {'theme'}) : const {},
+      _excludedOfKind(excluded, 'theme'),
+    );
+    result.extraAdded.addAll(th.added);
+    result.extraUpdated.addAll(th.changed);
+    result.extraRemoved.addAll(th.removed);
+  } catch (e) {
+    logger.log.warn('music repo: theme sync failed: $e');
+  }
 }
 
 /// 删除了当前选中的音乐源时改选剩下的第一个；音频源按新的源列表重新加载。
@@ -442,7 +540,7 @@ Future<MusicRepoAddResult> addMusicRepo(
     sources,
     onProgress: (done, total) => onProgress?.call(MusicRepoProgress(MusicRepoStage.import, done: done, total: total)),
   );
-  if (sync.added.isEmpty) throw MusicRepoException(i18n.t('music_repo_err_empty'));
+  if (sync.added.isEmpty && sync.extraAdded.isEmpty) throw MusicRepoException(i18n.t('music_repo_err_empty'));
   await _saveRepos([...musicRepoList.value, repo]);
 
   final hadWorking = activeUserApiWorks();
@@ -485,7 +583,7 @@ Future<RepoSyncResult?> updateMusicRepo(String repoId) async {
 Future<void> _replaceRepo(Map<String, dynamic> repo) =>
     _saveRepos([for (final r in musicRepoList.value) r['id'] == repo['id'] ? repo : r]);
 
-/// 删除仓库及其导入的全部源。
+/// 删除仓库及其导入的全部源、主题与均衡器。
 Future<void> removeMusicRepo(String repoId) async {
   final ids = [
     for (final a in user_api.state.list)
@@ -495,8 +593,32 @@ Future<void> removeMusicRepo(String repoId) async {
     await removeUserApi([...ids]);
     _fallbackIfActiveRemoved(ids);
   }
+  try {
+    await removeRepoEqualizers(repoId);
+    await removeRepoThemes(repoId);
+  } catch (e) {
+    logger.log.warn('music repo: remove extra scripts failed: $e');
+  }
   await _saveRepos([for (final r in musicRepoList.value) if (r['id'] != repoId) r]);
 }
+
+/// 用户删掉了仓库里的主题或均衡器（[key] 为 `theme/<目录>` 或 `equalizer/<目录>`）：之后更新不再导入。
+Future<void> excludeRepoScript(String repoId, String key) async {
+  await initMusicRepos();
+  final repo = musicRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
+  if (repo == null) return;
+  final excluded = {...(repo['excluded'] as List? ?? const []).map((e) => e.toString()), key};
+  await _replaceRepo({...repo, 'excluded': excluded.toList()});
+}
+
+/// 仓库导入的全部脚本数（自定义源、主题与均衡器），删除仓库前的提示用。
+int repoScriptTotal(String repoId) => repoSourceCount(repoId) + repoThemeCount(repoId) + repoEqualizerCount(repoId);
+
+/// 是否为官方仓库（muselo-source）。
+bool isOfficialMusicRepo(Map<String, dynamic> repo) =>
+    refOf(repo).url.toLowerCase() == parseRepoUrl(defaultMusicRepoUrl)!.url.toLowerCase();
+
+bool get officialMusicRepoSubscribed => musicRepoList.value.any(isOfficialMusicRepo);
 
 /// 用户单独删除了仓库里的某个源：记下目录，之后更新时不再导入它。
 Future<void> excludeRepoSource(Map<String, dynamic> api) async {
@@ -556,9 +678,9 @@ void scheduleMusicRepoAutoUpdate() {
         if (sync != null && sync.changed) {
           toast(i18n.t('music_repo_updated', {
             'name': refOf(repo).fullName,
-            'added': '${sync.added.length}',
-            'updated': '${sync.updated.length}',
-            'removed': '${sync.removed.length}',
+            'added': '${sync.addedCount}',
+            'updated': '${sync.updatedCount}',
+            'removed': '${sync.removedCount}',
           }));
         }
       } catch (e) {
