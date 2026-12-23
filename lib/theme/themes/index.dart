@@ -91,19 +91,32 @@ String? resolveThemeImage(String? ref) {
 Future<Map<String, dynamic>> getTheme() async {
   await initThemeRegistry();
   final dark = isEffectiveDark();
-  final ids = [slotThemeId(dark), dark ? defaultDarkThemeId : defaultLightThemeId];
-  for (final id in ids.toSet()) {
+  final fallback = dark ? defaultDarkThemeId : defaultLightThemeId;
+  for (final id in {slotThemeId(dark), fallback}) {
     final s = findThemeScript(id);
-    if (s == null) {
-      // 选中的主题已不存在（被删除的内置主题或已移除的导入主题）：这一侧改回默认主题。
-      if (id == ids.first && id != ids.last) updateSetting({dark ? 'theme.darkId' : 'theme.lightId': ids.last});
+    final d = s == null ? null : await describeTheme(s);
+    if (s == null || (d != null && !d.supports(dark))) {
+      // 选中的主题已不存在（被删除的内置主题或已移除的导入主题），或者不属于这一侧
+      // （旧数据把浅色主题存进了深色槽位）：这一侧改回默认主题。
+      // 否则「始终深色」会把浅色主题照常渲染出来，界面看上去毫无变化。
+      logger.log.warn('theme $id is ${s == null ? 'missing' : 'not a ${dark ? 'dark' : 'light'} theme'}; using $fallback');
+      if (id != fallback) updateSetting({dark ? 'theme.darkId' : 'theme.lightId': fallback});
       continue;
     }
-    try {
-      final r = await renderTheme(s, dark: dark, persistAs: dark ? 'dark' : 'light');
-      return themeFromRender(s, r);
-    } catch (e) {
-      logger.log.warn('theme render failed: $id: $e');
+    // 先用保存的选项渲染；保存的选项让脚本出错（旧版选项、脚本升级后不兼容）时退回脚本默认选项，
+    // 不然默认主题也用同一份坏选项，整次刷新失败，界面停在原来的深浅色上。
+    final saved = themeOptionValues(s.id);
+    for (final options in [saved, if (saved.isNotEmpty) const <String, dynamic>{}]) {
+      try {
+        final r = await renderTheme(s, dark: dark, options: options, persistAs: dark ? 'dark' : 'light');
+        if ((r['dark'] == true) != dark) {
+          logger.log.warn('theme $id rendered ${dark ? 'light' : 'dark'} colors for the ${dark ? 'dark' : 'light'} side');
+          break;
+        }
+        return themeFromRender(s, r);
+      } catch (e) {
+        logger.log.warn('theme render failed: $id${identical(options, saved) ? '' : ' (default options)'}: $e');
+      }
     }
   }
   throw StateError('No usable theme');
