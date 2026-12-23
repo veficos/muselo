@@ -1,5 +1,7 @@
 #include "single_file.h"
 
+#include "payload_inflate.h"
+
 #include <windows.h>
 
 #include <cstdint>
@@ -11,7 +13,9 @@
 
 namespace {
 
-constexpr char kMagic[8] = {'M', 'U', 'S', 'E', 'L', 'O', 'P', 'K'};
+constexpr char kMagic[8] = {'M', 'U', 'S', 'E', 'L', 'O', 'P', '2'};
+constexpr uint8_t kMethodStored = 0;
+constexpr uint8_t kMethodDeflate = 1;
 constexpr size_t kTrailerSize = 8 + 8 + 8 + 16;
 constexpr wchar_t kCompleteMarker[] = L".complete";
 
@@ -130,6 +134,42 @@ bool SafeRelativePath(const std::wstring& rel) {
   return true;
 }
 
+uint32_t LoadU32(const unsigned char* p) {
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
+         (static_cast<uint32_t>(p[3]) << 24);
+}
+
+// 从 exe 里顺序读取一条记录的存储内容（最多 remaining 字节），并把解出的内容写进目标文件、累计 CRC。
+struct RecordIo {
+  HANDLE in = INVALID_HANDLE_VALUE;
+  HANDLE out = INVALID_HANDLE_VALUE;
+  uint64_t remaining = 0;
+  uint32_t crc = 0;
+
+  static size_t Read(void* ctx, uint8_t* buf, size_t cap) {
+    auto* self = static_cast<RecordIo*>(ctx);
+    const uint64_t want64 = self->remaining < cap ? self->remaining : cap;
+    if (want64 == 0) return 0;
+    const DWORD want = static_cast<DWORD>(want64 < (1u << 30) ? want64 : (1u << 30));
+    if (!ReadExact(self->in, buf, want)) return SIZE_MAX;
+    self->remaining -= want;
+    return want;
+  }
+
+  static bool Write(void* ctx, const uint8_t* data, size_t size) {
+    auto* self = static_cast<RecordIo*>(ctx);
+    self->crc = Crc32(self->crc, data, size);
+    while (size > 0) {
+      const DWORD chunk = static_cast<DWORD>(size < (1u << 30) ? size : (1u << 30));
+      DWORD written = 0;
+      if (!::WriteFile(self->out, data, chunk, &written, nullptr) || written != chunk) return false;
+      data += chunk;
+      size -= chunk;
+    }
+    return true;
+  }
+};
+
 // 把 [file] 的 [offset, offset+size) 里的记录全部写进 [dir]。
 std::wstring ExtractTo(HANDLE file, uint64_t offset, uint64_t size, const std::wstring& dir) {
   LARGE_INTEGER pos;
@@ -137,21 +177,26 @@ std::wstring ExtractTo(HANDLE file, uint64_t offset, uint64_t size, const std::w
   if (!::SetFilePointerEx(file, pos, nullptr, FILE_BEGIN)) return L"seek failed";
   const uint64_t end = offset + size;
   uint64_t at = offset;
-  std::vector<char> buf(1 << 20);
+  constexpr uint32_t kFieldsSize = 1 + 8 + 8 + 4;
+  std::vector<uint8_t> buf(1 << 20);
   while (at < end) {
     unsigned char head[4];
     if (end - at < 4 || !ReadExact(file, head, 4)) return L"truncated record";
-    const uint32_t len = static_cast<uint32_t>(head[0]) | (static_cast<uint32_t>(head[1]) << 8) |
-                         (static_cast<uint32_t>(head[2]) << 16) | (static_cast<uint32_t>(head[3]) << 24);
+    const uint32_t len = LoadU32(head);
     at += 4;
-    if (len == 0 || len > 4096 || end - at < len + 8ull) return L"bad record header";
+    if (len == 0 || len > 4096 || end - at < len + static_cast<uint64_t>(kFieldsSize)) return L"bad record header";
     std::string rel8(len, '\0');
     if (!ReadExact(file, rel8.data(), len)) return L"truncated path";
-    unsigned char sz[8];
-    if (!ReadExact(file, sz, 8)) return L"truncated size";
-    at += len + 8;
-    uint64_t remaining = LoadU64(sz);
-    if (remaining > end - at) return L"bad record size";
+    unsigned char fields[kFieldsSize];
+    if (!ReadExact(file, fields, kFieldsSize)) return L"truncated record header";
+    at += len + kFieldsSize;
+    const uint8_t method = fields[0];
+    const uint64_t raw_size = LoadU64(fields + 1);
+    const uint64_t stored_size = LoadU64(fields + 9);
+    const uint32_t crc = LoadU32(fields + 17);
+    if (stored_size > end - at) return L"bad record size";
+    if (method != kMethodStored && method != kMethodDeflate) return L"unknown compression method";
+    if (method == kMethodStored && stored_size != raw_size) return L"bad record size";
     std::wstring rel = FromUtf8(rel8);
     if (!SafeRelativePath(rel)) return L"unsafe path in package";
     for (auto& c : rel) {
@@ -161,14 +206,29 @@ std::wstring ExtractTo(HANDLE file, uint64_t offset, uint64_t size, const std::w
     if (!MakeDirs(DirName(target))) return L"cannot create " + DirName(target);
     Handle out(::CreateFileW(target.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (!out.ok()) return L"cannot write " + target;
-    while (remaining > 0) {
-      DWORD chunk = static_cast<DWORD>(remaining < buf.size() ? remaining : buf.size());
-      if (!ReadExact(file, buf.data(), chunk)) return L"truncated file data";
-      DWORD written = 0;
-      if (!::WriteFile(out.h, buf.data(), chunk, &written, nullptr) || written != chunk) return L"write failed: " + target;
-      remaining -= chunk;
-      at += chunk;
+    RecordIo io;
+    io.in = file;
+    io.out = out.h;
+    io.remaining = stored_size;
+    if (method == kMethodStored) {
+      while (io.remaining > 0) {
+        const size_t got = RecordIo::Read(&io, buf.data(), buf.size());
+        if (got == SIZE_MAX || got == 0) return L"truncated file data";
+        if (!RecordIo::Write(&io, buf.data(), got)) return L"write failed: " + target;
+      }
+    } else {
+      InflateIo callbacks;
+      callbacks.ctx = &io;
+      callbacks.read = &RecordIo::Read;
+      callbacks.write = &RecordIo::Write;
+      if (const char* err = InflateRaw(callbacks, raw_size)) {
+        std::wstring message = L"cannot unpack " + target + L": ";
+        for (const char* p = err; *p; ++p) message.push_back(static_cast<wchar_t>(*p));
+        return message;
+      }
     }
+    if (io.crc != crc) return L"checksum mismatch: " + target;
+    at += stored_size;
   }
   Handle marker(::CreateFileW((dir + L"\\" + kCompleteMarker).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                               FILE_ATTRIBUTE_NORMAL, nullptr));

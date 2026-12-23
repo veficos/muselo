@@ -5,7 +5,8 @@ Flutter 的引擎（flutter_windows.dll / libflutter_linux_gtk.so）只以动态
 可执行文件，所以这里的做法是把整个程序目录附在可执行文件里，运行时解到缓存目录再加载：
 
   windows  <Release 目录> <输出.exe>
-      在 muselo.exe 末尾追加其余文件（格式见 windows/runner/single_file.h），exe 启动时自己解包。
+      在 muselo.exe 末尾追加其余文件（逐个原始 DEFLATE 压缩，压不小的原样存；格式见
+      windows/runner/single_file.h），exe 启动时自己解包。
   linux    <bundle 目录> <输出文件>
       生成一个自解压的可执行文件：固定 8 KiB 的 sh 头 + tar.gz，解到
       ${XDG_CACHE_HOME:-~/.cache}/muselo/runtime/<版本> 后 exec 里面的 muselo。
@@ -22,8 +23,13 @@ import stat
 import struct
 import sys
 import tarfile
+import zlib
 
-MAGIC = b"MUSELOPK"
+MAGIC = b"MUSELOP2"
+# 第 1 版（不压缩）的魔数，只用来认出已经打过包的 exe。
+OLD_MAGICS = (b"MUSELOPK",)
+METHOD_STORED = 0
+METHOD_DEFLATE = 1
 LINUX_HEADER_SIZE = 8192
 
 
@@ -40,38 +46,47 @@ def _files(root, skip=()):
     return out
 
 
+def _deflate(data):
+    # 原始 DEFLATE（无 zlib 头），与 runner 的 payload_inflate.cpp 对应。
+    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    return c.compress(data) + c.flush()
+
+
 def pack_windows(bundle, out, exe_name="muselo.exe"):
     exe_path = os.path.join(bundle, exe_name)
     with open(exe_path, "rb") as f:
         exe = f.read()
-    if exe[-40:-32] == MAGIC:
+    if exe[-40:-32] in (MAGIC,) + OLD_MAGICS:
         raise SystemExit(f"{exe_path} is already packed")
     entries = _files(bundle, skip={exe_name})
     if not any(rel == "flutter_windows.dll" for rel, _ in entries):
         raise SystemExit(f"{bundle} does not look like a Flutter Windows build (no flutter_windows.dll)")
     digest = hashlib.sha256()
     tmp = out + ".tmp"
+    raw_total = 0
     with open(tmp, "wb") as f:
         f.write(exe)
         offset = f.tell()
         for rel, full in entries:
             name = rel.encode("utf-8")
-            size = os.path.getsize(full)
-            head = struct.pack("<I", len(name)) + name + struct.pack("<Q", size)
-            f.write(head)
-            digest.update(head)
             with open(full, "rb") as src:
-                while True:
-                    chunk = src.read(1 << 20)
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    digest.update(chunk)
+                data = src.read()
+            packed = _deflate(data)
+            # 压不小（已压缩的图片、字体等）就原样存，解包时直接拷贝。
+            method = METHOD_DEFLATE if len(packed) < len(data) else METHOD_STORED
+            body = packed if method == METHOD_DEFLATE else data
+            head = (struct.pack("<I", len(name)) + name
+                    + struct.pack("<BQQI", method, len(data), len(body), zlib.crc32(data)))
+            f.write(head)
+            f.write(body)
+            digest.update(head)
+            digest.update(body)
+            raw_total += len(data)
         size = f.tell() - offset
         version = digest.hexdigest()[:16].encode("ascii")
         f.write(MAGIC + struct.pack("<QQ", offset, size) + version)
     os.replace(tmp, out)
-    return version.decode(), len(entries)
+    return version.decode(), len(entries), raw_total, size
 
 
 _LINUX_HEADER = """#!/bin/sh
@@ -149,8 +164,9 @@ def main(argv=None):
     a = p.parse_args(argv)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     if a.platform == "windows":
-        version, count = pack_windows(a.bundle, a.out)
-        print(f"packed {count} files into {a.out} (version {version}, {os.path.getsize(a.out)} bytes)")
+        version, count, raw, stored = pack_windows(a.bundle, a.out)
+        print(f"packed {count} files ({raw} -> {stored} bytes) into {a.out} "
+              f"(version {version}, {os.path.getsize(a.out)} bytes)")
     else:
         version, _ = pack_linux(a.bundle, a.out)
         print(f"packed {a.bundle} into {a.out} (version {version}, {os.path.getsize(a.out)} bytes)")

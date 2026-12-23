@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "desktop_lyric_window.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "payload_inflate.cpp"
   "single_file.cpp"
   "utils.cpp"
   "win32_window.cpp"
