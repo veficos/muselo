@@ -76,7 +76,8 @@ jobs:
           path: build/symbols
 
   ios:
-    runs-on: macos-15
+    # macos-15 arm64 托管机器经常排不到（job 未被 Runner 接取后取消），iOS 改用 macos-14。
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
