@@ -11,17 +11,16 @@ import '../../utils/data.dart' as data;
 import '../../utils/log.dart' as logger;
 import '../../utils/plugin_folders.dart';
 import '../../utils/request.dart';
-import '../music_repo.dart'
-    show parseRepoUrl, refOf, fetchRepoHead, fetchRepoScripts, excludeRepoScript, isOfficialMusicRepo, musicRepoList;
+import '../source_repo.dart'
+    show excludeRepoScript;
 import '../theme_engine/engine.dart';
 import '../theme_engine/registry.dart' show ThemeMeta, parseThemeMeta, localizedText;
 
-/// 均衡器注册表：内置均衡器脚本（assets/equalizers）、订阅仓库与单独导入的脚本、各脚本的选项取值与缓存。
+/// 均衡器注册表：内置均衡器脚本（assets/equalizers）、源仓库与单独导入的脚本、各脚本的选项取值与缓存。
 ///
 /// 均衡器脚本只描述「由选项算出哪些滤波器」（见 assets/script/equalizer-runtime.js）；本文件负责运行脚本、
 /// 缓存 describe（按脚本哈希）与 render（按脚本与选项）结果。
-/// 脚本仓库有两种来源：音乐仓库（分类布局的 `equalizer/<目录>/latest.js`，由 music_repo 同步，
-/// 脚本的 repo 是音乐仓库 id），以及旧版单独订阅的均衡器仓库（[equalizerRepoList]，每个顶层目录一个 `latest.js`）。
+/// 仓库里的均衡器来自源仓库分类布局的 `equalizer/<目录>/latest.js`（由 source_repo 同步，脚本的 repo 是源仓库 id）。
 
 const builtinEqualizerIndexAsset = 'assets/equalizers/index.json';
 const defaultEqualizerId = 'graphic10';
@@ -29,11 +28,6 @@ const equalizerRuntimeAsset = 'assets/script/equalizer-runtime.js';
 const equalizerHost = '__museloEqualizerHost';
 const maxEqualizerScriptLength = 500000;
 const maxImportedEqualizers = 100;
-
-/// 旧版官方均衡器仓库（均衡器已并入 muselo-source 的 `equalizer/` 文件夹），仍视为官方仓库。
-const legacyEqualizerRepoUrl = 'https://gitee.com/veficos/muselo-equalizer.git';
-
-const _autoCheckInterval = Duration(hours: 12);
 
 class EqualizerException implements Exception {
   final String message;
@@ -179,12 +173,6 @@ class EqualizerChain {
 /// 脚本、选项或仓库发生变化时递增，界面据此刷新。
 final equalizerRegistryRevision = ValueNotifier<int>(0);
 
-/// 订阅的均衡器仓库。
-final equalizerRepoList = ValueNotifier<List<Map<String, dynamic>>>(const []);
-
-/// 正在检查更新的仓库 id。
-final equalizerRepoBusy = ValueNotifier<Set<String>>(const {});
-
 List<EqualizerScript> _builtin = const [];
 List<EqualizerScript> _imported = const [];
 Map<String, Map<String, dynamic>> _options = {};
@@ -245,7 +233,6 @@ Future<void> _init() async {
     }
   }
   if (cache['render'] is Map) _persistedRender = (cache['render'] as Map).cast<String, dynamic>();
-  equalizerRepoList.value = await data.getEqualizerRepos();
   if (dirty) await _saveImported();
 }
 
@@ -382,19 +369,11 @@ Future<EqualizerFileSync> syncEqualizerFiles() async {
     await data.saveEqualizerOptions(_options);
     await _saveCache();
   }
+  // 删掉了源仓库里的均衡器文件：记到仓库的 excluded 里，之后同步不再导入。
   for (final e in excluded.entries) {
-    final repo = equalizerRepoList.value.where((r) => r['id'] == e.key).firstOrNull;
-    if (repo == null) {
-      // 来自音乐仓库（分类布局）的脚本：记到音乐仓库的 excluded 里。
-      for (final dir in e.value) {
-        await excludeRepoScript(e.key, 'equalizer/$dir');
-      }
-      continue;
+    for (final dir in e.value) {
+      await excludeRepoScript(e.key, 'equalizer/$dir');
     }
-    await _replaceRepo({
-      ...repo,
-      'excluded': {...(repo['excluded'] as List? ?? const []).map((v) => v.toString()), ...e.value}.toList(),
-    });
   }
   if (!result.isEmpty) _bump();
   return result;
@@ -600,7 +579,7 @@ Future<void> removeEqualizerScripts(Iterable<String> ids) async {
   _bump();
 }
 
-// ------------------------------------------------------------------ repos
+// ------------------------------------------------------------------ source repo
 
 class EqualizerRepoSyncResult {
   final List<String> added = [];
@@ -610,31 +589,15 @@ class EqualizerRepoSyncResult {
   bool get changed => added.isNotEmpty || updated.isNotEmpty || removed.isNotEmpty;
 }
 
-Future<void> _saveRepos(List<Map<String, dynamic>> list) async {
-  equalizerRepoList.value = list;
-  await data.saveEqualizerRepos(list);
-  _bump();
-}
-
-void _setBusy(String id, bool busy) {
-  final next = {...equalizerRepoBusy.value};
-  busy ? next.add(id) : next.remove(id);
-  equalizerRepoBusy.value = next;
-}
-
 /// 仓库导入的脚本 id：`<仓库 id>.<目录名>`，更新时不变，选中的均衡器与选项都保留。
 String _repoScriptId(String repoId, String dir) => '$repoId.${_cleanId(dir)}';
 
 /// 让仓库的脚本与 [sources] 一致：校验并新增、原地更新、移除上游已删除的目录。校验不过的目录跳过。
-/// [excluded] 为空时取旧版均衡器仓库记录里的 excluded。
-Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sources, {Set<String>? excluded}) async {
+Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sources, {Set<String> excluded = const {}}) async {
   final result = EqualizerRepoSyncResult();
   final existing = {for (final s in _imported) if (s.repo == repoId) s.repoDir!: s};
   final now = DateTime.now().millisecondsSinceEpoch;
   final next = <String, EqualizerScript>{};
-  final repo = equalizerRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
-  // 用户删掉了文件夹里的仓库脚本：之后更新不再导入该目录。
-  excluded ??= {...(repo?['excluded'] as List? ?? const []).map((e) => e.toString())};
   for (final MapEntry(key: dir, value: raw) in sources.entries) {
     if (excluded.contains(dir)) continue;
     final text = raw.replaceFirst('﻿', '');
@@ -680,14 +643,14 @@ Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sou
   return result;
 }
 
-/// 音乐仓库（分类布局）的 `equalizer/` 脚本同步；[sources] 为目录名 → 脚本。
+/// 源仓库（分类布局）的 `equalizer/` 脚本同步；[sources] 为目录名 → 脚本。
 Future<EqualizerRepoSyncResult> syncEqualizerRepoScripts(String repoId, Map<String, String> sources, Set<String> excluded) async {
   await initEqualizerRegistry();
   if (sources.isEmpty && !_imported.any((s) => s.repo == repoId)) return EqualizerRepoSyncResult();
   return _syncRepo(repoId, sources, excluded: excluded);
 }
 
-/// 删除音乐仓库导入的均衡器脚本；返回被删的 id。
+/// 删除源仓库导入的均衡器脚本；返回被删的 id。
 Future<List<String>> removeRepoEqualizerScripts(String repoId) async {
   await initEqualizerRegistry();
   final ids = [for (final s in _imported) if (s.repo == repoId) s.id];
@@ -695,105 +658,7 @@ Future<List<String>> removeRepoEqualizerScripts(String repoId) async {
   return ids;
 }
 
-/// 订阅均衡器仓库：下载并导入其中的均衡器脚本（分类布局取 `equalizer/` 下的，平铺布局取全部 `<目录>/latest.js`）。
-Future<EqualizerRepoSyncResult> addEqualizerRepo(String url) async {
-  await initEqualizerRegistry();
-  final ref = parseRepoUrl(url);
-  if (ref == null) throw EqualizerException(i18n.t('equalizer_repo_err_url'));
-  if (equalizerRepoList.value.any((r) => refOf(r).url.toLowerCase() == ref.url.toLowerCase())) {
-    throw EqualizerException(i18n.t('equalizer_repo_err_exists'));
-  }
-  final head = await fetchRepoHead(ref);
-  final sources = await fetchRepoScripts(ref, head.sha);
-  if (sources.isEmpty) throw EqualizerException(i18n.t('equalizer_repo_err_empty'));
-  final now = DateTime.now().millisecondsSinceEpoch;
-  final repoId = 'eqrepo_$now';
-  final sync = await _syncRepo(repoId, sources);
-  if (sync.added.isEmpty) throw EqualizerException(i18n.t('equalizer_repo_err_empty'));
-  await _saveRepos([
-    ...equalizerRepoList.value,
-    {
-      'id': repoId,
-      'url': ref.url,
-      'host': ref.host,
-      'owner': ref.owner,
-      'name': ref.name,
-      'branch': head.branch,
-      'commit': head.sha,
-      'addedAt': now,
-      'updatedAt': now,
-      'checkedAt': now,
-    },
-  ]);
-  return sync;
-}
-
-/// 检查并应用仓库更新；已是最新返回 null。
-Future<EqualizerRepoSyncResult?> updateEqualizerRepo(String repoId) async {
-  await initEqualizerRegistry();
-  final repo = equalizerRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
-  if (repo == null || equalizerRepoBusy.value.contains(repoId)) return null;
-  _setBusy(repoId, true);
-  try {
-    final ref = refOf(repo);
-    final head = await fetchRepoHead(ref);
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (head.sha == repo['commit']) {
-      await _replaceRepo({...repo, 'checkedAt': now});
-      return null;
-    }
-    final sources = await fetchRepoScripts(ref, head.sha);
-    if (sources.isEmpty) throw EqualizerException(i18n.t('equalizer_repo_err_empty'));
-    final sync = await _syncRepo(repoId, sources);
-    await _replaceRepo({...repo, 'commit': head.sha, 'branch': head.branch, 'updatedAt': now, 'checkedAt': now});
-    return sync;
-  } finally {
-    _setBusy(repoId, false);
-  }
-}
-
-Future<void> _replaceRepo(Map<String, dynamic> repo) =>
-    _saveRepos([for (final r in equalizerRepoList.value) r['id'] == repo['id'] ? repo : r]);
-
-/// 取消订阅仓库并删除它导入的全部脚本；返回被删除的脚本 id。
-Future<List<String>> removeEqualizerRepo(String repoId) async {
-  final ids = [for (final s in _imported) if (s.repo == repoId) s.id];
-  await removeEqualizerScripts(ids);
-  await _saveRepos([for (final r in equalizerRepoList.value) if (r['id'] != repoId) r]);
-  return ids;
-}
-
 int equalizerRepoScriptCount(String repoId) => _imported.where((s) => s.repo == repoId).length;
-
-bool _isLegacyOfficialRepo(Map<String, dynamic> repo) =>
-    refOf(repo).url.toLowerCase() == parseRepoUrl(legacyEqualizerRepoUrl)!.url.toLowerCase();
-
-/// 官方仓库：muselo-source，或旧版的 muselo-equalizer。
-bool isOfficialEqualizerRepo(Map<String, dynamic> repo) => isOfficialMusicRepo(repo) || _isLegacyOfficialRepo(repo);
-
-/// 脚本所属的仓库记录：音乐仓库或旧版均衡器仓库。
-Map<String, dynamic>? equalizerRepoOf(String? repoId) => repoId == null
-    ? null
-    : musicRepoList.value.where((r) => r['id'] == repoId).firstOrNull ??
-        equalizerRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
-
-/// 启动后在后台检查超过 12 小时未检查的均衡器仓库，有变化时静默更新；返回有变化的仓库的同步结果。
-Future<List<EqualizerRepoSyncResult>> autoUpdateEqualizerRepos() async {
-  await initEqualizerRegistry();
-  final out = <EqualizerRepoSyncResult>[];
-  final now = DateTime.now().millisecondsSinceEpoch;
-  for (final repo in [...equalizerRepoList.value]) {
-    final checked = (repo['checkedAt'] as num?)?.toInt() ?? 0;
-    if (now - checked < _autoCheckInterval.inMilliseconds) continue;
-    try {
-      final sync = await updateEqualizerRepo(repo['id'] as String);
-      if (sync != null && sync.changed) out.add(sync);
-    } catch (e) {
-      logger.log.warn('equalizer repo auto update failed: ${refOf(repo).fullName}: $e');
-    }
-  }
-  return out;
-}
 
 @visibleForTesting
 Future<EqualizerRepoSyncResult> syncEqualizerRepoForTest(String repoId, Map<String, String> sources) => _syncRepo(repoId, sources);
@@ -810,5 +675,4 @@ void resetEqualizerRegistryForTest() {
   _persistedRender = null;
   _savedFiles = {};
   _rejectedFiles.clear();
-  equalizerRepoList.value = const [];
 }

@@ -78,14 +78,14 @@ Future<void> applyThemeScriptChanges({List<String> removed = const [], List<Stri
   if (removed.contains(light) || removed.contains(dark) || changed.contains(active)) await refreshTheme();
 }
 
-/// 音乐仓库同步里的 `theme/` 部分。
+/// 源仓库同步里的 `theme/` 部分。
 Future<ThemeFileSync> syncRepoThemes(String repoId, Map<String, String> sources, Set<String> excluded) async {
   final r = await syncThemeRepoScripts(repoId, sources, excluded);
   await applyThemeScriptChanges(removed: r.removed, changed: r.changed);
   return r;
 }
 
-/// 删除音乐仓库时一并删除它的主题。
+/// 删除源仓库时一并删除它的主题。
 Future<void> removeRepoThemes(String repoId) async {
   final ids = await removeRepoThemeScripts(repoId);
   await applyThemeScriptChanges(removed: ids);

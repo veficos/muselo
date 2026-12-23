@@ -22,12 +22,12 @@ import 'theme.dart' show removeRepoThemes, syncRepoThemes;
 import 'theme_engine/registry.dart' show repoThemeCount;
 import 'user_api.dart' show removeUserApi, scriptGroups, setUserApiList;
 
-/// 音乐仓库：订阅一个公开 Git 仓库，导入其中的 `latest.js` 脚本。
+/// 源仓库：订阅一个公开 Git 仓库，导入其中的 `latest.js` 脚本。五类源（平台源、音乐源、音频源、主题、均衡器）
+/// 的仓库都走这里，「源管理」各分类与首次启动引导共用同一份仓库列表。
 ///
 /// 两种布局：
-/// - 分类布局：`<种类>/<目录>/latest.js`，种类为 [repoScriptKinds]（音乐源、音频源、平台源、主题、均衡器），
-///   一个仓库就能提供五类脚本（官方 muselo-source 即此布局）；
-/// - 旧的平铺布局：`<目录>/latest.js`，全部当作自定义源（种类看脚本头 @type）。
+/// - 分类布局：`<种类>/<目录>/latest.js`，种类为 [repoScriptKinds]，一个仓库就能提供五类脚本（官方 muselo-source 即此布局）；
+/// - 平铺布局：`<目录>/latest.js`，全部当作自定义源（种类看脚本头 @type），常见于只收录音乐源的第三方仓库。
 /// 仓库里只要有一个分类目录，就按分类布局处理，顶层的平铺目录忽略。
 ///
 /// 仓库记录（存储键 `@music_repo`）：
@@ -47,12 +47,12 @@ const _userApiKinds = {'music', 'audio', 'platform'};
 const _autoCheckInterval = Duration(hours: 12);
 const _initTimeout = Duration(seconds: 20);
 
-/// 默认音乐仓库：首次启动引导里下载并导入。
-const defaultMusicRepoUrl = 'https://gitee.com/veficos/muselo-source.git';
+/// 官方源仓库：首次启动引导里下载并导入，「源管理」里没订阅时提供一键订阅。
+const officialSourceRepoUrl = 'https://gitee.com/veficos/muselo-source.git';
 
-class MusicRepoException implements Exception {
+class SourceRepoException implements Exception {
   final String message;
-  const MusicRepoException(this.message);
+  const SourceRepoException(this.message);
   @override
   String toString() => message;
 }
@@ -87,32 +87,52 @@ RepoRef? parseRepoUrl(String input) {
   return RepoRef(uri.host.toLowerCase(), owner, name);
 }
 
+/// 看起来是代码仓库地址（不是单个脚本链接）：常见托管平台的 `owner/repo` 地址或以 `.git` 结尾。
+/// 导入链接、粘贴剪贴板时据此转为添加源仓库；其他自建平台的仓库可以在「添加源仓库」里直接填写。
+bool looksLikeRepoUrl(String input) {
+  final text = input.trim();
+  final uri = Uri.tryParse(text);
+  if (uri == null || parseRepoUrl(text) == null) return false;
+  final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (segs.any((s) => s == 'raw' || s == 'blob')) return false;
+  if (segs.last.toLowerCase().endsWith('.git')) return true;
+  final host = uri.host.toLowerCase();
+  const hosts = {'github.com', 'gitee.com', 'gitlab.com', 'codeberg.org', 'bitbucket.org'};
+  if (!hosts.contains(host) && !host.startsWith('gitlab.')) return false;
+  final repoPart = segs.takeWhile((s) => !const {'-', 'tree', 'src', 'commits', 'releases'}.contains(s)).toList();
+  if (repoPart.length < 2) return false;
+  // 带 /tree/main 等网页路径的仓库页面
+  if (repoPart.length < segs.length) return true;
+  // 文件链接（…/latest.js、…/x.json）不是仓库。
+  return !repoPart.last.contains('.');
+}
+
 RepoRef refOf(Map<String, dynamic> repo) =>
     RepoRef(repo['host'].toString(), repo['owner'].toString(), repo['name'].toString());
 
 /// 已订阅的仓库。
-final musicRepoList = ValueNotifier<List<Map<String, dynamic>>>(const []);
+final sourceRepoList = ValueNotifier<List<Map<String, dynamic>>>(const []);
 
 /// 正在检查更新的仓库 id。
-final musicRepoBusy = ValueNotifier<Set<String>>(const {});
+final sourceRepoBusy = ValueNotifier<Set<String>>(const {});
 
 bool _loaded = false;
 
-Future<void> initMusicRepos() async {
+Future<void> initSourceRepos() async {
   if (_loaded) return;
   _loaded = true;
-  musicRepoList.value = await data.getMusicRepoList();
+  sourceRepoList.value = await data.getSourceRepoList();
 }
 
 Future<void> _saveRepos(List<Map<String, dynamic>> list) async {
-  musicRepoList.value = list;
-  await data.saveMusicRepoList(list);
+  sourceRepoList.value = list;
+  await data.saveSourceRepoList(list);
 }
 
 void _setBusy(String id, bool busy) {
-  final next = {...musicRepoBusy.value};
+  final next = {...sourceRepoBusy.value};
   busy ? next.add(id) : next.remove(id);
-  musicRepoBusy.value = next;
+  sourceRepoBusy.value = next;
 }
 
 /// smart HTTP 端点按 Git 客户端身份访问：部分托管平台（如 Gitee）会拦截浏览器 UA 访问 info/refs。
@@ -137,16 +157,16 @@ Future<({String sha, String branch})> _fetchHead(RepoRef ref) async {
         return (sha: head.group(1)!, branch: branch);
       }
     }
-    logger.log.warn('music repo info/refs failed: ${ref.fullName}: HTTP ${resp.statusCode}');
+    logger.log.warn('source repo info/refs failed: ${ref.fullName}: HTTP ${resp.statusCode}');
   } catch (e) {
     if (ref.host != 'gitee.com') rethrow;
-    logger.log.warn('music repo info/refs failed: ${ref.fullName}: $e');
+    logger.log.warn('source repo info/refs failed: ${ref.fullName}: $e');
   }
   if (ref.host == 'gitee.com') return _fetchGiteeHead(ref);
   if (status == 401 || status == 403 || status == 404 || status == 200) {
-    throw MusicRepoException('${i18n.t('music_repo_err_not_found')} (HTTP $status)');
+    throw SourceRepoException('${i18n.t('source_repo_err_not_found')} (HTTP $status)');
   }
-  throw MusicRepoException('HTTP $status');
+  throw SourceRepoException('HTTP $status');
 }
 
 /// Gitee 开放 API：仓库信息里的默认分支 → 该分支的最新提交。
@@ -155,30 +175,23 @@ Future<({String sha, String branch})> _fetchGiteeHead(RepoRef ref) async {
   final info = await httpFetch(api, RequestOptions(timeout: 30000)).promise;
   final repo = info.body;
   if (!info.ok || repo is! Map) {
-    throw MusicRepoException('${i18n.t('music_repo_err_not_found')} (HTTP ${info.statusCode})');
+    throw SourceRepoException('${i18n.t('source_repo_err_not_found')} (HTTP ${info.statusCode})');
   }
   final branch = repo['default_branch']?.toString() ?? 'master';
   final b = await httpFetch('$api/branches/${Uri.encodeComponent(branch)}', RequestOptions(timeout: 30000)).promise;
   final sha = b.body is Map ? (b.body['commit'] is Map ? b.body['commit']['sha']?.toString() : null) : null;
   if (!b.ok || sha == null || !RegExp(r'^[0-9a-f]{40}$').hasMatch(sha)) {
-    throw MusicRepoException('${i18n.t('music_repo_err_not_found')} (HTTP ${b.statusCode})');
+    throw SourceRepoException('${i18n.t('source_repo_err_not_found')} (HTTP ${b.statusCode})');
   }
   return (sha: sha, branch: branch);
 }
 
-/// 取仓库的默认分支与最新提交（均衡器仓库等其他脚本仓库共用）。
-Future<({String sha, String branch})> fetchRepoHead(RepoRef ref) => _fetchHead(ref);
-
-/// 取均衡器仓库在 [sha] 时的均衡器脚本：分类布局取 `equalizer/` 下的，旧的平铺布局取全部 `<目录>/latest.js`。
-Future<Map<String, String>> fetchRepoScripts(RepoRef ref, String sha) async =>
-    repoScriptsOfKinds(await _fetchSources(ref, sha), const {'equalizer'}, legacy: true);
-
 /// 仓库是分类布局（键形如 `<种类>/<目录>`）。
 bool isKindLayout(Map<String, String> all) => all.keys.any((k) => k.contains('/'));
 
-/// 从 [_fetchSources] 的结果里挑出 [kinds] 类脚本，键为目录名。平铺布局的仓库只在 [legacy] 时整体返回。
-Map<String, String> repoScriptsOfKinds(Map<String, String> all, Set<String> kinds, {bool legacy = false}) {
-  if (!isKindLayout(all)) return legacy ? Map.of(all) : <String, String>{};
+/// 从 [_fetchSources] 的结果里挑出 [kinds] 类脚本，键为目录名。平铺布局的仓库只在 [flat] 时整体返回。
+Map<String, String> repoScriptsOfKinds(Map<String, String> all, Set<String> kinds, {bool flat = false}) {
+  if (!isKindLayout(all)) return flat ? Map.of(all) : <String, String>{};
   return {
     for (final e in all.entries)
       if (e.key.contains('/') && kinds.contains(e.key.substring(0, e.key.indexOf('/'))))
@@ -229,7 +242,7 @@ Future<Uint8List> _download(RepoRef ref, String sha) async {
       lastError = e;
     }
   }
-  throw MusicRepoException('${i18n.t('music_repo_err_download')} ($lastError)');
+  throw SourceRepoException('${i18n.t('source_repo_err_download')} ($lastError)');
 }
 
 /// 解压并挑出 `<目录>/latest.js` 与 `<种类>/<目录>/latest.js`（隐藏目录除外），按键排序。
@@ -267,7 +280,7 @@ Future<Map<String, String>> _fetchSources(RepoRef ref, String sha) async {
   ).promise;
   final body = tree.body;
   if (!tree.ok || body is! Map || body['tree'] is! List) {
-    throw MusicRepoException('${i18n.t('music_repo_err_download')} (HTTP ${tree.statusCode})');
+    throw SourceRepoException('${i18n.t('source_repo_err_download')} (HTTP ${tree.statusCode})');
   }
   final blobs = <String, String>{};
   final dirs = _layoutKeys([
@@ -301,7 +314,7 @@ Future<Map<String, String>> _fetchSources(RepoRef ref, String sha) async {
               : await httpFetch('https://gitee.com/api/v5/repos/${ref.owner}/${ref.name}/git/blobs/$blob', RequestOptions(timeout: 60000)).promise;
           final data = api?.body;
           if (api == null || !api.ok || data is! Map || data['encoding'] != 'base64' || data['content'] is! String) {
-            throw MusicRepoException('${i18n.t('music_repo_err_download')} ($dir: HTTP ${resp.statusCode}/${api?.statusCode})');
+            throw SourceRepoException('${i18n.t('source_repo_err_download')} ($dir: HTTP ${resp.statusCode}/${api?.statusCode})');
           }
           out[dir] = utf8.decode(base64.decode((data['content'] as String).replaceAll(RegExp(r'\s'), '')), allowMalformed: true);
         }(),
@@ -339,7 +352,7 @@ Future<RepoSyncResult> _sync(
   final result = RepoSyncResult();
   final repoId = repo['id'] as String;
   final excluded = {...(repo['excluded'] as List? ?? const []).map((e) => e.toString())};
-  final sources = repoScriptsOfKinds(all, _userApiKinds, legacy: true);
+  final sources = repoScriptsOfKinds(all, _userApiKinds, flat: true);
   final existing = {
     for (final api in data.currentUserApiList())
       if (api['repo'] == repoId) api['repoDir'].toString(): api,
@@ -361,7 +374,7 @@ Future<RepoSyncResult> _sync(
         result.updated.add(prev['id'] as String);
       }
     } catch (e) {
-      logger.log.warn('music repo: skip $dir: $e');
+      logger.log.warn('source repo: skip $dir: $e');
       result.failed.add(dir);
     }
     done++;
@@ -374,7 +387,7 @@ Future<RepoSyncResult> _sync(
   if (stale.isNotEmpty) {
     await removeUserApi([...stale]);
     result.removed.addAll(stale);
-    _fallbackIfActiveRemoved(stale);
+    reconcileApiSources();
   }
   setUserApiList(data.currentUserApiList());
   await _syncExtraKinds(repoId, all, excluded, result);
@@ -399,7 +412,7 @@ Future<void> _syncExtraKinds(String repoId, Map<String, String> all, Set<String>
     result.extraUpdated.addAll(eq.updated);
     result.extraRemoved.addAll(eq.removed);
   } catch (e) {
-    logger.log.warn('music repo: equalizer sync failed: $e');
+    logger.log.warn('source repo: equalizer sync failed: $e');
   }
   try {
     final th = await syncRepoThemes(
@@ -411,12 +424,9 @@ Future<void> _syncExtraKinds(String repoId, Map<String, String> all, Set<String>
     result.extraUpdated.addAll(th.changed);
     result.extraRemoved.addAll(th.removed);
   } catch (e) {
-    logger.log.warn('music repo: theme sync failed: $e');
+    logger.log.warn('source repo: theme sync failed: $e');
   }
 }
-
-/// 删除了当前选中的音乐源时改选剩下的第一个；音频源按新的源列表重新加载。
-void _fallbackIfActiveRemoved(List<String> ids) => reconcileApiSources();
 
 String _kindOfId(String id) => userApiKindOf(user_api.state.list.where((a) => a['id'] == id).firstOrNull);
 
@@ -450,30 +460,18 @@ bool activeUserApiWorks() {
 /// 只保留 [kind] 类的源 id。
 List<String> userApiIdsOfKind(Iterable<String> ids, String kind) => [for (final id in ids) if (_kindOfId(id) == kind) id];
 
-/// 当前没有可用的音乐源时，依次初始化 [ids]（音乐源），停在第一个成功的源上；返回它的 id。
-/// 音乐源同时只运行一个脚本，所以逐个尝试。全部失败则停在第一个上，便于用户看到失败状态。
-Future<String?> _autoActivate(List<String> ids, {void Function(String name)? onTry}) async {
-  if (ids.isEmpty || activeUserApiWorks()) return null;
-  for (final id in ids) {
-    final name = user_api.state.list.where((a) => a['id'] == id).firstOrNull?['name']?.toString() ?? '';
-    onTry?.call(name);
-    if (await _tryActivate(id)) return id;
-  }
-  if (settingState.setting['common.apiSource'] != ids.first) setApiSource(ids.first);
-  return null;
-}
+enum SourceRepoStage { connect, download, import, init }
 
-enum MusicRepoStage { connect, download, import, init }
-
-class MusicRepoProgress {
-  final MusicRepoStage stage;
+class SourceRepoProgress {
+  final SourceRepoStage stage;
   final int done;
   final int total;
   final String name;
-  const MusicRepoProgress(this.stage, {this.done = 0, this.total = 0, this.name = ''});
+  const SourceRepoProgress(this.stage, {this.done = 0, this.total = 0, this.name = ''});
 }
 
-class MusicRepoAddResult {
+class SourceRepoAddResult {
+  final String repoId;
   final RepoSyncResult sync;
   final String? activeName;
   final bool hadWorkingSource;
@@ -481,8 +479,27 @@ class MusicRepoAddResult {
   /// 仓库里初始化成功的音频源、平台源名称（以、连接；没有时为 null）。
   final String? audioActiveName;
   final String? platformActiveName;
-  const MusicRepoAddResult(this.sync, this.activeName, this.hadWorkingSource, [this.audioActiveName, this.platformActiveName]);
+  const SourceRepoAddResult(this.repoId, this.sync, this.activeName, this.hadWorkingSource, [this.audioActiveName, this.platformActiveName]);
 }
+
+/// 仓库导入的各类脚本数（[repoScriptKinds] 顺序，只含数量大于 0 的）。
+Map<String, int> repoKindCounts(String repoId) {
+  final counts = <String, int>{};
+  for (final a in user_api.state.list) {
+    if (a['repo'] == repoId) counts.update(userApiKindOf(a), (n) => n + 1, ifAbsent: () => 1);
+  }
+  final themes = repoThemeCount(repoId);
+  final eqs = repoEqualizerCount(repoId);
+  return {
+    for (final k in repoScriptKinds)
+      if ((k == 'theme' ? themes : k == 'equalizer' ? eqs : counts[k] ?? 0) > 0) k: k == 'theme' ? themes : k == 'equalizer' ? eqs : counts[k]!,
+  };
+}
+
+/// 「平台源 3 · 音乐源 5 · 主题 2」式的摘要。
+String repoKindSummary(String repoId) => [
+      for (final e in repoKindCounts(repoId).entries) '${i18n.t('source_name_${e.key}')} ${e.value}',
+    ].join(' · ');
 
 String? _nameOf(String? id) =>
     id == null ? null : user_api.state.list.where((a) => a['id'] == id).firstOrNull?['name']?.toString();
@@ -504,22 +521,22 @@ Future<String?> autoActivateScriptSources(Iterable<String> ids, String kind) asy
 /// 添加仓库：下载、导入全部 latest.js，按脚本种类分到音乐源、音频源与平台源；
 /// 音频源与平台源全部启动，音乐源自动挑出一个可用的。
 /// [autoActivate] 为 false 时不挑音乐源，由调用方（首次启动引导）让用户自己挑选。
-Future<MusicRepoAddResult> addMusicRepo(
+Future<SourceRepoAddResult> addSourceRepo(
   String url, {
-  void Function(MusicRepoProgress p)? onProgress,
+  void Function(SourceRepoProgress p)? onProgress,
   bool autoActivate = true,
 }) async {
-  await initMusicRepos();
+  await initSourceRepos();
   final ref = parseRepoUrl(url);
-  if (ref == null) throw MusicRepoException(i18n.t('music_repo_err_url'));
-  if (musicRepoList.value.any((r) => refOf(r).url.toLowerCase() == ref.url.toLowerCase())) {
-    throw MusicRepoException(i18n.t('music_repo_err_exists'));
+  if (ref == null) throw SourceRepoException(i18n.t('source_repo_err_url'));
+  if (sourceRepoList.value.any((r) => refOf(r).url.toLowerCase() == ref.url.toLowerCase())) {
+    throw SourceRepoException(i18n.t('source_repo_err_exists'));
   }
-  onProgress?.call(const MusicRepoProgress(MusicRepoStage.connect));
+  onProgress?.call(const SourceRepoProgress(SourceRepoStage.connect));
   final head = await _fetchHead(ref);
-  onProgress?.call(const MusicRepoProgress(MusicRepoStage.download));
+  onProgress?.call(const SourceRepoProgress(SourceRepoStage.download));
   final sources = await _fetchSources(ref, head.sha);
-  if (sources.isEmpty) throw MusicRepoException(i18n.t('music_repo_err_empty'));
+  if (sources.isEmpty) throw SourceRepoException(i18n.t('source_repo_err_empty'));
 
   final now = DateTime.now().millisecondsSinceEpoch;
   final repo = <String, dynamic>{
@@ -538,27 +555,33 @@ Future<MusicRepoAddResult> addMusicRepo(
   final sync = await _sync(
     repo,
     sources,
-    onProgress: (done, total) => onProgress?.call(MusicRepoProgress(MusicRepoStage.import, done: done, total: total)),
+    onProgress: (done, total) => onProgress?.call(SourceRepoProgress(SourceRepoStage.import, done: done, total: total)),
   );
-  if (sync.added.isEmpty && sync.extraAdded.isEmpty) throw MusicRepoException(i18n.t('music_repo_err_empty'));
-  await _saveRepos([...musicRepoList.value, repo]);
+  if (sync.added.isEmpty && sync.extraAdded.isEmpty) throw SourceRepoException(i18n.t('source_repo_err_empty'));
+  await _saveRepos([...sourceRepoList.value, repo]);
 
+  final repoId = repo['id'] as String;
   final hadWorking = activeUserApiWorks();
   final audio = autoActivateScriptSources(sync.added, 'audio');
   final platform = autoActivateScriptSources(sync.added, 'platform');
-  if (!autoActivate) return MusicRepoAddResult(sync, null, hadWorking, await audio, await platform);
-  final activeId = await _autoActivate(
-    userApiIdsOfKind(sync.added, 'music'),
-    onTry: (name) => onProgress?.call(MusicRepoProgress(MusicRepoStage.init, name: name)),
+  final music = userApiIdsOfKind(sync.added, 'music');
+  if (!autoActivate || hadWorking || music.isEmpty) {
+    return SourceRepoAddResult(repoId, sync, null, hadWorking, await audio, await platform);
+  }
+  // 音乐源同时只运行一个脚本，逐个尝试；全部失败则停在第一个上，便于用户看到失败状态。
+  final activeId = await autoActivateUserApi(
+    music,
+    onTry: (id) => onProgress?.call(SourceRepoProgress(SourceRepoStage.init, name: _nameOf(id) ?? '')),
   );
-  return MusicRepoAddResult(sync, _nameOf(activeId), hadWorking, await audio, await platform);
+  if (activeId == null && settingState.setting['common.apiSource'] != music.first) setApiSource(music.first);
+  return SourceRepoAddResult(repoId, sync, _nameOf(activeId), hadWorking, await audio, await platform);
 }
 
 /// 检查并应用仓库更新；已是最新返回 null。当前使用的源脚本被更新时会重新初始化。
-Future<RepoSyncResult?> updateMusicRepo(String repoId) async {
-  await initMusicRepos();
-  final repo = musicRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
-  if (repo == null || musicRepoBusy.value.contains(repoId)) return null;
+Future<RepoSyncResult?> updateSourceRepo(String repoId) async {
+  await initSourceRepos();
+  final repo = sourceRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
+  if (repo == null || sourceRepoBusy.value.contains(repoId)) return null;
   _setBusy(repoId, true);
   try {
     final ref = refOf(repo);
@@ -569,7 +592,7 @@ Future<RepoSyncResult?> updateMusicRepo(String repoId) async {
       return null;
     }
     final sources = await _fetchSources(ref, head.sha);
-    if (sources.isEmpty) throw MusicRepoException(i18n.t('music_repo_err_empty'));
+    if (sources.isEmpty) throw SourceRepoException(i18n.t('source_repo_err_empty'));
     final sync = await _sync(repo, sources);
     await _replaceRepo({...repo, 'commit': head.sha, 'branch': head.branch, 'updatedAt': now, 'checkedAt': now});
     // 被更新的当前源重新初始化；脚本种类变化（例如旧版听友FM 被选成了音乐源）时归位。
@@ -581,31 +604,31 @@ Future<RepoSyncResult?> updateMusicRepo(String repoId) async {
 }
 
 Future<void> _replaceRepo(Map<String, dynamic> repo) =>
-    _saveRepos([for (final r in musicRepoList.value) r['id'] == repo['id'] ? repo : r]);
+    _saveRepos([for (final r in sourceRepoList.value) r['id'] == repo['id'] ? repo : r]);
 
 /// 删除仓库及其导入的全部源、主题与均衡器。
-Future<void> removeMusicRepo(String repoId) async {
+Future<void> removeSourceRepo(String repoId) async {
   final ids = [
     for (final a in user_api.state.list)
       if (a['repo'] == repoId) a['id'] as String,
   ];
   if (ids.isNotEmpty) {
     await removeUserApi([...ids]);
-    _fallbackIfActiveRemoved(ids);
+    reconcileApiSources();
   }
   try {
     await removeRepoEqualizers(repoId);
     await removeRepoThemes(repoId);
   } catch (e) {
-    logger.log.warn('music repo: remove extra scripts failed: $e');
+    logger.log.warn('source repo: remove extra scripts failed: $e');
   }
-  await _saveRepos([for (final r in musicRepoList.value) if (r['id'] != repoId) r]);
+  await _saveRepos([for (final r in sourceRepoList.value) if (r['id'] != repoId) r]);
 }
 
 /// 用户删掉了仓库里的主题或均衡器（[key] 为 `theme/<目录>` 或 `equalizer/<目录>`）：之后更新不再导入。
 Future<void> excludeRepoScript(String repoId, String key) async {
-  await initMusicRepos();
-  final repo = musicRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
+  await initSourceRepos();
+  final repo = sourceRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
   if (repo == null) return;
   final excluded = {...(repo['excluded'] as List? ?? const []).map((e) => e.toString()), key};
   await _replaceRepo({...repo, 'excluded': excluded.toList()});
@@ -614,18 +637,21 @@ Future<void> excludeRepoScript(String repoId, String key) async {
 /// 仓库导入的全部脚本数（自定义源、主题与均衡器），删除仓库前的提示用。
 int repoScriptTotal(String repoId) => repoSourceCount(repoId) + repoThemeCount(repoId) + repoEqualizerCount(repoId);
 
-/// 是否为官方仓库（muselo-source）。
-bool isOfficialMusicRepo(Map<String, dynamic> repo) =>
-    refOf(repo).url.toLowerCase() == parseRepoUrl(defaultMusicRepoUrl)!.url.toLowerCase();
+Map<String, dynamic>? sourceRepoOf(String? repoId) =>
+    repoId == null ? null : sourceRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
 
-bool get officialMusicRepoSubscribed => musicRepoList.value.any(isOfficialMusicRepo);
+/// 是否为官方仓库（muselo-source）。
+bool isOfficialSourceRepo(Map<String, dynamic> repo) =>
+    refOf(repo).url.toLowerCase() == parseRepoUrl(officialSourceRepoUrl)!.url.toLowerCase();
+
+bool get officialSourceRepoSubscribed => sourceRepoList.value.any(isOfficialSourceRepo);
 
 /// 用户单独删除了仓库里的某个源：记下目录，之后更新时不再导入它。
 Future<void> excludeRepoSource(Map<String, dynamic> api) async {
   final repoId = api['repo'];
   final dir = api['repoDir']?.toString();
   if (repoId == null || dir == null) return;
-  final repo = musicRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
+  final repo = sourceRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
   if (repo == null) return;
   final excluded = {...(repo['excluded'] as List? ?? const []).map((e) => e.toString()), dir};
   await _replaceRepo({...repo, 'excluded': excluded.toList()});
@@ -633,16 +659,16 @@ Future<void> excludeRepoSource(Map<String, dynamic> api) async {
 
 int repoSourceCount(String repoId) => user_api.state.list.where((a) => a['repo'] == repoId).length;
 
-/// 是否显示首次启动的音乐仓库引导：还没有任何音乐源和仓库，且引导从未完成或跳过。
-/// 已有音乐源的用户（包括升级上来的）不打扰。
-Future<bool> shouldShowMusicRepoGuide() async {
-  await initMusicRepos();
-  if (musicRepoList.value.isNotEmpty || user_api.state.list.isNotEmpty) return false;
-  return await data.getMusicRepoDefaultApplied() == null;
+/// 是否显示首次启动的源仓库引导：还没有任何源和仓库，且引导从未完成或跳过。
+/// 已有源的用户不打扰。
+Future<bool> shouldShowSourceRepoGuide() async {
+  await initSourceRepos();
+  if (sourceRepoList.value.isNotEmpty || user_api.state.list.isNotEmpty) return false;
+  return await data.getSourceRepoGuideDone() == null;
 }
 
-/// 引导完成或被跳过：记下来，之后不再显示，用户删除默认仓库后也不会被加回来。
-Future<void> markMusicRepoGuideDone() => data.saveMusicRepoDefaultApplied(parseRepoUrl(defaultMusicRepoUrl)!.url);
+/// 引导完成或被跳过：记下来，之后不再显示，用户删除官方仓库后也不会被加回来。
+Future<void> markSourceRepoGuideDone() => data.saveSourceRepoGuideDone(parseRepoUrl(officialSourceRepoUrl)!.url);
 
 /// 把音乐源切换到 [id] 并等待初始化结果；失败时带上源返回的错误信息。
 Future<({bool ok, String message})> tryActivateUserApi(String id) async {
@@ -665,26 +691,38 @@ Future<String?> autoActivateUserApi(List<String> ids, {void Function(String id)?
   return null;
 }
 
+/// 检查更新后的提示：已是最新，或新增、更新、移除了多少个脚本。
+String repoSyncMessage(Map<String, dynamic> repo, RepoSyncResult? sync) {
+  final name = refOf(repo).fullName;
+  if (sync == null || !sync.changed) return i18n.t('source_repo_up_to_date', {'name': name});
+  return i18n.t('source_repo_updated', {
+    'name': name,
+    'added': '${sync.addedCount}',
+    'updated': '${sync.updatedCount}',
+    'removed': '${sync.removedCount}',
+  });
+}
+
+/// 仓库操作失败时给用户看的原因：[SourceRepoException] 的本地化说明可以展示，
+/// 但去掉末尾括号里的 HTTP 状态码等技术细节（原文已写入日志）；其他异常给出通用说明。
+String sourceRepoErrorText(Object e) {
+  if (e is SourceRepoException) return e.message.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
+  return i18n.t('source_repo_err_generic');
+}
+
 /// 启动后在后台检查超过 12 小时未检查的仓库，有变化时静默更新并提示。
-void scheduleMusicRepoAutoUpdate() {
+void scheduleSourceRepoAutoUpdate() {
   Timer(const Duration(seconds: 3), () async {
-    await initMusicRepos();
+    await initSourceRepos();
     final now = DateTime.now().millisecondsSinceEpoch;
-    for (final repo in [...musicRepoList.value]) {
+    for (final repo in [...sourceRepoList.value]) {
       final checked = (repo['checkedAt'] as num?)?.toInt() ?? 0;
       if (now - checked < _autoCheckInterval.inMilliseconds) continue;
       try {
-        final sync = await updateMusicRepo(repo['id'] as String);
-        if (sync != null && sync.changed) {
-          toast(i18n.t('music_repo_updated', {
-            'name': refOf(repo).fullName,
-            'added': '${sync.addedCount}',
-            'updated': '${sync.updatedCount}',
-            'removed': '${sync.removedCount}',
-          }));
-        }
+        final sync = await updateSourceRepo(repo['id'] as String);
+        if (sync != null && sync.changed) toast(repoSyncMessage(repo, sync));
       } catch (e) {
-        logger.log.warn('music repo auto update failed: ${refOf(repo).fullName}: $e');
+        logger.log.warn('source repo auto update failed: ${refOf(repo).fullName}: $e');
       }
     }
   });

@@ -11,7 +11,7 @@ import '../../components/ios/ios_list.dart';
 import '../../components/ios/ios_text_prompt.dart';
 import '../../components/ios/ios_theme.dart';
 import '../../core/common.dart' show updateSetting;
-import '../../core/music_repo.dart' show refOf;
+import '../../core/source_repo.dart' show looksLikeRepoUrl, officialSourceRepoSubscribed, officialSourceRepoUrl, refOf;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../store/setting/hook.dart';
@@ -22,7 +22,7 @@ import '../../utils/legacy_string.dart' show legacyJsonEqual;
 import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
 import '../home/views/setting/components/plugin_folder_section.dart';
-import '../home/views/setting/settings/basic/music_repo_add_sheet.dart';
+import 'repo_add_sheet.dart';
 import 'adapters.dart';
 
 /// 一类源的管理内容（设置 › 源管理的各分段、主题与均衡器页里的「管理」入口共用）。
@@ -30,7 +30,7 @@ import 'adapters.dart';
 /// 1. 还没有任何源时的空状态卡片；
 /// 2. 「内置」「已导入」与每个仓库各一组，行上是名称、状态圆点、版本 · 作者 · 来源，右侧 ⓘ 打开操作表；
 ///    能选用的类（音乐源、均衡器）轻点行即选用、行首打勾；
-/// 3. 「添加」：从链接、剪贴板、文件导入，添加仓库；
+/// 3. 「添加」：从链接、剪贴板、文件导入，添加源仓库（链接或剪贴板里是代码仓库地址时也按源仓库添加）；
 /// 4. 脚本文件夹；5. 该类的附加设置与编写说明。
 /// [componentId] 是推入子页面（查看脚本、编写说明）用的导航栈。
 class SourceManageBody extends StatefulWidget {
@@ -47,7 +47,7 @@ class SourceManageBody extends StatefulWidget {
 
 class _SourceManageBodyState extends State<SourceManageBody> {
   late SourceAdapter _adapter = SourceAdapter.of(widget.kind);
-  final _repoSheetKey = GlobalKey<MusicRepoAddSheetState>();
+  final _repoSheetKey = GlobalKey<SourceRepoAddSheetState>();
   bool _busy = false;
 
   @override
@@ -115,7 +115,15 @@ class _SourceManageBodyState extends State<SourceManageBody> {
       await showFailureAlert(i18n.t('source_manage_import_failed'), message: i18n.t('source_manage_err_url'));
       return;
     }
+    if (_openRepoLink(url)) return;
     await _run(() => _adapter.importUrl(url), failTitle: i18n.t('source_manage_import_failed'));
+  }
+
+  /// 链接是代码仓库地址（而不是单个脚本）时转给「添加源仓库」弹层，带上进度直接开始。
+  bool _openRepoLink(String text) {
+    if (!looksLikeRepoUrl(text)) return false;
+    _repoSheetKey.currentState?.show(url: text.trim());
+    return true;
   }
 
   Future<void> _importClipboard() async {
@@ -126,7 +134,8 @@ class _SourceManageBodyState extends State<SourceManageBody> {
       await showFailureAlert(i18n.t('user_api_import_paste_empty'), context: context);
       return;
     }
-    // 剪贴板里是单个链接就下载，否则当作脚本正文
+    // 剪贴板里是仓库地址就添加源仓库，是单个链接就下载，否则当作脚本正文
+    if (_openRepoLink(text)) return;
     await _run(() => _adapter.importText(text), failTitle: i18n.t('source_manage_import_failed'));
   }
 
@@ -152,22 +161,8 @@ class _SourceManageBodyState extends State<SourceManageBody> {
     }, failTitle: i18n.t('source_manage_import_failed'), retry: false);
   }
 
-  Future<void> _addRepo() async {
-    // 自定义源的仓库：带进度的弹层，仓库里的脚本自动分到平台源、音乐源、音频源
-    if (widget.kind.isUserApi) {
-      _repoSheetKey.currentState?.show();
-      return;
-    }
-    final url = await showIosTextPrompt(
-      context: context,
-      title: context.t('source_manage_add_repo'),
-      message: context.t('source_manage_add_repo_tip'),
-      placeholder: 'https://',
-      confirmLabel: context.t('source_manage_add'),
-    );
-    if (url == null || url.trim().isEmpty) return;
-    await _run(() => _adapter.addRepo(url), failTitle: i18n.t('source_manage_add_repo_failed'));
-  }
+  /// 添加源仓库：带进度的弹层，仓库里的脚本自动分到五类源。
+  void _addRepo() => _repoSheetKey.currentState?.show();
 
   // ------------------------------------------------------------------ 单项与仓库
 
@@ -206,17 +201,17 @@ class _SourceManageBodyState extends State<SourceManageBody> {
       title: ref.fullName,
       message: ref.url,
       actions: [
-        IosAlertAction(i18n.t('music_repo_check_update')),
-        IosAlertAction(i18n.t('music_repo_copy_url')),
-        IosAlertAction(i18n.t('music_repo_remove'), destructive: true),
+        IosAlertAction(i18n.t('source_repo_check_update')),
+        IosAlertAction(i18n.t('source_repo_copy_url')),
+        IosAlertAction(i18n.t('source_repo_remove'), destructive: true),
         IosAlertAction(i18n.t('cancel'), cancel: true),
       ],
     );
     if (!mounted) return;
     switch (r) {
       case 0:
-        toast(i18n.t('music_repo_updating'));
-        await _run(() => _adapter.checkRepo(repo), failTitle: i18n.t('music_repo_update_failed'));
+        toast(i18n.t('source_repo_updating'));
+        await _run(() => _adapter.checkRepo(repo), failTitle: i18n.t('source_repo_update_failed'));
       case 1:
         await copyRepoUrl(repo);
       case 2:
@@ -225,7 +220,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
           title: i18n.t('source_manage_repo_remove_tip', {'name': ref.fullName, 'count': '$count'}),
           actions: [
             IosAlertAction(i18n.t('cancel'), cancel: true),
-            IosAlertAction(i18n.t('music_repo_remove'), destructive: true),
+            IosAlertAction(i18n.t('source_repo_remove'), destructive: true),
           ],
         );
         if (confirm == 1) await _adapter.removeRepo(repo);
@@ -240,7 +235,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
   Widget _content(BuildContext context) {
     final kind = widget.kind;
     final items = _adapter.items;
-    final repos = _adapter.supportsRepos ? _adapter.repos : const <Map<String, dynamic>>[];
+    final repos = _adapter.repos;
     final repoIds = {for (final r in repos) r['id']?.toString()};
     final builtin = [for (final i in items) if (i.builtin) i];
     final manual = [for (final i in items) if (!i.builtin && !repoIds.contains(i.repoId)) i];
@@ -253,9 +248,9 @@ class _SourceManageBodyState extends State<SourceManageBody> {
           onInfo: () => _openItem(i),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      if (kind.isUserApi) MusicRepoAddSheet(key: _repoSheetKey),
+      SourceRepoAddSheet(key: _repoSheetKey, onAdded: _adapter.afterRepoSync),
       if (empty)
-        _EmptyCard(kind: kind, busy: _busy, onImport: _importLink, onAddRepo: _adapter.supportsRepos ? _addRepo : null)
+        _EmptyCard(kind: kind, busy: _busy, onImport: _importLink, onAddRepo: _addRepo)
       else ...[
         if (manual.isNotEmpty)
           IosSection(
@@ -300,7 +295,6 @@ class _SourceManageBodyState extends State<SourceManageBody> {
 
   Widget _addSection(BuildContext context) {
     final theme = context.theme;
-    final kind = widget.kind;
     final tint = IosColors.tint(theme);
     Widget icon(IconData i) => _busy
         ? SizedBox.square(dimension: scaleSizeW(22), child: CupertinoActivityIndicator(radius: scaleSizeW(8), color: IosColors.secondaryLabel(theme)))
@@ -309,18 +303,17 @@ class _SourceManageBodyState extends State<SourceManageBody> {
         IosRow(title: title, tinted: !_busy, disabled: _busy, leading: icon(i), onTap: onTap);
     return IosSection(
       header: context.t('source_manage_add_header'),
-      footer: context.t(_adapter.supportsRepos ? 'source_manage_add_footer_repo' : 'source_manage_add_footer'),
+      footer: context.t('source_manage_add_footer_repo'),
       children: [
         IosRowDivided(children: [
           add(context.t('source_manage_import_link'), CupertinoIcons.link_circle_fill, _importLink),
           add(context.t('source_manage_import_clipboard'), CupertinoIcons.doc_on_clipboard_fill, _importClipboard),
           add(context.t('source_manage_import_file'), CupertinoIcons.folder_fill, _importFile),
-          if (_adapter.supportsRepos) add(context.t('source_manage_add_repo'), CupertinoIcons.cube_box_fill, _addRepo),
-          if (_adapter.officialRepoUrl != null && !_adapter.officialRepoSubscribed)
+          add(context.t('source_manage_add_repo'), CupertinoIcons.cube_box_fill, _addRepo),
+          if (!officialSourceRepoSubscribed)
             add(context.t('source_manage_subscribe_official'), CupertinoIcons.checkmark_seal_fill,
-                () => _run(() => _adapter.addRepo(_adapter.officialRepoUrl!), failTitle: i18n.t('source_manage_add_repo_failed'))),
-          if (kind == SourceKind.music)
-            add(context.t('music_repo_guide_rerun'), CupertinoIcons.wand_stars, () => navigations.pushMusicRepoGuideScreen(_componentId)),
+                () => _repoSheetKey.currentState?.show(url: officialSourceRepoUrl)),
+          add(context.t('source_repo_guide_rerun'), CupertinoIcons.wand_stars, () => navigations.pushSourceRepoGuideScreen(_componentId)),
         ]),
       ],
     );
@@ -393,7 +386,7 @@ class _RepoSection extends StatelessWidget {
         IosRowDivided(children: [
           ...rows,
           IosRow(
-            title: context.t(busy ? 'music_repo_updating' : 'music_repo_manage'),
+            title: context.t(busy ? 'source_repo_updating' : 'source_repo_manage'),
             tinted: !busy,
             leading: busy
                 ? SizedBox.square(dimension: scaleSizeW(22), child: CupertinoActivityIndicator(radius: scaleSizeW(8), color: IosColors.secondaryLabel(theme)))

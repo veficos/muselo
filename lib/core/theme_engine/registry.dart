@@ -11,7 +11,7 @@ import '../../utils/data.dart' as data;
 import '../../utils/log.dart' as logger;
 import '../../utils/plugin_folders.dart';
 import '../../utils/request.dart';
-import '../music_repo.dart' show excludeRepoScript;
+import '../source_repo.dart' show excludeRepoScript;
 import 'engine.dart';
 
 /// 外观主题注册表：内置主题脚本（assets/themes）、导入的主题脚本、各主题的选项取值与缓存。
@@ -120,7 +120,7 @@ class ThemeScript {
   /// 文件大小与修改时间，扫描时据此判断文件是否被改过。
   final String? stamp;
 
-  /// 来自音乐仓库 `theme/<目录>` 时的仓库 id 与目录名；手动导入为 null。
+  /// 来自源仓库 `theme/<目录>` 时的仓库 id 与目录名；手动导入为 null。
   final String? repo;
   final String? repoDir;
   ThemeScript({
@@ -661,9 +661,9 @@ Future<void> _dropThemes(Set<String> ids) async {
   _bump();
 }
 
-// ------------------------------------------------------------------ music repo
+// ------------------------------------------------------------------ source repo
 
-/// 让音乐仓库 [repoId] 的 `theme/` 主题与 [sources]（目录名 → 脚本）一致：校验并新增、原地更新、
+/// 让源仓库 [repoId] 的 `theme/` 主题与 [sources]（目录名 → 脚本）一致：校验并新增、原地更新、
 /// 移除上游已删除的目录。主题 id 仍是 ext_ 加 @id；同 id 的手动导入主题被仓库接管（选项保留）。
 /// 校验不过的目录跳过，已有旧版本时保留旧版本。
 Future<ThemeFileSync> syncThemeRepoScripts(String repoId, Map<String, String> sources, Set<String> excluded) async {
@@ -710,7 +710,7 @@ Future<ThemeFileSync> syncThemeRepoScripts(String repoId, Map<String, String> so
   return result;
 }
 
-/// 删除音乐仓库导入的主题；返回被删的 id。
+/// 删除源仓库导入的主题；返回被删的 id。
 Future<List<String>> removeRepoThemeScripts(String repoId) async {
   await initThemeRegistry();
   final ids = [for (final s in _imported) if (s.repo == repoId) s.id];

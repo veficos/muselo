@@ -12,7 +12,7 @@ import '../utils/plugin_folders.dart';
 import 'api_source.dart';
 import 'equalizer/index.dart' show applyEqualizer;
 import 'equalizer/registry.dart' show syncEqualizerFiles;
-import 'music_repo.dart' show excludeRepoSource;
+import 'source_repo.dart' show excludeRepoSource;
 import 'theme.dart' as core_theme;
 import 'theme_engine/registry.dart' show syncThemeFiles;
 import 'user_api.dart' show setUserApiList, syncScriptSources;

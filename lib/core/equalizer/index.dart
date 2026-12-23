@@ -204,7 +204,7 @@ void _onConfigUpdated(List<String> keys, Map<String, dynamic> _) {
 
 bool _inited = false;
 
-/// 启动时调用：加载注册表、套用上次的均衡器，并在后台检查订阅仓库的更新。
+/// 启动时调用：加载注册表并套用上次的均衡器（仓库里的均衡器随源仓库一起更新）。
 Future<void> initEqualizer() async {
   if (_inited) return;
   _inited = true;
@@ -214,16 +214,11 @@ Future<void> initEqualizer() async {
   } catch (e) {
     logger.log.warn('equalizer init failed: $e');
   }
-  Timer(const Duration(seconds: 5), () async {
-    final changed = await autoUpdateEqualizerRepos();
-    final current = selectedEqualizerScript?.id;
-    if (changed.any((r) => r.updated.contains(current) || r.removed.contains(current))) await applyEqualizer();
-  });
 }
 
-// ------------------------------------------------------------------ music repo
+// ------------------------------------------------------------------ source repo
 
-/// 音乐仓库同步里的 `equalizer/` 部分：同步脚本，所选脚本被改或删时重新生效。
+/// 源仓库同步里的 `equalizer/` 部分：同步脚本，所选脚本被改或删时重新生效。
 Future<EqualizerRepoSyncResult> syncRepoEqualizers(String repoId, Map<String, String> sources, Set<String> excluded) async {
   final before = selectedEqualizerScript?.id;
   final result = await syncEqualizerRepoScripts(repoId, sources, excluded);
@@ -231,7 +226,7 @@ Future<EqualizerRepoSyncResult> syncRepoEqualizers(String repoId, Map<String, St
   return result;
 }
 
-/// 删除音乐仓库时一并删除它的均衡器脚本；所选脚本被删则回退并重新生效。
+/// 删除源仓库时一并删除它的均衡器脚本；所选脚本被删则回退并重新生效。
 Future<void> removeRepoEqualizers(String repoId) async {
   final before = selectedEqualizerScript?.id;
   final ids = await removeRepoEqualizerScripts(repoId);

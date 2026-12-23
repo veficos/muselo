@@ -19,7 +19,7 @@ import '../screens/source_manage/index.dart';
 import '../screens/theme_script_view/equalizer_script_view.dart';
 import '../screens/equalizer/index.dart';
 import '../screens/theme_script_doc/index.dart';
-import '../screens/music_repo_guide/index.dart';
+import '../screens/source_repo_guide/index.dart';
 import '../screens/log_viewer/index.dart';
 import '../screens/license/index.dart';
 import 'components/sync_mode_modal.dart';
@@ -56,7 +56,7 @@ final Map<String, ScreenBuilder> screens = {
   themeScriptDocScreen: (id, props) => ThemeScriptDoc(componentId: id),
   logViewerScreen: (id, props) => LogViewer(componentId: id),
   licenseScreen: (id, props) => LicenseScreen(componentId: id),
-  musicRepoGuideScreen: (id, props) => MusicRepoGuide(componentId: id),
+  sourceRepoGuideScreen: (id, props) => SourceRepoGuide(componentId: id),
   cloudAddScreen: (id, props) => CloudAdd(componentId: id),
   downloadsScreen: (id, props) => DownloadsScreen(componentId: id),
   localMusicScreen: (id, props) => LocalMusicScreen(componentId: id, folderPath: props['folderPath'] as String?),

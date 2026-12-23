@@ -10,7 +10,7 @@ import '../../components/ios/ios_list.dart';
 import '../../components/ios/ios_theme.dart';
 import '../../components/page_content.dart';
 import '../../config/legacy_values.dart' show legacyTruthy;
-import '../../core/music_repo.dart';
+import '../../core/source_repo.dart';
 import '../../core/user_api.dart' show syncScriptSources;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
@@ -23,29 +23,35 @@ import '../../utils/log.dart' as logger;
 import '../../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../../utils/pixel_ratio.dart';
 import '../../components/ios/ios_prominent_button.dart';
+import '../source_manage/adapters.dart' show SourceKind;
 
 enum _Step { welcome, downloading, failed, choose, done }
 
 /// 单个源的试用状态。
 enum _Probe { idle, testing, ok, failed }
 
-/// 首次启动的音乐仓库引导，共三步：欢迎 → 音乐源（下载默认仓库并挑一个能用的源）→ 完成。
+/// 首次启动的源仓库引导，共三步：欢迎 → 源仓库（下载官方源仓库，看导入了哪些源，再挑一个能用的音乐源）→ 完成。
 ///
-/// 首次启动只在还没有任何音乐源和仓库时出现（见 [shouldShowMusicRepoGuide]）；完成、跳过或返回离开后
-/// 不再自动出现，可在「设置 › 源管理 › 音乐」里重新运行。重新运行时已下载过默认仓库则不再下载，直接进入挑选。
-class MusicRepoGuide extends StatefulWidget {
+/// 官方源仓库一次带来平台源、音乐源、音频源、主题与均衡器：平台源与音频源全部自动运行，音乐源同一时间只用一个，
+/// 所以只有音乐源需要挑选。
+/// 首次启动只在还没有任何源和仓库时出现（见 [shouldShowSourceRepoGuide]）；完成、跳过或返回离开后
+/// 不再自动出现，可在「设置 › 源管理」里重新运行。重新运行时已下载过官方仓库则不再下载，直接进入挑选。
+class SourceRepoGuide extends StatefulWidget {
   final String componentId;
-  const MusicRepoGuide({super.key, required this.componentId});
+  const SourceRepoGuide({super.key, required this.componentId});
   @override
-  State<MusicRepoGuide> createState() => _MusicRepoGuideState();
+  State<SourceRepoGuide> createState() => _SourceRepoGuideState();
 }
 
-class _MusicRepoGuideState extends State<MusicRepoGuide> {
+class _SourceRepoGuideState extends State<SourceRepoGuide> {
   _Step _step = _Step.welcome;
-  MusicRepoProgress _progress = const MusicRepoProgress(MusicRepoStage.connect);
+  SourceRepoProgress _progress = const SourceRepoProgress(SourceRepoStage.connect);
   String _error = '';
 
-  /// 仓库导入的源（按目录名排序）。
+  /// 引导下载（或之前已下载）的仓库 id。
+  String? _repoId;
+
+  /// 仓库导入的音乐源（按目录名排序）。
   List<Map<String, dynamic>> _sources = const [];
   final Map<String, _Probe> _probe = {};
   final Map<String, String> _probeError = {};
@@ -55,29 +61,29 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   bool _busy = false;
   bool _auto = false;
 
-  late final RepoRef _ref = parseRepoUrl(defaultMusicRepoUrl)!;
+  late final RepoRef _ref = parseRepoUrl(officialSourceRepoUrl)!;
 
   /// 已经走完或跳过；返回键等方式离开时在 dispose 里补记，之后不再自动出现。
   bool _finished = false;
 
-  /// 已下载过的默认仓库（重新运行引导时）。
-  Map<String, dynamic>? get _existingRepo => musicRepoList.value.where((r) => refOf(r).url == _ref.url).firstOrNull;
+  /// 已下载过的官方仓库（重新运行引导时）。
+  Map<String, dynamic>? get _existingRepo => sourceRepoList.value.where((r) => refOf(r).url == _ref.url).firstOrNull;
 
   @override
   void dispose() {
-    if (!_finished) markMusicRepoGuideDone();
+    if (!_finished) markSourceRepoGuideDone();
     super.dispose();
   }
 
   /// 进入挑选：列出仓库导入的音乐源；当前正在使用且已初始化成功的源直接标为选中。
   /// 音频源与平台源不用挑选，全部在后台运行（还没运行的这里启动）。
-  void _openChoose(Iterable<Map<String, dynamic>> sources) {
+  void _openChoose(String repoId) {
     final active = settingState.setting['common.apiSource']?.toString();
-    final all = sources.toList();
     syncScriptSources();
-    final list = [for (final a in all) if (userApiKindOf(a) == 'music') a];
+    final list = [for (final a in user_api.state.list) if (a['repo'] == repoId && userApiKindOf(a) == 'music') a];
     final ready = active != null && list.any((a) => a['id'] == active) && legacyTruthy(user_api.state.status.status);
     setState(() {
+      _repoId = repoId;
       _sources = list;
       _error = '';
       if (ready) {
@@ -93,35 +99,34 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   Future<void> _download() async {
     final existing = _existingRepo;
     if (existing != null) {
-      _openChoose([for (final a in user_api.state.list) if (a['repo'] == existing['id']) a]);
+      _openChoose(existing['id'] as String);
       return;
     }
     setState(() {
       _step = _Step.downloading;
-      _progress = const MusicRepoProgress(MusicRepoStage.connect);
+      _progress = const SourceRepoProgress(SourceRepoStage.connect);
     });
     try {
-      final result = await addMusicRepo(
-        defaultMusicRepoUrl,
+      final result = await addSourceRepo(
+        officialSourceRepoUrl,
         autoActivate: false,
         onProgress: (p) {
           if (mounted) setState(() => _progress = p);
         },
       );
-      final ids = result.sync.added.toSet();
       if (!mounted) return;
-      _openChoose([for (final a in user_api.state.list) if (ids.contains(a['id'])) a]);
+      _openChoose(result.repoId);
     } catch (e, stack) {
-      logger.log.error('music repo guide: $e\n$stack');
+      logger.log.error('source repo guide: $e\n$stack');
       if (!mounted) return;
       // 已经添加过（例如上次引导中途退出）时直接进入挑选。
       final repo = _existingRepo;
       if (repo != null) {
-        _openChoose([for (final a in user_api.state.list) if (a['repo'] == repo['id']) a]);
+        _openChoose(repo['id'] as String);
         return;
       }
       setState(() {
-        _error = e is MusicRepoException ? e.message : e.toString().replaceFirst(RegExp(r'^\w*Exception: '), '');
+        _error = e is SourceRepoException ? e.message : e.toString().replaceFirst(RegExp(r'^\w*Exception: '), '');
         _step = _Step.failed;
       });
     }
@@ -143,7 +148,7 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
       if (r.ok) {
         _activeId = id;
       } else {
-        _probeError[id] = r.message.isEmpty ? i18n.t('music_repo_guide_init_failed') : r.message;
+        _probeError[id] = r.message.isEmpty ? i18n.t('source_repo_guide_init_failed') : r.message;
         if (_activeId == id) _activeId = null;
       }
     });
@@ -185,11 +190,11 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
     }
   }
 
-  void _showNoneWorked() => setState(() => _error = i18n.t('music_repo_guide_none_worked'));
+  void _showNoneWorked() => setState(() => _error = i18n.t('source_repo_guide_none_worked'));
 
   void _finish() {
     _finished = true;
-    markMusicRepoGuideDone();
+    markSourceRepoGuideDone();
     navigations.pop(widget.componentId);
   }
 
@@ -202,7 +207,7 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   //
   // 按 iOS 引导页的惯例：内容区居中限宽，大标题 + 说明 + 功能列表；
   // 底部固定：步骤圆点、圆角主按钮、纯文字的次要操作；步骤之间像导航推入一样横向切换。
-  // 下载、失败与挑选同属第二步「音乐源」，圆点不变。
+  // 下载、失败与挑选同属第二步「源仓库」，圆点不变。
 
   @override
   Widget build(BuildContext context) {
@@ -285,36 +290,36 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
       SizedBox(height: scaleSizeH(24)),
       const Center(child: _AppIcon()),
       SizedBox(height: MuseloSpace.xl),
-      _Title(context.t('music_repo_guide_welcome_title'), large: true),
+      _Title(context.t('source_repo_guide_welcome_title'), large: true),
       SizedBox(height: MuseloSpace.md),
-      _Body(context.t('music_repo_guide_welcome_body')),
+      _Body(context.t('source_repo_guide_welcome_body')),
       SizedBox(height: scaleSizeH(36)),
       _Feature(
         icon: CupertinoIcons.tray_arrow_down_fill,
-        title: context.t('music_repo_guide_feature_import_title'),
-        body: context.t('music_repo_guide_feature_import'),
+        title: context.t('source_repo_guide_feature_import_title'),
+        body: context.t('source_repo_guide_feature_import'),
       ),
       _Feature(
         icon: CupertinoIcons.arrow_2_circlepath,
-        title: context.t('music_repo_guide_feature_update_title'),
-        body: context.t('music_repo_guide_feature_update'),
+        title: context.t('source_repo_guide_feature_update_title'),
+        body: context.t('source_repo_guide_feature_update'),
       ),
       _Feature(
         icon: CupertinoIcons.arrow_right_arrow_left,
-        title: context.t('music_repo_guide_feature_manage_title'),
-        body: context.t('music_repo_guide_feature_manage'),
+        title: context.t('source_repo_guide_feature_manage_title'),
+        body: context.t('source_repo_guide_feature_manage'),
       ),
     ]);
   }
 
   Widget _buildDownloading(BuildContext context) {
-    final importing = _progress.stage == MusicRepoStage.import && _progress.total > 0;
+    final importing = _progress.stage == SourceRepoStage.import && _progress.total > 0;
     return _page(center: true, [
       Center(child: _ProgressRing(value: importing ? _progress.done / _progress.total : null)),
       SizedBox(height: MuseloSpace.xl),
-      _Title(context.t('music_repo_guide_downloading_title')),
+      _Title(context.t('source_repo_guide_downloading_title')),
       SizedBox(height: MuseloSpace.sm),
-      _Body(context.t('music_repo_guide_downloading_body', {'name': _ref.fullName})),
+      _Body(context.t('source_repo_guide_downloading_body', {'name': _ref.fullName})),
       SizedBox(height: MuseloSpace.xl),
       _Stages(progress: _progress, failed: false),
     ]);
@@ -327,7 +332,7 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
         child: _PopIn(child: Icon(CupertinoIcons.exclamationmark_triangle_fill, size: scaleSizeW(72), color: theme.tokens.warning)),
       ),
       SizedBox(height: MuseloSpace.xl),
-      _Title(context.t('music_repo_guide_failed_title')),
+      _Title(context.t('source_repo_guide_failed_title')),
       SizedBox(height: MuseloSpace.sm),
       _Body(_error),
       SizedBox(height: MuseloSpace.xl),
@@ -335,19 +340,59 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
     ]);
   }
 
+  /// 仓库导入了哪些源：每类一行，平台源、音频源带上正在运行的数量。
+  Widget _buildImported(BuildContext context) {
+    final repoId = _repoId!;
+    final counts = repoKindCounts(repoId);
+    String valueOf(SourceKind kind, int count) {
+      if (kind != SourceKind.platform && kind != SourceKind.audio) return '$count';
+      final running = user_api.state.list
+          .where((a) => a['repo'] == repoId && userApiKindOf(a) == kind.id && legacyTruthy(user_api.state.statusOf(kind.id, a['id'] as String?).status))
+          .length;
+      return context.t('source_repo_guide_running', {'running': '$running', 'count': '$count'});
+    }
+
+    return IosSection(
+      header: context.t('source_repo_guide_imported', {'name': _ref.fullName}),
+      margin: EdgeInsets.zero,
+      children: [
+        for (final kind in SourceKind.values)
+          if ((counts[kind.id] ?? 0) > 0)
+            IosRow(
+              title: kind.name(context),
+              leading: IosIconTile(kind.icon, color: kind.color),
+              value: valueOf(kind, counts[kind.id]!),
+            ),
+      ],
+    );
+  }
+
   Widget _buildChoose(BuildContext context) {
     final theme = context.theme;
+    final total = repoScriptTotal(_repoId!);
+    if (_sources.isEmpty) {
+      return _page([
+        SizedBox(height: scaleSizeH(12)),
+        _Title(context.t('source_repo_guide_imported_title')),
+        SizedBox(height: MuseloSpace.sm),
+        _Body(context.t('source_repo_guide_imported_body', {'count': '$total'})),
+        SizedBox(height: MuseloSpace.xl),
+        _buildImported(context),
+      ]);
+    }
     final footer = _error.isNotEmpty
         ? _error
-        : context.t(_activeId == null ? 'music_repo_guide_choose_hint' : 'music_repo_guide_choose_footer');
+        : context.t(_activeId == null ? 'source_repo_guide_choose_hint' : 'source_repo_guide_choose_footer');
     return _page([
       SizedBox(height: scaleSizeH(12)),
-      _Title(context.t('music_repo_guide_choose_title')),
+      _Title(context.t('source_repo_guide_choose_title')),
       SizedBox(height: MuseloSpace.sm),
-      _Body(context.t('music_repo_guide_choose_body', {'count': '${_sources.length}'})),
+      _Body(context.t('source_repo_guide_choose_body', {'count': '$total'})),
+      SizedBox(height: MuseloSpace.xl),
+      _buildImported(context),
       SizedBox(height: MuseloSpace.xl),
       IosSection(
-        header: _ref.fullName,
+        header: context.t('source_name_music'),
         margin: EdgeInsets.zero,
         children: [
           for (final api in _sources)
@@ -376,6 +421,16 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   Widget _buildDone(BuildContext context) {
     final theme = context.theme;
     final name = _activeId == null ? null : _nameOf(_activeId!);
+    // 仓库里没有音乐源：不存在「稍后再选」，直接就绪。
+    if (name == null && _sources.isEmpty) {
+      return _page(center: true, [
+        Center(child: _PopIn(child: Icon(CupertinoIcons.checkmark_circle_fill, size: scaleSizeW(88), color: theme.tokens.success))),
+        SizedBox(height: MuseloSpace.xl),
+        _Title(context.t('source_repo_guide_done_title'), large: true),
+        SizedBox(height: MuseloSpace.md),
+        _Body(context.t('source_repo_guide_done_no_music_body')),
+      ]);
+    }
     return _page(center: true, [
       Center(
         child: _PopIn(
@@ -387,29 +442,31 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
         ),
       ),
       SizedBox(height: MuseloSpace.xl),
-      _Title(context.t(name == null ? 'music_repo_guide_done_later_title' : 'music_repo_guide_done_title'), large: true),
+      _Title(context.t(name == null ? 'source_repo_guide_done_later_title' : 'source_repo_guide_done_title'), large: true),
       SizedBox(height: MuseloSpace.md),
-      _Body(name == null ? context.t('music_repo_guide_done_later_body') : context.t('music_repo_guide_done_body', {'name': name})),
+      _Body(name == null ? context.t('source_repo_guide_done_later_body') : context.t('source_repo_guide_done_body', {'name': name})),
     ]);
   }
 
   Widget _buildActions(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final (String label, VoidCallback? onPress, bool loading) = switch (_step) {
-      _Step.welcome => (context.t(_existingRepo == null ? 'music_repo_guide_download' : 'music_repo_guide_continue'), _download, false),
+      _Step.welcome => (context.t(_existingRepo == null ? 'source_repo_guide_download' : 'source_repo_guide_continue'), _download, false),
       // 进度只由上方的进度环表示，按钮只显示当前阶段，不再叠一个菊花。
       _Step.downloading => (_stageText(context), null, false),
-      _Step.failed => (context.t('music_repo_guide_retry'), _download, false),
-      _Step.choose => _activeId != null && !_busy
-          ? (context.t('music_repo_guide_use', {'name': _nameOf(_activeId!)}), _toDone, false)
+      _Step.failed => (context.t('source_repo_guide_retry'), _download, false),
+      _Step.choose => _sources.isEmpty
+          ? (context.t('source_repo_guide_continue'), _toDone, false)
+          : _activeId != null && !_busy
+          ? (context.t('source_repo_guide_use', {'name': _nameOf(_activeId!)}), _toDone, false)
           : _auto
-              ? (context.t('music_repo_guide_auto_trying'), null, true)
-              : (context.t('music_repo_guide_auto'), _busy ? null : _autoPick, false),
-      _Step.done => (context.t('music_repo_guide_start'), _finish, false),
+              ? (context.t('source_repo_guide_auto_trying'), null, true)
+              : (context.t('source_repo_guide_auto'), _busy ? null : _autoPick, false),
+      _Step.done => (context.t('source_repo_guide_start'), _finish, false),
     };
     final (String? secondary, VoidCallback? onSecondary) = switch (_step) {
-      _Step.welcome || _Step.failed => (context.t('music_repo_guide_setup_later'), _finish),
-      _Step.choose => (context.t('music_repo_guide_later'), _busy ? null : _toDone),
+      _Step.welcome || _Step.failed => (context.t('source_repo_guide_setup_later'), _finish),
+      _Step.choose when _sources.isNotEmpty => (context.t('source_repo_guide_later'), _busy ? null : _toDone),
       _ => (null, null),
     };
     return _Readable(
@@ -417,7 +474,7 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
         padding: EdgeInsetsDirectional.fromSTEB(_buttonInset, MuseloSpace.sm, _buttonInset, MuseloSpace.sm + (bottom > 0 ? 0 : MuseloSpace.sm)),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (_step == _Step.welcome) ...[
-            _SafetyNote(context.t('music_repo_guide_safety', {'repo': '${_ref.host}/${_ref.fullName}'})),
+            _SafetyNote(context.t('source_repo_guide_safety', {'repo': '${_ref.host}/${_ref.fullName}'})),
             SizedBox(height: MuseloSpace.lg),
           ],
           // 圆点紧贴主按钮上方，按钮固定在底部，所以圆点在每一步的位置都一样。
@@ -440,10 +497,10 @@ class _MusicRepoGuideState extends State<MusicRepoGuide> {
   }
 
   String _stageText(BuildContext context) => switch (_progress.stage) {
-        MusicRepoStage.connect => context.t('music_repo_stage_connect'),
-        MusicRepoStage.download => context.t('music_repo_stage_download'),
-        MusicRepoStage.import => context.t('music_repo_stage_import', {'done': '${_progress.done}', 'total': '${_progress.total}'}),
-        MusicRepoStage.init => context.t('music_repo_stage_init', {'name': _progress.name}),
+        SourceRepoStage.connect => context.t('source_repo_stage_connect'),
+        SourceRepoStage.download => context.t('source_repo_stage_download'),
+        SourceRepoStage.import => context.t('source_repo_stage_import', {'done': '${_progress.done}', 'total': '${_progress.total}'}),
+        SourceRepoStage.init => context.t('source_repo_stage_init', {'name': _progress.name}),
       };
 }
 
@@ -557,7 +614,7 @@ class _StepDots extends StatelessWidget {
     final theme = context.theme;
     final d = scaleSizeW(7);
     return Semantics(
-      label: context.t('music_repo_guide_step', {'step': '${current + 1}', 'total': '$count'}),
+      label: context.t('source_repo_guide_step', {'step': '${current + 1}', 'total': '$count'}),
       excludeSemantics: true,
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         for (var i = 0; i < count; i++)
@@ -719,14 +776,14 @@ enum _StageState { pending, active, done, failed }
 
 /// 下载步骤清单：连接、下载、导入，每步一个状态符号。
 class _Stages extends StatelessWidget {
-  final MusicRepoProgress progress;
+  final SourceRepoProgress progress;
   final bool failed;
   const _Stages({required this.progress, required this.failed});
 
   @override
   Widget build(BuildContext context) {
     final stage = progress.stage;
-    _StageState stateOf(MusicRepoStage s) {
+    _StageState stateOf(SourceRepoStage s) {
       // 导入完成后才会进入挑选，这里不会出现 init 阶段。
       if (failed && s == stage) return _StageState.failed;
       if (s.index < stage.index) return _StageState.done;
@@ -734,14 +791,14 @@ class _Stages extends StatelessWidget {
       return _StageState.pending;
     }
 
-    final importDetail = stage == MusicRepoStage.import && progress.total > 0 ? '${progress.done}/${progress.total}' : null;
+    final importDetail = stage == SourceRepoStage.import && progress.total > 0 ? '${progress.done}/${progress.total}' : null;
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: scaleSizeW(260)),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          _StageRow(label: context.t('music_repo_guide_stage_connect'), state: stateOf(MusicRepoStage.connect)),
-          _StageRow(label: context.t('music_repo_guide_stage_download'), state: stateOf(MusicRepoStage.download)),
-          _StageRow(label: context.t('music_repo_guide_stage_import'), state: stateOf(MusicRepoStage.import), detail: importDetail),
+          _StageRow(label: context.t('source_repo_guide_stage_connect'), state: stateOf(SourceRepoStage.connect)),
+          _StageRow(label: context.t('source_repo_guide_stage_download'), state: stateOf(SourceRepoStage.download)),
+          _StageRow(label: context.t('source_repo_guide_stage_import'), state: stateOf(SourceRepoStage.import), detail: importDetail),
         ]),
       ),
     );
@@ -800,8 +857,8 @@ class _SourceRow extends StatelessWidget {
     final meta = [if (version.isNotEmpty) (version.startsWith('v') ? version : 'v$version'), if (author.isNotEmpty) author, if (description.isNotEmpty) description]
         .join(' · ');
     final (String sub, Color subColor) = switch (probe) {
-      _Probe.testing => (context.t('music_repo_guide_testing'), IosColors.secondaryLabel(theme)),
-      _Probe.ok => (context.t('music_repo_guide_ok'), theme.tokens.success),
+      _Probe.testing => (context.t('source_repo_guide_testing'), IosColors.secondaryLabel(theme)),
+      _Probe.ok => (context.t('source_repo_guide_ok'), theme.tokens.success),
       _Probe.failed => (error ?? '', theme.tokens.destructive),
       _Probe.idle => (meta, IosColors.secondaryLabel(theme)),
     };

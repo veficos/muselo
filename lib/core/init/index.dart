@@ -18,11 +18,11 @@ import 'i18n.dart';
 import 'player/index.dart';
 import 'sync.dart';
 import 'theme.dart';
-import '../../navigation/navigation.dart' show currentStackId, popToHomeScreen, pushMusicRepoGuideScreen;
+import '../../navigation/navigation.dart' show currentStackId, popToHomeScreen, pushSourceRepoGuideScreen;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../local_folder_lists.dart' show scheduleLocalFolderAutoSync;
 import '../equalizer/index.dart' show initEqualizer;
-import '../music_repo.dart' show initMusicRepos, scheduleMusicRepoAutoUpdate, shouldShowMusicRepoGuide;
+import '../source_repo.dart' show initSourceRepos, scheduleSourceRepoAutoUpdate, shouldShowSourceRepoGuide;
 import 'user_api/index.dart';
 import '../plugin_scripts.dart' show startPluginScriptWatch;
 import '../../utils/plugin_folders.dart' show initPluginFolders;
@@ -33,8 +33,8 @@ Future<void> _handlePushedHomeScreen() async {
   await cheatTip();
   if (_isFirstPush) {
     _isFirstPush = false;
-    // 首次启动且还没有任何音乐源：先走音乐仓库引导，关闭后再检查更新。
-    if (await shouldShowMusicRepoGuide()) await pushMusicRepoGuideScreen(currentStackId);
+    // 首次启动且还没有任何音乐源：先走源仓库引导，关闭后再检查更新。
+    if (await shouldShowSourceRepoGuide()) await pushSourceRepoGuideScreen(currentStackId);
     checkUpdate();
     initDeeplink();
   }
@@ -78,7 +78,7 @@ Future<Future<void> Function()> init() async {
     // PC 上设置在浮窗里，主窗口里可能还叠着来自平台源的歌单详情等页面，已经失效，顺带关掉。
     if (isDesktopPlatform) unawaited(popToHomeScreen());
   });
-  await initMusicRepos();
+  await initSourceRepos();
   bootLog('User Api inited.');
 
   initApiSources(setting);
@@ -97,7 +97,7 @@ Future<Future<void> Function()> init() async {
   bootLog('Sync inited.');
 
   _isInited = true;
-  scheduleMusicRepoAutoUpdate();
+  scheduleSourceRepoAutoUpdate();
   // 均衡器：套用上次的设置（播放器重建时由 trackPlayer 自动重新写入）。
   // 之后扫描一次脚本文件夹，并开始监视文件夹变化（用户放入/删除/修改脚本即生效）。
   unawaited(initEqualizer().whenComplete(startPluginScriptWatch));

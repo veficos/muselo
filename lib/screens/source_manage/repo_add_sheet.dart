@@ -8,7 +8,7 @@ import '../../../../../../components/common/popup.dart';
 import '../../../../../../components/common/text.dart';
 import '../../../../../../components/ios/ios_list.dart';
 import '../../../../../../components/ios/ios_theme.dart';
-import '../../../../../../core/music_repo.dart';
+import '../../../../../../core/source_repo.dart';
 import '../../../../../../lang/i18n.dart';
 import '../../../../../../theme/theme.dart';
 import '../../../../../../theme/tokens/tokens.dart';
@@ -18,26 +18,21 @@ import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/tools.dart';
 import '../../../../../../components/ios/ios_prominent_button.dart';
 
-/// 「添加音乐仓库」底部 sheet：输入 Git 仓库地址，下载并导入其中全部 latest.js 音乐源。
-/// 音乐仓库操作失败时给用户看的原因：[MusicRepoException] 的本地化说明可以展示，
-/// 但去掉末尾括号里的 HTTP 状态码等技术细节（原文已写入日志）；其他异常给出通用说明。
-String musicRepoErrorText(Object e) {
-  if (e is MusicRepoException) return e.message.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
-  return i18n.t('music_repo_err_generic');
-}
-
-class MusicRepoAddSheet extends StatefulWidget {
-  const MusicRepoAddSheet({super.key});
+/// 「添加源仓库」底部 sheet：输入 Git 仓库地址，下载并导入其中全部 latest.js（平台源、音乐源、音频源、主题、均衡器）。
+class SourceRepoAddSheet extends StatefulWidget {
+  /// 添加成功之后（例如均衡器页重新套用所选均衡器）。
+  final Future<void> Function()? onAdded;
+  const SourceRepoAddSheet({super.key, this.onAdded});
   @override
-  State<MusicRepoAddSheet> createState() => MusicRepoAddSheetState();
+  State<SourceRepoAddSheet> createState() => SourceRepoAddSheetState();
 }
 
-class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
+class SourceRepoAddSheetState extends State<SourceRepoAddSheet> {
   final _popupKey = GlobalKey<MuseloPopupState>();
   final _inputKey = GlobalKey<MuseloInputState>();
   final _controller = TextEditingController();
   bool _mounted = false;
-  MusicRepoProgress? _progress;
+  SourceRepoProgress? _progress;
 
   bool get _busy => _progress != null;
 
@@ -49,11 +44,17 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
 
   void _onChanged() => setState(() {});
 
-  void show() {
-    if (!_busy) _controller.text = '';
+  /// 打开弹层；带 [url] 时填入并直接开始添加（导入链接、剪贴板里是仓库地址，或一键订阅官方仓库）。
+  void show({String? url}) {
+    if (!_busy) _controller.text = url ?? '';
     void open() {
       _popupKey.currentState?.setVisible(true);
-      if (!_busy) Future.delayed(const Duration(milliseconds: 350), () => _inputKey.currentState?.focus());
+      if (_busy) return;
+      if (url != null) {
+        _add();
+      } else {
+        Future.delayed(const Duration(milliseconds: 350), () => _inputKey.currentState?.focus());
+      }
     }
 
     if (_mounted) {
@@ -75,8 +76,8 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
     _controller.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 
-  void _fillDefault() {
-    _controller.value = TextEditingValue(text: defaultMusicRepoUrl, selection: TextSelection.collapsed(offset: defaultMusicRepoUrl.length));
+  void _fillOfficial() {
+    _controller.value = TextEditingValue(text: officialSourceRepoUrl, selection: TextSelection.collapsed(offset: officialSourceRepoUrl.length));
   }
 
   Future<void> _add() async {
@@ -85,44 +86,44 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
     // 地址不合法时输入框下方已有提示、「添加」不可点；这里只防回车提交
     if (parseRepoUrl(url) == null) return;
     _inputKey.currentState?.blur();
-    setState(() => _progress = const MusicRepoProgress(MusicRepoStage.connect));
+    setState(() => _progress = const SourceRepoProgress(SourceRepoStage.connect));
     try {
-      final result = await addMusicRepo(url, onProgress: (p) {
+      final result = await addSourceRepo(url, onProgress: (p) {
         if (mounted) setState(() => _progress = p);
       });
-      final count = '${result.sync.addedCount}';
-      String message;
+      final lines = [i18n.t('source_repo_add_success', {'summary': repoKindSummary(result.repoId)})];
+      final hasMusic = (repoKindCounts(result.repoId)['music'] ?? 0) > 0;
       if (result.activeName != null) {
-        message = i18n.t('music_repo_add_success_active', {'count': count, 'name': result.activeName!});
-      } else if (result.hadWorkingSource) {
-        message = i18n.t('music_repo_add_success', {'count': count});
-      } else {
-        message = i18n.t('music_repo_add_success_none', {'count': count});
+        lines.add(i18n.t('source_repo_add_music_active', {'name': result.activeName!}));
+      } else if (hasMusic && !result.hadWorkingSource) {
+        lines.add(i18n.t('source_repo_add_music_none'));
       }
+      var message = lines.join('\n');
       if (result.audioActiveName != null) {
-        message = '$message\n${i18n.t('music_repo_add_audio_active', {'name': result.audioActiveName!})}';
+        message = '$message\n${i18n.t('source_repo_add_audio_active', {'name': result.audioActiveName!})}';
       }
       if (result.platformActiveName != null) {
-        message = '$message\n${i18n.t('music_repo_add_platform_active', {'name': result.platformActiveName!})}';
+        message = '$message\n${i18n.t('source_repo_add_platform_active', {'name': result.platformActiveName!})}';
       }
       toast(message, 'long');
       _controller.text = '';
       _popupKey.currentState?.setVisible(false);
+      await widget.onAdded?.call();
     } catch (e, stack) {
-      logger.log.error('add music repo failed: $e\n$stack');
+      logger.log.error('add source repo failed: $e\n$stack');
       // sheet 保持打开，地址还在：警告框说明原因，重试只需再点一次
       if (mounted) setState(() => _progress = null);
-      await showFailureAlert(i18n.t('music_repo_add_failed'), message: musicRepoErrorText(e), onRetry: mounted ? _add : null);
+      await showFailureAlert(i18n.t('source_repo_add_failed'), message: sourceRepoErrorText(e), onRetry: mounted ? _add : null);
     } finally {
       if (mounted) setState(() => _progress = null);
     }
   }
 
-  String _progressText(MusicRepoProgress p) => switch (p.stage) {
-        MusicRepoStage.connect => i18n.t('music_repo_stage_connect'),
-        MusicRepoStage.download => i18n.t('music_repo_stage_download'),
-        MusicRepoStage.import => i18n.t('music_repo_stage_import', {'done': '${p.done}', 'total': '${p.total}'}),
-        MusicRepoStage.init => i18n.t('music_repo_stage_init', {'name': p.name}),
+  String _progressText(SourceRepoProgress p) => switch (p.stage) {
+        SourceRepoStage.connect => i18n.t('source_repo_stage_connect'),
+        SourceRepoStage.download => i18n.t('source_repo_stage_download'),
+        SourceRepoStage.import => i18n.t('source_repo_stage_import', {'done': '${p.done}', 'total': '${p.total}'}),
+        SourceRepoStage.init => i18n.t('source_repo_stage_init', {'name': p.name}),
       };
 
   @override
@@ -137,7 +138,7 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
     if (!_mounted) return const SizedBox.shrink();
     return MuseloPopup(
       key: _popupKey,
-      title: context.t('music_repo_add_title'),
+      title: context.t('source_repo_add_title'),
       maxWidth: scaleSizeW(560),
       tintAmount: 0.95,
       child: _buildContent(context),
@@ -155,7 +156,7 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         IosSection(
-          footer: context.t('music_repo_add_footer'),
+          footer: context.t('source_repo_add_footer'),
           children: [
             IosRowShell(
               child: Row(children: [
@@ -165,7 +166,7 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
                   child: MuseloInput(
                     key: _inputKey,
                     controller: _controller,
-                    placeholder: context.t('music_repo_url_placeholder'),
+                    placeholder: context.t('source_repo_url_placeholder'),
                     size: IosType.ptBody,
                     keyboardType: TextInputType.url,
                     returnKeyType: TextInputAction.go,
@@ -199,24 +200,25 @@ class MusicRepoAddSheetState extends State<MusicRepoAddSheet> {
               leading: Icon(CupertinoIcons.doc_on_clipboard, size: scaleSizeW(20), color: IosColors.tint(theme)),
               onTap: _busy ? null : _paste,
             ),
-            // 一键填入默认音乐仓库地址，仍需点「添加」确认
-            IosRow(
-              title: context.t('music_repo_add_default'),
-              tinted: !_busy,
-              leading: Icon(CupertinoIcons.cube_box, size: scaleSizeW(20), color: IosColors.tint(theme)),
-              onTap: _busy ? null : _fillDefault,
-            ),
+            // 一键填入官方源仓库地址，仍需点「添加」确认；已订阅时不再显示
+            if (!officialSourceRepoSubscribed)
+              IosRow(
+                title: context.t('source_repo_add_official'),
+                tinted: !_busy,
+                leading: Icon(CupertinoIcons.checkmark_seal, size: scaleSizeW(20), color: IosColors.tint(theme)),
+                onTap: _busy ? null : _fillOfficial,
+              ),
           ],
         ),
         if (invalid && !_busy)
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset + IosMetrics.rowInset, 0, IosMetrics.groupInset + IosMetrics.rowInset, MuseloSpace.md),
-            child: MuseloText(context.t('music_repo_err_url'), size: IosType.ptFootnote, color: IosColors.destructiveText(theme)),
+            child: MuseloText(context.t('source_repo_err_url'), size: IosType.ptFootnote, color: IosColors.destructiveText(theme)),
           ),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: IosMetrics.groupInset),
           child: IosProminentButton(
-            _progress == null ? context.t('music_repo_add_btn') : _progressText(_progress!),
+            _progress == null ? context.t('source_repo_add_btn') : _progressText(_progress!),
             loading: _busy,
             onPress: valid && !_busy ? _add : null,
           ),

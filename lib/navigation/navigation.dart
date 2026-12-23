@@ -178,7 +178,7 @@ Widget _screenRoot(BuildContext context, Widget child) => Material(
 /// 同时提供两者，返回手势由它内部的 back gesture detector 处理）。
 ///
 /// [modal] 为 true 时按 iOS 的「全屏模态」呈现：从下往上推入，底层页面不做视差，
-/// 并且不启用边缘返回手势——播放详情、首次启动的音乐仓库引导用它。
+/// 并且不启用边缘返回手势——播放详情、首次启动的源仓库引导用它。
 /// [swipeToDismiss]（只对模态有效，PC 不启用）：像 Apple Music 的「正在播放」一样可以下滑关闭。
 class _IosPageRoute<T> extends PageRoute<T>
     with CupertinoRouteTransitionMixin<T> {
@@ -615,8 +615,8 @@ Future<void> pushLicenseScreen([String? componentId]) => _pushPage(componentId, 
 
 Future<void> pushThemeScriptDocScreen([String? componentId]) => _pushPage(componentId, themeScriptDocScreen);
 
-/// 首次启动的音乐仓库引导：全屏模态从底部推入，不启用边缘返回。
-Future<void> pushMusicRepoGuideScreen([String? componentId]) => _pushPage(componentId, musicRepoGuideScreen, const {}, true);
+/// 首次启动的源仓库引导：全屏模态从底部推入，不启用边缘返回。
+Future<void> pushSourceRepoGuideScreen([String? componentId]) => _pushPage(componentId, sourceRepoGuideScreen, const {}, true);
 
 /// 关闭指定覆盖层。页面 ID 不属于覆盖层登记表。
 Future<String> dismissOverlay(String compId) async {

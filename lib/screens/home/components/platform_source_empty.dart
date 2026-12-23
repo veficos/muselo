@@ -4,15 +4,18 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../../components/glass/chrome_inset.dart';
+import '../../../components/ios/ios_nav_bar.dart' show IosBarTextButton;
 import '../../../components/ios/ios_prominent_button.dart';
 import '../../../components/ios/ios_states.dart';
 import '../../../components/ios/ios_tab_header.dart';
 import '../../../config/global_data.dart' show muselo;
 import '../../../core/common.dart' show setNavActiveId;
 import '../../../core/platform_availability.dart' show needsPlatformSource, platformSourceInstalled;
+import '../../../core/source_repo.dart' show officialSourceRepoSubscribed, sourceRepoList;
 import '../../../desktop/shell/settings_window.dart' show openDesktopSettings;
 import '../../../event/app_event.dart';
 import '../../../lang/i18n.dart';
+import '../../../navigation/navigation.dart' show currentStackId, pushSourceRepoGuideScreen;
 import '../../../theme/tokens/tokens.dart';
 import '../../source_manage/adapters.dart' show SourceKind;
 import '../views/setting/settings/sources.dart' show sourceManageKind;
@@ -44,7 +47,7 @@ class PlatformSourceGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([platformSourceInstalled, muselo.platformRevision]),
+        listenable: Listenable.merge([platformSourceInstalled, muselo.platformRevision, sourceRepoList]),
         builder: (context, _) => needsPlatformSource(navId) ? _NoPlatformSource(navId: navId) : child,
       );
 }
@@ -78,8 +81,19 @@ class _NoPlatformSource extends StatelessWidget {
                   title: context.t('nav_no_platform_title'),
                   message: context.t('nav_no_platform_desc'),
                 ),
-                // 主要操作用实心的醒目按钮（而不是空状态默认的文字按钮），宽度按文字收紧
-                IosProminentButton(context.t('nav_no_platform_action'), expand: false, onPress: openPlatformSourceSetting),
+                // 主要操作用实心的醒目按钮（而不是空状态默认的文字按钮），宽度按文字收紧。
+                // 还没订阅官方源仓库时，主要操作是运行引导（一次带来平台源、音乐源等全部源），手动添加退为文字按钮。
+                if (officialSourceRepoSubscribed)
+                  IosProminentButton(context.t('nav_no_platform_action'), expand: false, onPress: openPlatformSourceSetting)
+                else ...[
+                  IosProminentButton(
+                    context.t('nav_no_platform_official'),
+                    expand: false,
+                    onPress: () => pushSourceRepoGuideScreen(currentStackId),
+                  ),
+                  SizedBox(height: MuseloSpace.xs),
+                  IosBarTextButton(context.t('nav_no_platform_action'), onPress: openPlatformSourceSetting),
+                ],
                 // 没有浮动底栏（PC）时略往上提，视觉上居中
                 SizedBox(height: chrome > 0 ? MuseloSpace.md : MuseloSpace.xxl * 2),
               ]),

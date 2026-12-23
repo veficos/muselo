@@ -51,14 +51,14 @@ class StorageDataPrefix {
   static const remoteLyricTip = '@remote_lyric_tip';
   static const dislikeList = '@dislike_list';
   static const userApi = '@user_api__';
-  static const musicRepo = '@music_repo';
-  static const musicRepoDefault = '@music_repo_default';
+  // 存储键沿用旧名，已订阅的仓库与引导状态不受影响。
+  static const sourceRepo = '@music_repo';
+  static const sourceRepoGuideDone = '@music_repo_default';
   static const appearanceThemes = '@appearance_themes';
   static const appearanceOptions = '@appearance_options';
   static const appearanceCache = '@appearance_cache';
   static const equalizerScripts = '@equalizer_scripts';
   static const equalizerOptions = '@equalizer_options';
-  static const equalizerRepos = '@equalizer_repos';
   static const equalizerCache = '@equalizer_cache';
 }
 

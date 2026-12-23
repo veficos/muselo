@@ -712,7 +712,7 @@ Map<String, String> _scriptHeaderInfo(String script) {
   return _matchInfo(result.group(0)!);
 }
 
-/// [extra] 合并进源信息，例如音乐仓库导入时的 repo / repoDir / repoHash。
+/// [extra] 合并进源信息，例如源仓库导入时的 repo / repoDir / repoHash。
 /// [defaultType] 用于脚本头没有声明 `@type` 的情况（例如从音频源页面导入）。
 Future<Map<String, dynamic>> addUserApi(String script, [Map<String, dynamic>? extra, String? defaultType]) async {
   final scriptInfo = _scriptHeaderInfo(script);
@@ -804,16 +804,16 @@ Future<void> setUserApiType(String id, String type) async {
 /// 当前内存中的源列表副本（无需再读存储）。
 List<Map<String, dynamic>> currentUserApiList() => [for (final a in _userApis) {...a}];
 
-const _musicRepoKey = StorageDataPrefix.musicRepo;
+const _sourceRepoKey = StorageDataPrefix.sourceRepo;
 
-Future<List<Map<String, dynamic>>> getMusicRepoList() async => asMapList(await getData<dynamic>(_musicRepoKey));
+Future<List<Map<String, dynamic>>> getSourceRepoList() async => asMapList(await getData<dynamic>(_sourceRepoKey));
 
-Future<void> saveMusicRepoList(List<Map<String, dynamic>> list) => saveData(_musicRepoKey, list);
+Future<void> saveSourceRepoList(List<Map<String, dynamic>> list) => saveData(_sourceRepoKey, list);
 
-/// 已经订阅过的默认仓库地址；用户之后删掉也不会再自动加回来。
-Future<String?> getMusicRepoDefaultApplied() async => (await getData<dynamic>(StorageDataPrefix.musicRepoDefault))?.toString();
+/// 源仓库引导已完成或跳过（值为官方仓库地址）；之后不再自动显示，用户删掉官方仓库也不会被加回来。
+Future<String?> getSourceRepoGuideDone() async => (await getData<dynamic>(StorageDataPrefix.sourceRepoGuideDone))?.toString();
 
-Future<void> saveMusicRepoDefaultApplied(String url) => saveData(StorageDataPrefix.musicRepoDefault, url);
+Future<void> saveSourceRepoGuideDone(String url) => saveData(StorageDataPrefix.sourceRepoGuideDone, url);
 
 /// 导入的主题脚本：[{id, script, sourceUrl, addedAt, updatedAt}]。
 Future<List<Map<String, dynamic>>> getAppearanceThemes() async =>
@@ -849,13 +849,6 @@ Future<Map<String, dynamic>> getEqualizerOptions() async =>
 
 Future<void> saveEqualizerOptions(Map<String, dynamic> options) =>
     saveData(StorageDataPrefix.equalizerOptions, options);
-
-/// 订阅的均衡器仓库（记录格式同音乐仓库）。
-Future<List<Map<String, dynamic>>> getEqualizerRepos() async =>
-    asMapList(await getData<dynamic>(StorageDataPrefix.equalizerRepos));
-
-Future<void> saveEqualizerRepos(List<Map<String, dynamic>> list) =>
-    saveData(StorageDataPrefix.equalizerRepos, list);
 
 /// describe 结果与当前生效的滤波器链缓存，启动时免跑脚本。
 Future<Map<String, dynamic>> getEqualizerCache() async =>

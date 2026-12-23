@@ -12,7 +12,7 @@ import '../../components/ios/ios_nav_bar.dart';
 import '../../components/ios/ios_theme.dart';
 import '../../components/page_content.dart';
 import '../../core/equalizer/index.dart';
-import '../../core/music_repo.dart' show refOf;
+import '../../core/source_repo.dart' show isOfficialSourceRepo, refOf, sourceRepoOf;
 import '../../core/theme_engine/registry.dart' show localizedText;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
@@ -20,7 +20,7 @@ import '../../store/setting/hook.dart';
 import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
 
-/// 均衡器页：开关、频响曲线、选择均衡器脚本、调节所选脚本的选项；导入与订阅在「源管理 › 均衡器」。
+/// 均衡器页：开关、频响曲线、选择均衡器脚本、调节所选脚本的选项；导入与源仓库在「源管理 › 均衡器」。
 class EqualizerScreen extends StatefulWidget {
   final String componentId;
   const EqualizerScreen({super.key, required this.componentId});
@@ -187,7 +187,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         ),
         _listSection(context, selected),
         if (selected != null) ..._adjustSections(context, selected, descriptor),
-        // 导入、订阅仓库、检查更新、删除统一在「源管理 › 均衡器」里
+        // 导入、仓库、检查更新、删除统一在「源管理 › 均衡器」里
         IosSection(
           footer: i18n.t('equalizer_manage_sources_tip'),
           children: [
@@ -209,20 +209,20 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     );
   }
 
-  /// 提供了均衡器脚本的仓库数（音乐仓库与旧版均衡器仓库）。
-  int get _repoCount => {for (final s in importedEqualizerScripts) ?s.repo}.length;
+  /// 提供了均衡器脚本的源仓库数。
+  int get _repoCount => {for (final s in importedEqualizerScripts) if (sourceRepoOf(s.repo) != null) s.repo}.length;
 
   String _subtitleOf(EqualizerScript s) {
     final error = equalizerDescribeError(s);
     if (error != null) return i18n.t('equalizer_script_error');
-    final repo = equalizerRepoOf(s.repo);
+    final repo = sourceRepoOf(s.repo);
     final parts = [
       if ((s.meta.version ?? '').isNotEmpty) 'v${s.meta.version}',
       if ((s.meta.author ?? '').isNotEmpty) s.meta.author!,
       if (s.builtin)
         i18n.t('equalizer_builtin')
       else if (repo != null)
-        isOfficialEqualizerRepo(repo) ? i18n.t('equalizer_official') : refOf(repo).fullName
+        isOfficialSourceRepo(repo) ? i18n.t('equalizer_official') : refOf(repo).fullName
       else
         i18n.t('equalizer_local'),
     ];
