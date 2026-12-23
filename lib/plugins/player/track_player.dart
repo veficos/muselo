@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
-import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show AudioEffect;
 
 import '../../utils/android_file_uri.dart';
@@ -11,7 +10,6 @@ import '../../utils/fs.dart';
 import '../../utils/log.dart' show log;
 import '../../config/legacy_values.dart' show legacyTruthy;
 import '../../utils/native_bridge_text.dart';
-import '../../utils/native_modules/player_arguments.dart' as native_arguments;
 import 'mpv_engine.dart';
 import 'seek_position.dart';
 import '../../utils/portable_storage.dart' show portableLayout;
@@ -435,10 +433,6 @@ class TrackPlayerImpl {
   Future<void> seekTo(dynamic seconds) async {
     if (!_setupRequested) return;
     if (seconds is! num) {
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        await native_arguments.dispatchInvalidSeek(seconds);
-        return;
-      }
       throw ArgumentError.value(seconds, 'seconds', 'Expected a number');
     }
     final e = await _ready();
@@ -464,10 +458,6 @@ class TrackPlayerImpl {
   Future<void> setVolume(dynamic volume) async {
     if (!_setupRequested) return;
     if (volume is! num) {
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        await native_arguments.dispatchInvalidVolume(volume);
-        return;
-      }
       throw ArgumentError.value(volume, 'volume', 'Expected a number');
     }
     final e = await _ready();
@@ -478,10 +468,6 @@ class TrackPlayerImpl {
   Future<void> setRate(dynamic rate) async {
     if (!_setupRequested) return;
     if (rate is! num) {
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        await native_arguments.dispatchInvalidRate(rate);
-        return;
-      }
       throw ArgumentError.value(rate, 'rate', 'Expected a number');
     }
     final e = await _ready();

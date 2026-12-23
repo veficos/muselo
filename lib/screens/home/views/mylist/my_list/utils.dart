@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show mergeSort;
 import '../../../../../utils/native_locale_sort.dart';
 import '../../../../../config/legacy_values.dart';
-import '../../../../../utils/legacy_sort.dart';
 
 import '../../../../../models/types.dart';
 import '../../../../../utils/common.dart';
@@ -35,11 +35,12 @@ FutureOr<List<MusicInfo>> sortListMusicInfo(
     case 'down':
       final down = sortType == 'down';
       if (fieldName == 'time') {
-        legacyHermesSort(list, (a, b) {
+        mergeSort(list, compare: (a, b) {
           if (a.interval == null)
             return b.interval == null ? 0 : (down ? 1 : -1);
           if (b.interval == null) return down ? -1 : 1;
-          return down ? _getIntv(b) - _getIntv(a) : _getIntv(a) - _getIntv(b);
+          final d = down ? _getIntv(b) - _getIntv(a) : _getIntv(a) - _getIntv(b);
+          return d < 0 ? -1 : (d > 0 ? 1 : 0);
         });
       } else if (fieldName != null) {
         final order = immediateSortOrder(
@@ -84,7 +85,7 @@ Future<List<DuplicateMusicItem>> filterDuplicateMusic(
   List<MusicInfo> list, [
   bool isFilterVariant = true,
 ]) async {
-  final lowerNames = await lowerCase(list.map((music) => music.name).toList());
+  final lowerNames = [for (final music in list) music.name.toLowerCase()];
   final listMap = <String, List<DuplicateMusicItem>>{};
   final duplicateList = <String>{};
   void handleFilter(String name, MusicInfo musicInfo) {

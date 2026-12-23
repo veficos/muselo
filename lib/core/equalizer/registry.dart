@@ -30,7 +30,7 @@ const equalizerHost = '__museloEqualizerHost';
 const maxEqualizerScriptLength = 500000;
 const maxImportedEqualizers = 100;
 
-/// 旧版官方均衡器仓库：均衡器已并入 muselo-source 的 `equalizer/` 文件夹，订阅了 muselo-source 后自动迁走。
+/// 旧版官方均衡器仓库（均衡器已并入 muselo-source 的 `equalizer/` 文件夹），仍视为官方仓库。
 const legacyEqualizerRepoUrl = 'https://gitee.com/veficos/muselo-equalizer.git';
 
 const _autoCheckInterval = Duration(hours: 12);
@@ -693,27 +693,6 @@ Future<List<String>> removeRepoEqualizerScripts(String repoId) async {
   final ids = [for (final s in _imported) if (s.repo == repoId) s.id];
   await removeEqualizerScripts(ids);
   return ids;
-}
-
-/// 订阅了带均衡器的音乐仓库 [newRepoId] 后，把旧版官方均衡器仓库（muselo-equalizer）迁过去：
-/// 同目录的脚本沿用旧脚本的选项，然后取消旧仓库的订阅。返回 旧脚本 id → 新脚本 id。
-Future<Map<String, String>> adoptLegacyEqualizerRepo(String newRepoId) async {
-  await initEqualizerRegistry();
-  final legacy = equalizerRepoList.value.where(_isLegacyOfficialRepo).firstOrNull;
-  if (legacy == null || !_imported.any((s) => s.repo == newRepoId)) return const {};
-  final oldId = legacy['id'] as String;
-  final map = <String, String>{};
-  for (final s in _imported) {
-    if (s.repo != oldId || s.repoDir == null) continue;
-    final target = _imported.where((t) => t.repo == newRepoId && t.repoDir == s.repoDir).firstOrNull;
-    if (target == null) continue;
-    map[s.id] = target.id;
-    final opts = _options[s.id];
-    if (opts != null && !_options.containsKey(target.id)) _options[target.id] = Map.of(opts);
-  }
-  await data.saveEqualizerOptions(_options);
-  await removeEqualizerRepo(oldId);
-  return map;
 }
 
 /// 订阅均衡器仓库：下载并导入其中的均衡器脚本（分类布局取 `equalizer/` 下的，平铺布局取全部 `<目录>/latest.js`）。

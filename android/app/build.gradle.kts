@@ -104,7 +104,12 @@ android {
 
     packaging {
         resources {
-            excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+            excludes += setOf(
+                "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*",
+                // 运行时不读的构建元数据：库版本号、Kotlin 模块与内建类型描述、协程调试探针。
+                "META-INF/*.version", "META-INF/*.kotlin_module", "META-INF/version-control-info.textproto",
+                "META-INF/com/android/build/gradle/app-metadata.properties", "kotlin/**", "DebugProbesKt.bin",
+            )
         }
     }
 }

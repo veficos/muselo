@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../utils/pixel_ratio.dart';
 
-/// Muselo 品牌 logo，唯一来源 assets/images/muselo-logo.png
+/// Muselo 品牌 logo，由 tool/generate_brand_icons.py 从 tool/brand/muselo-logo.png 生成
 class MuseloLogo extends StatelessWidget {
   /// 设计尺寸（会经过 scaleSizeW 缩放）
   final double size;

@@ -38,47 +38,6 @@ public final class LocaleChannel {
 
   private synchronized void call(MethodCall call, MethodChannel.Result result) {
     if (closed) { result.error("channel_closed", "Locale channel is closed", null); return; }
-      if (call.method.equals("lowercase")) {
-        List<List<Number>> values = call.argument("values");
-        worker.execute(() -> {
-          try {
-            List<List<Integer>> lowered = new ArrayList<>();
-            for (List<Number> value : values) {
-              String text = fromCodeUnits(value).toLowerCase(Locale.ENGLISH);
-              List<Integer> units = new ArrayList<>(text.length());
-              for (int i = 0; i < text.length(); i++) units.add((int) text.charAt(i));
-              lowered.add(units);
-            }
-            complete(() -> result.success(lowered));
-          } catch (Exception e) { complete(() -> result.error("lowercase", e.toString(), null)); }
-        });
-        return;
-      }
-      if (call.method.equals("casingData")) {
-        List<Number> points = call.argument("points");
-        List<Number> lowercasePoints = call.argument("lowercasePoints");
-        worker.execute(() -> {
-          try {
-            List<Integer> undefined = new ArrayList<>();
-            for (Number point : points) {
-              int code = point.intValue();
-              boolean defined = android.icu.lang.UCharacter.isDefined(code);
-              if (!defined) undefined.add(code);
-            }
-            java.util.Map<Integer, String> lowercase = new java.util.HashMap<>();
-            for (Number point : lowercasePoints) {
-              int code = point.intValue();
-              String value = new String(Character.toChars(code));
-              lowercase.put(code,
-                  android.icu.lang.UCharacter.toLowerCase(android.icu.util.ULocale.ROOT, value));
-            }
-            java.util.Map<String, Object> data = new java.util.HashMap<>();
-            data.put("undefined", undefined); data.put("lowercase", lowercase);
-            complete(() -> result.success(data));
-          } catch (Exception e) { complete(() -> result.error("unicode", e.toString(), null)); }
-        });
-        return;
-      }
       if (!call.method.equals("sort")) { result.notImplemented(); return; }
       List<String> values = call.argument("values");
       List<List<Number>> codeUnits = call.argument("codeUnits");

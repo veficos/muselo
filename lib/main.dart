@@ -40,7 +40,6 @@ import 'utils/native_modules/accessibility_prefs.dart' show initAccessibilityPre
 import 'utils/pixel_ratio.dart';
 import 'utils/platform_features.dart' show isDesktopPlatform;
 import 'utils/portable_storage.dart' show initPortableStorage;
-import 'utils/string_case.dart' show initStringCase;
 import 'utils/tools.dart' show tipDialog;
 import 'utils/window_size_tools.dart';
 
@@ -85,7 +84,7 @@ Future<void> _startApp() async {
     if (isDesktopPlatform) await DesktopWindow.instance.init();
     // 桌面三平台统一界面字体（随包附带），在任何文字排版之前加载。
     if (isDesktopPlatform && await loadDesktopFont()) setPlatformDefaultFamily(desktopFontFamily);
-    final r = await Future.wait<dynamic>([getFontSize(), windowSizeTools.init(useStartupFrame: Platform.isAndroid).then((_) => windowSizeTools.getSize()), initFsPaths(), initStringCase(),
+    final r = await Future.wait<dynamic>([getFontSize(), windowSizeTools.init(useStartupFrame: Platform.isAndroid).then((_) => windowSizeTools.getSize()), initFsPaths(),
       if (Platform.isAndroid) initAndroidSdkInt(),
       if (Platform.isAndroid) initSystemProxy(),
       // 系统「降低透明度」：玻璃材质据此退回不透明（iOS / macOS，其余平台空操作）

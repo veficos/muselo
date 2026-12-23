@@ -1,13 +1,10 @@
 import '../plugins/storage.dart';
 import '../store/setting/state.dart';
-import '../utils/tools.dart';
 import '../utils/legacy_object_property.dart' show legacyObjectEntries;
-import '../utils/legacy_undefined.dart' show LegacyUndefined, legacyNullish;
+import '../utils/legacy_undefined.dart' show LegacyUndefined;
 import 'constant.dart';
 import 'default_setting.dart';
-import 'migrate.dart';
 import 'legacy_values.dart';
-import 'migrate_setting.dart';
 
 class MergeSettingResult {
   final Map<String, dynamic> setting;
@@ -86,29 +83,7 @@ MergeSettingResult updateSetting([
 Future<MergeSettingResult> initSetting() async {
   dynamic setting = await getData<dynamic>(StorageDataPrefix.setting);
 
-  if (legacyTruthy(setting)) {
-    setting = migrateSetting(setting);
-  } else {
-    final config = await getData<dynamic>(StorageDataPrefixOld.setting);
-    if (!legacyNullish(config)) {
-      setting = migrateOldSetting(Map<String, dynamic>.fromEntries(
-        legacyObjectEntries(config),
-      ));
-      try {
-        await migrateListData();
-        await migrateMetaData();
-      } catch (err, s) {
-        tipDialog(
-          title: '数据迁移失败 (Failed to migrate data)',
-          message: '请截图并在 GitHub 反馈。为了防止数据丢失，应用将停止运行。错误信息：\n$err\n$s',
-          btnText: 'Exit',
-          bgClose: false,
-        ).then((_) => exitApp());
-        rethrow;
-      }
-      await removeData(StorageDataPrefixOld.setting);
-    }
-  }
+  setting = setting is Map ? Map<String, dynamic>.from(setting) : null;
 
   final updatedSetting = updateSetting(setting, true);
   saveData(StorageDataPrefix.setting, updatedSetting.setting);

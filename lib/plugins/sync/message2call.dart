@@ -280,7 +280,6 @@ class _FuncsTools {
 
 /// 远程代理对象（对应 JS Proxy）
 /// - `remote.invoke(['a', 'b'], [args])`：调用远程方法
-/// - 也支持动态调用：`(remote as dynamic).onListSyncAction(action)`
 class Msg2CallRemote {
   final _FuncsTools _tools;
   final String? groupName;
@@ -288,18 +287,6 @@ class Msg2CallRemote {
 
   Future<dynamic> invoke(List<String> path, [List<dynamic> args = const []]) =>
       _tools.getData(groupName, [...path], List<dynamic>.from(args));
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    if (invocation.isMethod) {
-      final name = invocation.memberName
-          .toString()
-          .replaceFirst('Symbol("', '')
-          .replaceFirst('")', '');
-      return invoke([name], invocation.positionalArguments);
-    }
-    return super.noSuchMethod(invocation);
-  }
 }
 
 class Msg2Call {

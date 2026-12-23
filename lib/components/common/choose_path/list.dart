@@ -1,6 +1,7 @@
 import 'dart:io' show FileSystemException;
 
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/widgets.dart';
 
 import '../../../lang/i18n.dart';
@@ -8,7 +9,6 @@ import '../../../lang/i18n.dart';
 import '../../../theme/theme.dart';
 import '../../../utils/common.dart';
 import '../../../utils/fs.dart';
-import '../../../utils/legacy_sort.dart';
 import '../../../utils/log.dart';
 import '../../../utils/legacy_string.dart' show legacyString;
 import '../../../utils/legacy_undefined.dart' show legacyProperty;
@@ -40,9 +40,7 @@ Future<List<PathItem>> _handleReadDir(String path, bool dirOnly, List<String>? f
       disabled: dirOnly && p.isFile,
     ));
   }
-  legacyHermesSort(list, (a, b) =>
-      (a.name.isEmpty ? double.nan : a.name.codeUnitAt(0)) -
-      (b.name.isEmpty ? double.nan : b.name.codeUnitAt(0)));
+  mergeSort(list, compare: (a, b) => a.name.compareTo(b.name));
   list = [...list.where((i) => i.isDir), ...list.where((i) => !i.isDir)];
   _caches[cacheKey] = list;
   return list;

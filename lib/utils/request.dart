@@ -7,13 +7,11 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
-import '../config/global_data.dart';
 import 'java_utf8.dart';
 import 'legacy_json.dart';
 import 'legacy_error.dart';
 import 'legacy_string.dart';
 import 'message.dart';
-import 'music_sdk/options.dart';
 import 'system_proxy.dart' show systemFindProxy;
 
 const defaultHeaders = {
@@ -116,36 +114,11 @@ bool _isTransportFailure(Object e) =>
 String _respUrl(http.StreamedResponse r, String url) =>
     r is http.BaseResponseWithUrl ? (r as http.BaseResponseWithUrl).url.toString() : (r.request?.url.toString() ?? url);
 
-final _regx = RegExp(r'(?:\d\w)+');
-
 Future<Map<String, String>> _handleHeaders(String url, RequestOptions options) async {
   final headers = <String, String>{'Accept': 'application/json', ...options.headers};
-  if (headers.containsKey(bHh)) {
-    var s = utf8.decode(_hexDecode(bHh));
-    s = s.replaceFirst(s.substring(s.length - 1), '');
-    s = utf8.decode(base64.decode(base64.normalize(s)));
-    const appVer = legacyProtocolVersion;
-    final v = appVer.split('-')[0].split('.').map((n) => n.length < 3 ? n.padLeft(3, '0') : n).join('');
-    final v2 = appVer.split('-').length > 1 ? appVer.split('-')[1] : '';
-    final matches = _regx.allMatches('$url$v').map((m) => m.group(0)).toList();
-    final jsonStr = const JsonEncoder.withIndent(' ').convert(matches);
-    final b64 = base64.encode(utf8.encode(jsonStr + v));
-    final deflated = ZLibCodec(raw: true).encode(utf8.encode(b64));
-    headers[s] = '${_hexEncode(deflated)}&${int.parse(v)}$v2';
-    headers.remove(bHh);
-  }
   return {...defaultHeaders, ...headers};
 }
 
-List<int> _hexDecode(String hex) {
-  final r = <int>[];
-  for (var i = 0; i + 1 < hex.length; i += 2) {
-    r.add(int.parse(hex.substring(i, i + 2), radix: 16));
-  }
-  return r;
-}
-
-String _hexEncode(List<int> bytes) => bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 String _encodeForm(Map<String, dynamic> form) =>
     legacyFormEncode(form);

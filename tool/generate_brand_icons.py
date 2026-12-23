@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Generate every Muselo platform icon from the single brand source.
 
-Source of truth: assets/images/muselo-logo.png (1024x1024 RGBA, rounded square
+Source of truth: tool/brand/muselo-logo.png (1024x1024 RGBA, rounded square
 with transparent corners and a flat white background, blue gradient headphones
-around a dark M). The same file is the in-app logo and the Linux window icon.
-To change the logo, replace that file and rerun this script.
+around a dark M). To change the logo, replace that file and rerun this script.
 
 Run from the project root:
     uv run --with pillow --with numpy python -I tool/generate_brand_icons.py
 
 Outputs (all derived from the source, nothing else is used):
+  App
+    assets/images/muselo-logo.png         256 px in-app logo and Linux window icon
   Android
     mipmap-*/ic_launcher.png              legacy icon (source, rounded corners kept)
     mipmap-*/ic_launcher_round.png        legacy round icon (full-bleed, circle mask)
@@ -32,7 +33,8 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-SRC = os.path.join(ROOT, 'assets/images/muselo-logo.png')
+SRC = os.path.join(ROOT, 'tool/brand/muselo-logo.png')
+APP_LOGO = os.path.join(ROOT, 'assets/images/muselo-logo.png')
 RES = os.path.join(ROOT, 'android/app/src/main/res')
 APPICON = os.path.join(ROOT, 'ios/Runner/Assets.xcassets/AppIcon.appiconset')
 MAC_APPICON = os.path.join(ROOT, 'macos/Runner/Assets.xcassets/AppIcon.appiconset')
@@ -44,6 +46,8 @@ src = Image.open(SRC).convert('RGBA')
 if src.size[0] != src.size[1]:
     sys.exit('muselo-logo.png must be square')
 N = src.size[0]
+# 应用内 logo 最大显示约 100pt，256 px 足够高分屏使用。
+src.resize((256, 256), Image.LANCZOS).save(APP_LOGO, optimize=True)
 px = np.asarray(src).astype(np.float64) / 255.0
 rgb, alpha = px[..., :3], px[..., 3]
 

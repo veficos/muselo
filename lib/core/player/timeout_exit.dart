@@ -75,8 +75,6 @@ void startTimeoutExit(int time) => _timeoutTools.start(time);
 
 void stopTimeoutExit() => _timeoutTools.clearTimeout();
 
-int getTimeoutExitTime() => _timeoutTools.time;
-
 /// 返回取消函数
 void Function() onTimeUpdate(TimeoutHook handler) {
   _timeoutTools.addTimeHook(handler);

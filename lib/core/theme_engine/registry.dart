@@ -259,7 +259,6 @@ Future<void> _init() async {
   }
   final renders = cache['render'];
   if (renders is Map) _persistedRenders = renders.cast<String, dynamic>();
-  await _migrateLegacyUserThemes();
 }
 
 Future<String?> _stampOf(String rel) async {
@@ -370,12 +369,6 @@ String _renderKey(ThemeScript s, bool dark, Map<String, dynamic> options) {
 void _memo(String key, Map<String, dynamic> value) {
   if (_renderMemo.length > 80) _renderMemo.remove(_renderMemo.keys.first);
   _renderMemo[key] = value;
-}
-
-/// 浅色 / 深色槽位上次应用的主题渲染结果（冷启动缓存），用于外观模式卡片的缩略图；没有时为 null。
-Map<String, dynamic>? slotRenderPreview(bool dark) {
-  final p = _persistedRenders[dark ? 'dark' : 'light'];
-  return p is Map && p['result'] is Map ? (p['result'] as Map).cast<String, dynamic>() : null;
 }
 
 /// 渲染主题；[options] 为空时用保存的选项。[persistAs] 给出时把结果写入冷启动缓存（light / dark）。
@@ -726,83 +719,3 @@ Future<List<String>> removeRepoThemeScripts(String repoId) async {
 }
 
 int repoThemeCount(String repoId) => _imported.where((s) => s.repo == repoId).length;
-
-// ------------------------------------------------------------------ legacy
-
-/// 旧版（LX）自定义主题是纯数据；首次运行时改写成等价的主题脚本，保留原 id。
-Future<void> _migrateLegacyUserThemes() async {
-  final legacy = await data.getUserTheme();
-  if (legacy.isEmpty) return;
-  final known = {for (final s in allThemeScripts) s.id};
-  final added = <ThemeScript>[];
-  for (final t in legacy) {
-    final id = t['id']?.toString() ?? '';
-    final config = t['config'];
-    if (id.isEmpty || known.contains(id) || config is! Map) continue;
-    if (!pluginFoldersReady) continue;
-    final script = legacyThemeScript(t);
-    final rel = newPluginRel(PluginKind.theme, id, taken: {for (final s in [..._imported, ...added]) ?s.file});
-    await writePluginFile(rel, script);
-    added.add(ThemeScript(
-      id: id,
-      builtin: false,
-      script: script,
-      addedAt: DateTime.now().millisecondsSinceEpoch,
-      file: rel,
-      stamp: await _stampOf(rel),
-    ));
-  }
-  if (added.isNotEmpty) {
-    _imported = [..._imported, ...added];
-    await _saveImported();
-  }
-  await data.saveUserTheme(const []);
-}
-
-@visibleForTesting
-String legacyThemeScript(Map<String, dynamic> theme) {
-  final name = (theme['name']?.toString() ?? theme['id'].toString()).replaceAll(RegExp(r'[\r\n*/]'), ' ');
-  final dark = theme['isDark'] == true;
-  final config = jsonEncode(theme['config']);
-  return '''/**
- * @name $name
- * @version 1.0.0
- * @description 由旧版自定义主题迁移
- */
-
-const LEGACY = $config
-
-const ref = (palette, v) => {
-  const m = /^var\\((.+)\\)\$/.exec(v || '')
-  return m ? palette[m[1]] : v
-}
-
-muselo.defineTheme({
-  appearance: '${dark ? 'dark' : 'light'}',
-  options: [muselo.options.typography(), muselo.options.buttons()],
-  render(ctx) {
-    const palette = LEGACY.themeColors
-    const ext = LEGACY.extInfo || {}
-    const image = ext['bg-image'] || ''
-    return {
-      dark: ${dark ? 'true' : 'false'},
-      palette,
-      background: {
-        app: ref(palette, ext['c-app-background']),
-        main: ref(palette, ext['c-main-background']),
-        image: !image ? null : /^https?:/.test(image) ? image : 'file:' + image,
-        position: ext['bg-image-position'],
-        size: ext['bg-image-size'],
-      },
-      badges: {
-        primary: ref(palette, ext['c-badge-primary']),
-        secondary: ref(palette, ext['c-badge-secondary']),
-        tertiary: ref(palette, ext['c-badge-tertiary']),
-      },
-      typography: muselo.typography.fromOptions(ctx.options),
-      buttons: muselo.buttons.fromOptions(ctx.options),
-    }
-  },
-})
-''';
-}

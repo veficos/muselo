@@ -32,7 +32,6 @@ import 'native_modules/utils.dart' as native_utils;
 import 'native_modules/app_state.dart';
 import 'native_modules/toast.dart';
 import 'native_modules/linking.dart';
-import 'native_modules/clipboard.dart';
 import 'window_size_tools.dart';
 
 Future<String?> getDeviceLanguage() => native_utils.getSystemLocales();
@@ -185,13 +184,7 @@ Future<void> tipDialog({
   if (selection == null && !resolveOnDismiss) await Completer<void>().future;
 }
 
-void clipboardWriteText(String str) {
-  if (defaultTargetPlatform == TargetPlatform.android) {
-    NativeClipboard.setString(str);
-    return;
-  }
-  Clipboard.setData(ClipboardData(text: str));
-}
+void clipboardWriteText(String str) => Clipboard.setData(ClipboardData(text: str));
 
 Future<void> checkNotificationPermission() async {
   final isHide = await getData<dynamic>(StorageDataPrefix.notificationTipEnable);

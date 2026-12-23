@@ -20,30 +20,28 @@ for b1 in range(0xA4, 0xC7):
 for p in glob.glob(os.path.join(repo,'assets/lang/*.json')):
     chars.update(ord(c) for c in open(p,encoding='utf-8').read())
 print('chars', len(chars))
-for w, name in [(400,'Regular'),(500,'Medium'),(600,'SemiBold'),(700,'Bold')]:
-    f = TTFont(src)
-    inst = instancer.instantiateVariableFont(f, {'wght': w})
-    opts = subset.Options(); opts.layout_features=['*']; opts.name_IDs=['*']; opts.name_languages=['*']; opts.notdef_outline=True; opts.hinting=False; opts.desubroutinize=False
-    s = subset.Subsetter(opts); s.populate(unicodes=chars); s.subset(inst)
-    os2 = inst['OS/2']; os2.usWeightClass = w
-    nt = inst['name']
-    fam = 'Muselo Sans'
-    for rec in list(nt.names):
-        if rec.nameID in (1,2,3,4,6,16,17,21,22,25): nt.removeNames(nameID=rec.nameID)
-    for pid, eid, lid in [(3,1,0x409),(1,0,0)]:
-        nt.setName(fam, 1, pid, eid, lid)
-        nt.setName('Regular' if w==400 else ('Bold' if w==700 else 'Regular'), 2, pid, eid, lid)
-        nt.setName(f'{fam} {name};Noto Sans SC subset', 3, pid, eid, lid)
-        nt.setName(f'{fam} {name}', 4, pid, eid, lid)
-        nt.setName(f'MuseloSans-{name}', 6, pid, eid, lid)
-        nt.setName(fam, 16, pid, eid, lid)
-        nt.setName(name, 17, pid, eid, lid)
-    if 'STAT' in inst: del inst['STAT']
-    # 垂直度量：让「中」(-79..840) 与大写拉丁字母 (0..733) 的视觉中心落在行框正中。
-    # 行高 1.30em，中心 0.375em → 上 1025、下 275；hhea 与 typo 一致并打开 USE_TYPO_METRICS，
-    # FreeType / CoreText / DirectWrite 读到同一套行度量；win 度量保持原值，只用于裁剪。
-    h = inst['hhea']; h.ascent, h.descent, h.lineGap = 1025, -275, 0
-    os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = 1025, -275, 0
-    os2.fsSelection |= 1 << 7
-    out = os.path.join(outdir, f'MuseloSans-{name}.otf'); inst.save(out)
-    print(name, os.path.getsize(out))
+# 一个可变字体（wght 400–700，默认 400）代替四个静态字重：Flutter 按 FontWeight 自动设置 wght 轴。
+f = TTFont(src)
+inst = instancer.instantiateVariableFont(f, {'wght': (400, 400, 700)})
+opts = subset.Options(); opts.layout_features=['*']; opts.name_IDs=['*']; opts.name_languages=['*']; opts.notdef_outline=True; opts.hinting=False; opts.desubroutinize=False
+s = subset.Subsetter(opts); s.populate(unicodes=chars); s.subset(inst)
+os2 = inst['OS/2']; os2.usWeightClass = 400
+nt = inst['name']
+fam = 'Muselo Sans'
+for rec in list(nt.names):
+    if rec.nameID in (1,2,3,4,6,16,17,21,22,25): nt.removeNames(nameID=rec.nameID)
+for pid, eid, lid in [(3,1,0x409),(1,0,0)]:
+    nt.setName(fam, 1, pid, eid, lid)
+    nt.setName('Regular', 2, pid, eid, lid)
+    nt.setName(f'{fam} VF;Noto Sans SC subset', 3, pid, eid, lid)
+    nt.setName(f'{fam} Regular', 4, pid, eid, lid)
+    nt.setName('MuseloSans-VF', 6, pid, eid, lid)
+    nt.setName('MuseloSans', 25, pid, eid, lid)
+# 垂直度量：让「中」(-79..840) 与大写拉丁字母 (0..733) 的视觉中心落在行框正中。
+# 行高 1.30em，中心 0.375em → 上 1025、下 275；hhea 与 typo 一致并打开 USE_TYPO_METRICS，
+# FreeType / CoreText / DirectWrite 读到同一套行度量；win 度量保持原值，只用于裁剪。
+h = inst['hhea']; h.ascent, h.descent, h.lineGap = 1025, -275, 0
+os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = 1025, -275, 0
+os2.fsSelection |= 1 << 7
+out = os.path.join(outdir, 'MuseloSans-VF.otf'); inst.save(out)
+print('VF', os.path.getsize(out))

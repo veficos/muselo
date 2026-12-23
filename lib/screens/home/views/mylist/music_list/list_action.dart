@@ -18,7 +18,6 @@ import '../../../../../utils/tools.dart';
 import '../../../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../../../utils/legacy_undefined.dart';
 import '../../../../../utils/legacy_string.dart' show legacyString, legacyJsonEqual;
-import '../../../../../utils/string_case.dart' show localeLowerCase;
 
 void handlePlay(dynamic listId, int index) => playList(listId, index);
 
@@ -87,7 +86,7 @@ dynamic _albumOf(MusicInfo m) =>
     legacyProperty(legacyProperty(m, 'meta'), 'albumName');
 
 bool _contains(dynamic value, String text) =>
-    !legacyNullish(value) && localeLowerCase(value as String, '').contains(text);
+    !legacyNullish(value) && (value as String).toLowerCase().contains(text);
 
 String _searchText(MusicInfo m) {
   final album = _albumOf(m);
@@ -101,7 +100,7 @@ List<MusicInfo> searchListMusic(List<MusicInfo> list, String text) {
   final fullSinger = Set<MusicInfo>.identity();
   final fullAlbum = Set<MusicInfo>.identity();
   final set = Set<MusicInfo>.identity();
-  final textLower = localeLowerCase(text, '');
+  final textLower = text.toLowerCase();
   for (final m in list) {
     if (_contains(legacyProperty(m, 'name'), textLower)) {
       fullName.add(m);

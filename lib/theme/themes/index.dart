@@ -11,9 +11,9 @@ import '../../utils/log.dart' as logger;
 
 /// 内置壁纸：主题脚本用 `asset:<名称>` 引用。
 const bgImages = {
-  'muselo_light.jpg': 'assets/theme_images/muselo_light.jpg',
-  'muselo_dark.jpg': 'assets/theme_images/muselo_dark.jpg',
-  'landingMoon.png': 'assets/theme_images/landingMoon2.png',
+  'muselo_light.jpg': 'assets/theme_images/muselo_light.webp',
+  'muselo_dark.jpg': 'assets/theme_images/muselo_dark.webp',
+  'landingMoon.png': 'assets/theme_images/landingMoon.webp',
 };
 
 /// 用户为主题选择的图片保存在这里，主题脚本用 `file:<文件名>` 引用。

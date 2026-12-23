@@ -24,9 +24,8 @@ Map<String, dynamic> _build() {
     'common.checkUpdate': false,
     'common.autoHidePlayBar': true,
     'common.drawerLayoutPosition': 'left',
-    // 手机竖屏左右滑动切换标签页（Android ViewPager 式），iOS 标签栏不这样做，默认关闭；旧默认值见 migrate_setting.dart
+    // 手机竖屏左右滑动切换标签页（Android ViewPager 式），iOS 标签栏不这样做，默认关闭
     'common.homePageScroll': false,
-    'common.homePageScrollOffDefault': true,
     'common.allowProgressBarSeek': true,
     // 触感反馈总开关（IosHaptics 与所有 HapticFeedback 调用都受它控制）；桌面没有触感，不显示
     'common.haptics': true,
@@ -60,8 +59,6 @@ Map<String, dynamic> _build() {
     'playDetail.vertical.style.lrcFontSize': 210,
     'playDetail.horizontal.style.lrcFontSize': 220,
     'playDetail.isShowLyricProgressSetting': true,
-    // 迁移标记：均衡器与「拖动歌词调整进度」的默认值由关改为开，已迁移过（见 migrateSetting）
-    'common.eqLyricSeekOnDefault': true,
     'desktopLyric.enable': false,
     'desktopLyric.isLock': false,
     'desktopLyric.width': 100,
@@ -97,8 +94,6 @@ Map<String, dynamic> _build() {
     'theme.mode': '',
     'theme.lightId': 'muselo_white',
     'theme.darkId': 'muselo_dark',
-    'theme.museloBrand': true,
-    'theme.whiteDefault': true,
     'theme.hideBgDark': false,
     'theme.dynamicBg': false,
     'theme.fontShadow': false,

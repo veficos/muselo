@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/config/constant.dart' show navMenus, pagerNavIds;
-import 'package:muselo/config/migrate_setting.dart' show migrateSetting;
 import 'package:muselo/core/platform_availability.dart';
 import 'package:muselo/utils/music_sdk/platform.dart' show platformDetailUrl;
 
@@ -51,37 +50,6 @@ void main() {
     test('tab bar has four tabs; search is a pager page left of home, not a tab', () {
       expect(navMenus.map((m) => m.id), ['nav_songlist', 'nav_top', 'nav_love', 'nav_setting']);
       expect(pagerNavIds, ['nav_search', ...navMenus.map((m) => m.id)]);
-    });
-  });
-
-  group('homePageScroll migration', () {
-    test('old default true is turned off once', () {
-      final s = migrateSetting({'version': '2.2', 'common.homePageScroll': true});
-      expect(s['common.homePageScroll'], isFalse);
-      expect(s['common.homePageScrollOffDefault'], isTrue);
-    });
-    test('re-enabled after migration stays on', () {
-      final s = migrateSetting({'version': '2.2', 'common.homePageScroll': true, 'common.homePageScrollOffDefault': true});
-      expect(s['common.homePageScroll'], isTrue);
-    });
-  });
-
-  group('equalizer / lyric seek default-on migration', () {
-    test('old default off is turned on once', () {
-      final s = migrateSetting({'version': '2.2', 'player.equalizer.enable': false, 'playDetail.isShowLyricProgressSetting': false});
-      expect(s['player.equalizer.enable'], isTrue);
-      expect(s['playDetail.isShowLyricProgressSetting'], isTrue);
-      expect(s['common.eqLyricSeekOnDefault'], isTrue);
-    });
-    test('turned off after migration stays off', () {
-      final s = migrateSetting({
-        'version': '2.2',
-        'player.equalizer.enable': false,
-        'playDetail.isShowLyricProgressSetting': false,
-        'common.eqLyricSeekOnDefault': true,
-      });
-      expect(s['player.equalizer.enable'], isFalse);
-      expect(s['playDetail.isShowLyricProgressSetting'], isFalse);
     });
   });
 }

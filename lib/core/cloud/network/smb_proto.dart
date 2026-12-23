@@ -16,7 +16,6 @@ const smb2Read = 0x0008;
 const smb2QueryDirectory = 0x000e;
 
 // 头部标志。
-const smb2FlagServerToRedir = 0x00000001;
 const smb2FlagAsyncCommand = 0x00000002;
 const smb2FlagSigned = 0x00000008;
 

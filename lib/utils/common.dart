@@ -60,13 +60,6 @@ String dateFormat(dynamic date, [String format = 'Y-M-D h:m:s']) {
 String _playNumFix(num value) =>
     value < 10 ? '0${legacyNumberString(value)}' : legacyNumberString(value);
 
-String formatPlayTime(dynamic time) {
-  final value = legacyJsonNumber(time).toDouble();
-  final m = (value / 60).truncateToDouble();
-  final s = value.remainder(60).truncateToDouble();
-  return m == 0 && s == 0 ? '--/--' : '${_playNumFix(m)}:${_playNumFix(s)}';
-}
-
 String formatPlayTime2(dynamic time) {
   final value = legacyJsonNumber(time).toDouble();
   final m = (value / 60).truncateToDouble();
@@ -173,13 +166,4 @@ List<T> arrUnshift<T>(List<T> list, List<T> newList) {
 List<T> arrShuffle<T>(List<T> array) {
   array.shuffle(_random);
   return array;
-}
-
-/// JS 中 `parseInt` 的宽松实现
-int? jsParseInt(dynamic v) {
-  if (v == null) return null;
-  if (v is int) return v;
-  if (v is num) return v.toInt();
-  final m = RegExp(r'^\s*([+-]?\d+)').firstMatch(v.toString());
-  return m == null ? null : int.tryParse(m.group(1)!);
 }

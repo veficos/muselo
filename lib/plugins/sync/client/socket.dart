@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import '../message2call.dart';
 import 'utils.dart';
-import 'native_transport.dart';
 
 class ModuleReadys {
   bool list = false;
@@ -31,9 +29,8 @@ class SyncSocket {
   late void Function() Function(CloseHandler handler) onClose;
 
   WebSocket? _ws;
-  NativeSyncTransport? _native;
   int _readyState = WebSocket.connecting;
-  bool _nativeClientRegistered = false;
+  bool _clientRegistered = false;
   bool _subscribed = true;
   final List<void Function()> _openListeners = [];
   final List<void Function(dynamic data)> _messageListeners = [];
@@ -41,10 +38,6 @@ class SyncSocket {
   final List<void Function(String? message)> _errorListeners = [];
 
   SyncSocket(this.url) {
-    if (usesNativeSyncTransport) {
-      _native = NativeSyncTransport(url, _nativeEvent);
-      return;
-    }
     Timer.run(_connect);
   }
 
@@ -64,25 +57,6 @@ class SyncSocket {
     if (!_errorListeners.contains(l)) _errorListeners.add(l);
   }
 
-  void _nativeEvent(Map<dynamic, dynamic> event) {
-    if (!_subscribed) return;
-    switch (event['name']) {
-      case 'websocketOpen':
-        _readyState = WebSocket.open;
-        _dispatch(_openListeners, (l) => l());
-      case 'websocketMessage':
-        final data = event['type'] == 'binary'
-            ? base64Decode(event['data'] as String)
-            : event['data'];
-        _dispatch(_messageListeners, (l) => l(data));
-      case 'websocketClosed':
-        _readyState = WebSocket.closed;
-        _emitClose((event['code'] as num).toInt());
-      case 'websocketFailed':
-        _nativeFailure(event['message'] as String?);
-    }
-  }
-
   void _dispatch<T>(List<T> listeners, void Function(T) call) {
     for (var i = 0; i < listeners.length; i++) {
       try {
@@ -98,14 +72,14 @@ class SyncSocket {
       final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
       final origin =
           '${uri.scheme == 'wss' ? 'https' : 'http'}://$host${uri.hasPort ? ':${uri.port}' : ''}';
-      client = HttpClient()..userAgent = 'okhttp/4.9.2';
+      client = HttpClient();
       final ws = await WebSocket.connect(
         url,
         headers: {'origin': origin},
         customClient: client,
       );
       _ws = ws;
-      _nativeClientRegistered = true;
+      _clientRegistered = true;
       if (_subscribed) {
         _readyState = WebSocket.open;
         _dispatch(_openListeners, (l) => l());
@@ -115,13 +89,13 @@ class SyncSocket {
           if (_subscribed) _dispatch(_messageListeners, (l) => l(data));
         },
         onError: (Object err) {
-          _nativeFailure(errorMessage(err));
+          _fail(errorMessage(err));
         },
         onDone: () {
           if (!_subscribed) return;
           final code = ws.closeCode ?? 1006;
           if (code == 1006) {
-            _nativeFailure('Connection closed without a close frame');
+            _fail('Connection closed without a close frame');
           } else {
             _readyState = WebSocket.closed;
             _emitClose(code);
@@ -130,13 +104,13 @@ class SyncSocket {
         cancelOnError: false,
       );
     } catch (err) {
-      _nativeFailure(errorMessage(err));
+      _fail(errorMessage(err));
     } finally {
       client?.close();
     }
   }
 
-  void _nativeFailure(String? message) {
+  void _fail(String? message) {
     if (!_subscribed) return;
     _readyState = WebSocket.closed;
     _emitError(message);
@@ -149,7 +123,6 @@ class SyncSocket {
     _closeEmitted = true;
     _dispatch(_closeListeners, (l) => l(code));
     _subscribed = false;
-    _native?.unsubscribe();
   }
 
   void _emitError(String? message) {
@@ -160,13 +133,8 @@ class SyncSocket {
     if (_readyState == WebSocket.connecting) {
       throw Msg2CallError('INVALID_STATE_ERR');
     }
-    final native = _native;
-    if (native != null) {
-      native.send(data);
-      return;
-    }
-    if (!_nativeClientRegistered) {
-      Timer.run(() => _nativeFailure('client is null'));
+    if (!_clientRegistered) {
+      Timer.run(() => _fail('client is null'));
       return;
     }
     final ws = _ws!;
@@ -177,7 +145,7 @@ class SyncSocket {
     try {
       ws.add(data);
     } catch (err) {
-      Timer.run(() => _nativeFailure(errorMessage(err)));
+      Timer.run(() => _fail(errorMessage(err)));
     }
   }
 
@@ -186,19 +154,14 @@ class SyncSocket {
       return;
     }
     _readyState = WebSocket.closing;
-    final native = _native;
-    if (native != null) {
-      native.close(code ?? 1000);
-      return;
-    }
     final ws = _ws;
-    if (!_nativeClientRegistered || ws == null) return;
+    if (!_clientRegistered || ws == null) return;
     try {
       final closed = ws.close(code ?? 1000);
-      _nativeClientRegistered = false;
+      _clientRegistered = false;
       unawaited(
         closed.catchError((Object err) {
-          _nativeFailure(errorMessage(err));
+          _fail(errorMessage(err));
         }),
       );
     } catch (_) {

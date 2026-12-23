@@ -3,13 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
-import 'package:flutter/services.dart';
 
 import '../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../utils/legacy_string.dart';
 import '../../../utils/legacy_undefined.dart';
-import 'script_blob.dart';
-import 'script_reader_error.dart';
 
 const scriptUserAgent = 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36';
 
@@ -33,11 +30,7 @@ class ScriptAbortSignal {
 
 class ScriptFetchResponse {
   ScriptFetchResponse({required this.headers, required this.status,
-    required this.statusText, required this.url, required this.text, required this.base64, this.nativeBlob, void Function()? releaseRequestBody})
-      : _releaseRequestBody = releaseRequestBody;
-  final ScriptBlob? nativeBlob;
-  final void Function()? _releaseRequestBody;
-  void releaseRequestBody() => _releaseRequestBody?.call();
+    required this.statusText, required this.url, required this.text, required this.base64});
   final Map<String, dynamic> headers;
   final int status;
   final String statusText;
@@ -75,9 +68,7 @@ class ScriptFetchPlan {
       throw const ScriptFetchError('Body not allowed for GET or HEAD requests');
     }
     String? inferred;
-    if (body is ScriptBlob) {
-      if (legacyTruthy(body.type)) inferred = legacyString(body.type);
-    } else if (body is String || legacyTruthy(body)) {
+    if (body is String || legacyTruthy(body)) {
       inferred = 'text/plain;charset=UTF-8';
     }
     if ((merged['content-type'] ?? '').isEmpty && inferred != null && !headers.containsKey('content-type')) {
@@ -85,7 +76,6 @@ class ScriptFetchPlan {
     }
     data = {
       if (body is String) 'string': body
-      else if (body is ScriptBlob) 'blob': body.nativeData
       else ...legacySongCopy(body),
       'trackingName': 'unknown',
     };
@@ -116,151 +106,13 @@ class ScriptFetchPlan {
   late final bool credentials;
 }
 
-class _ResponseBlobOwner {
-  _ResponseBlobOwner(this.blob);
-  final ScriptBlob blob;
-  int _reads = 0;
-  bool _releaseRequested = false, _closed = false;
-  Future<String> read(Future<String> Function() action) async {
-    _reads++;
-    try { return await action(); } finally { _reads--; _releaseIfReady(); }
-  }
-  void release() { _releaseRequested = true; _releaseIfReady(); }
-  void _releaseIfReady() {
-    if (!_releaseRequested || _reads != 0 || _closed) return;
-    _closed = true;
-    blob.close();
-  }
-}
-
-class _Pending {
-  final result = Completer<ScriptFetchResponse>();
-  int status = 0;
-  String url = '';
-  late String initialUrl;
-  ScriptBlob? body;
-  void releaseBody() { final owned = body; body = null; owned?.close(); }
-  Map<String, dynamic> headers = {};
-  late void Function() detach;
-}
-
-/// Runs the original Networking/Blob/FileReader path. Responses retain native
-/// Blob metadata until read.
-class NativeScriptFetch {
-  NativeScriptFetch({BinaryMessenger? messenger, this.requestOwnsResponseBody = false})
-      : _channel = MethodChannel('com.muselo.app/scriptNetworking', const StandardMethodCodec(), messenger),
-        _events = EventChannel('com.muselo.app/scriptNetworking_event', const StandardMethodCodec(), messenger),
-        blobs = ScriptBlobManager(messenger: messenger);
-  final bool requestOwnsResponseBody;
-  final ScriptBlobManager blobs;
-  final MethodChannel _channel;
-  final EventChannel _events;
-  StreamSubscription<dynamic>? _subscription;
-  final _pending = <int, _Pending>{};
-  int _nextId = 1;
-
-  void _listen() {
-    _subscription ??= _events.receiveBroadcastStream().listen((dynamic event) {
-      if (event is! Map || event['data'] is! List) return;
-      final args = event['data'] as List;
-      if (args.isEmpty) return;
-      final p = _pending[args[0]];
-      if (p == null) {
-        if (event['name'] == 'didReceiveNetworkData') {
-          blobs.fromOptions(Map<String, dynamic>.from(args[1] as Map)).close();
-        }
-        return;
-      }
-      switch (event['name']) {
-        case 'didReceiveNetworkResponse':
-          p.status = (args[1] as num).toInt();
-          p.headers = _responseHeaders(Map<String, dynamic>.from(args[2] as Map));
-          p.url = args[3] as String;
-        case 'didReceiveNetworkData':
-          p.releaseBody();
-          p.body = blobs.fromOptions(Map<String, dynamic>.from(args[1] as Map));
-        case 'didCompleteNetworkResponse':
-          _pending.remove(args[0]);
-          p.detach();
-          Timer.run(() {
-            if (args[1] != null) {
-              p.releaseBody();
-              p.result.completeError(ScriptFetchError(args.length > 2 && args[2] == true
-                  ? 'Network request timed out' : 'Network request failed'));
-            } else {
-              final status = p.initialUrl.startsWith('file://') && (p.status < 200 || p.status > 599) ? 200 : p.status;
-              if (status < 200 || status > 599) {
-                p.releaseBody();
-                throw const ScriptFetchError("Failed to construct 'Response': The status provided (0) is outside the range [200, 599].");
-              }
-              final blob = p.body ?? blobs.createFromParts([]);
-              p.body = null;
-              final owner = _ResponseBlobOwner(blob);
-              if (!legacyTruthy(p.headers['content-type']) && legacyTruthy(blob.type)) {
-                p.headers['content-type'] = legacyString(blob.type);
-              }
-              final encoding = RegExp(r'charset=([A-Za-z0-9_-]+)').firstMatch(legacyString(blob.type))?.group(1) ?? 'utf-8';
-              p.result.complete(ScriptFetchResponse(
-                headers: p.headers, status: status, statusText: '', url: p.url,
-                nativeBlob: blob,
-                text: () => owner.read(() => blob.readAsText(encoding)),
-                base64: () => owner.read(() => readScriptBlobAsBase64(blob)),
-                releaseRequestBody: requestOwnsResponseBody ? owner.release : null,
-              ));
-            }
-          });
-      }
-    });
-  }
-
-  Future<ScriptFetchResponse> fetch(dynamic url, Map<String, dynamic> options, ScriptAbortSignal signal) async {
-    final plan = ScriptFetchPlan(url, options);
-    if (signal.aborted) throw const ScriptFetchError('Aborted');
-    _listen();
-    final id = _nextId++, p = _Pending()..initialUrl = plan.url;
-    void abort() {
-      if (_pending.remove(id) == null) return;
-      p.detach();
-      p.releaseBody();
-      unawaited(_channel.invokeMethod<void>('abortRequest', [id]));
-      Timer.run(() => p.result.completeError(const ScriptFetchError('Aborted')));
-    }
-    p.detach = () => signal.remove(abort);
-    signal.add(abort);
-    _pending[id] = p;
-    unawaited(_channel.invokeMethod<void>('sendRequest', [
-      plan.method, plan.url, id,
-      [for (final e in plan.headers.entries) [e.key, e.value]],
-      plan.data, 'blob', true, 0, plan.credentials,
-    ]).catchError((Object error, StackTrace stack) {
-      if (_pending.remove(id) == null) return;
-      p.detach();
-      p.releaseBody();
-      p.result.completeError(error, stack);
-    }));
-    return p.result.future;
-  }
-}
-
-Map<String, dynamic> _responseHeaders(Map<String, dynamic> raw) {
-  final headers = <String, dynamic>{};
-  for (final e in raw.entries) {
-    final name = e.key.toLowerCase();
-    final value = legacyString(e.value).trim();
-    headers[name] = headers.containsKey(name) ? '${headers[name]}, $value' : value;
-  }
-  final keys = headers.keys.toList()..sort((a, b) => a.toUpperCase().compareTo(b.toUpperCase()));
-  return {for (final key in keys) key: headers[key]};
-}
-
 /// 与 request.dart 的 maxScriptTextBodyBytes 相同（避免循环导入单独声明）。
 const maxFallbackTextBodyBytes = 8 * 1024 * 1024;
 
-final _native = NativeScriptFetch(requestOwnsResponseBody: true);
 Future<ScriptFetchResponse> scriptFetch(dynamic url, Map<String, dynamic> options, ScriptAbortSignal signal) =>
-    Platform.isAndroid ? _native.fetch(url, options, signal) : _fallback(url, options, signal);
+    _fallback(url, options, signal);
 
-/// iOS 上音源脚本的请求共用一个 HttpClient，按主机保活复用连接（Android 走原生 OkHttp 连接池）。
+/// 音源脚本的请求共用一个 HttpClient，按主机保活复用连接。
 /// 以前每个请求新建客户端，脚本取一次链接常要连发几次请求，每次都重做 DNS、TCP 与 TLS 握手。
 HttpClient _newFallbackClient() => HttpClient()
   ..connectionTimeout = const Duration(seconds: 10)
@@ -302,8 +154,7 @@ Future<ScriptFetchResponse> _fallback(dynamic url, Map<String, dynamic> options,
     pending?.abort();
   }
   signal.add(abort);
-  // 非 Android（iOS）没有原生 Blob 网络层：音源脚本 GET 歌曲文件探测链接时，旧实现会把整首
-  // 歌读进 List<int> 再转成字符串发给脚本，慢且占内存，取链迟迟不返回。文本请求遇到音视频类型
+  // 音源脚本 GET 歌曲文件探测链接时，不能把整首歌读进内存再转成字符串：文本请求遇到音视频类型
   // 或超过上限的正文时不再下载，正文为空，与 request.dart 的 skipScriptTextBody 对脚本的结果一致。
   final wantsBinary = legacyTruthy(options['binary']);
   () async {

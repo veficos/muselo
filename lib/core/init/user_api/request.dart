@@ -85,13 +85,11 @@ Future<Map<String, dynamic>> _handleRequestData(Map<String, dynamic> input) asyn
   };
 }
 
-/// 音源脚本偶尔会用 request 直接 GET 歌曲文件（例如探测链接是否可用）。整个音频转成字符串会让原生侧
-/// OutOfMemoryError，所以媒体类型或超过上限的响应不读正文，body 为空字符串，状态码与响应头照常返回。
+/// 音源脚本偶尔会用 request 直接 GET 歌曲文件（例如探测链接是否可用）。整个音频转成字符串太占内存，
+/// 所以媒体类型或超过上限的响应不读正文，body 为空字符串，状态码与响应头照常返回。
 const maxScriptTextBodyBytes = 8 * 1024 * 1024;
 
 bool skipScriptTextBody(ScriptFetchResponse response) {
-  final size = response.nativeBlob?.size;
-  if (size != null && size > maxScriptTextBodyBytes) return true;
   var type = '';
   response.headers.forEach((key, value) {
     if (key.toLowerCase() == 'content-type') type = legacyString(value).toLowerCase();
@@ -145,7 +143,6 @@ class ScriptHttpClient {
           'ok': response.ok,
         };
       } finally {
-        response?.releaseRequestBody();
         if (!timedOut) clear();
       }
     });

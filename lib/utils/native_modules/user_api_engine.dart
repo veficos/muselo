@@ -10,7 +10,6 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:quickjs_engine/quickjs_engine.dart';
 
 import '../crypto_utils.dart';
-import '../native_crypto.dart' as native_crypto;
 
 /// Message codes of the original Android HandlerWhat.java.
 abstract final class _What {
@@ -176,7 +175,6 @@ void _jsThreadMain(List args) {
   final toMain = args[0] as SendPort;
   final info = (args[1] as Map).cast<String, dynamic>();
   final preload = args[2] as String?;
-  native_crypto.useDartCryptoInThisIsolate();
 
   final inbox = ReceivePort('UserApi JavaScriptThread');
   toMain.send(inbox.sendPort);

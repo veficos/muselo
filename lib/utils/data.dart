@@ -11,14 +11,11 @@ import '../plugins/storage.dart';
 import 'common.dart';
 import 'legacy_array.dart';
 import 'legacy_map.dart' show legacySameValueZero;
-import 'locale_date.dart';
 import 'plugin_folders.dart';
 import 'legacy_undefined.dart';
-import 'legacy_setting_object.dart';
 import 'legacy_string.dart' show legacyString, legacyJsonEqual;
 
 const _fontSizeKey = StorageDataPrefix.fontSize;
-const _themeKey = StorageDataPrefix.theme;
 const _playInfoStorageKey = StorageDataPrefix.playInfo;
 const _userListKey = StorageDataPrefix.userList;
 const _viewPrevStateKey = StorageDataPrefix.viewPrevState;
@@ -43,7 +40,7 @@ const _openStoragePathPrefix = StorageDataPrefix.openStoragePath;
 Map<String, dynamic>? _listPosition;
 dynamic _listPrevSelectId;
 Map<String, dynamic>? _listUpdateInfo;
-LegacySettingObject? _searchSetting;
+Map<String, dynamic>? _searchSetting;
 Map<String, dynamic>? _songListSetting;
 Map<String, dynamic>? _leaderboardSetting;
 List<String>? _searchHistoryList;
@@ -53,7 +50,7 @@ final _saveListPositionThrottle = throttle(
   1000,
 );
 final _saveSearchSettingThrottle = throttle(
-  (_) => saveData(_searchSettingKey, _searchSetting?.jsonValue),
+  (_) => saveData(_searchSettingKey, _searchSetting),
   1000,
 );
 final _saveSearchHistoryThrottle = throttle(
@@ -76,11 +73,6 @@ final _saveViewPrevStateThrottle = throttle(
 Future<double> getFontSize() async =>
     ((await getData<num>(_fontSizeKey)) ?? 1).toDouble();
 Future<void> saveFontSize(double size) => saveData(_fontSizeKey, size);
-
-Future<List<Map<String, dynamic>>> getUserTheme() async =>
-    asMapList(await getData<dynamic>(_themeKey));
-Future<void> saveUserTheme(List<Map<String, dynamic>> themes) =>
-    saveData(_themeKey, themes);
 
 Future<void> _initPosition() async {
   _listPosition ??= asMap(await getData<dynamic>(_listScrollPositionKey));
@@ -222,31 +214,31 @@ Future<String?> getOpenStoragePath() async {
 Future<Map<String, dynamic>> getSearchSetting() async {
   if (_searchSetting == null) {
     final stored = await getData<dynamic>(_searchSettingKey);
-    _searchSetting = LegacySettingObject(stored ?? DefaultSetting.search);
+    _searchSetting = Map<String, dynamic>.from(stored is Map ? stored : DefaultSetting.search);
   }
-  return _searchSetting!.spread();
+  return {..._searchSetting!};
 }
 
 Future<void> saveSearchSetting(Map<String, dynamic> setting) async {
   if (_searchSetting == null) await getSearchSetting();
   var requiredSave = false;
   if (legacyTruthy(setting['source']) &&
-      !legacyJsonEqual(_searchSetting!.read('source'), setting['source'])) {
+      !legacyJsonEqual(_searchSetting!['source'], setting['source'])) {
     requiredSave = true;
   }
   if (legacyTruthy(setting['type']) &&
-      !legacyJsonEqual(_searchSetting!.read('type'), setting['type'])) {
+      !legacyJsonEqual(_searchSetting!['type'], setting['type'])) {
     requiredSave = true;
   }
   if (legacyTruthy(setting['temp_source']) &&
       !legacyJsonEqual(
-        _searchSetting!.read('temp_source'),
+        _searchSetting!['temp_source'],
         setting['temp_source'],
       )) {
     requiredSave = true;
   }
   if (!requiredSave) return;
-  _searchSetting = _searchSetting!.assign(setting);
+  _searchSetting = {..._searchSetting!, ...setting};
   _saveSearchSettingThrottle();
 }
 
@@ -467,9 +459,9 @@ Future<dynamic> getSyncAuthKey(String serverId) async {
 
 Future<void> setSyncAuthKey(String serverId, dynamic info) async {
   final raw = await getData<dynamic>(_syncAuthKeyPrefix);
-  final keys = LegacySettingObject(legacyNullish(raw) ? <String, dynamic>{} : raw);
-  keys.setProperty(serverId, info);
-  await saveData(_syncAuthKeyPrefix, keys.jsonValue);
+  final keys = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+  keys[serverId] = info;
+  await saveData(_syncAuthKeyPrefix, keys);
 }
 
 dynamic _syncHostInfo = legacyUndefined;
@@ -726,7 +718,7 @@ Future<Map<String, dynamic>> addUserApi(String script, [Map<String, dynamic>? ex
   final scriptInfo = _scriptHeaderInfo(script);
   if ((scriptInfo['type'] ?? '').isEmpty && defaultType != null && defaultType != 'music') scriptInfo['type'] = defaultType;
   if (scriptInfo['name']!.isEmpty) {
-    scriptInfo['name'] = 'user_api_${localeDateString(DateTime.now())}';
+    scriptInfo['name'] = 'user_api_${dateFormat(DateTime.now())}';
   }
   final randomText = legacyNumberString(_userApiRandom.nextDouble());
   final rnd = randomText.substring(min(2, randomText.length), min(5, randomText.length));
@@ -871,12 +863,6 @@ Future<Map<String, dynamic>> getEqualizerCache() async =>
 
 Future<void> saveEqualizerCache(Map<String, dynamic> cache) =>
     saveData(StorageDataPrefix.equalizerCache, cache);
-
-/// 已经自动订阅过的官方均衡器仓库地址；用户之后删掉也不会再自动加回来。
-Future<String?> getEqualizerDefaultRepoApplied() async =>
-    (await getData<dynamic>(StorageDataPrefix.equalizerDefaultRepo))?.toString();
-
-Future<void> saveEqualizerDefaultRepoApplied(String url) => saveData(StorageDataPrefix.equalizerDefaultRepo, url);
 
 Future<List<Map<String, dynamic>>> removeUserApi(List<String> ids) async {
   final removeKeys = <String>[];

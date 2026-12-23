@@ -5,7 +5,6 @@ import '../../../utils/legacy_string.dart';
 import '../../../config/legacy_values.dart';
 import '../../../utils/legacy_undefined.dart';
 import '../../../utils/legacy_type_error.dart';
-import '../../../utils/hermes_json_error.dart';
 import '../../../utils/legacy_error.dart';
 import '../../../utils/legacy_json.dart';
 
@@ -23,11 +22,13 @@ String decodeLinkComponent(String value) {
   }
 }
 
-/// JSON.parse for link data: Hermes SyntaxError text on invalid input.
+/// 解析链接里的 JSON；无效时抛 SyntaxError。
 dynamic parseLinkJson(String source) {
-  final hermesError = hermesJsonParseError(source);
-  if (hermesError != null) throw LegacyError(hermesError, name: 'SyntaxError');
-  return legacyJsonDecode(source);
+  try {
+    return legacyJsonDecode(source);
+  } on FormatException catch (e) {
+    throw LegacyError('JSON Parse error: ${e.message}', name: 'SyntaxError');
+  }
 }
 
 void errorDialog(String message) {

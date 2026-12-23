@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as c;
 import 'package:pointycastle/export.dart';
 import 'package:pointycastle/asn1.dart';
-import 'native_crypto.dart';
 
 const _publicKeyStart = '-----BEGIN PUBLIC KEY-----';
 const _publicKeyEnd = '-----END PUBLIC KEY-----';
@@ -30,8 +29,6 @@ String sha1Hex(String text) => c.sha1.convert(utf8.encode(text)).toString();
 
 Uint8List b64Decode(String s) =>
     base64.decode(base64.normalize(s.replaceAll(RegExp(r'\s'), '')));
-String hexEncode(List<int> bytes) =>
-    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 Uint8List aesEncryptBytes(
   Uint8List data,
@@ -92,9 +89,8 @@ Uint8List _pkcs7Unpad(Uint8List data) {
   return Uint8List.sublistView(data, 0, data.length - p);
 }
 
-/// 与原生 API 一致：text/key/iv 均为 base64，返回 base64 密文
+/// text/key/iv 均为 base64，返回 base64 密文
 String aesEncryptSync(String text, String key, String iv, String mode) {
-  if (usesNativeCrypto) return nativeCipher(true, false, [text, key, iv, mode]);
   try {
     return base64.encode(
       aesEncryptBytes(
@@ -111,9 +107,8 @@ String aesEncryptSync(String text, String key, String iv, String mode) {
   }
 }
 
-/// 与原生 API 一致：text/key/iv 均为 base64，返回 utf8 明文
+/// text/key/iv 均为 base64，返回 utf8 明文
 String aesDecryptSync(String text, String key, String iv, String mode) {
-  if (usesNativeCrypto) return nativeCipher(true, true, [text, key, iv, mode]);
   try {
     final bytes = aesDecryptBytes(
       b64Decode(text),
@@ -218,15 +213,8 @@ SecureRandom _secureRandom() {
   return r;
 }
 
-/// 与原生 API 一致：text 为 base64，返回 base64 密文
+/// text 为 base64，返回 base64 密文
 String rsaEncryptSync(String text, String key, String padding) {
-  if (usesNativeCrypto) {
-    return nativeCipher(false, false, [
-      text,
-      nativeRsaKey(key, false),
-      padding,
-    ]);
-  }
   try {
     return base64.encode(rsaEncryptBytes(b64Decode(text), key, padding));
   } catch (_) {
@@ -234,11 +222,8 @@ String rsaEncryptSync(String text, String key, String padding) {
   }
 }
 
-/// 与原生 API 一致：text 为 base64 密文，返回明文字符串
+/// text 为 base64 密文，返回明文字符串
 String rsaDecryptSync(String text, String key, String padding) {
-  if (usesNativeCrypto) {
-    return nativeCipher(false, true, [text, nativeRsaKey(key, true), padding]);
-  }
   try {
     return utf8.decode(
       rsaDecryptBytes(b64Decode(text), key, padding),
@@ -251,7 +236,6 @@ String rsaDecryptSync(String text, String key, String padding) {
 
 /// 生成 RSA 2048 密钥对（PEM, X509 公钥 / PKCS8 私钥）
 Future<({String publicKey, String privateKey})> generateRsaKey() async {
-  if (usesNativeCrypto) return nativeGenerateRsaKey();
   final gen = RSAKeyGenerator()
     ..init(
       ParametersWithRandom(
@@ -308,6 +292,3 @@ Future<({String publicKey, String privateKey})> generateRsaKey() async {
     privateKey: '$_privateKeyStart\n${wrap(privB64)}$_privateKeyEnd',
   );
 }
-
-Future<String> hashSHA1(String text) async =>
-    usesNativeCrypto ? nativeCryptoCall('sha1', [text]) : sha1Hex(text);

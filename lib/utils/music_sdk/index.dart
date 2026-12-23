@@ -5,7 +5,6 @@ import '../native_modules/locale.dart' as native_locale;
 import 'base.dart';
 import 'platform.dart';
 import 'version_chars.dart';
-import 'xm.dart';
 
 export 'base.dart';
 export 'platform.dart' show ScriptMusicSource, waitPlatformSources;
@@ -28,7 +27,6 @@ const sources = [
 /// 各平台的接口全部由平台源脚本提供（见 platform.dart）；没有平台源时这些平台只能播放、不能浏览。
 final Map<String, MusicSource> musicSdk = {
   for (final s in sources) s.id: ScriptMusicSource(s.id),
-  'xm': xm,
 };
 
 /// 有平台源提供至少一个平台时为 true（首页歌单、排行榜与在线搜索据此显示）。
@@ -57,7 +55,7 @@ Future<List<Map<String, dynamic>>> searchMusic({
   final musicName = name is String ? legacyTrim(name) : name;
   final tasks = <Future<Map<String, dynamic>?>>[];
   // 哔哩哔哩是视频标题，自动换源时容易匹配错，只在手动换源里出现
-  const excludeSource = ['xm', 'bi'];
+  const excludeSource = ['bi'];
   for (final s in sources) {
     final sdk = musicSdk[s.id];
     if (sdk?.musicSearch == null ||
@@ -133,11 +131,7 @@ Future<List<Map<String, dynamic>>> findMusic(
     });
   }
 
-  final lowered = <String, Future<String>>{};
-  Future<String> lower(String value) => lowered.putIfAbsent(value, () async {
-    if (value.codeUnits.every((unit) => unit < 128)) return value.toLowerCase();
-    return (await native_locale.lowerCase([value])).single;
-  });
+  Future<String> lower(String value) async => value.toLowerCase();
   num getIntv(dynamic value) {
     if (!legacyTruthy(value)) return 0;
     if (value is! String)

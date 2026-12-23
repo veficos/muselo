@@ -86,22 +86,4 @@ muselo.defineTheme({ render() { return { palette: { 'c-primary': '#000' } } } })
       expect(meta.descriptions.keys, containsAll(['', 'zh-tw', 'en-us']), reason: id);
     }
   });
-
-  test('legacy custom themes become scripts that keep their colours and name', () {
-    final script = legacyThemeScript({
-      'id': 'custom_1',
-      'name': 'My */ theme\nline',
-      'isDark': true,
-      'config': {
-        'themeColors': {'c-primary': 'rgb(1, 2, 3)'},
-        'extInfo': {'c-app-background': 'var(c-primary)', 'bg-image': 'custom_1.png'},
-      },
-    });
-    final meta = parseThemeMeta(script);
-    // The name is sanitised so it cannot close the header comment early.
-    expect(meta.names[''], 'My    theme line');
-    expect(script, contains("appearance: 'dark'"));
-    expect(script, contains('"c-primary":"rgb(1, 2, 3)"'));
-    expect(script, contains("'file:' + image"));
-  });
 }

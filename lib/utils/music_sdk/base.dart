@@ -115,20 +115,6 @@ abstract class AlbumApi {
   Future<Map<String, dynamic>> getSongs(String albumId, int page);
 }
 
-String _singerKey(String name) => name.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-
-/// 从平台返回的候选歌手里按名字挑：名字或别名完全一致（忽略大小写与空白）优先，否则取第一个。
-/// 每个候选是 {id, name, img?, alias?: List}。
-Map<String, dynamic>? pickSinger(String name, Iterable<Map<String, dynamic>> candidates) {
-  final key = _singerKey(name);
-  final list = candidates.where((c) => (c['id']?.toString() ?? '').isNotEmpty).toList();
-  for (final c in list) {
-    final names = [c['name'], ...?(c['alias'] as List?)].map((e) => _singerKey(e?.toString() ?? ''));
-    if (names.contains(key)) return c;
-  }
-  return list.firstOrNull;
-}
-
 abstract class MusicSource {
   String get id;
   TipSearchApi? get tipSearch => null;

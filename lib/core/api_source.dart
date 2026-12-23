@@ -5,7 +5,7 @@ import '../event/state_event.dart';
 import '../store/setting/state.dart';
 import '../utils/frame.dart';
 import '../utils/legacy_string.dart' show legacyString;
-import '../utils/music_sdk/api_source.dart' show apiSourceInfo, supportQuality, userApiKindOf;
+import '../utils/music_sdk/api_source.dart' show userApiKindOf;
 import '../store/user_api/index.dart' as user_api;
 import 'common.dart';
 import 'user_api.dart';
@@ -19,19 +19,10 @@ void setApiSource(dynamic apiId) {
       muselo.resolveApiInit('music', false);
       // ignore: avoid_print
       print(err);
-      final api = apiSourceInfo
-          .where((api) => api['disabled'] != true)
-          .firstOrNull;
-      if (api == null) return;
-      if (!legacyPrimitiveEqual(
-        api['id'],
-        settingState.setting['common.apiSource'],
-      ))
-        setApiSource(api['id']);
     });
   } else {
     destroyUserApi();
-    muselo.setKindApis('music', {}, supportQuality[apiKey] ?? {});
+    muselo.setKindApis('music', {}, {});
     muselo.resolveApiInit('music', true);
   }
 

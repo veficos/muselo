@@ -162,14 +162,3 @@ void _watch() {
     listen(pluginsRoot, recursive: true);
   }
 }
-
-/// 退出前取消监视。
-void stopPluginScriptWatch() {
-  _debounce?.cancel();
-  for (final w in _watchers) {
-    unawaited(w.cancel());
-  }
-  _watchers.clear();
-  _lifecycle?.dispose();
-  _lifecycle = null;
-}

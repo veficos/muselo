@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import '../lang/i18n.dart';
 import 'log.dart';
-import 'native_modules/exception_handler.dart';
 import 'tools.dart';
 
 const _excludedErrors = ["Failed to construct 'Response'"];
@@ -42,14 +41,9 @@ void _errorHandler(Object e, StackTrace? stack, bool isFatal) {
   log.error('$e\n${stack ?? ''}');
 }
 
-/// 在 main() 中调用：接管原生致命错误、FlutterError 与未捕获异常（Debug 构建不接管）。
+/// 在 main() 中调用：接管 FlutterError 与未捕获异常（Debug 构建不接管）。
 void initErrorHandle() {
   if (kDebugMode) return;
-  installNativeExceptionHandler((error) {
-    log.error(error);
-    // ignore: avoid_print
-    print('+++++ $error +++++');
-  });
   FlutterError.onError = (details) {
     _errorHandler(details.exception, details.stack, false);
   };

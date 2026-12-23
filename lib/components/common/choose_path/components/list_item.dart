@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../../../theme/theme.dart';
-import '../../../../utils/locale_date.dart';
+import '../../../../utils/common.dart' show dateFormat;
 import '../../../../utils/pixel_ratio.dart';
 import '../../button.dart';
 import '../../icon.dart';
@@ -30,7 +30,7 @@ class ChoosePathListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final descText = item.mtime != null ? localeDateString(item.mtime!) : (item.desc ?? '');
+    final descText = item.mtime != null ? dateFormat(item.mtime!) : (item.desc ?? '');
     final info = Expanded(
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: scaleSizeH(10)),

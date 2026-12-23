@@ -60,15 +60,6 @@ class StorageDataPrefix {
   static const equalizerOptions = '@equalizer_options';
   static const equalizerRepos = '@equalizer_repos';
   static const equalizerCache = '@equalizer_cache';
-  static const equalizerDefaultRepo = '@equalizer_default_repo';
-}
-
-class StorageDataPrefixOld {
-  static const setting = '@setting';
-  static const list = '@list__';
-  static const listPosition = '@listposition__';
-  static const listSort = '@listsort__';
-  static const playInfo = '@play_info';
 }
 
 const appProviderName = 'com.muselo.app.provider';

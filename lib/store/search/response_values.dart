@@ -1,7 +1,7 @@
 import '../../utils/legacy_undefined.dart';
 import '../../config/legacy_values.dart' show legacyTruthy;
 import '../../utils/legacy_string.dart'
-    show legacyJsonNumber, legacyJsonEqual, legacyString;
+    show legacyJsonNumber, legacyString;
 
 class SearchUndefined extends LegacyUndefined {
   const SearchUndefined();
@@ -16,8 +16,6 @@ bool searchTruthy(dynamic value) =>
     value is! LegacyUndefined && legacyTruthy(value);
 num searchNumber(dynamic value) =>
     value is LegacyUndefined ? double.nan : legacyJsonNumber(value);
-bool searchEqual(dynamic value, num page) =>
-    value is! LegacyUndefined && legacyJsonEqual(value, page);
 String searchString(dynamic value) =>
     value is LegacyUndefined ? 'undefined' : legacyString(value);
 

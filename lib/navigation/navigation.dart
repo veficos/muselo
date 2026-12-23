@@ -582,10 +582,6 @@ Future<void> _pushPage(String? componentId, String name, [Map<String, dynamic> p
   return _push<void>(_pageRoute<void>(name, id, props, modal: modal)).then((_) {});
 }
 
-/// 自定义源导入页（iOS：右侧推入 + 边缘返回）。
-/// 返回的 Future 在页面出栈后完成，调用方可据此恢复自己的界面。
-Future<void> pushUserApiImportScreen([String? componentId]) => _pushPage(componentId, userApiImportScreen);
-
 Future<void> pushUserApiDocScreen([String? componentId]) => _pushPage(componentId, userApiDocScreen);
 
 /// 主题设置页：[dark] 表示按深色一侧渲染与预览。

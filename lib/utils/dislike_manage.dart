@@ -1,6 +1,4 @@
-import 'package:flutter/widgets.dart' show WidgetsBinding;
 import '../config/constant.dart';
-import 'string_case.dart';
 import 'data.dart';
 
 /// Muselo.Dislike.DislikeInfo
@@ -32,10 +30,7 @@ final _ruleWhitespace = RegExp(
 String trimDislikeRules(String text) => text.replaceAll(_ruleWhitespace, '');
 
 String normalizeDislikeName(String text) => trimDislikeRules(
-  localeLowerCase(
-    text.replaceAll(SplitChar.dislikeName, SplitChar.dislikeNameAlias),
-    WidgetsBinding.instance.platformDispatcher.locale.languageCode,
-  ),
+  text.replaceAll(SplitChar.dislikeName, SplitChar.dislikeNameAlias).toLowerCase(),
 );
 
 void _updateDislikeInfo(String rules) {

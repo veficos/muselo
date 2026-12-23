@@ -8,10 +8,9 @@ import '../lang/i18n.dart';
 import '../models/types.dart';
 import 'common.dart';
 import 'legacy_date.dart';
-import 'legacy_html_entities.dart';
 import 'legacy_undefined.dart';
 import 'legacy_type_error.dart';
-import 'legacy_string.dart' show legacyString, legacyJsonEqual, legacyJsonNumber;
+import 'legacy_string.dart' show legacyString, legacyJsonEqual;
 
 export 'common.dart';
 
@@ -229,23 +228,13 @@ String dateFormat2(dynamic time) {
   }
 }
 
-/// 格式化播放数量
-String formatPlayCount(dynamic value) {
-  final number = legacyJsonNumber(value);
-  if (number > 100000000) {
-    return '${legacyNumberString((number / 10000000).truncateToDouble() / 10)}亿';
-  }
-  if (number > 10000) {
-    return '${legacyNumberString((number / 1000).truncateToDouble() / 10)}万';
-  }
-  return legacyString(value);
-}
-
-const _namedEntityValues = legacyHtmlEntities;
-final _namedEntityPattern = RegExp(
-  (_namedEntityValues.keys.toList()..sort((a, b) => b.length.compareTo(a.length)))
-      .map(RegExp.escape).join('|'),
-);
+/// 歌名里常见的命名实体；平台脚本返回的一般已是纯文本，不再带完整 HTML 实体表。
+const _namedEntityValues = <String, String>{
+  '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&nbsp;': '\u00a0',
+  '&middot;': '·', '&hellip;': '…', '&mdash;': '—', '&ndash;': '–', '&ldquo;': '“', '&rdquo;': '”',
+  '&lsquo;': '‘', '&rsquo;': '’', '&times;': '×', '&copy;': '©', '&reg;': '®', '&trade;': '™',
+};
+final _namedEntityPattern = RegExp(_namedEntityValues.keys.map(RegExp.escape).join('|'));
 String _decodeNamedEntities(String value) {
   if (!value.contains('&')) {
     return value;

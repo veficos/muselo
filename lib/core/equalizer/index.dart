@@ -223,18 +223,11 @@ Future<void> initEqualizer() async {
 
 // ------------------------------------------------------------------ music repo
 
-/// 音乐仓库同步里的 `equalizer/` 部分：同步脚本，必要时接管旧版官方均衡器仓库（所选均衡器跟着换到新 id），
-/// 所选脚本被改或删时重新生效。
+/// 音乐仓库同步里的 `equalizer/` 部分：同步脚本，所选脚本被改或删时重新生效。
 Future<EqualizerRepoSyncResult> syncRepoEqualizers(String repoId, Map<String, String> sources, Set<String> excluded) async {
   final before = selectedEqualizerScript?.id;
   final result = await syncEqualizerRepoScripts(repoId, sources, excluded);
-  final adopted = await adoptLegacyEqualizerRepo(repoId);
-  final chosen = settingState.setting[idSettingKey]?.toString();
-  if (chosen != null && adopted.containsKey(chosen)) updateSetting({idSettingKey: adopted[chosen]});
-  if (before != null &&
-      (result.updated.contains(before) || result.removed.contains(before) || adopted.containsKey(before))) {
-    await applyEqualizer();
-  }
+  if (before != null && (result.updated.contains(before) || result.removed.contains(before))) await applyEqualizer();
   return result;
 }
 
