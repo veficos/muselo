@@ -119,7 +119,8 @@ jobs:
           path: build/symbols
 
   macos:
-    runs-on: macos-15
+    # 同 iOS：arm64 托管机器经常排不到，改用 Intel 机器池（通用包照样含 arm64，再由 package_macos.sh 拆分）。
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
