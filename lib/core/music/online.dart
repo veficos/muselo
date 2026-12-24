@@ -3,6 +3,7 @@ import '../../config/legacy_values.dart';
 import '../../store/setting/state.dart';
 import '../../utils/data.dart' as data;
 import '../list.dart';
+import 'url_cache.dart';
 import 'utils.dart';
 
 Future<dynamic> getMusicUrl({
@@ -12,13 +13,17 @@ Future<dynamic> getMusicUrl({
   OnToggleSource onToggleSource = noopToggleSource,
 }) async {
   final targetQuality = getPlayQuality(settingState.setting['player.playQuality'].toString(), musicInfo);
-  final cachedUrl = await data.getMusicUrl(musicInfo, targetQuality);
-  if (legacyTruthy(cachedUrl) && !isRefresh) return cachedUrl;
+  if (!isRefresh) {
+    // 过期的地址不再拿去播放（以前要等播放出错、再刷新地址，常卡住好几秒甚至跳过）
+    final cachedUrl = await getUsableCachedMusicUrl(musicInfo, targetQuality);
+    if (cachedUrl.isNotEmpty) return cachedUrl;
+  }
 
   final r = await handleGetOnlineMusicUrl(
       musicInfo: musicInfo, onToggleSource: onToggleSource, isRefresh: isRefresh, allowToggleSource: allowToggleSource);
   if (r.musicInfo['id'] != musicInfo['id'] && !r.isFromCache) data.saveMusicUrl(r.musicInfo, r.quality, r.url);
-  data.saveMusicUrl(musicInfo, r.quality, r.url);
+  // 从缓存取到的地址不重存：重存会刷新保存时间，让快过期的地址看起来是新的
+  if (!r.isFromCache) data.saveMusicUrl(musicInfo, r.quality, r.url);
   return r.url;
 }
 

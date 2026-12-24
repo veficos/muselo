@@ -16,6 +16,7 @@ import '../../utils/message.dart';
 import '../../utils/music_sdk/api_source.dart';
 import '../../utils/music_sdk/index.dart' as music_sdk;
 import '../../utils/tools.dart';
+import 'url_cache.dart';
 
 typedef OnToggleSource = void Function([MusicInfo? musicInfo]);
 void noopToggleSource([MusicInfo? _]) {}
@@ -124,8 +125,8 @@ typedef UrlResult = ({dynamic url, String quality, bool isFromCache});
 Future<UrlResult> getOnlineOtherSourceMusicUrlByLocal(MusicInfo musicInfo, bool isRefresh) async {
   await _checkApiInit();
   const quality = '128k';
-  final cachedUrl = await data.getMusicUrl(musicInfo, quality);
-  if (legacyTruthy(cachedUrl) && !isRefresh) return (url: cachedUrl, quality: quality, isFromCache: true);
+  final cachedUrl = isRefresh ? '' : await getUsableCachedMusicUrl(musicInfo, quality);
+  if (cachedUrl.isNotEmpty) return (url: cachedUrl, quality: quality, isFromCache: true);
 
   final fn = sourceApiMethod('local', 'getMusicUrl');
   final r = await fn(toOldMusicInfo(musicInfo), null).promise;
@@ -209,8 +210,8 @@ Future<OnlineUrlResult> getOnlineOtherSourceMusicUrl({
   }
   if (musicInfo == null || itemQuality == null || itemQuality.isEmpty) throw Exception(i18n.t('toggle_source_failed'));
 
-  final cachedUrl = await data.getMusicUrl(musicInfo, itemQuality);
-  if (legacyTruthy(cachedUrl) && !isRefresh) return (url: cachedUrl, musicInfo: musicInfo, quality: itemQuality, isFromCache: true);
+  final cachedUrl = isRefresh ? '' : await getUsableCachedMusicUrl(musicInfo, itemQuality);
+  if (cachedUrl.isNotEmpty) return (url: cachedUrl, musicInfo: musicInfo, quality: itemQuality, isFromCache: true);
 
   try {
     final r = await music_sdk.musicSdk[musicInfo.source]!.getMusicUrl(toOldMusicInfo(musicInfo), itemQuality).promise;

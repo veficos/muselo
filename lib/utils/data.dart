@@ -357,19 +357,33 @@ Future<void> clearMusicUrlByMusic(MusicInfo musicInfo) => removeDataMultiple(
       .toList(),
 );
 
+String _musicUrlKey(MusicInfo musicInfo, String type) =>
+    '${StorageDataPrefix.musicUrl}${legacyString(legacyProperty(musicInfo, 'id'))}_$type';
+
+/// 缓存的播放地址与保存时间（毫秒）。旧版本只存了地址字符串，没有保存时间（[savedAt] 为 null）。
+Future<({String url, int? savedAt})?> getMusicUrlEntry(MusicInfo musicInfo, String type) async {
+  final value = await getData<dynamic>(_musicUrlKey(musicInfo, type));
+  if (value is Map) {
+    final url = legacyString(value['url'] ?? '');
+    return url.isEmpty ? null : (url: url, savedAt: (value['time'] as num?)?.toInt());
+  }
+  if (!legacyTruthy(value)) return null;
+  return (url: legacyString(value), savedAt: null);
+}
+
+/// 缓存的播放地址（不管是否过期）；没有时为空字符串。判断能否直接播放用 core/music/url_cache.dart。
 Future<dynamic> getMusicUrl(MusicInfo musicInfo, String type) async =>
-    (await getData<dynamic>(
-      '${StorageDataPrefix.musicUrl}${legacyString(legacyProperty(musicInfo, 'id'))}_$type',
-    )) ??
-    '';
+    (await getMusicUrlEntry(musicInfo, type))?.url ?? '';
+
+/// 保存播放地址，连同保存时间（据此判断地址是否已过期）。
 Future<void> saveMusicUrl(
   MusicInfo musicInfo,
   String type,
   dynamic url,
-) => saveData(
-  '${StorageDataPrefix.musicUrl}${legacyString(legacyProperty(musicInfo, 'id'))}_$type',
-  url,
-);
+) => saveData(_musicUrlKey(musicInfo, type), {
+  'url': legacyString(url),
+  'time': DateTime.now().millisecondsSinceEpoch,
+});
 Future<void> clearMusicUrl([List<String>? keys]) async {
   keys ??= (await getAllKeys())
       .where((k) => k.startsWith(StorageDataPrefix.musicUrl))

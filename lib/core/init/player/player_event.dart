@@ -17,6 +17,11 @@ void init() {
   var retryNum = 0;
   dynamic prevTimeoutId;
 
+  /// 上次因出错刷新地址的时间。暂停很久后继续播放、地址在中途过期也会出错：
+  /// 距上次刷新已经播放了一段时间时重新计数，不因为同一首歌之前刷新过两次就直接放弃、跳到下一首。
+  DateTime? lastRetryAt;
+  const retryWindow = Duration(minutes: 2);
+
   Timer? loadingTimeout;
   Timer? delayNextTimeout;
 
@@ -87,6 +92,8 @@ void init() {
     clearLoadingTimeout();
     if (muselo.isPlayedStop) return;
     final musicInfo = playerState.playMusicInfo['musicInfo'] as Map<String, dynamic>?;
+    final last = lastRetryAt;
+    if (last != null && DateTime.now().difference(last) > retryWindow) retryNum = 0;
     if (musicInfo != null && retryNum < 2) {
       getPosition().then((position) {
         if (position > 0) setNowPlayTime(position);
@@ -94,6 +101,7 @@ void init() {
         final cur = playerState.playMusicInfo['musicInfo'] as Map<String, dynamic>?;
         if (!identical(cur, musicInfo)) return;
         retryNum++;
+        lastRetryAt = DateTime.now();
         setMusicUrl(cur!, true);
         setStatusText(i18n.t('player__refresh_url'));
       });
@@ -113,6 +121,7 @@ void init() {
 
   void handleSetPlayInfo() {
     retryNum = 0;
+    lastRetryAt = null;
     prevTimeoutId = null;
     clearDelayNextTimeout();
     clearLoadingTimeout();
