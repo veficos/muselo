@@ -5,7 +5,13 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../../../components/common/text.dart';
 import '../../../../../../components/ios/ios_list.dart';
+import '../../../../../../components/ios/ios_pull_down_menu.dart';
+import '../../../../../../components/ios/ios_theme.dart';
+import '../../../../../../theme/theme.dart';
+import '../../../../../../theme/tokens/tokens.dart';
+import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../core/common.dart' show updateSetting;
 import '../../../../../../desktop/path_row.dart';
 import '../../../../../../plugins/player/track_player.dart' show trackPlayer;
@@ -111,7 +117,6 @@ class _ResourceCacheState extends State<ResourceCache> {
     builder: (context, value) {
       final custom = value?.toString().trim() ?? '';
       final current = trackPlayer.cacheDirFor(custom);
-      final name = current.split(RegExp(r'[\\/]')).lastWhere((p) => p.isNotEmpty, orElse: () => current);
       // iOS 只能用应用沙盒里的目录：只显示位置，不能更改。
       final changeable = !Platform.isIOS;
       return IosSection(
@@ -126,12 +131,7 @@ class _ResourceCacheState extends State<ResourceCache> {
               onOpen: _openCacheDir,
             )
           else
-            IosRow(
-              title: name,
-              subtitle: current,
-              value: custom.isEmpty ? context.t('setting_storage_cache_dir_default') : null,
-              leading: const IosIconTile(CupertinoIcons.folder_fill, muted: true),
-            ),
+            _MobileCacheDirRow(path: current, custom: custom),
           if (changeable)
             IosRow(title: context.t('setting_storage_cache_dir_change'), tinted: true, disabled: _moving, onTap: _moving ? null : _changeCacheDir),
           if (isDesktopPlatform) IosRow(title: context.t('setting_storage_cache_dir_open'), tinted: true, onTap: _openCacheDir),
@@ -168,4 +168,99 @@ class _ResourceCacheState extends State<ResourceCache> {
       ],
     );
   }
+}
+
+
+/// 手机的缓存位置行：第一行是看得懂的位置名（默认位置为「应用内部存储」，自选时为所选文件夹名，
+/// 后面跟「默认」标记），第二行把路径换成「内部存储 › Music › MuseloCache」这样的层级，
+/// 不再把 /data/user/0/… 整串路径按斜杠折成好几行。轻点或长按可复制完整路径。
+class _MobileCacheDirRow extends StatelessWidget {
+  final String path;
+
+  /// 设置里的自选文件夹（空为默认位置）。
+  final String custom;
+  const _MobileCacheDirRow({required this.path, required this.custom});
+
+  Future<void> _menu(BuildContext context) async {
+    final id = await showIosPullDownMenu<String>(
+      context: context,
+      anchor: iosMenuAnchorOf(context),
+      sections: [
+        IosMenuSection([IosMenuItem('copy', i18n.t('path_copy'), icon: CupertinoIcons.doc_on_doc)]),
+      ],
+    );
+    if (id != 'copy') return;
+    clipboardWriteText(path);
+    toast(i18n.t('plugin_folder_copied'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final isDefault = custom.isEmpty;
+    final title = isDefault ? context.t('setting_storage_cache_dir_app') : storagePathLeaf(custom);
+    final crumbs = storagePathCrumbs(context, path);
+    final secondary = IosColors.secondaryLabel(theme);
+    return Builder(builder: (context) => GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: () => _menu(context),
+      child: IosRow(
+        title: title,
+        leading: IosIconTile(isDefault ? CupertinoIcons.device_phone_portrait : CupertinoIcons.folder_fill, muted: true),
+        onTap: () => _menu(context),
+        content: Semantics(
+          label: '$title, $path',
+          excludeSemantics: true,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(child: MuseloText(title, size: IosType.ptBody, color: IosColors.label(theme), numberOfLines: 1)),
+              if (isDefault) ...[
+                SizedBox(width: scaleSizeW(6)),
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: scaleSizeW(6), vertical: scaleSizeH(1)),
+                  decoration: BoxDecoration(
+                    color: theme.tokens.fill,
+                    borderRadius: BorderRadius.circular(scaleSizeW(4)),
+                  ),
+                  child: MuseloText(context.t('setting_storage_cache_dir_default'), size: IosType.ptCaption2, color: secondary, numberOfLines: 1),
+                ),
+              ],
+            ]),
+            SizedBox(height: scaleSizeH(3)),
+            MuseloText(crumbs.join(' › '), size: IosType.ptFootnote, color: secondary, numberOfLines: 2),
+          ]),
+        ),
+      ),
+    ));
+  }
+}
+
+/// 路径最后一级的名字。
+String storagePathLeaf(String path) {
+  final parts = path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty);
+  return parts.isEmpty ? path : parts.last;
+}
+
+/// 把手机上的绝对路径换成给人看的层级：共享存储根换成「内部存储」，应用沙盒换成「应用数据」。
+List<String> storagePathCrumbs(BuildContext context, String path) {
+  final rules = <(RegExp, String)>[
+    // Android 共享存储（/storage/emulated/0、/sdcard）
+    (RegExp(r'^(/storage/emulated/\d+|/sdcard|/mnt/sdcard)(?=/|$)'), context.t('storage_internal')),
+    // Android 应用私有目录（/data/user/0/<包名>、/data/data/<包名>）
+    (RegExp(r'^/data/(user/\d+|data)/[^/]+(?=/|$)'), context.t('storage_app_data')),
+    // iOS 应用沙盒
+    (RegExp(r'^(/private)?/var/mobile/Containers/Data/Application/[^/]+(?=/|$)'), context.t('storage_app_data')),
+  ];
+  for (final (re, label) in rules) {
+    final m = re.firstMatch(path);
+    if (m == null) continue;
+    final rest = path.substring(m.end).split('/').where((p) => p.isNotEmpty);
+    return [label, ...rest];
+  }
+  // SD 卡等其他存储（/storage/XXXX-XXXX）
+  final sd = RegExp(r'^/storage/([^/]+)(?=/|$)').firstMatch(path);
+  if (sd != null) {
+    return [sd.group(1)!, ...path.substring(sd.end).split('/').where((p) => p.isNotEmpty)];
+  }
+  return path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty).toList();
 }
