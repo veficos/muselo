@@ -97,7 +97,8 @@ Future<dynamic> _delayRetry(
 ]) {
   final completer = Completer<dynamic>();
   final time = getRandom(2, 6);
-  setStatusText(i18n.t('player__getting_url_delay_retry', {'time': time}));
+  // 取链到真正开始播放之间统一显示「缓冲中，请稍等」，不再逐步报告取链、重试、换源
+  setStatusText(i18n.t('player__buffering'));
   final timeout = Timer(Duration(seconds: time), () {
     _getMusicPlayUrl(musicInfo, isRefresh, true)
         .then((result) {
@@ -148,7 +149,7 @@ Future<dynamic> _getMusicPlayUrl(
   bool isRefresh = false,
   bool isRetryed = false,
 ]) async {
-  setStatusText(i18n.t('player__getting_url'));
+  setStatusText(i18n.t('player__buffering'));
   _loadTimeout.addDelayNextTimeout();
 
   final toggleMusicInfo = legacyProperty(
@@ -179,7 +180,7 @@ Future<dynamic> _getMusicPlayUrl(
       isRefresh: isRefresh,
       onToggleSource: ([mInfo]) {
         if (_diffCurrentMusicInfo(musicInfo)) return;
-        setStatusText(i18n.t('toggle_source_try'));
+        setStatusText(i18n.t('player__buffering'));
       },
     );
   });

@@ -647,7 +647,7 @@
   "play_prev": "上一曲",
   "play_single": "停用歌曲切換",
   "play_single_loop": "重複播放",
-  "player__buffering": "緩衝中…",
+  "player__buffering": "緩衝中，請稍候…",
   "player_progress": "播放進度",
   "player__end": "播放完畢",
   "player__error": "音訊載入出錯，5 秒後切換下一首",

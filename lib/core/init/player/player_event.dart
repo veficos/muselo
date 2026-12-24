@@ -65,7 +65,7 @@ void init() {
   void handleLoadstart() {
     if (muselo.isPlayedStop || !playerState.isPlay) return;
     startLoadingTimeout();
-    setStatusText(i18n.t('player__loading'));
+    setStatusText(i18n.t('player__buffering'));
   }
 
   void handlePlaying() {
@@ -103,7 +103,7 @@ void init() {
         retryNum++;
         lastRetryAt = DateTime.now();
         setMusicUrl(cur!, true);
-        setStatusText(i18n.t('player__refresh_url'));
+        setStatusText(i18n.t('player__buffering'));
       });
       return;
     }

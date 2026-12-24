@@ -647,7 +647,7 @@
   "play_prev": "Previous Song",
   "play_single": "Disable",
   "play_single_loop": "Repeat",
-  "player__buffering": "Buffering…",
+  "player__buffering": "Buffering, please wait…",
   "player_progress": "Playback Position",
   "player__end": "Finished",
   "player__error": "Couldn't load the song. Skipping to the next song in 5 seconds",
