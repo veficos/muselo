@@ -1,4 +1,4 @@
-import '../../core/platform_availability.dart' show platformSourceInstalled, visibleNavMenus;
+import '../../core/platform_availability.dart' show platformSourceInstalled, visibleNavMenus, desktopNavMenus;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -12,7 +12,7 @@ import '../../components/common/user_list_prompt.dart' show promptCreateUserList
 import '../../config/constant.dart';
 import '../../core/common.dart' show setNavActiveId;
 import '../../lang/i18n.dart';
-import '../../navigation/navigation.dart' show popToHomeScreen, showLocalMusicScreen;
+import '../../navigation/navigation.dart' show localMusicScreenActive, popToHomeScreen, showLocalMusicScreen;
 import '../../screens/local_music/desktop.dart' show desktopLocalMusicOpen;
 import '../../screens/home/views/mylist/my_list/index.dart' show MyList, MyListState;
 import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
@@ -121,11 +121,12 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(collapsed ? 10 : 12, 4, collapsed ? 10 : 12, 16),
                   children: [
-                    for (final (i, m) in visibleNavMenus.where((m) => m.id != 'nav_setting').indexed)
+                    // 「收藏」不单独占一行：歌单直接列在下面；只有收起成图标栏（不显示歌单）时保留它作为歌单入口。
+                    for (final (i, m) in [...desktopNavMenus, if (collapsed) ...visibleNavMenus.where((m) => m.id == 'nav_love')].indexed)
                       _SidebarRow(
                         icon: _navIcons[m.id]!,
                         label: context.t(m.id),
-                        shortcut: shortcutLabel('${i + 1}'),
+                        shortcut: m.id == 'nav_love' ? null : shortcutLabel('${i + 1}'),
                         active: !localOpen && m.id == activeId && !(m.id == 'nav_love' && listOpen),
                         collapsed: collapsed,
                         onTap: () {
@@ -143,7 +144,12 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                       active: localOpen,
                       collapsed: collapsed,
                       onTap: () {
-                        unawaited(showLocalMusicScreen(commonState.componentIds[ComponentIds.home]));
+                        // 高亮跟随路由：页面出栈（返回、切到其它分区或歌单）时就取消，不等页面 dispose——
+                        // 页面在退出转场后才释放，期间侧边栏会误显示「本地音乐」仍被选中。
+                        desktopLocalMusicOpen.value = true;
+                        unawaited(showLocalMusicScreen(commonState.componentIds[ComponentIds.home]).whenComplete(() {
+                          desktopLocalMusicOpen.value = localMusicScreenActive;
+                        }));
                       },
                     ),
                     if (!collapsed)

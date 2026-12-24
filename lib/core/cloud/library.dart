@@ -415,8 +415,12 @@ Future<void> saveCloudUploadTarget(CloudAccount account, CloudUploadTarget targe
 
 /// 把本地歌曲（连同同名 .lrc 歌词）上传到网盘的 [folderId] 文件夹；为 null 时上传到「Muselo/Music」。
 /// 文件夹里已有同名且大小相同的文件时不重复上传，返回 [CloudUploadResult.exists]；同名但大小不同时覆盖。
-Future<CloudUploadResult> uploadLocalSong(CloudAccount account, String filePath, {String? folderId}) {
-  final task = _uploadQueue.then((_) => _uploadLocalSong(account, filePath, folderId));
+/// [onStart] 在排到这首、真正开始上传时调用（上传列表据此从「等待中」变为「上传中」）。
+Future<CloudUploadResult> uploadLocalSong(CloudAccount account, String filePath, {String? folderId, void Function()? onStart}) {
+  final task = _uploadQueue.then((_) {
+    onStart?.call();
+    return _uploadLocalSong(account, filePath, folderId);
+  });
   _uploadQueue = task.then((_) {}, onError: (_) {});
   return task;
 }

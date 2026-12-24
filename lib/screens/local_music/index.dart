@@ -60,7 +60,8 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
 
   @override
   void dispose() {
-    if (isDesktopPlatform && widget.folderPath == null) desktopLocalMusicOpen.value = false;
+    // 页面在退出转场结束后才释放：这时可能已经又打开了新的本地音乐页，以路由为准
+    if (isDesktopPlatform && widget.folderPath == null) desktopLocalMusicOpen.value = navigations.localMusicScreenActive;
     super.dispose();
   }
 

@@ -95,8 +95,8 @@ class _MyListGridState extends State<MyListGrid> {
         indicator: const SizedBox.shrink(),
         actions: [
           IosHeaderAction(
-            CupertinoIcons.arrow_down,
-            context.t('downloads_title'),
+            CupertinoIcons.arrow_up_arrow_down,
+            context.t('transfers_title'),
             () => navigations.pushDownloadsScreen(commonState.componentIds[ComponentIds.home]),
             badge: const DownloadsBadge(),
           ),

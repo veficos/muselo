@@ -780,14 +780,18 @@ void init(FutureOr<void> Function() callback) {
   });
 }
 
-/// 下载列表（收藏页右上角）
-Future<void> pushDownloadsScreen(String? componentId) => _pushPage(componentId, downloadsScreen);
+/// 下载与上传列表（收藏页右上角）；[tab] 为 'downloads' 或 'uploads'。
+Future<void> pushDownloadsScreen(String? componentId, [String? tab]) => _pushPage(componentId, downloadsScreen, {'tab': ?tab});
 
 /// 本地音乐歌曲列表：[folderPath] 为 null 时列出全部歌曲。
 Future<void> pushLocalMusicScreen(String? componentId, [String? folderPath]) =>
     _pushPage(componentId, localMusicScreen, {'folderPath': ?folderPath});
 
+/// 根栈上是否有本地音乐（全部歌曲）页：PC 侧边栏据此高亮「本地音乐」。
+bool get localMusicScreenActive => _activePages.any((r) => r.settings.name == localMusicScreen);
+
 /// PC 侧边栏点「本地音乐」：已打开则关掉它之上的页面，否则回到首页后推入本地音乐页。
+/// 返回的 Future 在本地音乐页出栈后完成。
 Future<void> showLocalMusicScreen(String? componentId) async {
   final pages = _activePages;
   final i = pages.lastIndexWhere((r) => r.settings.name == localMusicScreen);

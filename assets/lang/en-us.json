@@ -1292,5 +1292,17 @@
   "source_repo_guide_imported_body": "{count} scripts imported from the source repository, and platform and audio sources are already enabled.",
   "source_repo_guide_running": "{running} of {count} running",
   "source_repo_guide_done_no_music_body": "The source repository has been imported. Manage every kind of source and check for repository updates anytime in Settings › Sources.",
-  "nav_no_platform_official": "Download Official Source Repository"
+  "nav_no_platform_official": "Download Official Source Repository",
+  "transfers_title": "Downloads & Uploads",
+  "uploads_tab": "Uploads",
+  "uploads_empty": "No Uploads",
+  "uploads_empty_tip": "Choose \"Upload to Cloud Drive\" from a song menu in a playlist, search results or Local Music. Songs not yet downloaded are downloaded first; progress shows here.",
+  "uploads_downloading": "Downloading to device",
+  "uploads_uploading": "Uploading",
+  "uploads_done": "Uploaded",
+  "uploads_exists": "Already in drive",
+  "uploads_failed": "Upload failed",
+  "uploads_active": "Uploading {count}",
+  "uploads_all_done": "All uploads finished",
+  "desktop_uploads_tasks": "Upload Tasks"
 }

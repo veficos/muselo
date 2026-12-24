@@ -48,8 +48,8 @@ class DesktopLocalMusicView extends StatefulWidget {
 /// 本地音乐页（全部歌曲）是否打开：侧边栏据此高亮「本地音乐」，再点时不重复推入。
 final ValueNotifier<bool> desktopLocalMusicOpen = ValueNotifier(false);
 
-/// 本地音乐页的分页：全部歌曲 / 下载（管理下载任务与已下载的歌曲）。
-enum DesktopLocalTab { songs, downloads }
+/// 本地音乐页的分页：全部歌曲 / 下载（管理下载任务与已下载的歌曲）/ 上传（上传到网盘的任务）。
+enum DesktopLocalTab { songs, downloads, uploads }
 
 /// 本地音乐页当前分页；关闭页面后保留，下次打开回到同一分页。
 final ValueNotifier<DesktopLocalTab> desktopLocalTab = ValueNotifier(DesktopLocalTab.songs);
@@ -122,6 +122,7 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
           labelOf: (t) => switch (t) {
             DesktopLocalTab.songs => context.t('local_music_all'),
             DesktopLocalTab.downloads => context.t('downloads_title'),
+            DesktopLocalTab.uploads => context.t('uploads_tab'),
           },
           onChanged: (t) => desktopLocalTab.value = t,
         ),
@@ -141,7 +142,9 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
 
     final selectionMenu = widget.onSelectionMenu;
     Widget body;
-    if (tab == DesktopLocalTab.downloads) {
+    if (tab == DesktopLocalTab.uploads) {
+      body = const DesktopUploadsView();
+    } else if (tab == DesktopLocalTab.downloads) {
       body = DesktopDownloadsView(
         downloaded: downloaded,
         onPlay: widget.onPlay,

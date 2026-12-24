@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/dislike_list.dart';
 import '../../core/album.dart' show canOpenAlbum, openAlbumOf;
 import '../../core/singer.dart' show canOpenSinger, openSingerOf;
-import '../../screens/cloud_drive/actions.dart' show handleSongDownload;
+import '../../screens/cloud_drive/actions.dart' show handleSongDownload, handleUploadSongs;
 import '../../lang/i18n.dart';
 import '../../utils/data.dart';
 import '../ios/ios_pull_down_menu.dart';
@@ -80,6 +80,7 @@ class OnlineListMenuState extends State<OnlineListMenu> {
         IosMenuItem('playLater', i18n.t('play_later'), icon: CupertinoIcons.clock),
         IosMenuItem('add', i18n.t('add_to'), icon: CupertinoIcons.folder_badge_plus),
         if (!isLocal) IosMenuItem('download', i18n.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
+        IosMenuItem('upload', i18n.t('cloud_upload_song'), icon: CupertinoIcons.cloud_upload),
       ]),
       IosMenuSection([
         IosMenuItem('copyName', i18n.t('copy_name'), icon: CupertinoIcons.square_arrow_up),
@@ -106,6 +107,9 @@ class OnlineListMenuState extends State<OnlineListMenu> {
         widget.onAdd(info);
       case 'download':
         handleSongDownload(info.musicInfo);
+      case 'upload':
+        // 在线 / 网盘歌曲先下载到本机再上传
+        handleUploadSongs(context, [info.musicInfo]);
       case 'toggleSource':
         widget.onToggleSource(info);
       case 'copyName':

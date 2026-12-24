@@ -1,4 +1,4 @@
-import '../../core/platform_availability.dart' show visibleNavMenus;
+import '../../core/platform_availability.dart' show desktopNavMenus;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -22,9 +22,9 @@ import 'song_menu.dart';
 
 bool get _hasMusic => legacyTruthy(playerState.musicInfo['id']);
 
-/// 第 [i] 个侧边栏页面（⌘1…3 / Ctrl+1…3）。设置不占数字键，用 ⌘, / Ctrl+,。
+/// 第 [i] 个侧边栏页面（⌘1…2 / Ctrl+1…2）。设置不占数字键，用 ⌘, / Ctrl+,；「收藏」不在侧边栏。
 void _openNav(int i) {
-  final pages = visibleNavMenus.where((m) => m.id != 'nav_setting').toList();
+  final pages = desktopNavMenus;
   if (i < pages.length) setNavActiveId(pages[i].id);
 }
 
@@ -169,7 +169,7 @@ void _editIntent<T extends Intent>(T intent) {
 /// 快捷键都在这里登记，系统负责分发与显示。Windows / Linux 没有菜单栏，不调用这里。
 List<PlatformMenuItem> buildMacMenus(BuildContext context, {required bool sidebarCollapsed, required VoidCallback toggleSidebar}) {
   final t = context.t;
-  final pages = visibleNavMenus.where((m) => m.id != 'nav_setting').toList();
+  final pages = desktopNavMenus;
   return [
     PlatformMenu(label: 'Muselo', menus: [
       if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))

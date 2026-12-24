@@ -1292,5 +1292,17 @@
   "source_repo_guide_imported_body": "已从源仓库导入 {count} 个脚本，平台源与音频源已自动启用。",
   "source_repo_guide_running": "{running}/{count} 个运行中",
   "source_repo_guide_done_no_music_body": "源仓库已导入。之后可以在「设置 › 源管理」里管理各类源和检查仓库更新。",
-  "nav_no_platform_official": "下载官方源仓库"
+  "nav_no_platform_official": "下载官方源仓库",
+  "transfers_title": "下载与上传",
+  "uploads_tab": "上传",
+  "uploads_empty": "没有上传",
+  "uploads_empty_tip": "在歌单、搜索结果或本地音乐的歌曲菜单中选择「上传到网盘」，还没下载的歌曲会先下载再上传，进度会显示在这里。",
+  "uploads_downloading": "正在下载到本机",
+  "uploads_uploading": "上传中",
+  "uploads_done": "已上传",
+  "uploads_exists": "网盘中已有",
+  "uploads_failed": "上传失败",
+  "uploads_active": "正在上传 {count} 首",
+  "uploads_all_done": "上传已全部结束",
+  "desktop_uploads_tasks": "上传任务"
 }

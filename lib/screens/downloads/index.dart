@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../components/common/button.dart';
 import '../../components/common/text.dart';
 import '../../components/glass/glass.dart';
+import '../../components/glass/glass_segmented.dart';
 import '../../components/ios/ios_nav_bar.dart';
 import '../../components/ios/ios_states.dart';
 import '../../components/ios/ios_theme.dart';
@@ -13,6 +14,7 @@ import '../../components/ios/ios_swipe_actions.dart';
 import '../../components/page_content.dart';
 import '../../config/constant.dart' show ListIds;
 import '../../core/cloud/downloads.dart';
+import '../../core/cloud/uploads.dart';
 import '../../core/list.dart' show setTempList;
 import '../../core/player/player.dart' show playList;
 import '../../lang/i18n.dart';
@@ -21,15 +23,36 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/common.dart' show sizeFormate;
 import '../../utils/pixel_ratio.dart';
-import '../cloud_drive/actions.dart' show cloudErrorText;
+import '../cloud_drive/actions.dart' show cloudErrorText, cloudFailureReason;
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
 
-/// 下载列表（收藏页右上角进入）：网盘、网络存储与在线歌曲的下载进度、取消、重试。
-/// 液态玻璃风格：顶部是总进度玻璃卡片，每首歌一张玻璃卡片，进度用圆环与胶囊进度条表示。
-/// 轻点已下载完成的歌曲即播放（已下载的歌曲作为临时播放列表，播放时自动使用本地文件），底部叠浮动迷你播放器。
-class DownloadsScreen extends StatelessWidget {
+/// 下载与上传列表（收藏页右上角进入）：分「下载」「上传」两页。
+/// 下载：网盘、网络存储与在线歌曲的下载进度、取消、重试；轻点已下载完成的歌曲即播放。
+/// 上传：上传到网盘的歌曲（还没下载的先下载再上传），状态、重试与移除。
+/// 液态玻璃风格：顶部是总进度玻璃卡片，每首歌一张玻璃卡片，底部叠浮动迷你播放器。
+class DownloadsScreen extends StatefulWidget {
   final String componentId;
-  const DownloadsScreen({super.key, required this.componentId});
+
+  /// 打开时显示的分页：'downloads' 或 'uploads'；不给时回到上次的分页（有进行中的上传而没有下载时显示上传）。
+  final String? initialTab;
+  const DownloadsScreen({super.key, required this.componentId, this.initialTab});
+
+  @override
+  State<DownloadsScreen> createState() => _DownloadsScreenState();
+}
+
+/// 上次查看的分页（应用运行期间保留）
+String _lastTab = 'downloads';
+
+class _DownloadsScreenState extends State<DownloadsScreen> {
+  late String _tab;
+
+  @override
+  void initState() {
+    super.initState();
+    final uploading = CloudUploads.instance.activeCount.value > 0 && CloudDownloads.instance.activeCount.value == 0;
+    _tab = widget.initialTab ?? (uploading ? 'uploads' : _lastTab);
+  }
 
   static Future<void> _play(List<DownloadTask> tasks, DownloadTask task) async {
     final done = [for (final t in tasks) if (t.status == DownloadStatus.done) t];
@@ -39,57 +62,277 @@ class DownloadsScreen extends StatelessWidget {
     await playList(ListIds.temp, index);
   }
 
+  Widget _clearButton() {
+    final downloads = CloudDownloads.instance;
+    final uploads = CloudUploads.instance;
+    final isUpload = _tab == 'uploads';
+    return ValueListenableBuilder<List<Listenable>>(
+      valueListenable: isUpload ? uploads.tasks : downloads.tasks,
+      builder: (context, tasks, _) => ListenableBuilder(
+        listenable: Listenable.merge([isUpload ? uploads.activeCount : downloads.activeCount, ...tasks]),
+        builder: (context, _) {
+          final finished = isUpload ? uploads.tasks.value.where((t) => t.finished).length : downloads.tasks.value.where((t) => t.finished).length;
+          if (finished == 0) return const SizedBox.shrink();
+          return IosBarTextButton(context.t('downloads_clear'), onPress: isUpload ? uploads.clearFinished : downloads.clearFinished);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PageContent(
+      bottomSafeArea: false,
+      child: FloatingMiniPlayerOverlay(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          IosNavBar(
+            title: context.t('transfers_title'),
+            onBack: () => navigations.pop(widget.componentId),
+            trailing: _clearButton(),
+          ),
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, scaleSizeH(4), IosMetrics.groupInset, scaleSizeH(6)),
+            child: GlassSegmented<String>(
+              values: const ['downloads', 'uploads'],
+              selected: _tab,
+              labelOf: (t) => context.t(t == 'uploads' ? 'uploads_tab' : 'downloads_title'),
+              onChanged: (t) => setState(() => _tab = _lastTab = t),
+              expand: true,
+            ),
+          ),
+          Expanded(child: _tab == 'uploads' ? const _UploadsBody() : const _DownloadsBody(onPlay: _play)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _DownloadsBody extends StatelessWidget {
+  final Future<void> Function(List<DownloadTask> tasks, DownloadTask task) onPlay;
+  const _DownloadsBody({required this.onPlay});
+
   @override
   Widget build(BuildContext context) {
     final downloads = CloudDownloads.instance;
-    return PageContent(
-      bottomSafeArea: false,
-      child: FloatingMiniPlayerOverlay(child: ValueListenableBuilder<List<DownloadTask>>(
-        valueListenable: downloads.tasks,
-        builder: (context, tasks, _) => ListenableBuilder(
-          // 任务状态变化（完成、失败）时刷新顶部摘要与「清除」按钮
-          listenable: Listenable.merge([downloads.activeCount, ...tasks]),
-          builder: (context, _) {
-            final finished = tasks.where((t) => t.finished).length;
-            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              IosNavBar(
-                title: context.t('downloads_title'),
-                onBack: () => navigations.pop(componentId),
-                trailing: finished == 0 ? null : IosBarTextButton(context.t('downloads_clear'), onPress: downloads.clearFinished),
-              ),
-              Expanded(
-                child: tasks.isEmpty
-                    ? IosEmptyState(
-                        icon: CupertinoIcons.arrow_down_circle,
-                        title: context.t('downloads_empty'),
-                        message: context.t('downloads_empty_tip'),
+    return ValueListenableBuilder<List<DownloadTask>>(
+      valueListenable: downloads.tasks,
+      builder: (context, tasks, _) => ListenableBuilder(
+        // 任务状态变化（完成、失败）时刷新顶部摘要
+        listenable: Listenable.merge([downloads.activeCount, ...tasks]),
+        builder: (context, _) => tasks.isEmpty
+            ? IosEmptyState(
+                icon: CupertinoIcons.arrow_down_circle,
+                title: context.t('downloads_empty'),
+                message: context.t('downloads_empty_tip'),
+              )
+            : ListView.builder(
+                padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, scaleSizeH(8), IosMetrics.groupInset, scaleSizeH(40) + floatingMiniPlayerInset(context)),
+                itemCount: tasks.length + 1,
+                // 卡片按任务保持身份：新任务插到最前时，已有卡片（及其原生文字）跟着任务移动而不是被复用
+                findChildIndexCallback: (key) {
+                  final k = (key as ValueKey<String>).value;
+                  final i = tasks.indexWhere((t) => t.key == k);
+                  return i < 0 ? null : i + 1;
+                },
+                itemBuilder: (context, i) => i == 0
+                    ? Padding(
+                        key: const ValueKey('\u0000summary'),
+                        padding: EdgeInsets.only(bottom: MuseloSpace.lg),
+                        child: _Summary(tasks: tasks),
                       )
-                    : ListView.builder(
-                        padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, scaleSizeH(8), IosMetrics.groupInset, scaleSizeH(40) + floatingMiniPlayerInset(context)),
-                        itemCount: tasks.length + 1,
-                        // 卡片按任务保持身份：新任务插到最前时，已有卡片（及其原生文字）跟着任务移动而不是被复用
-                        findChildIndexCallback: (key) {
-                          final k = (key as ValueKey<String>).value;
-                          final i = tasks.indexWhere((t) => t.key == k);
-                          return i < 0 ? null : i + 1;
-                        },
-                        itemBuilder: (context, i) => i == 0
-                            ? Padding(
-                                key: const ValueKey('\u0000summary'),
-                                padding: EdgeInsets.only(bottom: MuseloSpace.lg),
-                                child: _Summary(tasks: tasks),
-                              )
-                            : Padding(
-                                key: ValueKey(tasks[i - 1].key),
-                                padding: EdgeInsets.only(bottom: MuseloSpace.sm + 2),
-                                child: _TaskCard(task: tasks[i - 1], onPlay: () => _play(tasks, tasks[i - 1])),
-                              ),
+                    : Padding(
+                        key: ValueKey(tasks[i - 1].key),
+                        padding: EdgeInsets.only(bottom: MuseloSpace.sm + 2),
+                        child: _TaskCard(task: tasks[i - 1], onPlay: () => onPlay(tasks, tasks[i - 1])),
                       ),
               ),
-            ]);
-          },
-        ),
-      )),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- 上传
+
+class _UploadsBody extends StatelessWidget {
+  const _UploadsBody();
+
+  @override
+  Widget build(BuildContext context) {
+    final uploads = CloudUploads.instance;
+    return ValueListenableBuilder<List<UploadTask>>(
+      valueListenable: uploads.tasks,
+      builder: (context, tasks, _) => ListenableBuilder(
+        listenable: Listenable.merge([uploads.activeCount, ...tasks]),
+        builder: (context, _) => tasks.isEmpty
+            ? IosEmptyState(
+                icon: CupertinoIcons.cloud_upload,
+                title: context.t('uploads_empty'),
+                message: context.t('uploads_empty_tip'),
+              )
+            : ListView.builder(
+                padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, scaleSizeH(8), IosMetrics.groupInset, scaleSizeH(40) + floatingMiniPlayerInset(context)),
+                itemCount: tasks.length + 1,
+                findChildIndexCallback: (key) {
+                  final k = (key as ValueKey<String>).value;
+                  final i = tasks.indexWhere((t) => t.key == k);
+                  return i < 0 ? null : i + 1;
+                },
+                itemBuilder: (context, i) => i == 0
+                    ? Padding(
+                        key: const ValueKey('\u0000summary'),
+                        padding: EdgeInsets.only(bottom: MuseloSpace.lg),
+                        child: _UploadSummary(tasks: tasks),
+                      )
+                    : Padding(
+                        key: ValueKey(tasks[i - 1].key),
+                        padding: EdgeInsets.only(bottom: MuseloSpace.sm + 2),
+                        child: _UploadCard(task: tasks[i - 1]),
+                      ),
+              ),
+      ),
+    );
+  }
+}
+
+/// 上传任务的状态文字（手机与 PC 共用）
+String uploadStatusText(BuildContext context, UploadTask task) {
+  switch (task.status) {
+    case UploadStatus.downloading:
+      final p = task.downloadProgress;
+      return p == null ? context.t('uploads_downloading') : '${context.t('uploads_downloading')} · ${(p * 100).floor()}%';
+    case UploadStatus.waiting:
+      return '${context.t('downloads_waiting')} · ${task.driveLabel}';
+    case UploadStatus.uploading:
+      return '${context.t('uploads_uploading')} · ${task.driveLabel}';
+    case UploadStatus.done:
+      return '${context.t('uploads_done')} · ${task.driveLabel}';
+    case UploadStatus.exists:
+      return '${context.t('uploads_exists')} · ${task.driveLabel}';
+    case UploadStatus.failed:
+      return '${context.t('uploads_failed')} · ${cloudFailureReason(task.error ?? '')}';
+  }
+}
+
+class _UploadSummary extends StatelessWidget {
+  final List<UploadTask> tasks;
+  const _UploadSummary({required this.tasks});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final active = tasks.where((t) => t.active).length;
+    final done = tasks.where((t) => t.status == UploadStatus.done || t.status == UploadStatus.exists).length;
+    final failed = tasks.where((t) => t.status == UploadStatus.failed).length;
+    final title = active > 0 ? context.t('uploads_active', {'count': '$active'}) : context.t('uploads_all_done');
+    final parts = [
+      if (done > 0) context.t('downloads_done_count', {'count': '$done'}),
+      if (failed > 0) context.t('downloads_failed_count', {'count': '$failed'}),
+    ];
+    final bad = failed > 0 && active == 0;
+    final color = bad ? IosColors.destructive(theme) : IosColors.tint(theme);
+    return GlassSurface(
+      radius: MuseloRadius.scaled(MuseloRadius.ptPanel),
+      blur: false,
+      shadows: MuseloGlass.cardShadows(theme),
+      child: Padding(
+        padding: EdgeInsets.all(MuseloSpace.lg),
+        child: Row(children: [
+          _Ring(
+            size: scaleSizeW(52),
+            stroke: scaleSizeW(5),
+            progress: active > 0 ? null : 1,
+            spinning: active > 0,
+            color: color,
+            child: Icon(
+              active > 0 ? CupertinoIcons.arrow_up : (failed > 0 ? CupertinoIcons.exclamationmark : CupertinoIcons.checkmark_alt),
+              size: scaleSizeW(20),
+              color: color,
+            ),
+          ),
+          SizedBox(width: MuseloSpace.lg),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              MuseloText(key: ValueKey(title), title, size: IosType.ptTitle3, fontWeight: IosType.semibold, color: IosColors.label(theme), numberOfLines: 1),
+              if (parts.isNotEmpty) ...[
+                SizedBox(height: scaleSizeH(3)),
+                MuseloText(parts.join(' · '), size: IosType.ptSubhead, color: IosColors.secondaryLabel(theme), numberOfLines: 1),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _UploadCard extends StatelessWidget {
+  final UploadTask task;
+  const _UploadCard({required this.task});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final uploads = CloudUploads.instance;
+    return ListenableBuilder(
+      listenable: task,
+      builder: (context, _) {
+        final status = task.status;
+        final failed = status == UploadStatus.failed;
+        final color = failed ? IosColors.destructive(theme) : IosColors.tint(theme);
+        final IconData icon = switch (status) {
+          UploadStatus.downloading => CupertinoIcons.arrow_down,
+          UploadStatus.waiting => CupertinoIcons.clock,
+          UploadStatus.uploading => CupertinoIcons.arrow_up,
+          UploadStatus.done || UploadStatus.exists => CupertinoIcons.checkmark_alt,
+          UploadStatus.failed => CupertinoIcons.exclamationmark,
+        };
+        final detail = uploadStatusText(context, task);
+        final Widget? action = failed
+            ? _CardButton(icon: CupertinoIcons.arrow_clockwise, label: context.t('downloads_retry'), color: IosColors.tint(theme), onPress: () => uploads.retry(task))
+            : task.finished
+                ? _CardButton(icon: CupertinoIcons.minus, label: context.t('downloads_remove'), onPress: () => uploads.remove(task))
+                : null;
+        final singer = task.singer;
+        final card = GlassSurface(
+          radius: MuseloRadius.scaled(MuseloRadius.ptGroup + 4),
+          blur: false,
+          shadows: MuseloGlass.cardShadows(theme),
+          child: Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(MuseloSpace.md, MuseloSpace.md, MuseloSpace.sm, MuseloSpace.md),
+            child: Row(children: [
+              _Ring(
+                size: scaleSizeW(40),
+                stroke: scaleSizeW(3.5),
+                progress: switch (status) {
+                  UploadStatus.downloading => task.downloadProgress,
+                  UploadStatus.done || UploadStatus.exists => 1,
+                  _ => 0,
+                },
+                spinning: status == UploadStatus.uploading || (status == UploadStatus.downloading && task.downloadProgress == null),
+                color: color,
+                child: Icon(icon, size: scaleSizeW(16), color: color),
+              ),
+              SizedBox(width: MuseloSpace.md),
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    MuseloText(singer.isEmpty ? task.name : '${task.name} - $singer', size: IosType.ptBody, color: IosColors.label(theme), numberOfLines: 1),
+                    SizedBox(height: scaleSizeH(2)),
+                    MuseloText(detail, size: IosType.ptFootnote, color: failed ? IosColors.destructiveText(theme) : IosColors.secondaryLabel(theme), numberOfLines: 1),
+                  ]),
+                ),
+              ),
+              action ?? SizedBox(width: scaleSizeW(MuseloSize.ptTouchTarget)),
+            ]),
+          ),
+        );
+        return Semantics(
+          label: '${task.name}, $detail',
+          child: task.finished
+              ? IosSwipeActions(action: IosSwipeAction(label: context.t('downloads_remove'), onPress: () => uploads.remove(task)), child: card)
+              : card,
+        );
+      },
     );
   }
 }
@@ -475,16 +718,24 @@ class _Bar extends StatelessWidget {
 
 // ---------------------------------------------------------------- 收藏页按钮的角标
 
-/// 顶栏下载按钮右上角的角标：有进行中的下载时显示数量。
+/// 顶栏「下载与上传」按钮右上角的角标：有进行中的下载或上传时显示数量。
 class DownloadsBadge extends StatelessWidget {
   const DownloadsBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    return ValueListenableBuilder<int>(
-      valueListenable: CloudDownloads.instance.activeCount,
-      builder: (context, n, _) => AnimatedScale(
+    final downloads = CloudDownloads.instance.activeCount;
+    final uploads = CloudUploads.instance.activeCount;
+    return ListenableBuilder(
+      listenable: Listenable.merge([downloads, uploads]),
+      builder: (context, _) => _badge(context, theme, downloads.value + uploads.value),
+    );
+  }
+
+  Widget _badge(BuildContext context, MuseloTheme theme, int n) {
+    return Builder(
+      builder: (context) => AnimatedScale(
         scale: n > 0 ? 1 : 0,
         duration: MuseloMotion.of(context, MuseloMotion.fast),
         curve: n > 0 ? Curves.easeOutBack : Curves.easeIn,

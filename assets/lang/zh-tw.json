@@ -1292,5 +1292,17 @@
   "source_repo_guide_imported_body": "已從來源倉庫匯入 {count} 個腳本，平台源與音訊源已自動啟用。",
   "source_repo_guide_running": "{running}/{count} 個執行中",
   "source_repo_guide_done_no_music_body": "來源倉庫已匯入。之後可以在「設定 › 來源管理」裡管理各類來源和檢查倉庫更新。",
-  "nav_no_platform_official": "下載官方來源倉庫"
+  "nav_no_platform_official": "下載官方來源倉庫",
+  "transfers_title": "下載與上傳",
+  "uploads_tab": "上傳",
+  "uploads_empty": "沒有上傳",
+  "uploads_empty_tip": "在歌單、搜尋結果或本機音樂的歌曲選單中選擇「上傳到網盤」，還沒下載的歌曲會先下載再上傳，進度會顯示在這裡。",
+  "uploads_downloading": "正在下載到本機",
+  "uploads_uploading": "上傳中",
+  "uploads_done": "已上傳",
+  "uploads_exists": "網盤中已有",
+  "uploads_failed": "上傳失敗",
+  "uploads_active": "正在上傳 {count} 首",
+  "uploads_all_done": "上傳已全部結束",
+  "desktop_uploads_tasks": "上傳任務"
 }

@@ -13,7 +13,7 @@ import '../../core/cloud/downloads.dart';
 import '../../core/cloud/library.dart';
 import '../../core/cloud/models.dart';
 import '../../core/cloud/providers.dart' show cloudProviderById;
-import '../../core/share.dart' show localMusicFilePath;
+import '../../core/cloud/uploads.dart';
 import '../../lang/i18n.dart';
 import '../../models/types.dart';
 import '../../navigation/navigation.dart' as navigations;
@@ -40,13 +40,8 @@ String cloudFailureReason(Object error) {
   if (error is CloudAuthExpired) return i18n.t('cloud_login_expired_tip');
   if (error is CloudUnsupported) return i18n.t('cloud_unsupported_tip');
   if (error is CloudUploadTooLarge) return i18n.t('cloud_upload_too_large', {'size': '${cloudUploadMaxBytes ~/ 1024 ~/ 1024} MB'});
-  if (error is _NoUploadFile) return i18n.t('cloud_upload_no_file');
+  if (error is CloudNoUploadFile) return i18n.t('cloud_upload_no_file');
   return i18n.t('failure_check_network');
-}
-
-/// 歌曲在本机没有文件、也不能下载（批量上传时跳过并计入失败）。
-class _NoUploadFile implements Exception {
-  const _NoUploadFile();
 }
 
 /// 下载歌曲到本机（歌单、排行榜、网盘等歌曲菜单中的「下载音乐」）：加入下载列表，进度在收藏页右上角的下载列表里查看。
@@ -160,72 +155,59 @@ Future<({CloudAccount account, CloudUploadTarget target})?> _pickUploadTarget(Bu
 String _driveLabel(CloudAccount account, CloudUploadTarget target) =>
     target.path.isEmpty ? account.name : '${account.name}/${target.display}';
 
-/// 本地音乐「上传到网盘」：选择已登录的网盘后在后台上传，开始、完成与失败用轻提示告知。
-Future<void> handleUploadLocalSong(BuildContext context, MusicInfo song) async {
-  final path = song.meta['filePath']?.toString() ?? '';
-  if (path.isEmpty) return;
-  final picked = await _pickUploadTarget(context, i18n.t('cloud_upload_tip'));
-  if (picked == null) return;
-  final (:account, :target) = picked;
-  toast(i18n.t('cloud_upload_start', {'name': song.name}));
-  try {
-    final result = await uploadLocalSong(account, path, folderId: target.folderId);
-    toast(
-      i18n.t(result == CloudUploadResult.exists ? 'cloud_upload_exists' : 'cloud_upload_done', {'name': song.name, 'drive': _driveLabel(account, target)}),
-      'long',
-    );
-  } catch (error) {
-    // 上传在后台进行：失败保留不打断的轻提示（原因用平实说明，原文写日志）
-    log.warn('[网盘] 上传 ${song.name} 失败：$error');
-    toast(i18n.t('cloud_upload_failed', {'message': cloudFailureReason(error)}), 'long');
-  }
-}
+/// 单首「上传到网盘」（本地音乐、歌单歌曲菜单）：选择已登录的网盘与文件夹后加入上传列表；
+/// 还没下载的在线 / 网盘歌曲先下载到本机再上传。开始、完成与失败用轻提示告知，进度在「下载与上传」列表查看。
+Future<void> handleUploadLocalSong(BuildContext context, MusicInfo song) => handleUploadSongs(context, [song]);
 
-/// 歌曲在本机的文件：本地音乐与已下载的歌曲直接用；在线、网盘歌曲还没下载时先下载到本机。
-/// 不能下载的歌曲返回 null。
-Future<String?> _songFileForUpload(MusicInfo song) async {
-  final path = await localMusicFilePath(song);
-  if (path != null) return path;
-  if (song.source == 'local' || songDownloadKeyOf(song) == null) return null;
-  return CloudDownloads.instance.add(song);
-}
-
-/// 多选歌曲「上传到网盘」：选一次网盘与文件夹，逐首上传（还没下载的在线歌曲先下载），最后汇总提示。
+/// 「上传到网盘」：选一次网盘与文件夹，把歌曲逐首加入上传列表（还没下载的在线歌曲先下载），最后汇总提示。
 Future<void> handleUploadSongs(BuildContext context, List<MusicInfo> songs) async {
   if (songs.isEmpty) return;
-  if (songs.length == 1 && songs.first.source == 'local') return handleUploadLocalSong(context, songs.first);
-  final picked = await _pickUploadTarget(context, i18n.t('cloud_upload_batch_tip', {'count': '${songs.length}'}));
+  final single = songs.length == 1;
+  final picked = await _pickUploadTarget(
+    context,
+    single ? i18n.t('cloud_upload_tip') : i18n.t('cloud_upload_batch_tip', {'count': '${songs.length}'}),
+  );
   if (picked == null) return;
   final (:account, :target) = picked;
   final drive = _driveLabel(account, target);
+  final uploads = CloudUploads.instance;
+  if (single) {
+    final song = songs.first;
+    toast(i18n.t('cloud_upload_start', {'name': song.name}));
+    try {
+      final result = await uploads.add(song, account, target, drive);
+      toast(i18n.t(result == CloudUploadResult.exists ? 'cloud_upload_exists' : 'cloud_upload_done', {'name': song.name, 'drive': drive}), 'long');
+    } catch (error) {
+      // 上传在后台进行：失败保留不打断的轻提示（原因用平实说明，原文已写日志）
+      toast(i18n.t('cloud_upload_failed', {'message': cloudFailureReason(error)}), 'long');
+    }
+    return;
+  }
   toast(i18n.t('cloud_upload_batch_start', {'count': '${songs.length}', 'drive': drive}));
   var uploaded = 0;
   var exists = 0;
-  final failed = <String>[];
+  var failed = 0;
   Object? lastError;
-  for (final song in songs) {
-    try {
-      final path = await _songFileForUpload(song);
-      if (path == null) throw const _NoUploadFile();
-      final result = await uploadLocalSong(account, path, folderId: target.folderId);
-      if (result == CloudUploadResult.exists) {
-        exists++;
-      } else {
-        uploaded++;
-      }
-    } catch (error) {
-      log.warn('[网盘] 上传 ${song.name} 失败：$error');
-      failed.add(song.name);
-      lastError = error;
-    }
-  }
+  await Future.wait([
+    for (final song in songs)
+      uploads.add(song, account, target, drive).then((result) {
+        if (result == CloudUploadResult.exists) {
+          exists++;
+        } else {
+          uploaded++;
+        }
+      }, onError: (Object error) {
+        failed++;
+        lastError = error;
+      }),
+  ]);
   final summary = i18n.t('cloud_upload_batch_done', {
     'drive': drive,
     'uploaded': '$uploaded',
     'exists': '$exists',
-    'failed': '${failed.length}',
+    'failed': '$failed',
   });
-  toast(lastError == null ? summary : '$summary\n${cloudFailureReason(lastError)}', 'long');
+  toast(lastError == null ? summary : '$summary\n${cloudFailureReason(lastError!)}', 'long');
 }
 
 /// 设置项样式的输入框：输入即回调，不依赖失去焦点。

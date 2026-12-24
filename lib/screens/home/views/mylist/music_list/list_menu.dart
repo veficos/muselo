@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../../core/album.dart' show canOpenAlbum, openAlbumOf;
 import '../../../../../core/singer.dart' show canOpenSinger, openSingerOf;
-import '../../../../../screens/cloud_drive/actions.dart' show handleSongDownload;
+import '../../../../../screens/cloud_drive/actions.dart' show handleSongDownload, handleUploadSongs;
 import '../../../../../components/ios/ios_pull_down_menu.dart';
 import '../../../../../utils/platform_features.dart';
 import '../../../../../core/dislike_list.dart';
@@ -97,6 +97,7 @@ class MusicListMenuState extends State<MusicListMenu> {
       ]),
       IosMenuSection([
         if (!isLocal) IosMenuItem('download', i18n.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
+        IosMenuItem('upload', i18n.t('cloud_upload_song'), icon: CupertinoIcons.cloud_upload),
         IosMenuItem('copyName', i18n.t('copy_name'), icon: CupertinoIcons.square_arrow_up),
         IosMenuItem('toggleSource', i18n.t('list_menu_toggle_source'), icon: CupertinoIcons.arrow_2_circlepath),
         if (canOpenSinger(musicInfo)) IosMenuItem('singer', i18n.t('singer_open'), icon: CupertinoIcons.person),
@@ -127,6 +128,9 @@ class MusicListMenuState extends State<MusicListMenu> {
         widget.onEditMetadata(s);
       case 'download':
         handleSongDownload(s.musicInfo);
+      case 'upload':
+        // 在线 / 网盘歌曲先下载到本机再上传
+        handleUploadSongs(context, [s.musicInfo]);
       case 'copyName':
         widget.onCopyName(s);
       case 'changePosition':

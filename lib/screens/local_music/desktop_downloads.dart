@@ -10,6 +10,8 @@ import '../../components/common/text.dart';
 import '../../components/ios/ios_states.dart';
 import '../../components/glass/chrome_inset.dart';
 import '../../core/cloud/downloads.dart';
+import '../../core/cloud/uploads.dart';
+import '../downloads/index.dart' show uploadStatusText;
 import '../../core/desktop_music_dirs.dart';
 import '../../core/local_music.dart';
 import '../../utils/portable_storage.dart' show portableLayout;
@@ -285,6 +287,139 @@ class _TaskRow extends StatelessWidget {
             ),
         ]),
       ),
+    );
+  }
+}
+
+/// 本地音乐（PC）的「上传」分页：上传到网盘的任务（还没下载的歌曲先下载再上传），可重试与移除。
+/// 在歌曲右键菜单或多行选中菜单里选「上传到网盘」加入。
+class DesktopUploadsView extends StatelessWidget {
+  const DesktopUploadsView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final uploads = CloudUploads.instance;
+    final tokens = context.theme.tokens;
+    return ValueListenableBuilder<List<UploadTask>>(
+      valueListenable: uploads.tasks,
+      builder: (context, tasks, _) => ListenableBuilder(
+        listenable: Listenable.merge([uploads.activeCount, ...tasks]),
+        builder: (context, _) {
+          final active = tasks.where((t) => t.active).length;
+          final finished = tasks.length - active;
+          return CustomScrollView(slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(desktopTableInset, 4, desktopTableInset, 8),
+                child: Row(children: [
+                  Expanded(
+                    child: MuseloText(
+                      active > 0 ? context.t('uploads_active', {'count': '$active'}) : context.t('desktop_uploads_tasks'),
+                      size: 15,
+                      fontWeight: MuseloType.semibold,
+                      color: tokens.label,
+                      numberOfLines: 1,
+                    ),
+                  ),
+                  if (finished > 0)
+                    DesktopButton(label: context.t('desktop_downloads_clear_finished'), icon: CupertinoIcons.clear_circled, onTap: uploads.clearFinished),
+                ]),
+              ),
+            ),
+            if (tasks.isEmpty)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 260,
+                  child: IosEmptyState(
+                    icon: CupertinoIcons.cloud_upload,
+                    title: context.t('uploads_empty'),
+                    message: context.t('uploads_empty_tip'),
+                  ),
+                ),
+              )
+            else
+              SliverList.builder(
+                itemCount: tasks.length,
+                itemBuilder: (context, i) => _UploadRow(key: ValueKey(tasks[i].key), task: tasks[i]),
+              ),
+            SliverToBoxAdapter(child: SizedBox(height: 16 + ChromeInset.bottomOf(context))),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+/// 一个上传任务：歌名、歌手、状态（下载进度 / 上传位置），右侧为重试 / 移除。
+class _UploadRow extends StatelessWidget {
+  final UploadTask task;
+  const _UploadRow({super.key, required this.task});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.theme.tokens;
+    return ListenableBuilder(
+      listenable: task,
+      builder: (context, _) {
+        final status = task.status;
+        final failed = status == UploadStatus.failed;
+        final ok = status == UploadStatus.done || status == UploadStatus.exists;
+        final progress = status == UploadStatus.downloading ? task.downloadProgress : null;
+        return Container(
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: desktopTableInset),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tokens.separator, width: 0.5))),
+          child: Row(children: [
+            Icon(
+              failed
+                  ? CupertinoIcons.exclamationmark_circle_fill
+                  : ok
+                      ? CupertinoIcons.checkmark_circle_fill
+                      : status == UploadStatus.downloading
+                          ? CupertinoIcons.arrow_down_circle
+                          : CupertinoIcons.cloud_upload,
+              size: 18,
+              color: failed ? tokens.destructive : ok ? tokens.accent : tokens.labelSecondary,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                MuseloText(task.singer.isEmpty ? task.name : '${task.name} - ${task.singer}', size: 13, color: tokens.label, numberOfLines: 1),
+                const SizedBox(height: 5),
+                Row(children: [
+                  if (task.active)
+                    Container(
+                      width: 160,
+                      height: 4,
+                      margin: const EdgeInsets.only(right: 10),
+                      decoration: BoxDecoration(color: tokens.separator, borderRadius: BorderRadius.circular(2)),
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: progress ?? (status == UploadStatus.waiting ? 0 : 0.08),
+                        child: Container(decoration: BoxDecoration(color: tokens.accent, borderRadius: BorderRadius.circular(2))),
+                      ),
+                    ),
+                  Flexible(
+                    child: MuseloText(uploadStatusText(context, task), size: 11, color: failed ? tokens.destructive : tokens.labelSecondary, numberOfLines: 1),
+                  ),
+                ]),
+              ]),
+            ),
+            if (failed)
+              DesktopIconButton(
+                label: context.t('downloads_retry'),
+                onTap: () => CloudUploads.instance.retry(task),
+                child: Icon(CupertinoIcons.arrow_clockwise, size: 17, color: tokens.labelSecondary),
+              ),
+            if (task.finished)
+              DesktopIconButton(
+                label: context.t('downloads_remove'),
+                onTap: () => CloudUploads.instance.remove(task),
+                child: Icon(CupertinoIcons.xmark, size: 15, color: tokens.labelSecondary),
+              ),
+          ]),
+        );
+      },
     );
   }
 }
