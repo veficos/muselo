@@ -27,6 +27,9 @@ class OnlineList extends StatefulWidget {
   final Future<void> Function()? onRefresh;
   final VoidCallback onLoadMore;
   final void Function(int index)? onPlayList;
+
+  /// 播放了列表中的某一首（单击播放、换源后播放、稍后播放）。
+  final void Function(Map<String, dynamic> musicInfo)? onPlayed;
   final double? progressViewOffset;
 
   /// 列表头（对应 ListHeaderComponent）
@@ -52,6 +55,7 @@ class OnlineList extends StatefulWidget {
     this.onRefresh,
     required this.onLoadMore,
     this.onPlayList,
+    this.onPlayed,
     this.progressViewOffset,
     this.listHeader,
     this.checkHomePagerIdle = false,
@@ -277,6 +281,7 @@ class OnlineListState extends State<OnlineList> {
                     onRefresh: widget.onRefresh,
                     onLoadMore: widget.onLoadMore,
                     onPlayList: widget.onPlayList,
+                    onPlayed: widget.onPlayed,
                     progressViewOffset: widget.progressViewOffset,
                     listHeader: widget.listHeader,
                     checkHomePagerIdle: widget.checkHomePagerIdle,
@@ -300,7 +305,10 @@ class OnlineListState extends State<OnlineList> {
           MusicMultiAddModal(key: _multiAddKey, onAdded: _handleExitSelect),
           OnlineListMenu(
             key: _menuKey,
-            onPlayLater: (info) => handlePlayLater(info.musicInfo, info.selectedList, _handleExitSelect),
+            onPlayLater: (info) {
+              if (info.selectedList.isEmpty) widget.onPlayed?.call(info.musicInfo);
+              handlePlayLater(info.musicInfo, info.selectedList, _handleExitSelect);
+            },
             onCopyName: (info) => handleShare(info.musicInfo),
             onAdd: _handleAddMusic,
             onToggleSource: (info) => _toggleKey.currentState?.show(info.musicInfo),
@@ -325,6 +333,7 @@ class OnlineListState extends State<OnlineList> {
                 primary: true,
                 onPress: (picked) async {
                   handlePlay(picked);
+                  widget.onPlayed?.call(picked);
                   return true;
                 },
               ),

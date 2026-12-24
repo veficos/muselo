@@ -7,6 +7,8 @@ import '../../../../../lang/i18n.dart';
 import '../../../../../store/setting/hook.dart';
 import 'history_search.dart';
 import 'hot_search.dart';
+import 'music_history.dart';
+import '../../../../../core/search/music_history.dart' show searchMusicHistory, loadSearchMusicHistory;
 import '../../../../../utils/frame.dart';
 import '../../../../../utils/legacy_string.dart';
 import '../../../../../components/glass/chrome_inset.dart';
@@ -34,6 +36,7 @@ class BlankViewState extends State<BlankView> with SettingWatcher<BlankView> {
   void _handleShow(dynamic source) {
     _hotKey.currentState?.show(legacyString(source));
     _historyKey.currentState?.show();
+    loadSearchMusicHistory();
   }
 
   void show(dynamic source) {
@@ -48,9 +51,17 @@ class BlankViewState extends State<BlankView> with SettingWatcher<BlankView> {
   @override
   Widget build(BuildContext context) {
     if (!_visible) return const SizedBox.shrink();
+    // 「搜索过的歌曲」不受两个开关控制：有记录就显示。
+    return ValueListenableBuilder<List<Map<String, dynamic>>>(
+      valueListenable: searchMusicHistory,
+      builder: (context, songs, _) => _build(context, songs.isNotEmpty),
+    );
+  }
+
+  Widget _build(BuildContext context, bool hasSongs) {
     final isShowHot = legacyTruthy(setting('search.isShowHotSearch'));
     final isShowHistory = legacyTruthy(setting('search.isShowHistorySearch'));
-    if (isShowHot || isShowHistory) {
+    if (isShowHot || isShowHistory || hasSongs) {
       return SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Padding(
@@ -64,6 +75,7 @@ class BlankViewState extends State<BlankView> with SettingWatcher<BlankView> {
             children: [
               if (isShowHistory)
                 HistorySearch(key: _historyKey, onSearch: widget.onSearch),
+              if (hasSongs) const SearchMusicHistory(),
               if (isShowHot) HotSearch(key: _hotKey, onSearch: widget.onSearch),
             ],
           ),

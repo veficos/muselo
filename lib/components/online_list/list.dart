@@ -37,6 +37,9 @@ class OnlineListView extends StatefulWidget {
   final Future<void> Function()? onRefresh;
   final VoidCallback onLoadMore;
   final void Function(int index)? onPlayList;
+
+  /// 播放了列表中的某一首（搜索页借此记录「搜索过的歌曲」）。
+  final void Function(Map<String, dynamic> musicInfo)? onPlayed;
   final double? progressViewOffset;
   final Widget? listHeader;
   final bool checkHomePagerIdle;
@@ -58,6 +61,7 @@ class OnlineListView extends StatefulWidget {
     this.onRefresh,
     required this.onLoadMore,
     this.onPlayList,
+    this.onPlayed,
     this.progressViewOffset,
     this.listHeader,
     this.checkHomePagerIdle = false,
@@ -223,8 +227,10 @@ class OnlineListViewState extends State<OnlineListView> {
       } else if (settingState.setting['list.isClickPlayList'] == true &&
           onPlayList != null) {
         onPlayList(index);
+        widget.onPlayed?.call(renderList[index]);
       } else {
         handlePlay(renderList[index]);
+        widget.onPlayed?.call(renderList[index]);
       }
     });
     WidgetsBinding.instance.scheduleFrame();
@@ -257,8 +263,10 @@ class OnlineListViewState extends State<OnlineListView> {
       _handleSelect(item, index, view, onSelectAll);
     } else if (settingState.setting['list.isClickPlayList'] == true && onPlayList != null) {
       setTempList('sorted__online', view).then((_) => playList(ListIds.temp, index));
+      widget.onPlayed?.call(item);
     } else {
       handlePlay(item);
+      widget.onPlayed?.call(item);
     }
   }
 

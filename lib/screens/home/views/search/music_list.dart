@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../../../components/online_list/index.dart';
 import '../../components/bottom_chrome.dart' show homeBottomToolbar;
 import '../../../../core/search/music.dart';
+import '../../../../core/search/music_history.dart' show addSearchMusicHistory;
 import '../../../../utils/frame.dart';
 import '../../../../utils/legacy_string.dart';
 import '../../../../utils/log.dart' show log;
@@ -140,5 +141,6 @@ class SearchMusicListState extends State<SearchMusicList> {
     onLoadMore: _handleLoadMore,
     checkHomePagerIdle: true,
     toolbarHost: homeBottomToolbar,
+    onPlayed: addSearchMusicHistory,
   );
 }

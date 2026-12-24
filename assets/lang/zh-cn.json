@@ -669,6 +669,8 @@
   "search__welcome": "输入关键词开始搜索",
   "search_history_clear": "清除",
   "search_history_search": "历史搜索",
+  "search_music_history": "搜索过的歌曲",
+  "search_music_history_more": "显示全部 {num} 首",
   "search_hot_search": "热门搜索",
   "search_placeholder": "搜索歌曲或歌单",
   "search_type_music": "歌曲",

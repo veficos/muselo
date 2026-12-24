@@ -39,6 +39,7 @@ class StorageDataPrefix {
   static const notificationTipEnable = '@notification_tip_enable';
   static const ignoringBatteryOptimizationTipEnable = '@ignoring_battery_optimization_tip_enable';
   static const searchHistoryList = '@search_history_list';
+  static const searchMusicHistory = '@search_music_history';
   static const listUpdateInfo = '@list_update_info';
   static const ignoreVersion = '@ignore_version';
   static const ignoreVersionFailTipTimeKey = '@ignore_version_fail_tip_time';

@@ -669,6 +669,8 @@
   "search__welcome": "Enter keywords to search",
   "search_history_clear": "Clear",
   "search_history_search": "Search History",
+  "search_music_history": "Searched Songs",
+  "search_music_history_more": "Show all {num} songs",
   "search_hot_search": "Top Searches",
   "search_placeholder": "Search songs or playlists",
   "search_type_music": "Song",
