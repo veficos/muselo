@@ -45,6 +45,15 @@ class MpvPlaybackEngine {
   late final Player player;
   final AudioCacheProxy _proxy = AudioCacheProxy();
   AudioCacheSession? _session;
+
+  /// 本地缓存代理连不上、但 mpv 直连能播的主机（如证书链不完整的解析服务）：本次运行内直接直连，不再经过代理。
+  final Set<String> _directHosts = {};
+
+  /// 其中证书校验不通过、关闭校验后才能播的主机。
+  final Set<String> _insecureHosts = {};
+
+  /// 装载中代理取流失败，正改为直连重试：这次的出错不上报。
+  bool _retryDirect = false;
   final List<StreamSubscription<dynamic>> _subs = [];
 
   int? current;
@@ -170,6 +179,14 @@ class MpvPlaybackEngine {
       return;
     }
     final waiter = _loadWaiter;
+    final session = _session;
+    // 经本地缓存代理装载失败：先不报错，由 skip 改为 mpv 直连同一地址再试一次
+    if (waiter != null && !waiter.isCompleted && session != null &&
+        (session.upstreamError != null || session.lastHttpStatus != null)) {
+      _retryDirect = true;
+      waiter.complete(false);
+      return;
+    }
     if (waiter != null && !waiter.isCompleted) waiter.complete(false);
     final status = _session?.lastHttpStatus;
     _reportError(status != null ? 'http_$status' : 'mpv_${error.code}', error.message);
@@ -245,17 +262,45 @@ class MpvPlaybackEngine {
     if (previous != null && !previous.isCompleted) previous.complete(false);
     final waiter = _loadWaiter = Completer<bool>();
     _sawOpening = false;
+    _retryDirect = false;
     _publishState();
+    var activeWaiter = waiter;
     try {
       final media = await _buildMedia(track);
       if (generation != _generation || _disposed) return false;
       await player.open(media, play: false);
       if (generation != _generation || _disposed) return false;
-      final loaded = await waiter.future.timeout(const Duration(seconds: 20), onTimeout: () {
+      var loaded = await waiter.future.timeout(const Duration(seconds: 20), onTimeout: () {
         if (generation == _generation) _reportError('load_timeout', 'load timeout');
         return false;
       });
       if (generation != _generation || _disposed) return false;
+      if (!loaded && _retryDirect) {
+        // 本地缓存代理取不到流（日志：mpv「Failed to open http://127.0.0.1:…」）：改由 mpv 直连原地址
+        _retryDirect = false;
+        final failed = _session;
+        final reason = failed?.upstreamError ?? 'HTTP ${failed?.lastHttpStatus}';
+        playLog('缓存代理取流失败（$reason），改为直连');
+        final retry = activeWaiter = _loadWaiter = Completer<bool>();
+        _sawOpening = false;
+        _lastErrorKey = null;
+        final insecure = _isTlsFailure(failed?.upstreamError);
+        final direct = await _buildMedia(track, direct: true, insecure: insecure);
+        if (generation != _generation || _disposed) return false;
+        await player.open(direct, play: false);
+        if (generation != _generation || _disposed) return false;
+        loaded = await retry.future.timeout(const Duration(seconds: 20), onTimeout: () {
+          if (generation == _generation) _reportError('load_timeout', 'load timeout');
+          return false;
+        });
+        if (generation != _generation || _disposed) return false;
+        // 连不上代理的是这台主机本身（不是链接过期）：之后同一主机的歌直接直连
+        final host = Uri.tryParse(track['url']?.toString() ?? '')?.host;
+        if (loaded && failed?.upstreamError != null && host != null && host.isNotEmpty) {
+          _directHosts.add(host);
+          if (insecure) _insecureHosts.add(host);
+        }
+      }
       if (loaded) playLog('装载完成 时长=${duration?.inSeconds}s');
       _publishState();
       return loaded;
@@ -263,7 +308,7 @@ class MpvPlaybackEngine {
       if (generation == _generation) _reportError('load', e.toString());
       return false;
     } finally {
-      if (identical(_loadWaiter, waiter)) _loadWaiter = null;
+      if (identical(_loadWaiter, waiter) || identical(_loadWaiter, activeWaiter)) _loadWaiter = null;
     }
   }
 
@@ -289,7 +334,30 @@ class MpvPlaybackEngine {
 
   // ---------------------------------------------------------------- 音源
 
-  Future<Media> _buildMedia(Track track) async {
+  /// mpv 直连网络地址。User-Agent 不能放在单曲请求头里（mpv 的请求头列表以逗号分隔，浏览器 UA 里的
+  /// 「KHTML, like Gecko」会被拒绝，以前不开缓存时直接装载失败），改设 mpv 的 user-agent 属性；
+  /// 其余请求头里含逗号的同理跳过。[insecure] 为真时这一首不校验证书。
+  Future<Media> _directMedia(String url, Map<String, String> headers, {bool insecure = false}) async {
+    final ua = headers['User-Agent'] ?? defaultUserAgent;
+    try {
+      await player.setRawProperty('user-agent', ua);
+    } catch (_) {}
+    final rest = <String, String>{
+      for (final e in headers.entries)
+        if (e.key.toLowerCase() != 'user-agent' && !RegExp(r'[\r\n,\x00]').hasMatch(e.value)) e.key: e.value,
+    };
+    return Media(
+      url,
+      httpHeaders: rest.isEmpty ? null : rest,
+      streamLavfOptions: insecure ? const {'tls_verify': '0'} : null,
+    );
+  }
+
+  /// 代理连上游失败的原因是 TLS 握手或证书（自建解析服务常见的证书链不完整、自签名证书）。
+  static bool _isTlsFailure(String? error) =>
+      error != null && RegExp(r'Handshake|CERTIFICATE|certificate|TLS|SSL', caseSensitive: false).hasMatch(error);
+
+  Future<Media> _buildMedia(Track track, {bool direct = false, bool insecure = false}) async {
     await _session?.close();
     _session = null;
     final url = track['url']?.toString() ?? defaultUrl;
@@ -308,6 +376,12 @@ class MpvPlaybackEngine {
 
     if (useCache()) {
       final target = cacheFile(url);
+      if (direct || _directHosts.contains(uri.host)) {
+        if (target.existsSync()) return Media(Uri.file(target.path).toString());
+        _localSource = false;
+        playLog('直连播放（不经缓存${insecure ? '，不校验证书' : ''}） ${uri.host}${uri.path}');
+        return _directMedia(url, headers, insecure: insecure || _insecureHosts.contains(uri.host));
+      }
       if (target.existsSync()) {
         try {
           target.setLastModifiedSync(DateTime.now());
@@ -322,7 +396,7 @@ class MpvPlaybackEngine {
     }
     _localSource = false;
     playLog('边下边播 ${uri.host}${uri.path}');
-    return Media(url, httpHeaders: headers);
+    return _directMedia(url, headers, insecure: _insecureHosts.contains(uri.host));
   }
 
   // ---------------------------------------------------------------- 控制

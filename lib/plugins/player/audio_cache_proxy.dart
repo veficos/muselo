@@ -98,6 +98,10 @@ class AudioCacheSession {
   /// 上游最近一次失败的 HTTP 状态码（链接过期 403/410 等），供上层报错。
   int? lastHttpStatus;
 
+  /// 连接上游时的异常（TLS 握手或证书校验失败、跳转出错、超时等）。mpv 直连时 FFmpeg 不校验证书、
+  /// 跳转处理也不同，同一个地址常常能直接播放，播放器据此改为直连。
+  String? upstreamError;
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -178,7 +182,8 @@ class AudioCacheSession {
           onCached(file);
         }
       }
-    } catch (_) {
+    } catch (e) {
+      upstreamError ??= e.toString();
       try {
         response.statusCode = HttpStatus.badGateway;
       } catch (_) {}
