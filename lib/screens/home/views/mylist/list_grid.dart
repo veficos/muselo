@@ -14,7 +14,10 @@ import '../../../../components/common/song_artwork.dart';
 import '../../../../components/common/text.dart';
 import '../../../../components/glass/chrome_inset.dart';
 import '../../../../components/glass/glass.dart';
+import '../../../../components/ios/ios_list.dart' show IosSeparator;
 import '../../../../components/ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
+import '../../../../core/common.dart' show updateSetting;
+import '../../../../store/setting/hook.dart' show SettingValueBuilder;
 import '../../../../components/ios/ios_tab_header.dart';
 import '../../../../config/constant.dart';
 import '../../../../core/list_cover.dart';
@@ -28,7 +31,10 @@ import '../../../../theme/theme.dart';
 import '../../../../theme/tokens/tokens.dart';
 import '../../../../utils/pixel_ratio.dart';
 
-/// 收藏页首屏：与首页歌单相同的网格布局展示我的列表。
+/// 手机收藏页的列表布局：`grid` 为封面网格（默认），`list` 为一行一个的列表。
+const myListLayoutSetting = 'list.myListLayout';
+
+/// 收藏页首屏：与首页歌单相同的网格布局展示我的列表；手机可切换为列表布局。
 class MyListGrid extends StatefulWidget {
   final void Function(Map<String, dynamic> listInfo) onOpen;
   /// 列表菜单：[anchor] 为触发控件的屏幕矩形；长按卡片时带 [preview]（上下文菜单）。
@@ -72,6 +78,15 @@ class _MyListGridState extends State<MyListGrid> {
 
   @override
   Widget build(BuildContext context) {
+    // PC 的列表在侧边栏里，收藏页固定为网格
+    if (isDesktopPlatform) return _build(context, false);
+    return SettingValueBuilder<dynamic>(
+      settingKey: myListLayoutSetting,
+      builder: (context, layout) => _build(context, layout == 'list'),
+    );
+  }
+
+  Widget _build(BuildContext context, bool asList) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ScrollEdgeHeader(controller: _edge, child: IosTabHeader(
         title: context.t('nav_love'),
@@ -85,6 +100,12 @@ class _MyListGridState extends State<MyListGrid> {
             () => navigations.pushDownloadsScreen(commonState.componentIds[ComponentIds.home]),
             badge: const DownloadsBadge(),
           ),
+          if (!isDesktopPlatform)
+            IosHeaderAction(
+              asList ? CupertinoIcons.square_grid_2x2 : CupertinoIcons.list_bullet,
+              context.t(asList ? 'mylist_layout_grid' : 'mylist_layout_list'),
+              () => updateSetting({myListLayoutSetting: asList ? 'grid' : 'list'}),
+            ),
           IosHeaderAction(CupertinoIcons.add, context.t('list_create'), widget.onCreate),
         ],
       )),
@@ -92,6 +113,17 @@ class _MyListGridState extends State<MyListGrid> {
         child: ScrollEdgeBody(controller: _edge, child: MyListsBuilder(
           builder: (context, allLists) => ListenableBuilder(listenable: _reorder, builder: (context, _) => LayoutBuilder(builder: (context, constraints) {
             final lists = _ordered(allLists);
+            if (asList) {
+              return ValueListenableBuilder<int>(
+                valueListenable: listCoverRevision,
+                builder: (context, _, _) => ListView.builder(
+                  controller: _scroll,
+                  padding: EdgeInsets.only(bottom: ChromeInset.bottomOf(context)),
+                  itemCount: lists.length,
+                  itemBuilder: (context, i) => _item(lists[i], allLists.indexOf(lists[i]), constraints.maxWidth, asList: true),
+                ),
+              );
+            }
             final minWidth = scaleSizeW(110);
             final gap = scaleSizeW(20);
             final width = constraints.maxWidth;
@@ -108,7 +140,7 @@ class _MyListGridState extends State<MyListGrid> {
                 itemBuilder: (context, row) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (var c = 0; c < columns; c++)
                     if (row * columns + c < lists.length)
-                      _card(lists[row * columns + c], allLists.indexOf(lists[row * columns + c]), itemWidth)
+                      _item(lists[row * columns + c], allLists.indexOf(lists[row * columns + c]), itemWidth, asList: false)
                     else
                       SizedBox(width: itemWidth),
                 ]),
@@ -127,27 +159,37 @@ class _MyListGridState extends State<MyListGrid> {
     return [...system, for (final id in _reorder.order(byId.keys.toList())) byId[id]!];
   }
 
-  Widget _card(Map<String, dynamic> info, int index, double width) {
+  /// 网格里的卡片或列表里的一行；[width] 为卡片宽度或整行宽度。
+  Widget _item(Map<String, dynamic> info, int index, double width, {required bool asList}) {
     final id = info['id'].toString();
     final coverKey = _coverKeys.putIfAbsent(id, GlobalKey.new);
     void showMenu(Rect? anchor, Widget? preview) => widget.onShowMenu(info, index, anchor: anchor, preview: preview);
-    Widget card({required bool longPressMenu}) => MyListCard(
-          listInfo: info,
-          width: width,
-          coverKey: coverKey,
-          longPressMenu: longPressMenu,
-          onPress: () => widget.onOpen(info),
-          onMenu: showMenu,
-        );
-    if (isSystemListId(info['id'])) return KeyedSubtree(key: ValueKey(id), child: card(longPressMenu: true));
+    Widget card({required bool longPressMenu, GlobalKey? coverKey, bool interactive = true}) => asList
+        ? MyListRow(
+            listInfo: info,
+            coverKey: coverKey,
+            longPressMenu: longPressMenu,
+            onPress: interactive ? () => widget.onOpen(info) : () {},
+            onMenu: interactive ? showMenu : (_, _) {},
+          )
+        : MyListCard(
+            listInfo: info,
+            width: width,
+            coverKey: coverKey,
+            longPressMenu: longPressMenu,
+            onPress: interactive ? () => widget.onOpen(info) : () {},
+            onMenu: interactive ? showMenu : (_, _) {},
+          );
+    if (isSystemListId(info['id'])) {
+      return KeyedSubtree(key: ValueKey(id), child: card(longPressMenu: true, coverKey: coverKey));
+    }
     return DragReorderItem(
-      key: _itemKeys.putIfAbsent(id, GlobalKey.new),
+      // 网格与列表各用一组 key：切换布局时不会把同一个 GlobalKey 挂到两种控件上
+      key: _itemKeys.putIfAbsent('${asList ? 'l' : 'g'}:$id', GlobalKey.new),
       group: _reorder,
       id: id,
-      feedback: SizedBox(
-        width: width,
-        child: MyListCard(listInfo: info, width: width, longPressMenu: false, onPress: () {}, onMenu: (_, _) {}),
-      ),
+      axis: asList ? Axis.vertical : null,
+      feedback: SizedBox(width: width, child: card(longPressMenu: false, interactive: false)),
       // 触屏：长按没拖动就松手，弹出原来的长按菜单（带封面预览）
       onLongPress: () {
         final ctx = coverKey.currentContext;
@@ -155,7 +197,93 @@ class _MyListGridState extends State<MyListGrid> {
         if (rect == null) return;
         showMenu(rect, MyListCover(listId: info['id'], musics: getListMusicSync(info['id']), size: rect.width));
       },
-      child: card(longPressMenu: false),
+      child: card(longPressMenu: false, coverKey: coverKey),
+    );
+  }
+}
+
+/// 列表布局的一行：小封面、列表名与歌曲数，右侧「⋯」。
+class MyListRow extends StatelessWidget {
+  final Map<String, dynamic> listInfo;
+  final VoidCallback onPress;
+
+  /// 轻点「⋯」：(按钮矩形, null)；长按：(封面矩形, 封面预览)。
+  final void Function(Rect? anchor, Widget? preview) onMenu;
+  final GlobalKey? coverKey;
+  final bool longPressMenu;
+  const MyListRow({
+    super.key,
+    required this.listInfo,
+    required this.onPress,
+    required this.onMenu,
+    this.coverKey,
+    this.longPressMenu = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final coverKey = this.coverKey ?? GlobalKey();
+    final theme = context.theme;
+    final name = myListName(context, listInfo);
+    final coverSize = scaleSizeW(56);
+    final gutter = MuseloSpace.gutter;
+    final radius = BorderRadius.circular(MuseloRadius.scaled(scaleSizeW(8)));
+    return ListMusicsBuilder(
+      listId: listInfo['id'],
+      builder: (context, musics) => Semantics(
+        button: true,
+        label: name,
+        child: MuseloTouchableOpacity(
+          activeOpacity: 0.7,
+          onPress: onPress,
+          onLongPress: !longPressMenu ? null : () {
+            final ctx = coverKey.currentContext;
+            final rect = ctx == null ? null : iosMenuAnchorOf(ctx);
+            if (rect == null) return;
+            onMenu(rect, MyListCover(listId: listInfo['id'], musics: musics, size: rect.width));
+          },
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: EdgeInsetsDirectional.only(start: gutter, top: scaleSizeH(8), bottom: scaleSizeH(8)),
+              child: Row(children: [
+                ClipRSuperellipse(
+                  key: coverKey,
+                  borderRadius: radius,
+                  child: MyListCover(listId: listInfo['id'], musics: musics, size: coverSize),
+                ),
+                SizedBox(width: MuseloSpace.md),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    MuseloText(name, size: MuseloType.ptBody, color: theme.tokens.label, numberOfLines: 1),
+                    SizedBox(height: scaleSizeH(2)),
+                    MuseloText(
+                      context.t('mylist_song_count', {'count': musics.length}),
+                      size: MuseloType.ptSubhead,
+                      color: theme.tokens.labelSecondary,
+                      numberOfLines: 1,
+                    ),
+                  ]),
+                ),
+                Builder(builder: (context) => Semantics(
+                  button: true,
+                  label: '${context.t('list_more')} $name',
+                  excludeSemantics: true,
+                  child: MuseloTouchableOpacity(
+                    activeOpacity: 0.5,
+                    onPress: () => onMenu(iosMenuAnchorOf(context), null),
+                    child: SizedBox(
+                      width: MuseloSize.touchTarget + gutter / 2,
+                      height: MuseloSize.touchTarget,
+                      child: Center(child: Icon(CupertinoIcons.ellipsis, size: scaleSizeW(18), color: theme.tokens.labelSecondary)),
+                    ),
+                  ),
+                )),
+              ]),
+            ),
+            IosSeparator(indent: gutter + coverSize + MuseloSpace.md),
+          ]),
+        ),
+      ),
     );
   }
 }

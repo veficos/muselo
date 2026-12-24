@@ -555,6 +555,8 @@
   "music_toggle__preview": "Preview",
   "music_toggle__replace": "Replace with Selection",
   "music_toggle__retry": "Retry",
+  "mylist_layout_list": "List View",
+  "mylist_layout_grid": "Grid View",
   "mylist_song_count": "{count} songs",
   "mylist_title": "Favorites",
   "name": "Title: {name}",

@@ -165,7 +165,8 @@ class _DragReorderItemState extends State<DragReorderItem> {
     // 拖动中的副本显示在根 Overlay 里，取不到这里的文字样式、图标主题（文字会带黄色双下划线），一并带过去
     final feedback = InheritedTheme.captureAll(
       context,
-      IgnorePointer(child: Transform.scale(scale: 1.04, child: Opacity(opacity: 0.92, child: widget.feedback))),
+      // 整行拖动（纵向）不放大：行与屏幕同宽，放大后两端会超出屏幕
+      IgnorePointer(child: Transform.scale(scale: widget.axis == Axis.vertical ? 1 : 1.04, child: Opacity(opacity: 0.92, child: widget.feedback))),
     );
     final draggable = isDesktopPlatform
         ? Draggable<String>(data: widget.id, axis: widget.axis, feedback: feedback, onDragStarted: _handleStarted, child: target)

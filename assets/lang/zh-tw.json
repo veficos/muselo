@@ -555,6 +555,8 @@
   "music_toggle__preview": "試聽",
   "music_toggle__replace": "替換為所選版本",
   "music_toggle__retry": "重試",
+  "mylist_layout_list": "清單顯示",
+  "mylist_layout_grid": "格狀顯示",
   "mylist_song_count": "{count} 首",
   "mylist_title": "收藏",
   "name": "標題：{name}",

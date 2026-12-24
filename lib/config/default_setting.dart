@@ -85,6 +85,8 @@ Map<String, dynamic> _build() {
     'list.isShowFileName': false,
     'list.isSaveScrollLocation': true,
     'list.addMusicLocationType': 'top',
+    // 手机收藏页的列表布局：grid 封面网格，list 一行一个。
+    'list.myListLayout': 'grid',
     'download.fileName': '歌名 - 歌手',
     // PC 版下载目录；空值为默认的「音乐/Muselo」（见 lib/core/desktop_music_dirs.dart）。
     'download.dir': '',
