@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform;
-import 'view_measurement.dart';
 
 // 按钮分工（iOS HIG）：
 //   - prominent（主色实底，页面主操作）：IosProminentButton
@@ -81,9 +80,6 @@ class MuseloButtonState extends State<MuseloButton> {
     if (_pressed != v && mounted) setState(() => _pressed = v);
   }
 
-  /// 按钮的原生测量节点（保持与原组件相同的视图层级）
-  final _measurement = ViewMeasurementHandle();
-
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -134,7 +130,6 @@ class MuseloButtonState extends State<MuseloButton> {
       );
     }
     btn = Opacity(opacity: widget.disabled ? 0.3 : 1, child: btn);
-    btn = ViewMeasurementTarget(handle: _measurement, child: btn);
     btn = _touchableSemantics(btn, enabled: !widget.disabled);
     if (widget.margin != null) {
       btn = Padding(padding: widget.margin!, child: btn);
@@ -168,8 +163,6 @@ class MuseloTouchableOpacity extends StatefulWidget {
 
 class MuseloTouchableOpacityState extends State<MuseloTouchableOpacity> {
   bool _pressed = false;
-  final _measurement = ViewMeasurementHandle();
-  void measure(MeasurementCallback callback) => _measurement.measure(callback);
 
   void _set(bool v) {
     if (_pressed != v && mounted) setState(() => _pressed = v);
@@ -182,31 +175,25 @@ class MuseloTouchableOpacityState extends State<MuseloTouchableOpacity> {
       child = Padding(padding: widget.padding!, child: child);
     }
     if (widget.disabled) {
-      return _touchableSemantics(
-        ViewMeasurementTarget(handle: _measurement, child: child),
-        enabled: false,
-      );
+      return _touchableSemantics(child, enabled: false);
     }
     return _touchableSemantics(
-      ViewMeasurementTarget(
-        handle: _measurement,
-        child: GestureDetector(
-          behavior: widget.behavior,
-          onTapDown: (_) => _set(true),
-          onTapUp: (_) => _set(false),
-          onTapCancel: () => _set(false),
-          onTap: widget.onPress,
-          onLongPress: widget.onLongPress == null
-              ? null
-              : () {
-                  _set(false);
-                  widget.onLongPress!();
-                },
-          child: AnimatedOpacity(
-            opacity: _pressed ? widget.activeOpacity : 1,
-            duration: Duration(milliseconds: _pressed ? 0 : 150),
-            child: child,
-          ),
+      GestureDetector(
+        behavior: widget.behavior,
+        onTapDown: (_) => _set(true),
+        onTapUp: (_) => _set(false),
+        onTapCancel: () => _set(false),
+        onTap: widget.onPress,
+        onLongPress: widget.onLongPress == null
+            ? null
+            : () {
+                _set(false);
+                widget.onLongPress!();
+              },
+        child: AnimatedOpacity(
+          opacity: _pressed ? widget.activeOpacity : 1,
+          duration: Duration(milliseconds: _pressed ? 0 : 150),
+          child: child,
         ),
       ),
     );

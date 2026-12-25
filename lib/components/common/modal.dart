@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'view_measurement.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -148,35 +147,33 @@ class MuseloModalState extends State<MuseloModal> implements MuseloModalWindow {
           padding: systemBarOverlayInsets(context),
           child: Offstage(
             offstage: !_attached,
-            child: ViewMeasurementRoot(
-              child: _ModalContent(
-                duration: widget.duration,
-                child: PopScope(
-                  canPop: _host != null,
-                  onPopInvokedWithResult: (didPop, _) {
-                    if (_host == null && !didPop) requestWindowClose();
+            child: _ModalContent(
+              duration: widget.duration,
+              child: PopScope(
+                canPop: _host != null,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (_host == null && !didPop) requestWindowClose();
+                },
+                child: FocusScope(
+                  parentNode: _owner?.navigator?.focusNode,
+                  canRequestFocus: _attached,
+                  descendantsAreFocusable: _attached,
+                  autofocus: true,
+                  onKeyEvent: (_, event) {
+                    if (_host != null ||
+                        (event.logicalKey != LogicalKeyboardKey.escape &&
+                            event.logicalKey != LogicalKeyboardKey.goBack)) {
+                      return KeyEventResult.ignored;
+                    }
+                    if (event is KeyUpEvent) requestWindowClose();
+                    return KeyEventResult.handled;
                   },
-                  child: FocusScope(
-                    parentNode: _owner?.navigator?.focusNode,
-                    canRequestFocus: _attached,
-                    descendantsAreFocusable: _attached,
-                    autofocus: true,
-                    onKeyEvent: (_, event) {
-                      if (_host != null ||
-                          (event.logicalKey != LogicalKeyboardKey.escape &&
-                              event.logicalKey != LogicalKeyboardKey.goBack)) {
-                        return KeyEventResult.ignored;
-                      }
-                      if (event is KeyUpEvent) requestWindowClose();
-                      return KeyEventResult.handled;
-                    },
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _handleBgClose,
-                      child: ColoredBox(
-                        color: widget.bgColor,
-                        child: widget.child,
-                      ),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _handleBgClose,
+                    child: ColoredBox(
+                      color: widget.bgColor,
+                      child: widget.child,
                     ),
                   ),
                 ),

@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../components/common/text.dart';
-import '../../components/common/view_measurement.dart' show ViewMeasurementRoot;
 import '../../components/ios/ios_list.dart' show IosIconTile;
 import '../../config/global_data.dart';
 import '../../lang/i18n.dart';
@@ -135,22 +134,20 @@ class _SettingsOverlayState extends State<_SettingsOverlay> {
         top: position.dy,
         width: panel.width,
         height: panel.height,
-        child: ViewMeasurementRoot(
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 1),
-            duration: MuseloMotion.of(context, MuseloMotion.fast),
-            curve: Curves.easeOutCubic,
-            builder: (context, t, child) => Opacity(
-              opacity: t,
-              child: Transform.scale(scale: 0.98 + 0.02 * t, child: child),
-            ),
-            child: _SettingsPanel(
-              onDrag: (delta) => setState(() => _dragPosition = (_dragPosition ?? position) + delta),
-              onDragEnd: () => setState(() {
-                if (_dragPosition != null) _sessionPosition = _clamp(_dragPosition!, panel, window);
-                _dragPosition = null;
-              }),
-            ),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: MuseloMotion.of(context, MuseloMotion.fast),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, child) => Opacity(
+            opacity: t,
+            child: Transform.scale(scale: 0.98 + 0.02 * t, child: child),
+          ),
+          child: _SettingsPanel(
+            onDrag: (delta) => setState(() => _dragPosition = (_dragPosition ?? position) + delta),
+            onDragEnd: () => setState(() {
+              if (_dragPosition != null) _sessionPosition = _clamp(_dragPosition!, panel, window);
+              _dragPosition = null;
+            }),
           ),
         ),
       ),

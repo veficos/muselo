@@ -1,11 +1,9 @@
 import '../../../utils/native_text.dart';
 import 'dart:async';
 import 'dart:math' as math;
-import 'lyric_window.dart';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import '../../../utils/animation_curve.dart';
 
 import '../../../components/common/text_shadow.dart';
 import '../../../config/legacy_values.dart';
@@ -34,7 +32,7 @@ TextAlign _toTextAlign(String? align) => switch (align) {
 
 /// 在每次布局后回报自身尺寸（对应 onLayout）
 class _SizeReporter extends SingleChildRenderObjectWidget {
-  final void Function(Size? size, RenderBox box) onLayout;
+  final void Function(Size size) onLayout;
   const _SizeReporter({required this.onLayout, required super.child});
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -47,12 +45,12 @@ class _SizeReporter extends SingleChildRenderObjectWidget {
 }
 
 class _RenderSizeReporter extends RenderProxyBox {
-  void Function(Size? size, RenderBox box) onLayout;
+  void Function(Size size) onLayout;
   _RenderSizeReporter(this.onLayout);
   @override
   void performLayout() {
     super.performLayout();
-    onLayout(size, this);
+    onLayout(size);
   }
 }
 
@@ -78,11 +76,11 @@ class _LrcText extends StatelessWidget {
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: color),
       duration: _animDuration,
-      curve: const ReactNativeTimingCurve(),
+      curve: Curves.easeInOut,
       builder: (context, c, _) => TweenAnimationBuilder<double>(
         tween: Tween(end: opacity),
         duration: _animDuration,
-        curve: const ReactNativeTimingCurve(),
+        curve: Curves.easeInOut,
         builder: (context, o, _) {
           final cc = c ?? color;
           return ValueListenableBuilder<bool>(
@@ -122,7 +120,7 @@ class _LrcLine extends StatelessWidget {
   final bool active;
   final double size;
   final TextAlign textAlign;
-  final void Function(Size? size, RenderBox box) onLayout;
+  final void Function(Size size) onLayout;
   const _LrcLine({
     super.key,
     required this.line,
@@ -185,74 +183,6 @@ class _LrcLine extends StatelessWidget {
   }
 }
 
-/// Each child's absolute edges are snapped to device pixels after the content
-/// column is laid out.
-/// The scroll content is rooted at y=0; scroll offset is a drawing transform
-/// and must not participate in layout pixel rounding.
-class _LyricContentColumn extends MultiChildRenderObjectWidget {
-  const _LyricContentColumn({
-    super.key,
-    required this.density,
-    required super.children,
-  });
-  final double density;
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderLyricContentColumn(density);
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderLyricContentColumn renderObject,
-  ) {
-    if (renderObject.density == density) return;
-    renderObject.density = density;
-    renderObject.markNeedsLayout();
-  }
-}
-
-class _RenderLyricContentColumn extends RenderFlex {
-  _RenderLyricContentColumn(this.density)
-    : super(
-        direction: Axis.vertical,
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        textDirection: TextDirection.ltr,
-      );
-  double density;
-  @override
-  void performLayout() {
-    super.performLayout();
-    final rawHeight = size.height;
-    final edges = <({RenderBox child, double top, double bottom})>[];
-    for (var child = firstChild; child != null;) {
-      final data = child.parentData! as FlexParentData;
-      edges.add((
-        child: child,
-        top: data.offset.dy,
-        bottom: data.offset.dy + child.size.height,
-      ));
-      child = data.nextSibling;
-    }
-    double snap(double value) => (value * density).roundToDouble() / density;
-    for (final edge in edges) {
-      final top = snap(edge.top), bottom = snap(edge.bottom);
-      final child = edge.child;
-      if (child.size.height != bottom - top) {
-        child.layout(
-          BoxConstraints.tightFor(
-            width: child.size.width,
-            height: bottom - top,
-          ),
-          parentUsesSize: true,
-        );
-      }
-      final data = child.parentData! as FlexParentData;
-      data.offset = Offset(data.offset.dx, top);
-    }
-    size = constraints.constrain(Size(size.width, snap(rawHeight)));
-  }
-}
-
 class LyricList extends StatefulWidget {
   /// 'playDetail.vertical.style.lrcFontSize' | 'playDetail.horizontal.style.lrcFontSize'
   final String fontSizeSettingKey;
@@ -262,22 +192,7 @@ class LyricList extends StatefulWidget {
 }
 
 class _LyricListState extends State<LyricList> {
-  late final _scrollController = ScrollController()
-    ..addListener(_handleControllerScroll);
-
-  /// Feeds the row window from every offset change, including programmatic
-  /// jumps and animations that dispatch no drag notifications.
-  void _handleControllerScroll() {
-    if (_disposed || !_scrollController.hasClients) return;
-    final position = _scrollController.position;
-    if (!position.hasPixels || !position.hasContentDimensions) return;
-    _window.onScroll(
-      offset: position.pixels,
-      visible: position.viewportDimension,
-      contentLength: position.maxScrollExtent + position.viewportDimension,
-      timestamp: DateTime.now().millisecondsSinceEpoch,
-    );
-  }
+  final _scrollController = ScrollController();
 
   final _playLineKey = GlobalKey<PlayLineState>();
   Lines _lyricLines = lrcTools.currentLines;
@@ -294,59 +209,6 @@ class _LyricListState extends State<LyricList> {
   bool _isFirstSetLrc = true;
   LyricScrollInfo? _scrollInfo;
   final LyricListLayoutInfo _listLayoutInfo = LyricListLayoutInfo();
-  final _contentKey = GlobalKey();
-  late final _window = LyricWindowController(onChanged: _windowChanged);
-  bool _windowUpdateScheduled = false;
-  bool _windowMetricsScheduled = false;
-  bool _windowCommitScheduled = false;
-  void _scheduleWindowCommit() {
-    if (_windowCommitScheduled || _disposed) return;
-    _windowCommitScheduled = true;
-    requestLayoutFrame(() {
-      _windowCommitScheduled = false;
-      if (mounted && !_disposed) _window.didCommit();
-    });
-  }
-
-  final _rowBoxes = <int, RenderBox>{};
-
-  void _windowChanged() {
-    if (_windowUpdateScheduled || _disposed) return;
-    _windowUpdateScheduled = true;
-    scheduleMicrotask(() {
-      _windowUpdateScheduled = false;
-      if (mounted && !_disposed && _window.flushUpdates()) setState(() {});
-    });
-  }
-
-  void _scheduleWindowMetrics() {
-    if (_windowMetricsScheduled || _disposed) return;
-    _windowMetricsScheduled = true;
-    requestLayoutFrame(() {
-      _windowMetricsScheduled = false;
-      if (!mounted || _disposed || !_scrollController.hasClients) return;
-      final content = _contentKey.currentContext?.findRenderObject();
-      if (content is RenderBox && content.attached) {
-        for (final entry in _rowBoxes.entries) {
-          final box = entry.value;
-          if (!box.attached || !box.hasSize) continue;
-          _window.recordFrame(entry.key, (
-            offset: box.localToGlobal(Offset.zero, ancestor: content).dy,
-            length: box.size.height,
-          ));
-        }
-      }
-      _window.configure(
-        count: _lyricLines.length,
-        initialCount: math.max(_line + 10, 10),
-        visible: _scrollController.position.viewportDimension,
-        contentLength: content is RenderBox && content.hasSize
-            ? content.size.height
-            : 0,
-      );
-    });
-  }
-
   void Function()? _scrollCancel;
   bool _isShowLyricProgressSetting = legacyTruthy(
     settingState.setting['playDetail.isShowLyricProgressSetting'],
@@ -460,7 +322,6 @@ class _LyricListState extends State<LyricList> {
     if (n is ScrollUpdateNotification || n is ScrollStartNotification)
       _handleScroll(n.metrics);
     if (n is ScrollEndNotification) {
-      _window.momentumEnd();
       _handleScroll(n.metrics);
       if (_isUserDragging) {
         _isUserDragging = false;
@@ -476,8 +337,6 @@ class _LyricListState extends State<LyricList> {
     setState(() {
       _lyricLines = lines;
       _lyricId++;
-      _window.reset();
-      _rowBoxes.clear();
     });
     _listLayoutInfo.lineHeights = List<double?>.filled(
       lines.length,
@@ -570,15 +429,13 @@ class _LyricListState extends State<LyricList> {
     });
   }
 
-  void _handleLineLayout(int lineNum, Size? size, RenderBox box) {
-    _rowBoxes[lineNum] = box;
-    _scheduleWindowMetrics();
+  void _handleLineLayout(int lineNum, Size size) {
     final heights = _listLayoutInfo.lineHeights;
     while (heights.length <= lineNum) {
       heights.add(null);
     }
-    if (heights[lineNum] == size?.height) return;
-    heights[lineNum] = size?.height;
+    if (heights[lineNum] == size.height) return;
+    heights[lineNum] = size.height;
     _scheduleLayoutUpdate();
   }
 
@@ -616,8 +473,6 @@ class _LyricListState extends State<LyricList> {
   @override
   void dispose() {
     _disposed = true;
-    _window.dispose();
-    _rowBoxes.clear();
     _pendingLineEffect = null;
     lrcTools.removeSetLyricHook(_handleSetLyric);
     lrcTools.removePlayHook(_handlePlay);
@@ -627,48 +482,6 @@ class _LyricListState extends State<LyricList> {
     _scrollCancel?.call();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  List<Widget> _buildWindowRows(double size, TextAlign textAlign) {
-    final sections = <({int first, int last, bool spacer})>[];
-    var cursor = 0;
-    for (final range in _window.regions) {
-      if (range.first > cursor) {
-        sections.add((first: cursor, last: range.first - 1, spacer: true));
-      }
-      sections.add((first: range.first, last: range.last, spacer: false));
-      cursor = range.last + 1;
-    }
-    if (cursor < _lyricLines.length) {
-      sections.add((first: cursor, last: _lyricLines.length - 1, spacer: true));
-    }
-    final lastSpacer = sections.lastIndexWhere((section) => section.spacer);
-    return [
-      for (var sectionIndex = 0; sectionIndex < sections.length; sectionIndex++)
-        if (sections[sectionIndex].spacer)
-          SizedBox(
-            key: ValueKey('spacer-${sections[sectionIndex].first}'),
-            height: _window.spacer(
-              sections[sectionIndex].first,
-              sections[sectionIndex].last,
-              isLast: sectionIndex == lastSpacer,
-            ),
-          )
-        else
-          for (
-            var i = sections[sectionIndex].first;
-            i <= sections[sectionIndex].last;
-            i++
-          )
-            _LrcLine(
-              key: ValueKey('$_lyricId-$i${_lyricLines[i].text}'),
-              line: _lyricLines[i],
-              active: _line == i,
-              size: size,
-              textAlign: textAlign,
-              onLayout: (value, box) => _handleLineLayout(i, value, box),
-            ),
-    ];
   }
 
   @override
@@ -687,22 +500,23 @@ class _LyricListState extends State<LyricList> {
                 child: LayoutBuilder(
                   builder: (context, c) {
                     final spaceHeight = c.maxWidth - padH * 2;
-                    _window.configure(
-                      count: _lyricLines.length,
-                      initialCount: math.max(_line + 10, 10),
-                      visible: c.maxHeight,
-                      contentLength: _window.contentLength,
-                    );
-                    _scheduleWindowMetrics();
-                    _scheduleWindowCommit();
+                    // 歌词行数有限，全部排版：滚动定位需要每一行的实际高度。
                     final committedChild = Padding(
                       padding: EdgeInsets.symmetric(horizontal: padH),
-                      child: _LyricContentColumn(
-                        key: _contentKey,
-                        density: MediaQuery.devicePixelRatioOf(context),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           SizedBox(height: spaceHeight),
-                          ..._buildWindowRows(size, textAlign),
+                          for (var i = 0; i < _lyricLines.length; i++)
+                            _LrcLine(
+                              key: ValueKey('$_lyricId-$i${_lyricLines[i].text}'),
+                              line: _lyricLines[i],
+                              active: _line == i,
+                              size: size,
+                              textAlign: textAlign,
+                              onLayout: (value) => _handleLineLayout(i, value),
+                            ),
                           SizedBox(height: spaceHeight),
                         ],
                       ),

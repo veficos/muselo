@@ -8,7 +8,6 @@ import '../../../theme/theme.dart';
 import '../../../utils/common.dart';
 import '../../../utils/pixel_ratio.dart';
 import '../../../utils/frame.dart';
-import '../../../utils/animation_curve.dart';
 import '../../../theme/tokens/tokens.dart';
 
 /// 对应 NativeScrollEvent 中用到的 contentOffset.y / layoutMeasurement.height
@@ -41,14 +40,14 @@ class PlayLineState extends State<PlayLine>
   late final AnimationController _opsAnim;
   int _time = 0;
 
-  /// RN Animated.timing 默认：300ms、Easing.inOut(Easing.ease)，总是从当前值走满 300ms。
+  /// 300ms 缓入缓出，总是从当前值走满 300ms。
   void _setShow(bool visible) {
     if (!mounted) return;
     _opsAnim
         .animateTo(
           visible ? 1 : 0,
           duration: const Duration(milliseconds: 300),
-          curve: const ReactNativeTimingCurve(),
+          curve: Curves.easeInOut,
         )
         .then((_) {
           // 只在淡出真正走完时隐藏；中途又被显示打断时 TickerFuture 不会完成
@@ -163,7 +162,6 @@ class PlayLineState extends State<PlayLine>
                                     size: const Size(double.infinity, 1),
                                     painter: _DashedLinePainter(
                                       theme.tokens.separator,
-                                      View.of(context).devicePixelRatio,
                                     ),
                                   ),
                                 ),
@@ -248,20 +246,17 @@ class _PlayButtonState extends State<_PlayButton>
   );
 }
 
-/// 底部 1 像素宽的虚线（由 [MuseloDashedBorder] 绘制，按 [density] 对齐像素）。
+/// 底部 1 像素宽的虚线。
 class _DashedLinePainter extends CustomPainter {
   final Color color;
-  final double density;
-  const _DashedLinePainter(this.color, this.density);
+  const _DashedLinePainter(this.color);
   @override
   void paint(Canvas canvas, Size size) {
-    MuseloDashedBorder(
-      density: density,
-      bottom: BorderSide(color: color, width: 1),
-    ).paint(canvas, Offset.zero & size);
+    final y = size.height - 0.5;
+    paintDashedPath(canvas, Path()..moveTo(0, y)..lineTo(size.width, y), color, 1);
   }
 
   @override
   bool shouldRepaint(covariant _DashedLinePainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.density != density;
+      oldDelegate.color != color;
 }

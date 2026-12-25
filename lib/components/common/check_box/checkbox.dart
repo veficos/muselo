@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import '../../../theme/tokens/tokens.dart' show MuseloSize;
 import '../../../utils/pixel_ratio.dart';
 import '../../../utils/platform_features.dart' show isDesktopPlatform;
-import '../../../utils/animation_curve.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 class MuseloCheckboxIcon extends StatefulWidget {
@@ -42,7 +41,7 @@ class _MuseloCheckboxIconState extends State<MuseloCheckboxIcon>
       _anim.animateTo(
         checked ? 1 : 0,
         duration: const Duration(milliseconds: 200),
-        curve: const ReactNativeTimingCurve(),
+        curve: Curves.easeInOut,
       );
     }
   }

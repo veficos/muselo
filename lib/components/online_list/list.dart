@@ -7,7 +7,7 @@ import '../../core/player/player.dart' show playList;
 import '../../store/setting/hook.dart';
 import '../../store/setting/state.dart';
 import '../../utils/tools.dart';
-import '../common/virtualized_list.dart';
+import '../common/keyed_rows.dart';
 import '../common/list_end_reached.dart';
 import '../common/native_pull_refresh.dart';
 import '../ios/ios_states.dart';
@@ -99,7 +99,6 @@ class OnlineListViewState extends State<OnlineListView> {
       if (!isAppend && _selectedList.isNotEmpty) _selectedList = [];
     });
     widget.onSelectionChanged?.call(_selectedList.length);
-    if (!isAppend) _endReached.reset();
     _endReached.schedule();
   }
 
@@ -136,7 +135,6 @@ class OnlineListViewState extends State<OnlineListView> {
   String get _desktopTable => widget.showRank ? 'chart' : 'online';
   void setStatus(ListStatus val) {
     setState(() => _status = val);
-    if (val == 'refreshing') _endReached.reset();
     _endReached.schedule();
   }
 
@@ -286,7 +284,6 @@ class OnlineListViewState extends State<OnlineListView> {
     super.initState();
     _endReached = ListEndReached(
       controller: scrollController,
-      itemCount: () => (_currentList.length / (_rowInfo.rowNum ?? 1)).ceil(),
       canLoad: () => _status == 'idle',
       onLoadMore: () => widget.onLoadMore(),
     );
@@ -397,24 +394,20 @@ class OnlineListViewState extends State<OnlineListView> {
                               timeAvailable: widget.showInterval,
                             ),
                           ),
-                          VirtualizedSliverList(
-                            extent: onlineListItemHeight,
-                            endThreshold: 0.5,
-                            onWindowChanged: _endReached.schedule,
-                            delegate: virtualListDelegate(
-                              rowKeys: virtualListRowKeys(view, 1),
+                          SliverFixedExtentList(
+                            itemExtent: onlineListItemHeight,
+                            delegate: keyedRowsDelegate(
+                              rowKeys: rowKeysOf(view, 1),
                               itemBuilder: (context, i) => desktopItem(i, columns),
                             ),
                           ),
                         ]);
                       }))
                     else
-                    VirtualizedSliverList(
-                      extent: onlineListItemHeight,
-                      endThreshold: 0.5,
-                      onWindowChanged: _endReached.schedule,
-                      delegate: virtualListDelegate(
-                        rowKeys: virtualListRowKeys(_currentList, cols),
+                    SliverFixedExtentList(
+                      itemExtent: onlineListItemHeight,
+                      delegate: keyedRowsDelegate(
+                        rowKeys: rowKeysOf(_currentList, cols),
                         itemBuilder: (context, i) {
                           if (cols == 1)
                             return item(i);

@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../../components/ios/ios_states.dart';
 import '../../../../../lang/i18n.dart';
-import '../../../../../components/common/virtualized_list.dart';
+import '../../../../../components/common/keyed_rows.dart';
 
 import '../../../../../config/constant.dart' show ListIds;
 import '../../../../../config/global_data.dart';
@@ -428,10 +428,10 @@ class MusicListViewState extends State<MusicListView>
         final itemWidth = constraints.maxWidth * _rowInfo.rowWidth;
         // 打开了「左右滑动切换标签页」时横向手势归分页使用，行的左滑删除关掉（默认关闭该选项，左滑删除可用）
         final swipeEnabled = !_isMultiSelectMode && settingState.setting['common.homePageScroll'] != true;
-        return VirtualizedListView(
+        return KeyedRowsListView(
             padding: EdgeInsets.only(bottom: ChromeInset.bottomOf(context)),
             controller: _controller,
-            rowKeys: virtualListRowKeys(_list, _rowNum),
+            rowKeys: rowKeysOf(_list, _rowNum),
             extent: musicItemHeight,
             itemBuilder: (context, row) => Row(
               children: [
@@ -498,10 +498,10 @@ extension _DesktopTable on MusicListViewState {
           onSort: _setDesktopSort,
         ),
         Expanded(
-          child: VirtualizedListView(
+          child: KeyedRowsListView(
               padding: EdgeInsets.only(top: 4, bottom: ChromeInset.bottomOf(context)),
               controller: _controller,
-              rowKeys: virtualListRowKeys(view, 1),
+              rowKeys: rowKeysOf(view, 1),
               extent: musicItemHeight,
               itemBuilder: (context, i) {
                 final item = view[i];

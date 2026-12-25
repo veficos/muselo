@@ -11,7 +11,6 @@ import '../../utils/log.dart' show log;
 import '../../config/legacy_values.dart' show legacyTruthy;
 import '../../utils/native_text.dart';
 import 'mpv_engine.dart';
-import 'seek_position.dart';
 import '../../utils/portable_storage.dart' show portableLayout;
 
 /// 对应 RN TrackPlayer 的 State
@@ -437,7 +436,7 @@ class TrackPlayerImpl {
     }
     final e = await _ready();
     if (e == null) return;
-    await e.seek(Duration(milliseconds: originalSeekMilliseconds(seconds)));
+    await e.seek(Duration(milliseconds: seconds.isFinite ? (seconds * 1000).truncate() : 0));
   }
 
   /// 设置音效滤波器链（空列表为关闭）。播放器尚未创建时先记下，创建后写入。

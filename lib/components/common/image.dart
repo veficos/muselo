@@ -11,8 +11,6 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/native_modules/file_system.dart' as file_system;
 import '../../utils/android_file_uri.dart';
-import 'view_border.dart';
-import 'view_decoration.dart';
 
 const defaultHeaders = {
   'User-Agent':
@@ -113,17 +111,11 @@ class MuseloEmptyPic extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      decoration: border is MuseloViewBorder
-          ? MuseloViewDecoration(
-              color: Color.alphaBlend(theme.tokens.fill, theme.tokens.background.withValues(alpha: 1)),
-              borderRadius: borderRadius ?? BorderRadius.circular(MuseloRadius.scaled(4)),
-              border: border! as MuseloViewBorder,
-            )
-          : BoxDecoration(
-              color: Color.alphaBlend(theme.tokens.fill, theme.tokens.background.withValues(alpha: 1)),
-              borderRadius: borderRadius ?? BorderRadius.circular(MuseloRadius.scaled(4)),
-              border: border,
-            ),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(theme.tokens.fill, theme.tokens.background.withValues(alpha: 1)),
+        borderRadius: borderRadius ?? BorderRadius.circular(MuseloRadius.scaled(4)),
+        border: border,
+      ),
       child: width != null
           ? _content(theme, width!)
           : LayoutBuilder(

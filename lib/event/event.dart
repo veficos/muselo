@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'microtasks.dart';
 
 class Event {
   final Map<String, List<Function>> listeners = {};
@@ -14,19 +13,10 @@ class Event {
     l.remove(listener);
   }
 
-  /// Listeners run in a microtask: RN's setImmediate and Hermes Promise
-  /// reactions share one queue. A Timer here would let an init Promise start
-  /// requests before the queued apiSourceUpdated notification, which then
-  /// cancels those new requests.
-  void emit(String eventName, [List<dynamic> args = const []]) {
-    scheduleMicrotask(() {
-      try {
-        emitSync(eventName, args);
-      } catch (error, stack) {
-        reportEventError(error, stack);
-      }
-    });
-  }
+  /// 监听器在微任务里执行，不能改成 Timer：初始化流程中 Future 回调发起的请求
+  /// 必须排在已排队的事件（如 apiSourceUpdated）之后，否则会被该通知取消。
+  void emit(String eventName, [List<dynamic> args = const []]) =>
+      scheduleMicrotask(() => emitSync(eventName, args));
 
   void emitSync(String eventName, [List<dynamic> args = const []]) {
     final l = listeners[eventName];

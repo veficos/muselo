@@ -54,7 +54,7 @@ class _MetadataPicItemState extends State<MetadataPicItem> {
             width: scaleSizeW(180),
             height: scaleSizeH(180),
             border: Border.all(color: theme.tokens.border, width: 0.4),
-            placeholderBorder: MuseloDashedBorder.all(density: View.of(context).devicePixelRatio, color: theme.tokens.border, width: 0.4),
+            placeholderBorder: DashedBorder.all(color: theme.tokens.border, width: 0.4),
           ),
         ),
         MuseloFileSelect(key: _fileSelectKey),

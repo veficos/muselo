@@ -5,7 +5,6 @@ import '../../../../../components/ios/ios_theme.dart';
 
 import '../../../../../utils/bar_animation.dart';
 
-import '../../../../../components/common/view_border.dart';
 
 import '../../../../../components/common/button.dart';
 import '../../../../../components/common/text.dart';
@@ -101,8 +100,7 @@ class MultipleModeBarState extends State<MultipleModeBar>
         ),
         child: Container(
           decoration: BoxDecoration(
-            border: MuseloViewBorder(
-              density: View.of(context).devicePixelRatio,
+            border: Border(
               bottom: BorderSide(
                 color: theme.tokens.border,
                 width: 0.4,

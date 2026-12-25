@@ -1,12 +1,9 @@
-import '../interaction_manager.dart';
-
 class DragHelper {
   final void Function(double progress) onSetProgress;
   final void Function(bool drag) onDragState;
   final void Function(double progress) setDragProgress;
   DragHelper(this.onSetProgress, this.onDragState, this.setDragProgress);
 
-  int? _interactionHandle;
   bool isDraging = false;
   double dragStartX = 0;
   double dragStartProgress = 0;
@@ -17,7 +14,6 @@ class DragHelper {
 
   /// offsetX: 全局 x；locationX: 相对控件的 x
   void onDragStart(double offsetX, double locationX) {
-    _interactionHandle ??= interactionTasks.createHandle();
     isDraging = true;
     dragStartX = offsetX;
     var val = progressWidth == 0 ? 0.0 : locationX / progressWidth;
@@ -28,9 +24,6 @@ class DragHelper {
   }
 
   void onDragEnd() {
-    final handle = _interactionHandle;
-    if (handle != null) interactionTasks.clearHandle(handle);
-    _interactionHandle = null;
     if (isDraging) onSetProgress(dragProgress);
     isDraging = false;
     onDragState(false);
@@ -38,9 +31,6 @@ class DragHelper {
 
   void dispose() {
     isDraging = false;
-    final handle = _interactionHandle;
-    if (handle != null) interactionTasks.clearHandle(handle);
-    _interactionHandle = null;
   }
 
   void onDrag(double offsetX) {

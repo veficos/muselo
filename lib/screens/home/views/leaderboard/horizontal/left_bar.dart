@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import '../../../../../components/common/view_border.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../../../components/source_selector.dart';
@@ -60,7 +59,7 @@ class LeftBarState extends State<LeftBar> {
     final onChangeList = widget.onChangeList;
     return Container(
       width: width,
-      decoration: BoxDecoration(border: MuseloViewBorder(density: View.of(context).devicePixelRatio, right: BorderSide(color: context.theme.tokens.separator, width: 0.4))),
+      decoration: BoxDecoration(border: Border(right: BorderSide(color: context.theme.tokens.separator, width: 0.4))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (widget.sourceKey == null)
           SizedBox(height: scaleSizeH(52), child: SourceSelector(key: _sourceKey, onSourceChange: (source) => _onSourceChange(source, onChangeList))),

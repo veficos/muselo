@@ -25,13 +25,10 @@ double _imeResizedPhysical(FlutterView view) {
   return math.max(0, math.min(keyboard, full - size.height));
 }
 
-/// Insets that keep RN overlay/Modal windows out of the navigation bar (and
-/// side bars/cutouts in landscape) while still drawing behind the status bar.
+/// 浮层/模态窗口的避让边距：避开导航栏（横屏时还有侧边栏、刘海），顶部仍画到状态栏下面。
 ///
-/// Read the window's own padding rather than the inherited MediaQuery: an
-/// MuseloModal's OverlayPortal child inherits its owner's MediaQuery, and page
-/// roots wrap content in SafeArea, which has already removed the bottom
-/// padding there. An RN Modal Dialog window is measured against the window.
+/// 读取窗口自身的 padding 而不是继承的 MediaQuery：OverlayPortal 的子树继承宿主的
+/// MediaQuery，而页面根的 SafeArea 已经把底部 padding 去掉了。
 EdgeInsets systemBarOverlayInsets(BuildContext context) {
   MediaQuery.sizeOf(context);
   MediaQuery.viewInsetsOf(context);
@@ -42,9 +39,7 @@ EdgeInsets systemBarOverlayInsets(BuildContext context) {
   return EdgeInsets.only(left: p.left / dpr, right: p.right / dpr, bottom: bottom / dpr);
 }
 
-/// Logical height of the keyboard that still overlaps this view. RN Dialog and
-/// Popup pad by keyboardHeight inside a window the keyboard covers; when
-/// adjustResize already shrank the Flutter view, the overlap is only the rest.
+/// 仍压在本视图上的键盘高度（逻辑像素）；adjustResize 已缩小视图时只剩未被抵消的部分。
 double keyboardOverlap(BuildContext context) {
   MediaQuery.viewInsetsOf(context);
   final view = View.of(context);

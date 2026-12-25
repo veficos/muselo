@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
-import '../../../../../utils/interaction_manager.dart';
 import '../../../../../utils/legacy_type_error.dart';
 
 import '../../../../../components/common/form_sheet.dart';
@@ -121,23 +120,23 @@ class ListMusicSortState extends State<ListMusicSort> {
     final list = [...await getListMusics(id)];
     setFetchingListStatus(id, true);
     requestAnimationFrame(() {
-      runAfterInteractions(() {
-        void finish(List<Map<String, dynamic>> sorted) {
-          unawaited(
-            updateListMusicPosition(
-              id,
-              0,
-              sorted.map((m) => m['id']).toList(),
-            ),
-          );
-          setFetchingListStatus(id, false);
-        }
+      void finish(List<Map<String, dynamic>> sorted) {
+        unawaited(
+          updateListMusicPosition(
+            id,
+            0,
+            sorted.map((m) => m['id']).toList(),
+          ),
+        );
+        setFetchingListStatus(id, false);
+      }
 
-        final sorted = sortListMusicInfo(list, type, name, i18n.locale);
-        if (sorted is Future<List<Map<String, dynamic>>>)
-          return sorted.then(finish);
+      final sorted = sortListMusicInfo(list, type, name, i18n.locale);
+      if (sorted is Future<List<Map<String, dynamic>>>) {
+        unawaited(sorted.then(finish));
+      } else {
         finish(sorted);
-      });
+      }
     });
     _alertKey.currentState?.setVisible(false);
   }

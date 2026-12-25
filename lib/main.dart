@@ -10,7 +10,6 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart' show MpvAudioKit;
 import 'components/common/text_shadow.dart';
 import 'components/common/modal_host.dart';
 import 'config/global_data.dart';
-import 'event/microtasks.dart';
 import 'core/init/index.dart' as core_init;
 import 'desktop/desktop_font.dart';
 import 'theme/typography.dart' show platformDefaultFamily, setPlatformDefaultFamily;
@@ -55,9 +54,7 @@ Future<void> _showInitError(String message) async {
   exitApp();
 }
 
-Future<void> main() => runWithEventMicrotasks(_startApp);
-
-Future<void> _startApp() async {
+Future<void> main() async {
   // 桌面版用 Dart 实现的原生通道（见 desktop/native_host.dart），须在任何绑定创建前替换消息通道。
   if (isDesktopPlatform) DesktopFlutterBinding.ensureInitialized();
   WidgetsFlutterBinding.ensureInitialized();

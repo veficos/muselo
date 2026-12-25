@@ -43,7 +43,6 @@ class CommentListState extends State<CommentList> {
   void setList(List<Map<String, dynamic>> list) {
     if (!mounted) return;
     setState(() => _list = list);
-    if (list.isEmpty) _endReached.reset();
     _endReached.schedule();
   }
 
@@ -52,11 +51,7 @@ class CommentListState extends State<CommentList> {
   void setStatus(String val) {
     if (!mounted) return;
     setState(() => _status = val);
-    if (val == 'refreshing') {
-      _endReached.reset();
-    } else {
-      _finishRefresh();
-    }
+    if (val != 'refreshing') _finishRefresh();
     _endReached.schedule();
   }
 
@@ -93,7 +88,6 @@ class CommentListState extends State<CommentList> {
     super.initState();
     _endReached = ListEndReached(
       controller: _controller,
-      itemCount: () => _list.length,
       canLoad: () => _status == 'idle',
       onLoadMore: () => widget.onLoadMore(),
     );

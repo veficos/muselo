@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform;
-import '../../utils/animation_curve.dart';
 
 import '../../components/ios/ios_theme.dart';
 
@@ -48,7 +47,7 @@ class _CountTextState extends State<_CountText> {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 250),
-      curve: const ReactNativeTimingCurve(),
+      curve: Curves.easeInOut,
       builder: (context, v, child) => Opacity(
         opacity: v,
         child: Transform.translate(

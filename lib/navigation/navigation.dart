@@ -1,4 +1,3 @@
-import '../components/common/view_measurement.dart';
 import '../utils/system_bar_insets.dart';
 import 'dart:async';
 import 'package:flutter/services.dart' show SystemNavigator;
@@ -18,7 +17,6 @@ import 'register_screens.dart';
 import 'screen_names.dart';
 import '../utils/frame.dart';
 import '../utils/platform_features.dart' show isDesktopPlatform;
-import '../event/microtasks.dart' show reportEventError;
 import '../utils/legacy_error.dart';
 
 export 'navigator_key.dart';
@@ -161,7 +159,7 @@ NavigatorState? get _nav => navigatorKey.currentState;
 Widget _buildScreen(String name, String id, Map<String, dynamic> props) {
   final builder = screens[name];
   if (builder == null) throw Exception('Screen not registered: $name');
-  return ViewMeasurementRoot(child: builder(id, props));
+  return builder(id, props);
 }
 
 /// 页面根：以 c-content-background 填底的 Material 提供 DefaultTextStyle，避免 Text 显示“黄色双下划线”的调试样式。
@@ -728,7 +726,7 @@ void _deliverLaunchCallback(_LaunchDelivery delivery) {
   try {
     delivery.callback();
   } catch (error, stack) {
-    reportEventError(error, stack);
+    Zone.current.handleUncaughtError(error, stack);
   } finally {
     if (_pendingLaunchDeliveries.isNotEmpty) {
       final next = _pendingLaunchDeliveries.first;
