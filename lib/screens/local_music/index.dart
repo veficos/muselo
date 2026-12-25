@@ -12,11 +12,8 @@ import '../../components/ios/ios_theme.dart';
 import '../../components/music_add_modal/index.dart';
 import '../../components/music_multi_add_modal/index.dart';
 import '../../components/page_content.dart';
-import '../../config/constant.dart' show ListIds;
-import '../../core/list.dart' show setTempList;
 import '../../core/local_music.dart';
-import '../../core/player/player.dart' show playList;
-import '../../core/player/temp_play_list.dart' show addTempPlayList;
+import '../../core/player/play_queue.dart';
 import '../../core/share.dart' show shareMusicInfo;
 import '../../lang/i18n.dart';
 import '../../models/types.dart';
@@ -78,8 +75,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
 
   Future<void> _play(List<MusicInfo> songs, int index) async {
     if (songs.isEmpty) return;
-    await setTempList(_listId, songs);
-    await playList(ListIds.temp, index);
+    await playWholeList(songs, index, key: _listId);
   }
 
   Future<void> _menu(List<MusicInfo> songs, int index, [Rect? anchor, bool downloaded = false]) async {
@@ -94,11 +90,10 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     ]);
     switch (r) {
       case 0:
-        await _play(songs, index);
+        // 菜单里的「播放」是单曲播放：只把这首加进播放列表。
+        await playSingle(song);
       case 1:
-        addTempPlayList([
-          {'listId': '', 'musicInfo': song},
-        ]);
+        await playLater([song]);
       case 2:
         _addKey.currentState?.show(MusicAddSelectInfo(musicInfo: song, listId: _listId, isMove: false));
       case 3:
@@ -120,9 +115,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     final r = await showDesktopLocalSelectionMenu(context, anchor, downloaded: downloaded);
     switch (r) {
       case 1:
-        addTempPlayList([
-          for (final s in selection) {'listId': '', 'musicInfo': s},
-        ]);
+        await playLater(selection);
       case 2:
         _multiAddKey.currentState?.show(MusicMultiAddSelectInfo(selectedList: selection, listId: _listId));
       case 3:

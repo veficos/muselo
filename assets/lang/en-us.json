@@ -11,8 +11,6 @@
   "appearance_dark": "Dark",
   "appearance_display": "Display",
   "appearance_light": "Light",
-  "appearance_slot_dark": "Dark",
-  "appearance_slot_light": "Light",
   "appearance_text_size": "Text Size",
   "appearance_text_size_tip": "Drag the slider to adjust text size. Takes effect after restarting the app.",
   "appearance_theme_manage": "Manage & Import Themes",

@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../index.dart' show myListOpenedId;
 import '../list_grid.dart' show MyListCover;
 import '../../../../../components/common/text.dart';
-import '../../../../../core/player/player.dart' show playList;
+import '../../../../../core/player/play_queue.dart';
 import '../../../../../desktop/shell/controls.dart';
 import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 
@@ -75,7 +75,7 @@ class ActiveListState extends State<ActiveList> {
         listId: id,
         builder: (context, musics) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           GestureDetector(
-            onDoubleTap: musics.isEmpty ? null : () => playList(id, 0),
+            onDoubleTap: musics.isEmpty ? null : () => playMyList(id, 0),
             child: Container(
               width: desktopListCoverSize,
               height: desktopListCoverSize,
@@ -126,7 +126,7 @@ class ActiveListState extends State<ActiveList> {
                         label: context.t('play_all'),
                         icon: CupertinoIcons.play_fill,
                         primary: true,
-                        onTap: musics.isEmpty ? null : () => playList(id, 0),
+                        onTap: musics.isEmpty ? null : () => playMyList(id, 0),
                       ),
                       const SizedBox(width: 10),
                       DesktopButton(label: context.t('list_search_placeholder'), icon: CupertinoIcons.search, onTap: widget.onShowSearchBar),

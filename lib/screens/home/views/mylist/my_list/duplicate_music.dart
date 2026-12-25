@@ -9,7 +9,7 @@ import '../../../../../components/common/text.dart';
 import '../../../../../components/ios/ios_states.dart';
 import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../core/list.dart';
-import '../../../../../core/player/player.dart';
+import '../../../../../core/player/play_queue.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../utils/pixel_ratio.dart';
@@ -92,7 +92,7 @@ class _DuplicateListState extends State<_DuplicateList> {
       final index = list.indexWhere(
         (m) => legacyJsonEqual(m['id'], music['id']),
       );
-      if (index >= 0) playList(listId, index);
+      if (index >= 0) playMyList(listId, index);
     });
   }
 

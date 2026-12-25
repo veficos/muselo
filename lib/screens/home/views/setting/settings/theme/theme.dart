@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../../../components/common/button.dart';
 import '../../../../../../components/common/text.dart';
-import '../../../../../../components/glass/glass_segmented.dart';
 import '../../../../../../components/ios/ios_list.dart';
 import '../../../../../../components/ios/ios_pull_down_menu.dart';
 import '../../../../../../components/ios/ios_theme.dart';
@@ -70,7 +69,7 @@ class _AppearanceModeState extends State<AppearanceMode> with SettingWatcher {
 }
 
 /// 主题选择：列出适用于当前一侧（浅色或深色）的全部主题脚本，带实时渲染的缩略图。
-/// 自动模式下可切换正在设置的是浅色还是深色一侧。
+/// 跟随系统时按系统当前的外观决定设置哪一侧。
 class ThemePicker extends StatefulWidget {
   const ThemePicker({super.key});
   @override
@@ -80,7 +79,6 @@ class ThemePicker extends StatefulWidget {
 class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
   List<ThemeEntry>? _entries;
   bool? _loadedSide;
-  bool? _autoSide;
   int _loadSeq = 0;
 
   @override
@@ -100,7 +98,7 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
   }
 
   bool get _side => switch (_currentMode()) {
-    _Mode.auto => _autoSide ?? themeState.shouldUseDarkColors,
+    _Mode.auto => themeState.shouldUseDarkColors,
     _Mode.dark => true,
     _Mode.light => false,
   };
@@ -133,7 +131,6 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
   Widget build(BuildContext context) {
     final side = _side;
     if (_loadedSide != side) unawaited(_load());
-    final mode = _currentMode();
     final selectedId = slotThemeId(side);
     final entries = _entries;
     final selectedScript = findThemeScript(selectedId);
@@ -141,18 +138,6 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (mode == _Mode.auto)
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, 0, IosMetrics.groupInset, MuseloSpace.md),
-            child: GlassSegmented<bool>(
-              values: const [false, true],
-              selected: side,
-              expand: true,
-              height: 32,
-              labelOf: (dark) => context.t(dark ? 'appearance_slot_dark' : 'appearance_slot_light'),
-              onChanged: (dark) => setState(() => _autoSide = dark),
-            ),
-          ),
         IosSection(
           header: context.t(side ? 'appearance_themes_dark' : 'appearance_themes_light'),
           footer: context.t('appearance_theme_tip'),

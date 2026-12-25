@@ -12,14 +12,12 @@ import '../../components/ios/ios_pull_down_menu.dart';
 import '../../components/ios/ios_states.dart';
 import '../../components/ios/ios_text_prompt.dart';
 import '../../components/ios/ios_theme.dart';
-import '../../config/constant.dart';
 import '../../core/cloud/accounts.dart';
 import '../../core/cloud/drive.dart';
 import '../../core/cloud/library.dart';
 import '../../core/cloud/models.dart';
 import '../../core/cloud/providers.dart';
-import '../../core/list.dart';
-import '../../core/player/player.dart' show playList;
+import '../../core/player/play_queue.dart';
 import '../../desktop/song_table.dart';
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
@@ -154,8 +152,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
     if (account == null) return;
     songs ??= cloudFolderSongs(account, _files ?? const []);
     if (songs.isEmpty) return;
-    await setTempList('cloud__${account.id}__$_folderId', songs);
-    await playList(ListIds.temp, index);
+    await playWholeList(songs, index, key: 'cloud__${account.id}__$_folderId');
   }
 
   /// 按文件播放：歌曲行的顺序与 [cloudFolderSongs]（普通网盘按文件名排过序）不一定相同，按 id 找位置。
@@ -219,13 +216,14 @@ class _CloudBrowserState extends State<CloudBrowser> {
       ]),
     ]);
     if (r == 0) {
-      await _play(index, songs);
+      // 菜单里的「播放」是单曲播放：只把这首加进播放列表。
+      await playSingle(songs[index]);
     } else if (r == 1) {
       handleSongDownload(songs[index]);
     }
   }
 
-  /// 多行高亮选中时的菜单：播放选中的歌曲（按显示顺序作为临时列表）、全部下载。
+  /// 多行高亮选中时的菜单：播放选中的歌曲（按显示顺序替换播放列表）、全部下载。
   Future<void> _desktopSelectionMenu(List<MusicInfo> selection, Rect anchor) async {
     if (selection.isEmpty) return;
     final r = await showIosPullDownMenu<int>(context: context, anchor: anchor, sections: [
@@ -262,10 +260,11 @@ class _CloudBrowserState extends State<CloudBrowser> {
       IosAlertAction(i18n.t('cloud_download_song')),
       IosAlertAction(i18n.t('cancel'), cancel: true),
     ]);
+    final info = cloudFolderSongs(account, _files ?? const []).where((m) => cloudMetaOf(m)?['file'] == file.id).firstOrNull;
+    if (info == null) return;
     if (r == 0) {
-      await _playFile(file);
+      await playSingle(info);
     } else if (r == 1) {
-      final info = cloudFolderSongs(account, _files ?? const []).firstWhere((m) => cloudMetaOf(m)?['file'] == file.id);
       handleSongDownload(info);
     }
   }

@@ -5,7 +5,7 @@ import '../../../../../core/dislike_list.dart';
 import '../../../../../core/list.dart';
 import '../../../../../core/share.dart';
 import '../../../../../core/player/player.dart';
-import '../../../../../core/player/temp_play_list.dart';
+import '../../../../../core/player/play_queue.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../models/types.dart';
 import '../../../../../store/player/state.dart';
@@ -19,16 +19,14 @@ import '../../../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../../../utils/legacy_undefined.dart';
 import '../../../../../utils/legacy_string.dart' show legacyString, legacyJsonEqual;
 
-void handlePlay(dynamic listId, int index) => playList(listId, index);
+void handlePlay(dynamic listId, int index) => playMyList(listId, index);
 
 void handlePlayLater(dynamic listId, MusicInfo musicInfo, List<MusicInfo> selectedList, void Function() onCancelSelect) {
   if (selectedList.isNotEmpty) {
-    addTempPlayList(selectedList.map((s) => <String, dynamic>{'listId': listId, 'musicInfo': s}).toList());
+    playLater(selectedList);
     onCancelSelect();
   } else {
-    addTempPlayList([
-      {'listId': listId, 'musicInfo': musicInfo}
-    ]);
+    playLater([musicInfo]);
   }
 }
 

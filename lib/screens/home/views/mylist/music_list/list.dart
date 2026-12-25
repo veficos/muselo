@@ -5,14 +5,13 @@ import '../../../../../components/ios/ios_states.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../components/common/keyed_rows.dart';
 
-import '../../../../../config/constant.dart' show ListIds;
 import '../../../../../config/global_data.dart';
 import '../../../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../../../utils/legacy_string.dart'
     show legacyJsonNumber, legacyJsonEqual;
 import '../../../../../utils/legacy_undefined.dart' show legacyProperty;
 import '../../../../../core/list.dart';
-import '../../../../../core/player/player.dart';
+import '../../../../../core/player/play_queue.dart';
 import '../../../../../event/app_event.dart';
 import '../../../../../event/state_event.dart';
 import '../../../../../models/types.dart';
@@ -365,7 +364,7 @@ class MusicListViewState extends State<MusicListView>
       if (_isMultiSelectMode) {
         _handleSelect(item, index, renderList, onSelectAll);
       } else {
-        playList(listState.activeListId, index);
+        playMyList(listState.activeListId, index);
       }
     });
   }
@@ -542,8 +541,8 @@ extension _DesktopTable on MusicListViewState {
       _handleSelect(item, index, view, onSelectAll);
       return;
     }
-    final id = listState.activeListId;
-    setTempList('sorted__$id', view).then((_) => playList(ListIds.temp, index));
+    // 按显示顺序替换播放列表（在播放列表本身里排序后点歌时也按新顺序）。
+    playWholeList(view, index, key: 'sorted__${listState.activeListId}');
   }
 }
 

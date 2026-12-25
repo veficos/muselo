@@ -1,11 +1,8 @@
 import 'package:flutter/widgets.dart';
 
-import '../../config/constant.dart' show ListIds;
 import '../../config/global_data.dart';
-import '../../core/list.dart' show setTempList;
-import '../../core/player/player.dart' show playList;
+import '../../core/player/play_queue.dart';
 import '../../store/setting/hook.dart';
-import '../../store/setting/state.dart';
 import '../../utils/tools.dart';
 import '../common/keyed_rows.dart';
 import '../common/list_end_reached.dart';
@@ -222,8 +219,8 @@ class OnlineListViewState extends State<OnlineListView> {
       if (checkHomePagerIdle && !muselo.homePagerIdle) return;
       if (_isMultiSelectMode) {
         _handleSelect(item, index, renderList, onSelectAll);
-      } else if (settingState.setting['list.isClickPlayList'] == true &&
-          onPlayList != null) {
+      } else if (onPlayList != null) {
+        // 歌单 / 榜单：整个列表替换播放列表；搜索结果等没有所属列表的只播这一首。
         onPlayList(index);
         widget.onPlayed?.call(renderList[index]);
       } else {
@@ -249,7 +246,7 @@ class OnlineListViewState extends State<OnlineListView> {
   /// 桌面表格的排序（点表头切换）；只在本页内有效。
   DesktopTrackSort? _desktopSort;
 
-  /// 排序后双击：多选时按显示顺序选择；「点击播放整个列表」时按显示顺序作为临时列表播放，否则只播这一首。
+  /// 排序后双击：多选时按显示顺序选择；歌单 / 榜单按显示顺序替换播放列表，否则只播这一首。
   void _playSorted(
     Map<String, dynamic> item,
     int index,
@@ -259,8 +256,8 @@ class OnlineListViewState extends State<OnlineListView> {
   ) {
     if (_isMultiSelectMode) {
       _handleSelect(item, index, view, onSelectAll);
-    } else if (settingState.setting['list.isClickPlayList'] == true && onPlayList != null) {
-      setTempList('sorted__online', view).then((_) => playList(ListIds.temp, index));
+    } else if (onPlayList != null) {
+      playWholeList(view, index);
       widget.onPlayed?.call(item);
     } else {
       handlePlay(item);

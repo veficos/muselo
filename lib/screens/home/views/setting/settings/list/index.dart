@@ -5,7 +5,6 @@ import '../../components/section.dart';
 import '../other/dislike_list.dart';
 import '../search/index.dart';
 import 'add_music_location_type.dart';
-import 'is_click_play_list.dart';
 import 'is_show_album_name.dart';
 import 'is_show_file_name.dart';
 import 'is_show_interval.dart';
@@ -18,7 +17,6 @@ class List extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Section(title: context.t('setting_list'), children: const [
-        IsClickPlayList(),
         IsShowAlbumName(),
         IsShowInterval(),
         AddMusicLocationType(),

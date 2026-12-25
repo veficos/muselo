@@ -43,6 +43,9 @@ class _ContentState extends State<Content> {
     setState(() => _headerHeight = size.height);
   }
 
+  /// 本次启动后是否已打开过首页歌单：第一次打开用第一个平台，之后沿用本次切换过的平台。
+  static bool _opened = false;
+
   /// 已读出保存的歌单设置；[_loadedSource] 为已加载列表的平台（平台源还没初始化完时为 null）。
   Map<String, dynamic>? _setting;
   String? _loadedSource;
@@ -67,14 +70,16 @@ class _ContentState extends State<Content> {
     super.dispose();
   }
 
-  /// 可用平台来自平台源：启动时脚本初始化完才有；保存的平台没有平台源提供时改用第一个可用的。
+  /// 可用平台来自平台源：启动时脚本初始化完才有。每次启动后第一次打开、或保存的平台没有平台源提供时用第一个平台。
   void _syncSources() {
     final info = _setting;
     final sources = songlistState.sources;
     if (info == null || sources.isEmpty || !mounted) return;
     if (_loadedSource != null && sources.contains(_loadedSource)) return;
     var tagName = info['tagName']?.toString() ?? '';
-    if (!sources.contains(_source)) {
+    final launch = !_opened;
+    _opened = true;
+    if (!sources.contains(_source) || (launch && _source != sources.first)) {
       _source = sources.first;
       _tagId = '';
       tagName = '';
@@ -83,6 +88,9 @@ class _ContentState extends State<Content> {
     final sorts = songlistState.sortList[_source] ?? const <Map<String, dynamic>>[];
     if (sorts.isNotEmpty && !sorts.any((s) => s['id'].toString() == _sortId)) _sortId = sorts.first['id'].toString();
     songlistActiveSortId.value = _sortId;
+    if (_source != info['source']?.toString()) {
+      saveSongListSetting({'sortId': _sortId, 'source': _source, 'tagId': _tagId, 'tagName': tagName});
+    }
     _loadedSource = _source;
     _headerBarKey.currentState?.setSource(_source, _sortId, tagName, _tagId);
     _listKey.currentState?.loadList(_source, _sortId, _tagId);

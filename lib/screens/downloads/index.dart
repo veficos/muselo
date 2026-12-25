@@ -12,11 +12,9 @@ import '../../components/ios/ios_states.dart';
 import '../../components/ios/ios_theme.dart';
 import '../../components/ios/ios_swipe_actions.dart';
 import '../../components/page_content.dart';
-import '../../config/constant.dart' show ListIds;
 import '../../core/cloud/downloads.dart';
 import '../../core/cloud/uploads.dart';
-import '../../core/list.dart' show setTempList;
-import '../../core/player/player.dart' show playList;
+import '../../core/player/play_queue.dart';
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
@@ -58,8 +56,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final done = [for (final t in tasks) if (t.status == DownloadStatus.done) t];
     final index = done.indexOf(task);
     if (index < 0) return;
-    await setTempList('downloads', [for (final t in done) t.musicInfo]);
-    await playList(ListIds.temp, index);
+    await playWholeList([for (final t in done) t.musicInfo], index, key: 'downloads');
   }
 
   Widget _clearButton() {

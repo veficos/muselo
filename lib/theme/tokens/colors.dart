@@ -216,6 +216,10 @@ class MuseloColors {
     if (t.color('c-content-background').a == 0) {
       background = dark ? const Color(0xFF18152C) : const Color(0xFFFFFFFF);
     }
+    // 浅色主题没有壁纸时，页面底色就是不透明的 c-main-background（主色淡染的纯色）：对比度按它算，
+    // 弹窗、播放栏等实底面板也与页面同色。
+    final main = t.color('c-main-background');
+    if (!dark && (t.bgImage ?? '').isEmpty && main.a >= 0.99) background = _opaque(main);
     final label = _ensureContrast(t.color('c-font'), t.color('c-font'), background, kTextContrast);
     final accentRaw = t.color('c-primary-font');
     final accent = _readableAccent(t, accentRaw, label, background);

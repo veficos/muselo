@@ -3,7 +3,7 @@
  * @name:zh-tw 翠綠
  * @name:en-us Green
  * @id green
- * @version 1.1.0
+ * @version 1.2.0
  * @author Muselo
  * @description 纯色浅色主题
  * @description:zh-tw 純色淺色主題
@@ -21,6 +21,9 @@ const BASE = {
   dark: ['#459e70', '#3e8e65', '#38805b', '#327352', '#2d684a', '#295e43', '#25553c', '#214d36', '#1e4531', '#1b3e2c'],
   grey: tintedGreys('#4daf7c'),
 }
+
+// 没有壁纸时的底色：主色在白色里淡淡染上一层（约 7%），各页面连成一整片有主题感的纯色背景。
+const canvas = accent => muselo.color.mix('#ffffff', accent, 0.07)
 
 // 播放页当前歌词行用主色；主色在白底上不足 min（大字 3:1）时顺着深色阶取第一个够深的。
 function readableAccent(palette, min) {
@@ -54,7 +57,8 @@ muselo.defineTheme({
       palette,
       background: {
         app: palette['c-primary-light-600-alpha-700'],
-        main: muselo.color.alpha('rgb(255, 255, 255)', o.surfaceOpacity),
+        // 没选壁纸时用主色淡染的纯色作底（不透明度只对壁纸有意义）；选了壁纸时内容底板为白色，按不透明度透出壁纸。
+        main: o.wallpaperImage ? muselo.color.alpha('#ffffff', o.surfaceOpacity) : canvas(o.accent),
         image: o.wallpaperImage || null,
       },
       badges: {

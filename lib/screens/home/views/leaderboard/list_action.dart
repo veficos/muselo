@@ -1,7 +1,6 @@
-import '../../../../config/constant.dart';
 import '../../../../core/leaderboard.dart';
 import '../../../../core/list.dart';
-import '../../../../core/player/player.dart';
+import '../../../../core/player/play_queue.dart';
 import '../../../../core/sync_source_list.dart';
 import '../../../../lang/i18n.dart';
 import '../../../../models/types.dart';
@@ -28,18 +27,16 @@ Future<void> handlePlay(
   if (list == null || list.isEmpty)
     list = asMapList((await getListDetail(id, 1))['list']);
   if (list.isNotEmpty) {
-    await setTempList(listId, [...list]);
-    playList(ListIds.temp, index);
+    await playWholeList([...list], index, key: listId);
     isPlayingList = true;
   }
   final fullList = await getListDetailAll(id);
   if (fullList.isEmpty) return;
+  // 先用已加载的一页开始播放，整张取回后补全播放列表（期间换了别的列表就不动）。
   if (isPlayingList) {
-    if (legacyJsonEqual(listState.tempListMeta['id'], listId))
-      await setTempList(listId, [...fullList]);
+    await completeWholeList(listId, [...fullList]);
   } else {
-    await setTempList(listId, [...fullList]);
-    playList(ListIds.temp, index);
+    await playWholeList([...fullList], index, key: listId);
   }
 }
 

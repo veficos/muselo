@@ -2,7 +2,7 @@ import '../store/leaderboard/action.dart';
 import '../store/leaderboard/state.dart' hide ListDetailInfo;
 import '../store/leaderboard/state.dart' as st show ListDetailInfo;
 import '../utils/index.dart' show deduplicationList, toNewMusicInfo;
-import '../utils/data.dart' show getLeaderboardSetting;
+import '../utils/data.dart' show getLeaderboardSetting, saveLeaderboardSetting;
 import '../utils/music_sdk/index.dart' show musicSdk, waitPlatformSources;
 
 export '../store/leaderboard/state.dart' show leaderboardState, Board, BoardItem;
@@ -48,7 +48,11 @@ int _int(dynamic v) {
   return (arr[0], arr.length > 1 ? arr[1] : '');
 }
 
-/// 打开排行榜页时用的平台与榜单：等平台源初始化完，保存的平台没有平台源提供时改用第一个可用平台的第一个榜单。
+/// 本次启动后是否已打开过排行榜页。
+bool _leaderboardOpened = false;
+
+/// 打开排行榜页时用的平台与榜单：等平台源初始化完。每次启动后第一次打开用第一个平台（保存的正是它时沿用
+/// 保存的榜单）；之后沿用本次切换过的平台；保存的平台没有平台源提供时改用第一个可用平台的第一个榜单。
 /// 没有可用平台时返回 null；保存的榜单已不在榜单列表里时由页面改用第一个榜单。
 Future<({String source, String boardId})?> resolveLeaderboardSetting() async {
   await waitPlatformSources();
@@ -56,11 +60,18 @@ Future<({String source, String boardId})?> resolveLeaderboardSetting() async {
   final sources = leaderboardState.sources;
   if (sources.isEmpty) return null;
   final saved = setting['source']?.toString() ?? '';
-  if (sources.contains(saved)) return (source: saved, boardId: setting['boardId']?.toString() ?? '');
+  final launch = !_leaderboardOpened;
+  _leaderboardOpened = true;
+  if (sources.contains(saved) && (!launch || saved == sources.first)) {
+    return (source: saved, boardId: setting['boardId']?.toString() ?? '');
+  }
   final source = sources.first;
   // 取榜单列表失败（网络等）时 boardId 为空，页面会再取一次并显示加载失败 / 重试，而不是整页空着
   final boards = await getBoardsList(source).catchError((Object _) => <BoardItem>[]);
-  return (source: source, boardId: boards.isEmpty ? '' : boards.first['id'].toString());
+  final boardId = boards.isEmpty ? '' : boards.first['id'].toString();
+  // 记下来：本次之后再打开（切换标签页时页面会重建）沿用这个平台，而不是回到旧的保存值。
+  await saveLeaderboardSetting({'source': source, 'boardId': boardId});
+  return (source: source, boardId: boardId);
 }
 
 /// 获取排行榜列表 [{id, name, bangid}]

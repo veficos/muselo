@@ -19,7 +19,6 @@ class ThemePreview extends StatelessWidget {
     Color c(String key) => parseColor(palette[key]?.toString());
     final dark = result['dark'] == true;
     final base = c('c-primary-light-1000');
-    final app = parseColor(bg['app']?.toString());
     final main = parseColor(bg['main']?.toString());
     final accent = c('c-primary');
     final label = c('c-850');
@@ -30,10 +29,10 @@ class ThemePreview extends StatelessWidget {
     final shape = (result['shape'] as Map? ?? const {});
     final k = shape['radius'] is num ? (shape['radius'] as num).toDouble().clamp(0.0, 2.0) : 1.0;
     final r = radius ?? BorderRadius.circular(width * 0.16);
-    // 卡片取内容底板色；底板几乎透明时给一点可见度，避免缩略图里看不出卡片。
+    // 与页面的画法一致：壁纸上盖内容底板（main）作整页底色，卡片用分组列表的表面色。
     final colors = (result['colors'] as Map? ?? const {}).cast<String, dynamic>();
     final surface = colors['surface'] == null ? null : parseColor(colors['surface'].toString());
-    final card = main.a < 0.25 ? (surface ?? (dark ? const Color(0x33FFFFFF) : const Color(0x99FFFFFF))) : main;
+    final card = surface ?? (dark ? const Color(0x33FFFFFF) : const Color(0xB3FFFFFF));
     final line = secondary.withValues(alpha: 0.45);
 
     Widget bar(double f, Color color, double height) => FractionallySizedBox(
@@ -55,7 +54,7 @@ class ThemePreview extends StatelessWidget {
           children: [
             ColoredBox(color: base),
             if (image != null) MuseloImageBackground(source: image, width: width, height: h, backgroundColor: base),
-            ColoredBox(color: app),
+            ColoredBox(color: main),
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(7 * u, 10 * u, 7 * u, 7 * u),
               child: Column(

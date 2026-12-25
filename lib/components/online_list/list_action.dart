@@ -1,34 +1,22 @@
 import '../../navigation/navigation.dart' show pushCommentScreenFor;
-import '../../config/constant.dart';
 import '../../core/dislike_list.dart';
-import '../../core/list.dart';
 import '../../core/share.dart';
 import '../../core/player/player.dart';
-import '../../core/player/temp_play_list.dart';
+import '../../core/player/play_queue.dart';
 import '../../lang/i18n.dart';
 import '../../store/player/state.dart';
-import '../../store/setting/state.dart';
 import '../../utils/data.dart';
-import '../../utils/list_manage.dart';
 import '../../utils/log.dart';
 import '../../utils/tools.dart';
 
-void handlePlay(Map<String, dynamic> musicInfo) {
-  addListMusics(ListIds.defaultList, [musicInfo], settingState.setting['list.addMusicLocationType']).then((_) {
-    final index = getListMusicSync(ListIds.defaultList).indexWhere((m) => m['id'] == musicInfo['id']);
-    if (index < 0) return;
-    playList(ListIds.defaultList, index);
-  });
-}
+void handlePlay(Map<String, dynamic> musicInfo) => playSingle(musicInfo);
 
 void handlePlayLater(Map<String, dynamic> musicInfo, List<Map<String, dynamic>> selectedList, void Function() onCancelSelect) {
   if (selectedList.isNotEmpty) {
-    addTempPlayList([for (final s in selectedList) {'listId': '', 'musicInfo': s}]);
+    playLater(selectedList);
     onCancelSelect();
   } else {
-    addTempPlayList([
-      {'listId': '', 'musicInfo': musicInfo}
-    ]);
+    playLater([musicInfo]);
   }
 }
 
