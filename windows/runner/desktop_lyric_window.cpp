@@ -24,13 +24,14 @@ constexpr UINT_PTR kMovedTimer = 2;
 
 struct Button {
   std::string id;
-  double x0, y0, x1, y1;  // 位图像素
+  double x0, y0, x1, y1;  // 单位是位图像素（与窗口物理像素一一对应）
 };
 
 struct State {
   std::unique_ptr<flutter::MethodChannel<EncodableValue>> channel;
   HWND hwnd = nullptr;
-  // 位图：Dart 给的 RGBA（预乘），这里存成 BGRA（预乘），分层窗口要的格式。
+  // Dart 传来的是预乘 alpha 的 RGBA，这里转存为分层窗口需要的预乘 BGRA。
+  // base 为未播放配色的整幅位图，played 为已播放配色，按 progress 裁剪到 clip 区域叠加。
   std::vector<uint8_t> base;
   std::vector<uint8_t> played;
   int width = 0;
@@ -42,7 +43,7 @@ struct State {
   bool hovered = false;
   bool visible = false;
   double scale = 1;
-  POINT position = {0, 0};  // 物理像素
+  POINT position = {0, 0};  // 窗口左上角屏幕坐标，物理像素
   int down_button = -1;
 };
 
@@ -78,7 +79,8 @@ void Invoke(const char* method, EncodableMap args) {
   g->channel->InvokeMethod(method, std::make_unique<EncodableValue>(std::move(args)));
 }
 
-// 合成当前帧（未播放色整张 + 已唱部分的已播放色）并交给分层窗口。
+// 合成当前帧：拷贝整幅 base，再把 played 按进度裁剪后以预乘 alpha 的 source-over 叠上去，
+// 最后用 UpdateLayeredWindow 一次性提交到屏幕。
 void Present() {
   if (g == nullptr || g->hwnd == nullptr || g->width <= 0 || g->height <= 0 ||
       g->base.size() < static_cast<size_t>(g->width) * g->height * 4) {
@@ -87,7 +89,7 @@ void Present() {
   BITMAPINFO bmi = {};
   bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
   bmi.bmiHeader.biWidth = g->width;
-  bmi.bmiHeader.biHeight = -g->height;  // 自上而下
+  bmi.bmiHeader.biHeight = -g->height;  // 负高度表示自上而下的行序，与 Dart 位图一致
   bmi.bmiHeader.biPlanes = 1;
   bmi.bmiHeader.biBitCount = 32;
   bmi.bmiHeader.biCompression = BI_RGB;
@@ -135,10 +137,11 @@ int HitButton(POINT client) {
   return -1;
 }
 
+// 按锁定与悬停状态切换 WS_EX_TRANSPARENT。
 void ApplyLocked() {
   if (g->hwnd == nullptr) return;
   LONG_PTR ex = GetWindowLongPtr(g->hwnd, GWL_EXSTYLE);
-  // 锁定：整窗鼠标穿透；光标停在解锁按钮上时（见 hover 轮询）暂时取消穿透，让按钮能点。
+  // 锁定时整窗鼠标穿透；只有光标停在按钮（解锁按钮）上时暂时取消穿透，让按钮可点。悬停状态来自定时轮询。
   bool transparent = g->locked;
   if (g->locked && g->hovered) {
     POINT cursor;
@@ -156,6 +159,7 @@ void SetHover(bool hovered) {
   Invoke("hover", EncodableMap{{EncodableValue("value"), EncodableValue(hovered)}});
 }
 
+// 拖动结束时上报位置，换算成 Dart 使用的逻辑像素。
 void ReportMoved() {
   RECT r;
   GetWindowRect(g->hwnd, &r);
@@ -171,7 +175,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) 
         POINT client = {GET_X_LPARAM(lparam) - g->position.x, GET_Y_LPARAM(lparam) - g->position.y};
         return HitButton(client) >= 0 ? HTCLIENT : HTTRANSPARENT;
       }
-      // 按钮之外按住即可拖动窗口（系统处理拖动）。
+      // 按钮以外的区域返回 HTCAPTION，按住即可由系统负责拖动窗口。
       POINT client = {GET_X_LPARAM(lparam) - g->position.x, GET_Y_LPARAM(lparam) - g->position.y};
       return HitButton(client) >= 0 ? HTCLIENT : HTCAPTION;
     }
@@ -195,7 +199,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) 
     }
     case WM_NCRBUTTONUP:
     case WM_NCLBUTTONDBLCLK:
-      return 0;  // 不弹系统菜单、双击不最大化
+      return 0;  // 拦掉右键系统菜单和双击最大化（HTCAPTION 区域默认会有这些行为）
     case WM_MOVING:
     case WM_MOVE: {
       RECT r;
@@ -208,7 +212,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) 
       return 0;
     case WM_TIMER:
       if (wparam == kHoverTimer) {
-        // 轮询光标是否在窗内：锁定后收不到鼠标消息，仍要知道（显示解锁按钮）。
+        // 轮询光标是否在窗内：锁定后收不到鼠标消息，但仍要据此显示解锁按钮。
         POINT cursor;
         GetCursorPos(&cursor);
         RECT r;
@@ -219,7 +223,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) 
       }
       break;
     case WM_CLOSE:
-      return 0;  // 只经应用关闭
+      return 0;  // 忽略 Alt+F4 等关闭请求，浮窗只由应用控制显隐
   }
   return DefWindowProc(hwnd, message, wparam, lparam);
 }
@@ -238,6 +242,7 @@ void EnsureWindow() {
                             L"Muselo Lyrics", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, nullptr);
 }
 
+// show：x / y 为逻辑像素，按 scale（显示器缩放比）换算成物理像素后定位窗口；同时启动 120ms 的悬停轮询。
 void HandleShow(const EncodableMap& args) {
   EnsureWindow();
   if (g->hwnd == nullptr) return;
@@ -251,6 +256,7 @@ void HandleShow(const EncodableMap& args) {
   Present();
 }
 
+// images：更新整幅位图、裁剪区、按钮表与进度。base 尺寸不符时整条消息忽略；played 尺寸不符时只清掉 played。
 void HandleImages(const EncodableMap& args) {
   const int width = static_cast<int>(Number(args, "width", 0));
   const int height = static_cast<int>(Number(args, "height", 0));

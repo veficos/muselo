@@ -3,8 +3,8 @@ import 'dart:ui' show FlutterView;
 
 import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver;
 
-/// Keyboard show/hide events derived from the window's insets.
-/// Like RN Keyboard's emitter this service does not replay state to new listeners.
+/// 由窗口 insets 推算出的软键盘显示 / 隐藏事件。
+/// 与原版 RN Keyboard 的事件发射器一样，新监听者不会收到注册前的状态。
 class NativeKeyboard {
   final _listeners = <void Function(bool shown, double height)>[];
   _InsetKeyboardObserver? _insetObserver;
@@ -15,6 +15,7 @@ class NativeKeyboard {
     }
   }
 
+  /// 监听键盘变化（高度为逻辑像素），返回取消监听的函数；首次注册时才开始观察窗口。
   void Function() addListener(
     void Function(bool shown, double height) listener,
   ) {
@@ -25,11 +26,12 @@ class NativeKeyboard {
   }
 }
 
+/// 全局实例。
 final nativeKeyboard = NativeKeyboard();
 
-/// 键盘高度 = 底部 viewInsets − 底部安全区（Android 即 imeBottom − barsBottom），
-/// 单位是逻辑像素。键盘一出现就发 keyboardDidShow（底部胶囊立刻让开）；键盘动画会逐帧
-/// 改 viewInsets，之后的高度变化合并成 120ms 后的一次更新；高度回到 0 时发 keyboardDidHide。
+// 键盘高度 = 底部 viewInsets − 底部安全区（Android 即 imeBottom − barsBottom），单位为逻辑像素，不足 1 视为 0。
+// 键盘一出现就立即发「显示」事件（底部胶囊能马上让开）；键盘动画期间 viewInsets 逐帧变化，
+// 之后的高度变化合并为停止变化 120ms 后的一次更新；高度回到 0 时发「隐藏」事件。
 class _InsetKeyboardObserver with WidgetsBindingObserver {
   _InsetKeyboardObserver(this._emit);
   final void Function(bool shown, double height) _emit;

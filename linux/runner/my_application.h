@@ -10,11 +10,7 @@ G_DECLARE_FINAL_TYPE(MyApplication,
                      GtkApplication)
 
 /**
- * my_application_new:
- *
- * Creates a new Flutter-based application.
- *
- * Returns: a new #MyApplication.
+ * 创建承载 Flutter 引擎的 GTK 应用实例（单实例，应用 ID 见 APPLICATION_ID）。
  */
 MyApplication* my_application_new();
 

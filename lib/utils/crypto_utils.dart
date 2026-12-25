@@ -3,7 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as c;
-// 只引入用到的算法：引入 export.dart 会经由算法注册表把所有摘要 / 加密算法都编进二进制（约 900 KB）
+// 只逐个引入用到的算法：引入 export.dart 会经算法注册表把全部摘要 / 加密算法编进二进制（约 900 KB）。
 import 'package:pointycastle/api.dart';
 import 'package:pointycastle/asn1.dart';
 import 'package:pointycastle/asymmetric/api.dart';
@@ -16,21 +16,26 @@ import 'package:pointycastle/key_generators/api.dart';
 import 'package:pointycastle/key_generators/rsa_key_generator.dart';
 import 'package:pointycastle/random/fortuna_random.dart';
 
+// 给自定义源脚本使用的 AES / RSA / MD5 工具，模式名沿用原生端 Java Cipher 的写法；
+// 字符串接口（*Sync）出错时返回空字符串而不抛异常。
+
 const _publicKeyStart = '-----BEGIN PUBLIC KEY-----';
 const _publicKeyEnd = '-----END PUBLIC KEY-----';
 const _privateKeyStart = '-----BEGIN PRIVATE KEY-----';
 const _privateKeyEnd = '-----END PRIVATE KEY-----';
 
+/// 支持的 RSA 填充模式名。
 class RsaPadding {
   static const oaepWithSHA1AndMGF1Padding =
       'RSA/ECB/OAEPWithSHA1AndMGF1Padding';
   static const noPadding = 'RSA/ECB/NoPadding';
 }
 
+/// 支持的 AES 模式名。
 class AesMode {
   static const cbc128Pkcs7Padding = 'AES/CBC/PKCS7Padding';
 
-  /// 注意：原生端 Cipher.getInstance("AES") 实际为 AES/ECB/PKCS5Padding
+  /// 名字虽叫 NoPadding，但原生端 Cipher.getInstance("AES") 实际是 AES/ECB/PKCS5Padding，这里同样做 PKCS 填充。
   static const ecb128NoPadding = 'AES';
 }
 
@@ -39,6 +44,7 @@ String toMD5(String str) => c.md5.convert(utf8.encode(str)).toString();
 Uint8List b64Decode(String s) =>
     base64.decode(base64.normalize(s.replaceAll(RegExp(r'\s'), '')));
 
+/// AES 加密并做 PKCS7 填充；CBC 模式下 [iv] 截断或补零到 16 字节，其他模式按 ECB 处理。
 Uint8List aesEncryptBytes(
   Uint8List data,
   Uint8List key,
@@ -58,6 +64,7 @@ Uint8List aesEncryptBytes(
   return _process(cipher, padded);
 }
 
+/// AES 解密并去除 PKCS7 填充（填充非法时原样返回）；模式规则同 [aesEncryptBytes]。
 Uint8List aesDecryptBytes(
   Uint8List data,
   Uint8List key,
@@ -98,7 +105,7 @@ Uint8List _pkcs7Unpad(Uint8List data) {
   return Uint8List.sublistView(data, 0, data.length - p);
 }
 
-/// text/key/iv 均为 base64，返回 base64 密文
+/// AES 加密：[text]、[key]、[iv] 均为 base64，返回 base64 密文；CBC 但没给 iv 时退回 ECB。失败返回空串。
 String aesEncryptSync(String text, String key, String iv, String mode) {
   try {
     return base64.encode(
@@ -116,7 +123,7 @@ String aesEncryptSync(String text, String key, String iv, String mode) {
   }
 }
 
-/// text/key/iv 均为 base64，返回 utf8 明文
+/// AES 解密：[text]、[key]、[iv] 均为 base64，返回 UTF-8 明文（非法字节被替换）。失败返回空串。
 String aesDecryptSync(String text, String key, String iv, String mode) {
   try {
     final bytes = aesDecryptBytes(
@@ -138,6 +145,7 @@ String _stripKey(String key) => key
     .replaceAll(_privateKeyEnd, '')
     .replaceAll(RegExp(r'\s'), '');
 
+/// 解析 PEM 或裸 base64 的 X.509 公钥。
 RSAPublicKey parsePublicKey(String key) {
   final bytes = b64Decode(_stripKey(key));
   final parser = ASN1Parser(bytes);
@@ -150,6 +158,7 @@ RSAPublicKey parsePublicKey(String key) {
   return RSAPublicKey(modulus, exponent);
 }
 
+/// 解析 PEM 或裸 base64 的 PKCS#8 私钥。
 RSAPrivateKey parsePrivateKey(String key) {
   final bytes = b64Decode(_stripKey(key));
   final parser = ASN1Parser(bytes);
@@ -169,6 +178,7 @@ RSAPrivateKey parsePrivateKey(String key) {
   return RSAPrivateKey(modulus, privateExponent, p, q);
 }
 
+/// RSA 公钥加密。NoPadding 时输出左侧补零到模长，与原生端一致；其他填充一律按 OAEP（SHA-1）分块处理。
 Uint8List rsaEncryptBytes(Uint8List data, String publicKey, String padding) {
   final key = parsePublicKey(publicKey);
   if (padding == RsaPadding.noPadding) {
@@ -190,6 +200,7 @@ Uint8List rsaEncryptBytes(Uint8List data, String publicKey, String padding) {
   return _processAsym(cipher, data);
 }
 
+/// RSA 私钥解密；填充规则同 [rsaEncryptBytes]。
 Uint8List rsaDecryptBytes(Uint8List data, String privateKey, String padding) {
   final key = parsePrivateKey(privateKey);
   if (padding == RsaPadding.noPadding) {
@@ -222,7 +233,7 @@ SecureRandom _secureRandom() {
   return r;
 }
 
-/// text 为 base64，返回 base64 密文
+/// RSA 加密：[text] 为 base64，返回 base64 密文；失败返回空串。
 String rsaEncryptSync(String text, String key, String padding) {
   try {
     return base64.encode(rsaEncryptBytes(b64Decode(text), key, padding));
@@ -231,7 +242,7 @@ String rsaEncryptSync(String text, String key, String padding) {
   }
 }
 
-/// text 为 base64 密文，返回明文字符串
+/// RSA 解密：[text] 为 base64 密文，返回明文字符串；失败返回空串。
 String rsaDecryptSync(String text, String key, String padding) {
   try {
     return utf8.decode(
@@ -243,7 +254,7 @@ String rsaDecryptSync(String text, String key, String padding) {
   }
 }
 
-/// 生成 RSA 2048 密钥对（PEM, X509 公钥 / PKCS8 私钥）
+/// 生成 RSA 2048 密钥对，PEM 格式：X.509 公钥、PKCS#8 私钥。
 Future<({String publicKey, String privateKey})> generateRsaKey() async {
   final gen = RSAKeyGenerator()
     ..init(

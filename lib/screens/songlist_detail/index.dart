@@ -14,10 +14,11 @@ import 'music_list.dart';
 import 'state.dart';
 import '../../utils/frame.dart';
 
+/// 歌单详情页（也用于歌手页与专辑页）：歌曲列表加页头，底部是浮动迷你播放器，多选时换成批量操作工具栏。
 class SonglistDetail extends StatefulWidget {
   final String componentId;
 
-  /// 歌单信息（Muselo ListInfoItem）
+  /// 歌单信息（ListInfoItem 结构的 Map），通过 [ListInfoScope] 提供给子组件。
   final Map<String, dynamic> info;
   const SonglistDetail({super.key, required this.componentId, required this.info});
   @override
@@ -27,7 +28,7 @@ class SonglistDetail extends StatefulWidget {
 class _SonglistDetailState extends State<SonglistDetail> {
   final _musicListKey = GlobalKey<SonglistDetailMusicListState>();
 
-  /// 多选时取代底部迷你播放器的工具栏。
+  /// 多选时取代底部迷你播放器的工具栏，由列表写入、本页渲染；null 表示显示迷你播放器。
   final _toolbar = ValueNotifier<Widget?>(null);
 
   late final void Function() _offAppear;
@@ -39,8 +40,8 @@ class _SonglistDetailState extends State<SonglistDetail> {
     super.dispose();
   }
 
-  /// 歌单详情的状态是全局共享的：在这一页上又打开了别的歌单详情（例如从歌曲菜单打开歌手页）
-  /// 再返回时，共享状态已是那一页的，重新加载本页，播放、收藏才不会用错歌单。
+  /// 页面（重新）出现时调用。歌单详情状态是全局共享的：在本页之上又打开过别的详情页（例如从歌曲菜单打开歌手页）
+  /// 再返回时，共享状态属于那一页，必须重新加载本页，否则播放、收藏会用错歌单。
   void _onAppear() {
     setComponentId(ComponentIds.songlistDetail, widget.componentId);
     final d = songlistState.listDetailInfo;
@@ -60,8 +61,8 @@ class _SonglistDetailState extends State<SonglistDetail> {
 
   @override
   Widget build(BuildContext context) {
-    // 与首页一样 edge-to-edge：不套底部 SafeArea，列表一直滚到屏幕底边、从迷你播放器与 home indicator
-    // 下面透出来。套 SafeArea 时 iOS 底部 34pt 的指示条区是一条不滚动内容的背景色横条。
+    // 与首页一样 edge-to-edge：不套底部 SafeArea，让列表滚到屏幕底边，从迷你播放器和 home indicator 下透出。
+    // 若套 SafeArea，iOS 底部 34pt 指示条区域会变成一条不随内容滚动的背景色横条。
     return PageContent(
       bottomSafeArea: false,
       child: MuseloStatusBar(

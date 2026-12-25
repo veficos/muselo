@@ -18,9 +18,10 @@ import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/tools.dart';
 import '../../../../../../components/ios/ios_prominent_button.dart';
 
-/// 「添加源仓库」底部 sheet：输入 Git 仓库地址，下载并导入其中全部 latest.js（平台源、音乐源、音频源、主题、均衡器）。
+/// 「添加源仓库」弹层：输入 Git 仓库地址，下载并导入其中全部 latest.js（平台源、音乐源、音频源、主题、均衡器），
+/// 添加过程中在按钮上显示分阶段进度。通过 [SourceRepoAddSheetState.show] 打开。
 class SourceRepoAddSheet extends StatefulWidget {
-  /// 添加成功之后（例如均衡器页重新套用所选均衡器）。
+  /// 添加成功后的回调（例如均衡器需要重新套用）。
   final Future<void> Function()? onAdded;
   const SourceRepoAddSheet({super.key, this.onAdded});
   @override
@@ -44,7 +45,8 @@ class SourceRepoAddSheetState extends State<SourceRepoAddSheet> {
 
   void _onChanged() => setState(() {});
 
-  /// 打开弹层；带 [url] 时填入并直接开始添加（导入链接、剪贴板里是仓库地址，或一键订阅官方仓库）。
+  /// 打开弹层。传入 [url] 时填入并立即开始添加（用于导入链接或剪贴板内容是仓库地址、一键订阅官方仓库）；
+  /// 否则在弹出动画后聚焦输入框。正在添加时只重新显示弹层，不打断进度。
   void show({String? url}) {
     if (!_busy) _controller.text = url ?? '';
     void open() {
@@ -69,7 +71,7 @@ class SourceRepoAddSheetState extends State<SourceRepoAddSheet> {
     final text = (await Clipboard.getData('text/plain'))?.text?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
-      // 粘贴没有结果：用警告框说明（iOS 没有 toast）
+      // 剪贴板为空时用警告框说明，因为 iOS 上没有 toast。
       await showFailureAlert(context.t('user_api_import_paste_empty'), context: context);
       return;
     }
@@ -83,7 +85,7 @@ class SourceRepoAddSheetState extends State<SourceRepoAddSheet> {
   Future<void> _add() async {
     if (_busy) return;
     final url = _controller.text.trim();
-    // 地址不合法时输入框下方已有提示、「添加」不可点；这里只防回车提交
+    // 地址不合法时输入框下已有提示且「添加」不可点，这里只拦截回车提交。
     if (parseRepoUrl(url) == null) return;
     _inputKey.currentState?.blur();
     setState(() => _progress = const SourceRepoProgress(SourceRepoStage.connect));
@@ -111,7 +113,7 @@ class SourceRepoAddSheetState extends State<SourceRepoAddSheet> {
       await widget.onAdded?.call();
     } catch (e, stack) {
       logger.log.error('add source repo failed: $e\n$stack');
-      // sheet 保持打开，地址还在：警告框说明原因，重试只需再点一次
+      // 弹层保持打开、地址保留；先清除进度再弹窗，否则「重试」会被 _busy 挡住。
       if (mounted) setState(() => _progress = null);
       await showFailureAlert(i18n.t('source_repo_add_failed'), message: sourceRepoErrorText(e), onRetry: mounted ? _add : null);
     } finally {
@@ -149,7 +151,7 @@ class SourceRepoAddSheetState extends State<SourceRepoAddSheet> {
     final theme = context.theme;
     final text = _controller.text.trim();
     final valid = parseRepoUrl(text) != null;
-    // 有输入但不是合法的仓库地址：输入框下方用红色脚注说明，并禁用「添加」
+    // 有输入但不是合法的仓库地址时，在输入框下方用红色脚注说明，并禁用「添加」。
     final invalid = text.isNotEmpty && !valid;
     return SingleChildScrollView(
       padding: EdgeInsets.only(top: MuseloSpace.xs, bottom: MuseloSpace.md),
@@ -200,7 +202,7 @@ class SourceRepoAddSheetState extends State<SourceRepoAddSheet> {
               leading: Icon(CupertinoIcons.doc_on_clipboard, size: scaleSizeW(20), color: IosColors.tint(theme)),
               onTap: _busy ? null : _paste,
             ),
-            // 一键填入官方源仓库地址，仍需点「添加」确认；已订阅时不再显示
+            // 一键填入官方源仓库地址（仍需点「添加」确认），已订阅时不显示。
             if (!officialSourceRepoSubscribed)
               IosRow(
                 title: context.t('source_repo_add_official'),

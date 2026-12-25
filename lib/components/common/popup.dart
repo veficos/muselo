@@ -12,6 +12,9 @@ import '../../utils/platform_features.dart' show isDesktopPlatform;
 import 'modal.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 弹出面板：[position] 取 'bottom'（默认，可下拉关闭的底部 sheet）、'top'、'left'、'right'。
+/// 统一的 grabber、居中标题与关闭按钮、遮罩；桌面端无论 position 都显示为居中面板。
+/// 显隐由 [MuseloPopupState.setVisible] 控制。需要固定高度时用 [MuseloDialog]。
 class MuseloPopup extends StatefulWidget {
   final Widget child;
   final VoidCallback? onHide;
@@ -21,10 +24,10 @@ class MuseloPopup extends StatefulWidget {
   final String position;
   final String title;
 
-  /// 底部/顶部 sheet 的最大宽度；横屏或大屏时居中，不铺满整个宽度。
+  /// 顶部 / 底部 sheet 的最大宽度；横屏或大屏时居中，不铺满整个宽度。桌面面板宽度默认 560。
   final double? maxWidth;
 
-  /// 玻璃着色量；内容密集的 sheet 用更厚的材质（接近 iOS 的 thick material），避免底下内容透出干扰阅读。
+  /// 玻璃着色量。内容密集的 sheet 用更厚的材质（接近 iOS 的 thick material），避免底下内容透出干扰阅读。
   final double tintAmount;
   const MuseloPopup({
     super.key,
@@ -57,7 +60,7 @@ class MuseloPopupState extends State<MuseloPopup> {
       bgHide: widget.bgHide,
       bgColor: context.theme.tokens.sheetScrim,
       child: isDesktopPlatform
-          // PC：不论 position，一律是居中的面板（与设置窗口同形态，关闭按钮与窗口关闭按钮同侧）
+          // PC：不论 position，一律是居中面板（与设置窗口同形态，关闭按钮与窗口关闭按钮同侧）。
           ? MuseloStopTap(
               child: DesktopModalPanel(
                 title: widget.title,
@@ -71,7 +74,7 @@ class MuseloPopupState extends State<MuseloPopup> {
         final size = mq.size;
         final isVertical = widget.position == 'top' || widget.position == 'bottom';
         final header = IosSheetHeader(title: widget.title, onClose: widget.closeBtn ? () => setVisible(false) : null);
-        // 只有底部 sheet 且能拖动（可下拉关闭或有档位）时才画 grabber，见 IosSheetDrag.grabber
+        // 只有底部 sheet 才带 grabber；是否真的画出来还取决于能否拖动，见 IosSheetDrag.grabber。
         final grabber = widget.position == 'bottom' ? IosSheetDrag.grabber() : null;
         final content = Column(
           mainAxisSize: MainAxisSize.min,

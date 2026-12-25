@@ -4,6 +4,8 @@ import '../legacy_undefined.dart';
 import '../../config/legacy_values.dart' show legacyTruthy;
 import '../legacy_string.dart' show legacyJsonNumber;
 
+// Android 桌面歌词（悬浮窗）原生模块的通道封装。
+
 const _channel = MethodChannel('com.muselo.app/lyricDesktop');
 const _eventChannel = EventChannel('com.muselo.app/lyricDesktop_event');
 Stream<dynamic>? _events;
@@ -19,6 +21,7 @@ void _dispatch(dynamic event) {
   }
 }
 
+// 订阅原生事件；首个监听者注册时才连接事件流，最后一个移除时断开。返回的取消函数可重复调用。
 void Function() _subscribe(String name, void Function(dynamic) handler) {
   void registration(dynamic payload) => handler(payload);
   (_listeners[name] ??= []).add(registration);
@@ -40,9 +43,11 @@ void Function() _subscribe(String name, void Function(dynamic) handler) {
   };
 }
 
+// 设置值 → 原生参数：透明度为百分比（0–100 → 0–1），字号放大了 10 倍保存。
 double _getAlpha(Object? n) => legacyJsonNumber(n) / 100;
 double _getTextSize(Object? n) => legacyJsonNumber(n) / 10;
 
+// MethodChannel 无法传 undefined：列表中转为 null，Map 中直接去掉该键。
 dynamic _bridgeValue(dynamic value) {
   if (value is LegacyUndefined) return null;
   if (value is List) return value.map(_bridgeValue).toList();
@@ -60,11 +65,11 @@ Future<void> _call(String method, [dynamic args]) async {
   await _channel.invokeMethod(method, _bridgeValue(args));
 }
 
-/// 发送歌词事件
+/// 是否让原生端回传当前歌词行事件（见 [onLyricLinePlay]）。
 Future<void> setSendLyricTextEvent(bool isSend) =>
     _call('setSendLyricTextEvent', [isSend]);
 
-/// show lyric
+/// 显示桌面歌词悬浮窗并应用全部样式设置；[opacity] 为百分比，[textSize] 为放大 10 倍的字号。
 Future<void> showDesktopLyricView({
   required Object? isShowToggleAnima,
   required Object? isSingleLine,
@@ -99,16 +104,16 @@ Future<void> showDesktopLyricView({
   },
 ]);
 
-/// hide lyric
+/// 隐藏桌面歌词。
 Future<void> hideDesktopLyricView() => _call('hideDesktopLyric');
 
-/// play lyric
+/// 从 [time]（毫秒）开始播放歌词。
 Future<void> play(num time) => _call('play', [time]);
 
-/// pause lyric
+/// 暂停歌词滚动。
 Future<void> pause() => _call('pause');
 
-/// set lyric
+/// 设置歌词、翻译与罗马音；后两者为假值时传空串。
 Future<void> setLyric(dynamic lyric, dynamic translation, dynamic romalrc) =>
     _call('setLyric', [
       lyric,
@@ -127,7 +132,9 @@ Future<void> setColor(
   String? playedColor,
   String? shadowColor,
 ) => _call('setColor', [unplayColor, playedColor, shadowColor]);
+/// 设置透明度（百分比）。
 Future<void> setAlpha(num alpha) => _call('setAlpha', [_getAlpha(alpha)]);
+/// 设置字号（放大 10 倍的值）。
 Future<void> setTextSize(num size) =>
     _call('setTextSize', [_getTextSize(size)]);
 Future<void> setShowToggleAnima(bool isShowToggleAnima) =>
@@ -140,14 +147,16 @@ Future<void> setWidth(num width) => _call('setWidth', [width]);
 Future<void> setLyricTextPosition(String textX, String textY) =>
     _call('setLyricTextPosition', [textX.toUpperCase(), textY.toUpperCase()]);
 
-/// 原生端在未授权时会抛出异常（与原 Promise reject 一致）
+/// 检查悬浮窗权限；未授权时原生端抛异常（与原版 Promise reject 一致）。
 Future<void> checkOverlayPermission() =>
     _channel.invokeMethod('checkOverlayPermission');
 Future<void> openOverlayPermissionActivity() =>
     _call('openOverlayPermissionActivity');
 
+/// 用户拖动悬浮窗后的新位置。
 void Function() onPositionChange(void Function(dynamic position) handler) =>
     _subscribe('set-position', handler);
 
+/// 当前播放的歌词行（需先 setSendLyricTextEvent(true)）。
 void Function() onLyricLinePlay(void Function(dynamic lineInfo) handler) =>
     _subscribe('lyric-line-play', handler);

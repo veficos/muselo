@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart';
 import '../glass/chrome_inset.dart';
 
+/// 提示浮层内的滚动列表，由 [SearchTipListState] 通过 [SearchTipListViewState.setList] 更新数据。
+///
+/// 底部留出界面 chrome（迷你播放器 / 标签栏）的高度；滚动时不自动收起键盘。
 class SearchTipListView<T> extends StatefulWidget {
   final Widget Function(BuildContext context, T item, int index) renderItem;
   final double? itemExtent;

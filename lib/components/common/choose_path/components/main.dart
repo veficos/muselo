@@ -7,6 +7,8 @@ import '../../loading_mask.dart';
 import 'list_item.dart';
 import '../../../../theme/tokens/tokens.dart';
 
+/// 路径选择器主体：顶部固定一行「..」返回上级，下面是目录内容列表；宽屏时按 [getRowInfo] 分多列。
+/// [loading] 时盖一层加载遮罩。
 class ChoosePathMain extends StatelessWidget {
   final List<PathItem> list;
   final bool loading;

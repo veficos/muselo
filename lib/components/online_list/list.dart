@@ -17,36 +17,42 @@ import '../glass/chrome_inset.dart';
 import '../../desktop/song_table.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
-/// 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
+/// 在线列表的加载状态：'loading' | 'refreshing' | 'end' | 'error' | 'idle'。只有 'idle' 时滚到底才会加载更多。
 typedef ListStatus = String;
 
+/// 在线歌曲列表视图：手机上是固定行高的列表（宽屏可多列），桌面上是可排序的歌曲表格。
+///
+/// 负责渲染、点按播放、长按菜单、多选状态与触底加载；选中状态通过回调同步给 [OnlineList]。
 class OnlineListView extends StatefulWidget {
-  /// 歌曲菜单：[anchor] 为「⋯」或整行的屏幕矩形；长按时带 [preview]（上下文菜单）。
+  /// 打开歌曲菜单：[anchor] 为「⋯」按钮或整行的屏幕矩形；长按时附带 [preview]，以上下文菜单形式弹出。
   final void Function(Map<String, dynamic> musicInfo, int index, Rect? anchor, Widget? preview) onShowMenu;
 
-  /// 桌面：右键的行属于多行高亮选中时的菜单，作用于整组选中（按显示顺序）。
+  /// 桌面端：右键的行属于多行高亮选中时的菜单，作用于整组选中（按显示顺序）。
   final void Function(List<Map<String, dynamic>> selection, Rect anchor)? onShowSelectionMenu;
+  /// 请求进入多选模式，由父组件负责显示多选栏后再回调 [OnlineListViewState.setIsMultiSelectMode]。
   final VoidCallback onMuiltSelectMode;
   final void Function(bool isAll) onSelectAll;
 
-  /// 选中歌曲数变化（多选栏显示已选数、按钮是否可用）。
+  /// 选中歌曲数变化（多选栏据此显示已选数量、决定按钮是否可用）。
   final void Function(int count)? onSelectionChanged;
   final Future<void> Function()? onRefresh;
   final VoidCallback onLoadMore;
+  /// 提供时点按歌曲会以整个列表替换播放队列（歌单 / 榜单）；为 null 时只播放这一首（如搜索结果）。
   final void Function(int index)? onPlayList;
 
   /// 播放了列表中的某一首（搜索页借此记录「搜索过的歌曲」）。
   final void Function(Map<String, dynamic> musicInfo)? onPlayed;
   final double? progressViewOffset;
   final Widget? listHeader;
+  /// 为 true 时，首页横向分页未静止前忽略点按，避免滑动翻页时误触播放。
   final bool checkHomePagerIdle;
   final String? rowType;
   final bool showRank;
 
-  /// false 时不显示时长（排行榜），否则跟随设置「显示歌曲时长」。
+  /// 为 false 时不显示时长（排行榜）；为 true 时跟随设置「显示歌曲时长」。
   final bool showInterval;
 
-  /// 多选顶栏额外让出的顶部高度（列表铺到状态栏下面时）。
+  /// 多选顶栏额外让出的顶部高度（列表铺到状态栏下方时）。
   final double selectBarTopInset;
   const OnlineListView({
     super.key,
@@ -79,12 +85,14 @@ class OnlineListViewState extends State<OnlineListView> {
   bool _showSource = false;
   bool _isMultiSelectMode = false;
   SelectMode _selectMode = 'single';
+  /// 区间选择的起点下标。
   int _prevSelectIndex = -1;
   List<Map<String, dynamic>> _selectedList = [];
   bool _visibleMultiSelect = false;
   ListStatus _status = 'idle';
   late final RowInfo _rowInfo = getRowInfo(widget.rowType ?? 'full');
 
+  /// 替换或追加数据；非追加时清空已选。
   void setList(
     List<Map<String, dynamic>> list,
     bool isAppend,
@@ -110,7 +118,7 @@ class OnlineListViewState extends State<OnlineListView> {
 
   void setSelectMode(SelectMode mode) => _selectMode = mode;
 
-  /// 从菜单「选择」进入多选：[item] 给出时它就是第一首已选歌曲。
+  /// 从菜单「选择」进入多选；传入 [item] 时把它作为第一首已选歌曲（同时也是区间选择的起点）。
   void enterSelectMode([Map<String, dynamic>? item]) {
     if (_isMultiSelectMode) return;
     widget.onMuiltSelectMode();
@@ -128,13 +136,14 @@ class OnlineListViewState extends State<OnlineListView> {
 
   List<Map<String, dynamic>> getSelectedList() => _selectedList;
 
-  /// 桌面表格的列宽类型：排行榜（名次、没有时长）与歌单 / 搜索结果的列不同，列宽分开记住。
+  /// 桌面表格列宽的存储类型：排行榜（有名次、无时长）与歌单 / 搜索结果的列不同，列宽分开记忆。
   String get _desktopTable => widget.showRank ? 'chart' : 'online';
   void setStatus(ListStatus val) {
     setState(() => _status = val);
     _endReached.schedule();
   }
 
+  /// 更新已选列表，并在「全选」状态翻转时通知多选栏。
   void _handleUpdateSelectedList(
     List<Map<String, dynamic>> newList, {
     List<Map<String, dynamic>>? renderList,
@@ -151,6 +160,7 @@ class OnlineListViewState extends State<OnlineListView> {
     widget.onSelectionChanged?.call(newList.length);
   }
 
+  /// 仿 JS Array.slice：支持负数下标，越界自动截断。
   List<Map<String, dynamic>> _slice(
     List<Map<String, dynamic>> list,
     int start,
@@ -164,6 +174,8 @@ class OnlineListViewState extends State<OnlineListView> {
     return to <= from ? [] : list.sublist(from, to);
   }
 
+  /// 处理多选模式下的点选。单选模式逐首切换；区间模式下从起点选到当前行，
+  /// 向上选时结果按点击方向倒序排列，再点起点本身则清空。
   void _handleSelect(
     Map<String, dynamic> item,
     int pressIndex,
@@ -220,9 +232,10 @@ class OnlineListViewState extends State<OnlineListView> {
       if (_isMultiSelectMode) {
         _handleSelect(item, index, renderList, onSelectAll);
       } else if (onPlayList != null) {
-        // 歌单 / 榜单：整个列表替换播放列表；搜索结果等没有所属列表的只播这一首。
+        // 歌单 / 榜单：用整个列表替换播放队列。
         onPlayList(index);
         widget.onPlayed?.call(renderList[index]);
+        // 搜索结果等没有所属列表的场景：只播这一首。
       } else {
         handlePlay(renderList[index]);
         widget.onPlayed?.call(renderList[index]);
@@ -231,7 +244,7 @@ class OnlineListViewState extends State<OnlineListView> {
     WidgetsBinding.instance.scheduleFrame();
   }
 
-  /// 长按歌曲：弹出带预览的上下文菜单（多选模式下不响应）。进入多选改由菜单里的「选择」。
+  /// 长按歌曲：弹出带预览的上下文菜单；多选模式下不响应。进入多选改由菜单中的「选择」。
   void _handleLongPress(Map<String, dynamic> item, int index, Rect? rowRect, bool isShowAlbumName) {
     if (_isMultiSelectMode || rowRect == null) return;
     widget.onShowMenu(
@@ -242,11 +255,10 @@ class OnlineListViewState extends State<OnlineListView> {
     );
   }
 
-  /// 桌面：⌘/Ctrl + 单击加选 / 取消，Shift + 单击连选；不在多选模式时先进入多选并选中这一首。
-  /// 桌面表格的排序（点表头切换）；只在本页内有效。
+  /// 桌面表格当前的排序（点表头切换），只在本页内有效。
   DesktopTrackSort? _desktopSort;
 
-  /// 排序后双击：多选时按显示顺序选择；歌单 / 榜单按显示顺序替换播放列表，否则只播这一首。
+  /// 表格排序后激活某行：多选时按显示顺序选择；歌单 / 榜单按显示顺序替换播放队列；否则只播这一首。
   void _playSorted(
     Map<String, dynamic> item,
     int index,
@@ -265,6 +277,8 @@ class OnlineListViewState extends State<OnlineListView> {
     }
   }
 
+  /// 桌面修饰键点击：⌘/Ctrl + 单击加选或取消，Shift + 单击（[range]）连选；
+  /// 不在多选模式时先进入多选并选中这一首。临时切换选择模式，处理完恢复原模式。
   void _handleModifierTap(Map<String, dynamic> item, int index, bool range, [List<Map<String, dynamic>>? renderList]) {
     if (!_isMultiSelectMode) {
       enterSelectMode(item);
@@ -315,7 +329,7 @@ class OnlineListViewState extends State<OnlineListView> {
         builder: (context, isShowAlbumName) => SettingValueBuilder<bool>(
           settingKey: 'list.isShowInterval',
           builder: (context, isShowInterval) {
-            // 桌面表头排序只改变显示顺序（已加载的部分）；菜单与名次仍用原始序号。
+            // 桌面表头排序只改变已加载部分的显示顺序；菜单与名次仍使用原始序号。
             final order = isDesktopPlatform && _desktopSort != null ? desktopTrackOrder(_currentList, _desktopSort) : null;
             final view = order == null ? _currentList : [for (final i in order) _currentList[i]];
             Widget desktopItem(int i, DesktopTrackColumns columns) {
@@ -369,7 +383,7 @@ class OnlineListViewState extends State<OnlineListView> {
                   controller: scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    // 多选栏浮在列表顶部：留出它的高度，第一首歌不会被挡住。
+                    // 多选栏浮在列表顶部：预留它的高度，避免第一首被挡住。
                     if (_visibleMultiSelect)
                       SliverToBoxAdapter(
                         child: SizedBox(height: multiSelectBarHeight + widget.selectBarTopInset),

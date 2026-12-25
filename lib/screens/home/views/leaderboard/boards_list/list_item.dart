@@ -11,16 +11,18 @@ import '../../../../../theme/theme.dart';
 import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../utils/pixel_ratio.dart';
 
+/// 榜单列表的外观：sheet 为弹层中的分组列表，sidebar 为侧栏列表。
 enum BoardsListStyle { sheet, sidebar }
 
-/// 一个榜单行。轻点切换到该榜单；长按弹出该榜单的上下文菜单（播放、收藏为列表）。
-/// 行内不再放「⋯」：每行一个强调色按钮会盖过榜单名本身。
+/// 一个榜单行。轻点切换到该榜单；长按（桌面为右键）弹出该榜单的上下文菜单（播放、收藏为列表）。
+///
+/// 行内不放「⋯」按钮：每行一个强调色按钮会盖过榜单名本身。
 class BoardListItem extends StatelessWidget {
   final Map<String, dynamic> item;
   final String activeId;
   final BoardsListStyle style;
 
-  /// 长按：参数是整行的屏幕矩形（上下文菜单的预览位置）。
+  /// 长按时调用，参数含整行的屏幕矩形（上下文菜单的预览位置）。
   final void Function(String id, String name, Rect? rowRect) onShowMenu;
   final void Function(Map<String, dynamic> item) onBoundChange;
   const BoardListItem({
@@ -48,14 +50,14 @@ class BoardListItem extends StatelessWidget {
           selected: active,
           child: GestureDetector(
             onLongPress: longPress,
-            // IosRow 自带轻触反馈与触感
+            // IosRow 自带轻触反馈与触感，这里不再另加。
             child: IosRow(title: name, checked: active, onTap: () => onBoundChange(item)),
           ),
         );
       }
 
       if (isDesktopPlatform) {
-        // 桌面：与窗口侧边栏同样的 30pt 来源列表行，悬停浅底、选中实底；右键弹出榜单菜单。
+        // 桌面端与窗口侧边栏一致：30pt 高的来源列表行，悬停浅底、选中实底；右键弹出榜单菜单。
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
           child: DesktopHoverRegion(

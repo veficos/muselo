@@ -22,14 +22,17 @@ import '../../utils/tools.dart';
 import '../home/views/setting/settings/basic/user_api_edit_modal/action.dart';
 import '../home/views/setting/settings/basic/user_api_edit_modal/script_import_export.dart';
 
+/// 允许导入的脚本最大长度（字符数）。
 const _maxScriptLength = 9000000;
 
 enum _Mode { link, file }
 
 
-/// 从音频源、平台源页面打开时文案换成对应种类（`_audio` / `_platform` 后缀的键）。
+/// 从音频源、平台源页面打开时改用对应种类的文案（带 `_audio` / `_platform` 后缀的 i18n 键）。
 String _kindKey(String key) => userApiImportKind == 'music' ? key : '${key}_$userApiImportKind';
 
+/// 导入自定义源脚本的页面：通过链接下载或选择本地文件导入，种类由 userApiImportKind 决定。
+/// 导入成功后自动返回。
 class UserApiImport extends StatefulWidget {
   final String componentId;
   const UserApiImport({super.key, required this.componentId});
@@ -58,6 +61,7 @@ class _UserApiImportState extends State<UserApiImport> {
     super.dispose();
   }
 
+  // 只在链接合法性或是否为空发生变化时重建，避免每输入一个字符都重建整页。
   bool _lastValid = false, _lastEmpty = true;
   void _onUrlChanged() {
     final valid = _validUrl, empty = _urlController.text.isEmpty;
@@ -78,19 +82,19 @@ class _UserApiImportState extends State<UserApiImport> {
     setState(() => _mode = mode);
   }
 
-  /// 粘贴剪贴板里的文字（iOS 常见的「粘贴」快捷操作）。
+  /// 把剪贴板文字填入链接输入框（对应 iOS 常见的「粘贴」快捷操作）。
   Future<void> _paste() async {
     final text = (await Clipboard.getData('text/plain'))?.text?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
-      // 粘贴没有结果：用警告框说明（iOS 没有 toast）
+      // 剪贴板为空时用警告框说明，因为 iOS 上没有 toast。
       await showFailureAlert(i18n.t('user_api_import_paste_empty'), context: context);
       return;
     }
     _urlController.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 
-  /// 源数量上限：到了上限就别让用户白跑一趟。
+  /// 手动导入的源超过 20 个时提示并返回 false；在下载或选文件之前检查，免得用户白费功夫。
   bool _checkRoom() {
     if (user_api.state.list.where((a) => a['repo'] == null).length <= 20) return true;
     tipDialog(message: i18n.t('user_api_max_tip'), btnText: i18n.t('ok'));
@@ -100,7 +104,7 @@ class _UserApiImportState extends State<UserApiImport> {
   Future<void> _importOnline() async {
     if (_importing) return;
     final url = _urlController.text.trim();
-    // 链接不合法时「导入」按钮不可用、分组脚注已说明格式；这里只防键盘回车提交
+    // 链接不合法时「导入」按钮已禁用、脚注已说明格式，这里只拦截键盘回车提交。
     if (!_validUrl) return;
     if (!_checkRoom()) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -117,7 +121,7 @@ class _UserApiImportState extends State<UserApiImport> {
       }
       if (await handleImportScript(script) && mounted) _pop();
     } catch (err) {
-      // 下载失败：HTTP 状态等原始信息写日志；警告框说明原因，链接还在，重试只需再点一次
+      // HTTP 状态等原始信息只写日志；先清除导入状态再弹出可重试的提示（链接仍保留在输入框）。
       logger.log.error('download user api ($url) failed: $err');
       if (mounted) setState(() => _importing = false);
       await showFailureAlert(i18n.t('user_api_import_failed_tip'), message: i18n.t('user_api_import_failed_download'), onRetry: mounted ? _importOnline : null);
@@ -270,7 +274,7 @@ class _UserApiImportState extends State<UserApiImport> {
   }
 }
 
-/// 页首：图标 + 大标题 + 一句话解释音乐源是什么。
+/// 页首：种类图标、大标题和一句话说明该类源是什么。
 class _Hero extends StatelessWidget {
   const _Hero();
   @override

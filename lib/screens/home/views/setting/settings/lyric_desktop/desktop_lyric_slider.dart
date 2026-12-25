@@ -6,7 +6,7 @@ import '../../../../../../store/setting/hook.dart';
 import '../../../../../../utils/legacy_string.dart' show legacyString;
 import '../../components/slider.dart';
 
-/// 桌面歌词的数值设置滑块：拖动时显示实时值，松手后先调 [apply] 通知原生，再写入 [settingKey]。
+/// 桌面歌词的数值设置滑块：拖动时显示实时值，松手后先调 [apply] 通知原生，成功后再写入 [settingKey]。
 class DesktopLyricSlider extends StatefulWidget {
   final String settingKey;
   final String titleKey;
@@ -41,6 +41,7 @@ class _DesktopLyricSliderState extends State<DesktopLyricSlider> {
     setState(() => _sliderSize = value.round());
   }
 
+  // 值没变就不提交；原生调用完成后才写入设置，并结束拖动态。
   void _handleSlidingComplete(num? current, double v) {
     final value = v.round();
     if (current == value) {

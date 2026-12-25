@@ -8,6 +8,11 @@ class _StatusBarEntry {
   String style = 'default';
 }
 
+/// 状态栏样式管理。挂载着的 [MuseloStatusBar] 会让状态栏变为沉浸透明，图标深浅跟随最后挂载那个所在的主题；
+/// 全部卸载后恢复默认颜色与 [setBarStyle] 设定的样式。
+///
+/// Android 上经原生通道 com.muselo.app/windowStatusBar 设置（每帧最多一次，过期的请求被丢弃），
+/// 其它平台用 [SystemChrome] / [AnnotatedRegion]。
 class MuseloStatusBar extends StatefulWidget {
   final Widget? child;
   const MuseloStatusBar({super.key, this.child});
@@ -30,6 +35,7 @@ class MuseloStatusBar extends StatefulWidget {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _pending = false;
       final revision = _revision;
+      // 原生窗口的初始状态栏颜色只查询一次；await 期间若又有新请求，本次作废交给下一次。
       final defaultColor = await (_defaultColor ??= _native.invokeMethod<int>('defaults'));
       if (revision != _revision) return;
       final translucent = _entries.isNotEmpty;
@@ -47,6 +53,7 @@ class MuseloStatusBar extends StatefulWidget {
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  /// 透明状态栏与导航栏的系统样式，图标颜色与 [isDark] 相反以保证可见。
   static SystemUiOverlayStyle styleOf(bool isDark) => SystemUiOverlayStyle(
         statusBarColor: const Color(0x00000000),
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
@@ -56,6 +63,7 @@ class MuseloStatusBar extends StatefulWidget {
         systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       );
 
+  /// 设置默认样式：'dark-content'（深色图标）或其它值（浅色图标）。
   static void setBarStyle(String style) {
     _defaultStyle = style;
     if (_android) {

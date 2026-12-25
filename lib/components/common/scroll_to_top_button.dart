@@ -6,10 +6,10 @@ import '../../theme/tokens/tokens.dart';
 import '../glass/chrome_inset.dart';
 import '../glass/glass.dart';
 
-/// 长列表右下角的「回到顶部」按钮：向下滚过约一屏半后淡入，回到顶部附近淡出。
+/// 长列表右下角的「回到顶部」按钮：向下滚过约一屏半后淡入，回到顶部附近（0.6 屏以内）淡出。
 ///
-/// 放在列表所在 Stack 里，自动避开底部浮动区（迷你播放器 / 导航胶囊，见 [ChromeInset]）。
-/// [hidden] 为 true（如多选模式，底部有操作条）时不显示。
+/// 放在列表所在的 Stack 里，自动避开底部浮动区（迷你播放器 / 导航胶囊，见 [ChromeInset]）。
+/// [hidden] 为 true（如多选模式下底部有操作条）时不显示。
 class ScrollToTopButton extends StatefulWidget {
   final ScrollController controller;
   final bool hidden;
@@ -62,7 +62,7 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
       c.jumpTo(p.minScrollExtent);
       return;
     }
-    // 很长的列表先跳到两屏以内再动画，避免一路构建成百上千行、动画拖得很长。
+    // 很长的列表先跳到两屏以内再做动画，避免一路构建成百上千行、动画拖得很长。
     final near = p.viewportDimension * 2;
     if (p.pixels > near) c.jumpTo(near);
     c.animateTo(p.minScrollExtent, duration: MuseloMotion.standard, curve: MuseloMotion.standardCurve);

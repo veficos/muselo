@@ -12,24 +12,25 @@ import '../utils/tools.dart';
 import 'cloud/library.dart' show cloudMetaOf, cloudDownloadedPath;
 import 'online_download.dart' show onlineDownloadedPath;
 
-/// 本机已有的音乐文件路径：本地音乐取其源文件，网盘与在线歌曲取已下载/缓存到本机的文件；
-/// 没有对应本机文件（或文件已被删除）时返回 null。
+/// 歌曲在本机的音乐文件路径：本地音乐取其源文件，网盘与在线歌曲取已下载到本机的文件；
+/// 没有对应文件（或文件已被删除）时返回 null。
 Future<String?> localMusicFilePath(MusicInfo musicInfo) async {
-  // 本地音乐：直接是设备上的文件
+  // 本地音乐本身就是设备上的文件
   if (musicInfo.source == 'local') {
     final path = musicInfo.meta['filePath']?.toString() ?? '';
     if (path.isNotEmpty && await File(path).exists()) return path;
     return null;
   }
-  // 网盘歌曲：已下载到本机的文件
+  // 网盘歌曲：查下载记录
   final cloud = cloudMetaOf(musicInfo);
   if (cloud != null) {
     return cloudDownloadedPath(cloud['account'] as String, cloud['file'] as String);
   }
-  // 在线歌曲：已下载到本机的文件
+  // 其余视为在线歌曲：查下载记录
   return onlineDownloadedPath(musicInfo);
 }
 
+/// 按扩展名选择分享时的 MIME 类型，未知扩展名用 `audio/*`。
 const _audioMimeTypes = {
   'mp3': 'audio/mpeg',
   'flac': 'audio/flac',
@@ -42,10 +43,10 @@ const _audioMimeTypes = {
   'wma': 'audio/x-ms-wma',
 };
 
-/// 把文件复制到临时分享目录，文件名用「歌名 - 歌手.扩展名」，返回副本路径。
+/// 把文件复制到临时分享目录并返回副本路径，文件名按「下载文件名」设置（默认「歌名 - 歌手」）加原扩展名。
 ///
-/// 直接分享原文件会暴露其所在路径，且安卓的 FileProvider 只对外开放缓存目录；
-/// 复制到临时目录既能得到可读的文件名，又能统一两端的分享路径。
+/// 直接分享原文件会暴露其所在路径，而且安卓的 FileProvider 只对外开放缓存目录；复制到临时目录既能得到
+/// 可读的文件名，又能统一两端的分享路径。
 Future<String> _stageForShare(String sourcePath, MusicInfo musicInfo) async {
   final ext = p.extension(sourcePath);
   final format = settingState.setting['download.fileName']?.toString() ?? '歌名 - 歌手';
@@ -53,12 +54,12 @@ Future<String> _stageForShare(String sourcePath, MusicInfo musicInfo) async {
   final safe = rawName.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
   final baseName = (safe.isEmpty ? musicInfo.id : safe);
   final dir = Directory(p.join((await getTemporaryDirectory()).path, 'share'));
-  // 旧的分享副本可能占用空间，先清掉再放新文件
+  // 先清掉旧的分享副本，免得占用空间
   if (await dir.exists()) {
     try {
       await dir.delete(recursive: true);
     } on FileSystemException {
-      // 忽略：仍可能有系统分享组件在读取旧文件
+      // 忽略：系统分享组件可能仍在读取旧文件
     }
   }
   await dir.create(recursive: true);
@@ -67,9 +68,9 @@ Future<String> _stageForShare(String sourcePath, MusicInfo musicInfo) async {
   return target.path;
 }
 
-/// 分享一首歌。按「分享方式」设置：
-/// - file：把本机已有的音乐文件直接分享给对方；本机没有该文件时回退到系统文本分享；
-/// - system：分享歌名与详情页链接（文本）；
+/// 分享一首歌，按「分享方式」设置：
+/// - file：直接分享本机已有的音乐文件；本机没有该文件或分享失败时回退到系统文本分享；
+/// - system：以文本分享歌名与详情页链接；
 /// - clipboard：复制歌名到剪贴板。
 Future<void> shareMusicInfo(MusicInfo musicInfo) async {
   final shareType = settingState.setting['common.shareType'];

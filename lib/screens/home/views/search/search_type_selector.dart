@@ -9,8 +9,10 @@ import '../../../../utils/legacy_undefined.dart' show legacyProperty;
 import '../../../../desktop/shell/controls.dart' show DesktopSegmented;
 import '../../../../utils/platform_features.dart' show isDesktopPlatform;
 
+/// 可选的搜索内容类型。
 const searchTypeList = ['music', 'songlist'];
 
+/// 搜索内容类型分段（歌曲 / 歌单）：读取并显示上次保存的类型，切换时广播 searchTypeChanged 事件。
 class SearchTypeSelector extends StatefulWidget {
   const SearchTypeSelector({super.key});
   @override

@@ -6,6 +6,7 @@ import '../../components/section.dart';
 import '../../components/sub_title.dart';
 import 'list_import_export.dart';
 
+/// 「备份」分组：导入 / 导出全部列表。
 class Part extends StatefulWidget with SettingSubSection {
   const Part({super.key});
   @override

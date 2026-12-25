@@ -6,6 +6,7 @@ import '../../../../../../lang/i18n.dart';
 import '../../../../../../store/setting/hook.dart';
 import '../../components/check_box_item.dart';
 
+/// 主题显示选项开关（theme.hideBgDark），切换后立即刷新主题。
 class IsHideBgDark extends StatelessWidget {
   const IsHideBgDark({super.key});
 

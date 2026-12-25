@@ -3,7 +3,8 @@ import 'dart:ui';
 final _rgbRxp = RegExp(r'rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)');
 final Map<String, Color> _cache = {};
 
-/// 解析 CSS 颜色字符串：rgb()/rgba()/#rgb/#rrggbb/#rrggbbaa/transparent
+/// 解析 CSS 颜色字符串：rgb() / rgba() / #rgb / #rgba / #rrggbb / #rrggbbaa / transparent。
+/// 无法解析时返回 [fallback]；结果按原字符串缓存（包括回退值）。
 Color parseColor(String? str, [Color fallback = const Color(0x00000000)]) {
   if (str == null || str.isEmpty) return fallback;
   final cached = _cache[str];
@@ -18,6 +19,7 @@ Color parseColor(String? str, [Color fallback = const Color(0x00000000)]) {
     if (hex.length == 6) {
       c = Color(int.parse('FF$hex', radix: 16));
     } else if (hex.length == 8) {
+      // CSS 是 RRGGBBAA，Flutter 的 Color 是 AARRGGBB。
       c = Color(int.parse(hex.substring(6) + hex.substring(0, 6), radix: 16));
     }
   } else {

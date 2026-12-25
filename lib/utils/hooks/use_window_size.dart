@@ -4,7 +4,7 @@ import '../../desktop/shell/content_frame.dart';
 
 import '../window_size_tools.dart';
 
-/// 窗口尺寸构建器：监听 windowSizeTools（由 SizeView 维护）
+/// 监听窗口尺寸（windowSizeTools，由 SizeView 维护）并重建。
 class WindowSizeBuilder extends StatefulWidget {
   final Widget Function(BuildContext context, Size size) builder;
   const WindowSizeBuilder({super.key, required this.builder});
@@ -32,7 +32,7 @@ class _WindowSizeBuilderState extends State<WindowSizeBuilder> {
 
   @override
   Widget build(BuildContext context) {
-    // 桌面外壳里的页面只占内容区：按内容区大小排版（外壳把内容区大小放在 MediaQuery 里）。
+    // 桌面外壳中的页面只占内容区，应按内容区大小排版；外壳把内容区大小放在 MediaQuery 里。
     if (DesktopContentFrame.maybeOf(context) != null) return widget.builder(context, MediaQuery.sizeOf(context));
     return widget.builder(context, size);
   }

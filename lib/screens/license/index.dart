@@ -6,7 +6,7 @@ import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import 'content.dart';
 
-/// 设置 › 关于 › 许可协议：iOS 文档阅读页样式（页首图标与标签、目录、分节卡片、警示框），
+/// 许可协议页（设置 › 关于 › 许可协议），以 [DocPage] 文档样式展示条款，
 /// 正文来自 [content.dart]，页脚可打开 Apache License 2.0 原文。
 class LicenseScreen extends StatelessWidget {
   final String componentId;

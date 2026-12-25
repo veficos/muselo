@@ -10,13 +10,13 @@ import 'ios_switch.dart';
 import 'ios_theme.dart';
 import '../../theme/tokens/tokens.dart';
 
-/// 一组行。[header] / [footer] 在卡片之外。
+/// iOS 分组列表的一组：可选的组头 [header] 与组尾 [footer]（在卡片外），卡片里是以分隔线隔开的行。
 class IosSection extends StatelessWidget {
   final String? header;
   final String? footer;
   final List<Widget> children;
 
-  /// 卡片左右内缩。列表已有自己的内缩时传 0。
+  /// 卡片左右内缩；列表已有自己的内缩时传 0。
   final double? inset;
   final EdgeInsetsGeometry? margin;
 
@@ -84,7 +84,7 @@ class IosCard extends StatelessWidget {
   /// 卡片玻璃的着色浓度：足够承载大段文字，又保留玻璃的通透感。
   static const double tintAmount = 0.62;
 
-  /// [context] 是否已经在一张分组卡片里（嵌套内容据此决定是否再画卡片）。
+  /// [context] 是否已在一张分组卡片里（嵌套内容据此决定是否再画卡片）。
   static bool isInside(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_IosCardScope>() != null;
 
   @override
@@ -107,7 +107,8 @@ class _IosCardScope extends InheritedWidget {
   bool updateShouldNotify(_IosCardScope oldWidget) => false;
 }
 
-/// 在子项之间插入发丝分隔线。分隔线从内容起点开始，左侧留出 rowInset。
+/// 在子项之间插入发丝分隔线，分隔线左侧留出 rowInset（或 [indent]）。
+/// SizedBox 子项视为占位而被跳过；混入 [IosRowNoSeparator] 的行两侧不画分隔线。
 class IosRowDivided extends StatelessWidget {
   final List<Widget> children;
   final double? indent;
@@ -153,7 +154,7 @@ class IosSeparator extends StatelessWidget {
   }
 }
 
-/// 一行。至少有标题；右侧可以是数值文字、自定义控件、箭头或勾。
+/// 列表的一行：至少有标题；右侧可以是数值文字、自定义控件、勾或箭头。有 [onTap] 且未禁用时按下高亮。
 class IosRow extends StatefulWidget {
   final String title;
   final String? subtitle;
@@ -161,13 +162,13 @@ class IosRow extends StatefulWidget {
   /// 标题左侧的图标或色块。
   final Widget? leading;
 
-  /// 右侧数值（次级文字色）。
+  /// 右侧数值，次级文字色。
   final String? value;
 
-  /// 右侧自定义控件（开关、分段控件……）。与 [value] 可同时存在。
+  /// 右侧自定义控件（开关、分段控件……），可与 [value] 同时存在。
   final Widget? trailing;
 
-  /// 右侧箭头。可点进二级页面的行应为 true。
+  /// 右侧箭头；可点进二级页面的行应为 true。
   final bool chevron;
 
   /// 右侧勾（单选组里的选中项）。
@@ -180,13 +181,13 @@ class IosRow extends StatefulWidget {
   /// 标题用主色（「清空缓存」这类操作行）。
   final bool tinted;
 
-  /// 行最小高度。默认按有无副标题自动。
+  /// 行最小高度；默认按有无副标题自动取值。
   final double? minHeight;
 
   /// 标题居中（iOS 里单独成组的主操作行，如「擦除所有内容」）。
   final bool centerTitle;
 
-  /// 自定义标题内容（富文本等）。给出时取代 [title] / [subtitle] 的文字渲染。
+  /// 自定义标题内容（富文本等），给出时取代 [title] / [subtitle] 的文字渲染。
   final Widget? content;
 
   const IosRow({
@@ -345,7 +346,7 @@ class _IosRowState extends State<IosRow> {
   }
 }
 
-/// 开关行。
+/// 开关行：点整行或开关都会切换。
 class IosSwitchRow extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -391,8 +392,8 @@ class IosSwitchRow extends StatelessWidget {
   }
 }
 
-/// 把任意内容包成一行：补上行的左右内缩与最小高度，交给调用方自己渲染内容。
-/// 用于暂时保留原控件（滑块、输入框、自定义勾选内容）的设置项。
+/// 把任意内容包成一行：补上行的左右内缩与最小高度，内容由调用方自己渲染。
+/// 用于保留原控件（滑块、输入框、自定义勾选内容）的设置项。
 class IosRowShell extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -419,7 +420,7 @@ class IosRowShell extends StatelessWidget {
   );
 }
 
-/// 单选组：每个选项一行，选中项右侧打勾（对应系统「设置 - 语言」）。
+/// 单选组：每个选项一行，选中项右侧打勾（对应系统「设置 - 语言」）；点已选中项不触发回调。
 class IosSelectSection<T> extends StatelessWidget {
   final String? header;
   final String? footer;
@@ -491,15 +492,15 @@ class IosTileColor {
 
 /// 设置类列表行首的图标色块（iOS「设置」样式的圆角方块）。
 ///
-/// 默认底色取当前主题的强调色、图标取其上的对比色，换主题时整套设置页一起变；
-/// [muted] 为 true 时（未选中的项）用强调色淡底与强调色图标，仍然跟随主题。
-/// 指定 [color] 时改用该 iOS 系统色底 + 白色图标（设置首页入口），并带极轻的自上而下渐变，接近 iOS 原生图标质感。
+/// 默认底色取当前主题的强调色、图标取其上的对比色，换主题时整套设置页一起变；[muted] 为 true（未选中的项）时
+/// 用强调色淡底与强调色图标，仍跟随主题。指定 [color] 时改用该 iOS 系统色底 + 白色图标（设置首页入口），
+/// 并带极轻的自上而下渐变，接近 iOS 原生图标质感。
 class IosIconTile extends StatelessWidget {
   final IconData icon;
   final bool muted;
   final IosTileColor? color;
 
-  /// 边长（pt，按屏幕缩放）。
+  /// 边长，单位 pt，按屏幕缩放。
   final double size;
   const IosIconTile(this.icon, {super.key, this.muted = false, this.size = 29, this.color});
 

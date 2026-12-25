@@ -33,13 +33,16 @@ import '../../../../theme/theme.dart';
 import '../../../../theme/tokens/tokens.dart';
 import '../../../../utils/pixel_ratio.dart';
 
-/// 手机收藏页的列表布局：`grid` 为封面网格（默认），`list` 为一行一个的列表。
+/// 手机收藏页列表布局的设置项 key：值为 `grid` 时是封面网格（默认），`list` 时一行一个。
 const myListLayoutSetting = 'list.myListLayout';
 
-/// 收藏页首屏：与首页歌单相同的网格布局展示我的列表；手机可切换为列表布局。
+/// 收藏页首屏：用与首页歌单相同的网格布局展示我的列表，手机可切换为列表布局，PC 固定为网格。
+///
+/// 系统列表固定在最前，手机上其后是「本地音乐」入口，再后是可拖拽排序的用户列表。
 class MyListGrid extends StatefulWidget {
   final void Function(Map<String, dynamic> listInfo) onOpen;
-  /// 列表菜单：[anchor] 为触发控件的屏幕矩形；长按卡片时带 [preview]（上下文菜单）。
+
+  /// 弹出列表菜单：[anchor] 为触发控件的屏幕矩形；长按卡片时带 [preview]，以上下文菜单展示。
   final void Function(Map<String, dynamic> listInfo, int index, {Rect? anchor, Widget? preview}) onShowMenu;
   final VoidCallback onCreate;
   const MyListGrid({super.key, required this.onOpen, required this.onShowMenu, required this.onCreate});
@@ -52,9 +55,10 @@ class _MyListGridState extends State<MyListGrid> {
   final _scroll = ScrollController();
   final _edge = ScrollEdgeController();
 
-  /// 用户列表可拖拽排序（触屏长按拖动，PC 按住拖动）；「试听列表」「我的收藏」固定在最前。
+  // 用户列表可拖拽排序（触屏长按后拖动，PC 按住拖动）；「试听列表」「我的收藏」等系统列表固定在最前。
   final _reorder = DragReorderGroup(onReorder: (id, index) => moveUserList(id, index));
-  /// 卡片位置变了（换行）也保住拖动中的控件与长按菜单的定位。
+
+  // 按列表 id 固定的 GlobalKey：卡片位置变化（换行）时仍保住拖动中的控件和长按菜单的定位。
   final _itemKeys = <String, GlobalKey>{};
   final _coverKeys = <String, GlobalKey>{};
 
@@ -72,7 +76,7 @@ class _MyListGridState extends State<MyListGrid> {
     super.dispose();
   }
 
-  /// iOS：轻点导航标题回到顶部。
+  // iOS 习惯：轻点导航标题回到顶部。
   void _scrollToTop() {
     if (!_scroll.hasClients || _scroll.offset <= 0) return;
     _scroll.animateTo(0, duration: MuseloMotion.of(context, MuseloMotion.emphasized), curve: MuseloMotion.emphasizedCurve);
@@ -80,7 +84,7 @@ class _MyListGridState extends State<MyListGrid> {
 
   @override
   Widget build(BuildContext context) {
-    // PC 的列表在侧边栏里，收藏页固定为网格
+    // PC 的列表都在侧边栏里，收藏页固定为网格。
     if (isDesktopPlatform) return _build(context, false);
     return SettingValueBuilder<dynamic>(
       settingKey: myListLayoutSetting,
@@ -99,7 +103,7 @@ class _MyListGridState extends State<MyListGrid> {
           IosHeaderAction(
             CupertinoIcons.arrow_up_arrow_down,
             context.t('transfers_title'),
-            // PC：下载与上传在「本地音乐」页的分页里管理，不再另开一个传输页
+            // PC 的下载与上传在「本地音乐」页的分页里管理，不另开传输页。
             () => isDesktopPlatform
                 ? openDesktopLocalMusic(DesktopLocalTab.downloads)
                 : navigations.pushDownloadsScreen(commonState.componentIds[ComponentIds.home]),
@@ -118,7 +122,7 @@ class _MyListGridState extends State<MyListGrid> {
         child: ScrollEdgeBody(controller: _edge, child: MyListsBuilder(
           builder: (context, allLists) => ListenableBuilder(listenable: _reorder, builder: (context, _) => LayoutBuilder(builder: (context, constraints) {
             final lists = _ordered(allLists);
-            // 手机：本地音乐排在系统列表之后（PC 在侧边栏里）；不参与拖动排序
+            // 手机上「本地音乐」入口（以 null 表示）排在系统列表之后，不参与拖动排序；PC 的入口在侧边栏里。
             final entries = <Map<String, dynamic>?>[
               for (final l in lists) if (isSystemListId(l['id'])) l,
               if (!isDesktopPlatform) null,
@@ -166,14 +170,14 @@ class _MyListGridState extends State<MyListGrid> {
     ]);
   }
 
-  /// 显示顺序：系统列表在前，用户列表按拖动中的预览顺序。
+  // 显示顺序：系统列表在前，用户列表按拖动中的预览顺序。
   List<Map<String, dynamic>> _ordered(List<Map<String, dynamic>> lists) {
     final system = [for (final l in lists) if (isSystemListId(l['id'])) l];
     final byId = {for (final l in lists) if (!isSystemListId(l['id'])) l['id'].toString(): l};
     return [...system, for (final id in _reorder.order(byId.keys.toList())) byId[id]!];
   }
 
-  /// 网格里的卡片或列表里的一行；[width] 为卡片宽度或整行宽度。
+  // 网格里的卡片或列表里的一行；[width] 为卡片宽度或整行宽度。
   Widget _item(Map<String, dynamic> info, int index, double width, {required bool asList}) {
     final id = info['id'].toString();
     final coverKey = _coverKeys.putIfAbsent(id, GlobalKey.new);
@@ -198,13 +202,13 @@ class _MyListGridState extends State<MyListGrid> {
       return KeyedSubtree(key: ValueKey(id), child: card(longPressMenu: true, coverKey: coverKey));
     }
     return DragReorderItem(
-      // 网格与列表各用一组 key：切换布局时不会把同一个 GlobalKey 挂到两种控件上
+      // 网格与列表各用一组 key，切换布局时不会把同一个 GlobalKey 挂到两种控件上。
       key: _itemKeys.putIfAbsent('${asList ? 'l' : 'g'}:$id', GlobalKey.new),
       group: _reorder,
       id: id,
       axis: asList ? Axis.vertical : null,
       feedback: SizedBox(width: width, child: card(longPressMenu: false, interactive: false)),
-      // 触屏：长按没拖动就松手，弹出原来的长按菜单（带封面预览）
+      // 触屏上长按后没拖动就松手时，弹出原来的长按菜单（带封面预览）。
       onLongPress: () {
         final ctx = coverKey.currentContext;
         final rect = ctx == null ? null : iosMenuAnchorOf(ctx);
@@ -216,8 +220,9 @@ class _MyListGridState extends State<MyListGrid> {
   }
 }
 
-/// 收藏页里的「本地音乐」入口（手机）：样式与列表卡片 / 列表行一致，封面是音乐图标，点了打开本地音乐页。
-/// 以前要走「设置 › 本地音乐 › 全部歌曲」。歌曲数在本地音乐扫描过之后才显示（这里不主动扫描、不申请权限）。
+/// 手机收藏页里的「本地音乐」入口：样式与列表卡片/列表行一致，封面是文件夹图标，点击打开本地音乐页。
+///
+/// 以前要经「设置 › 本地音乐 › 全部歌曲」进入。歌曲数在本地音乐加载过之后才显示，这里不主动扫描、不申请权限。
 class LocalMusicEntry extends StatelessWidget {
   final double width;
   final bool asList;
@@ -305,12 +310,12 @@ class LocalMusicEntry extends StatelessWidget {
   }
 }
 
-/// 列表布局的一行：小封面、列表名与歌曲数，右侧「⋯」。
+/// 列表布局的一行：小封面、列表名和歌曲数，右侧「⋯」。
 class MyListRow extends StatelessWidget {
   final Map<String, dynamic> listInfo;
   final VoidCallback onPress;
 
-  /// 轻点「⋯」：(按钮矩形, null)；长按：(封面矩形, 封面预览)。
+  /// 弹出菜单：轻点「⋯」时传（按钮矩形, null），长按时传（封面矩形, 封面预览）。
   final void Function(Rect? anchor, Widget? preview) onMenu;
   final GlobalKey? coverKey;
   final bool longPressMenu;
@@ -391,18 +396,19 @@ class MyListRow extends StatelessWidget {
   }
 }
 
+/// 网格布局的列表卡片：封面、列表名、歌曲数和「⋯」。PC 上右键在指针处弹出同一个菜单。
 class MyListCard extends StatelessWidget {
   final Map<String, dynamic> listInfo;
   final double width;
   final VoidCallback onPress;
 
-  /// 轻点「⋯」：(按钮矩形, null)；长按卡片：(封面矩形, 封面预览)。
+  /// 弹出菜单：轻点「⋯」时传（按钮矩形, null），长按卡片时传（封面矩形, 封面预览）。
   final void Function(Rect? anchor, Widget? preview) onMenu;
 
-  /// 封面的 key（长按菜单从这里定位）；不给时自己建一个。
+  /// 封面的 key，长按菜单从这里定位；不传时自己建一个。
   final GlobalKey? coverKey;
 
-  /// 长按卡片弹出菜单。可拖拽排序的卡片由 [DragReorderItem] 处理长按，这里关掉。
+  /// 是否由卡片自己处理长按弹菜单。可拖拽排序的卡片由 [DragReorderItem] 处理长按，需关掉。
   final bool longPressMenu;
   const MyListCard({
     super.key,
@@ -439,7 +445,7 @@ class MyListCard extends StatelessWidget {
                 if (rect == null) return;
                 onMenu(rect, MyListCover(listId: listInfo['id'], musics: musics, size: rect.width));
               },
-              // PC：右键在指针处弹出同一个列表菜单（导入、导出、删除等）。
+              // PC 上右键在指针处弹出同一个列表菜单（导入、导出、删除等）。
               child: GestureDetector(
                 onSecondaryTapUp: isDesktopPlatform ? (d) => onMenu(d.globalPosition & Size.zero, null) : null,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
@@ -468,8 +474,8 @@ class MyListCard extends StatelessWidget {
                       ),
                     ]),
                   ),
-                  // 图标只有 18pt，点按区域 40×44pt（超出 28pt 最小值，接近 44pt 默认值）；
-                  // 不能用 OverflowBox 溢出：Flutter 的点按检测不会越过父级边界
+                  // 图标只有 18pt，点按区域做成 40×44pt（超过 28pt 最小值，接近 44pt 默认值）。
+                  // 不能用 OverflowBox 往外溢出来扩大点按区域：Flutter 的点按检测不会越过父级边界。
                   Builder(builder: (context) => Semantics(
                     button: true,
                     label: '${context.t('list_more')} $name',
@@ -501,7 +507,7 @@ class MyListCard extends StatelessWidget {
   }
 }
 
-/// 列表封面：用户自定义的图片，否则用前四首歌的封面拼成 2×2（不足四首时用第一首，空列表显示列表图标）。
+/// 列表封面：优先用用户自定义的图片；否则用前四首歌的封面拼成 2×2，不足四首时用第一首，空列表显示列表图标。
 class MyListCover extends StatelessWidget {
   final dynamic listId;
   final List<MusicInfo> musics;

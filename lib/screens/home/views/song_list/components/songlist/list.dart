@@ -11,9 +11,10 @@ import '../../../../../../utils/pixel_ratio.dart';
 import 'list_item.dart';
 import '../../../../../../components/glass/chrome_inset.dart';
 
-/// 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
+/// 列表加载状态：'loading' | 'refreshing' | 'end' | 'error' | 'idle'。
 typedef SonglistStatus = String;
 
+/// 歌单网格列表：自适应列数、下拉刷新、滚到底自动加载更多，底部按状态显示加载中 / 已到底 / 失败重试。
 class SonglistListView extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onLoadMore;
@@ -28,6 +29,7 @@ class SonglistListView extends StatefulWidget {
   State<SonglistListView> createState() => SonglistListViewState();
 }
 
+  // 滚到距底部 60% 视口以内且状态为 idle 时触发加载更多；列表或状态变化后重新检查一次。
 class SonglistListViewState extends State<SonglistListView> {
   final _scrollController = ScrollController();
   late final _endReached = ListEndReached(
@@ -87,7 +89,7 @@ class SonglistListViewState extends State<SonglistListView> {
               onPress: widget.onOpenDetail,
             )
           else
-            // 末行不满时用空占位，保持各列宽度与间距一致。
+            // 末行不满时用空占位，保持各列宽度与间距一致
             SonglistListItem(
               item: const {},
               index: -1,
@@ -104,6 +106,7 @@ class SonglistListViewState extends State<SonglistListView> {
     builder: (context, constraints) {
       final width = constraints.maxWidth;
       if (width <= 0) return const SizedBox.expand();
+      // 列数：按最小宽度 110 + 间距估算（最多 10 列），至少 2 列。
       final minWidth = scaleSizeW(110);
       final gap = scaleSizeW(20);
       var n = width / (minWidth + gap);

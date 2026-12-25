@@ -4,7 +4,7 @@ import '../../event/state_event.dart';
 import '../../config/legacy_values.dart';
 import 'state.dart';
 
-/// 监听单个设置项（对应 useSettingValue）
+/// 监听单个设置项，值变化时重建。[T] 为 bool 时按真值语义转换原始值。
 class SettingValueBuilder<T> extends StatefulWidget {
   final String settingKey;
   final Widget Function(BuildContext context, T value) builder;
@@ -53,7 +53,7 @@ class _SettingValueBuilderState<T> extends State<SettingValueBuilder<T>> {
   Widget build(BuildContext context) => widget.builder(context, value);
 }
 
-/// 监听整个设置（对应 useSetting）
+/// 任意设置变化时以整个设置表重建。
 class SettingBuilder extends StatefulWidget {
   final Widget Function(BuildContext context, Map<String, dynamic> setting)
   builder;
@@ -84,7 +84,7 @@ class _SettingBuilderState extends State<SettingBuilder> {
       widget.builder(context, settingState.setting);
 }
 
-/// mixin：在 State 中读取设置并在指定 key 变化时重建
+/// State mixin：[watchSettingKeys] 中任一设置变化时重建，并提供 [setting] 读取当前值。
 mixin SettingWatcher<T extends StatefulWidget> on State<T> {
   List<String> get watchSettingKeys;
   void _handleSettingUpdate(List<String> keys, Map<String, dynamic> _) {

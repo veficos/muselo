@@ -7,9 +7,8 @@
 #include <memory>
 #include <string>
 
-// A class abstraction for a high DPI-aware Win32 Window. Intended to be
-// inherited from by classes that wish to specialize with custom
-// rendering and input handling
+// 支持高 DPI 的 Win32 顶层窗口基类（来自 Flutter 模板），子类通过重写 MessageHandler / OnCreate / OnDestroy
+// 定制渲染与输入处理。
 class Win32Window {
  public:
   struct Point {
@@ -28,74 +27,63 @@ class Win32Window {
   Win32Window();
   virtual ~Win32Window();
 
-  // Creates a win32 window with |title| that is positioned and sized using
-  // |origin| and |size|. New windows are created on the default monitor. Window
-  // sizes are specified to the OS in physical pixels, hence to ensure a
-  // consistent size this function will scale the inputted width and height as
-  // as appropriate for the default monitor. The window is invisible until
-  // |Show| is called. Returns true if the window was created successfully.
+  // 创建标题为 title 的窗口。origin 与 size 是逻辑像素，按 origin 所在显示器的 DPI 换算成物理像素。
+  // 窗口创建后不可见，直到调用 Show。返回是否创建成功（包括子类 OnCreate 的结果）。
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
 
-  // Show the current window. Returns true if the window was successfully shown.
+  // 显示窗口；返回 ShowWindow 的结果。
   bool Show();
 
-  // Release OS resources associated with window.
+  // 销毁窗口并释放系统资源；最后一个窗口销毁时注销窗口类。
   void Destroy();
 
-  // Inserts |content| into the window tree.
+  // 把 content 设为子窗口，铺满客户区并获取焦点。
   void SetChildContent(HWND content);
 
-  // Returns the backing Window handle to enable clients to set icon and other
-  // window properties. Returns nullptr if the window has been destroyed.
+  // 返回底层窗口句柄，供外部设置图标等属性；窗口已销毁时返回 nullptr。
   HWND GetHandle();
 
-  // If true, closing this window will quit the application.
+  // 为 true 时关闭本窗口会退出消息循环（即退出应用）。
   void SetQuitOnClose(bool quit_on_close);
 
-  // Return a RECT representing the bounds of the current client area.
+  // 当前客户区矩形。
   RECT GetClientArea();
 
  protected:
-  // Processes and route salient window messages for mouse handling,
-  // size change and DPI. Delegates handling of these to member overloads that
-  // inheriting classes can handle.
+  // 处理尺寸、DPI、激活、主题等窗口消息；子类可重写并在未处理时回落到这里。
   virtual LRESULT MessageHandler(HWND window,
                                  UINT const message,
                                  WPARAM const wparam,
                                  LPARAM const lparam) noexcept;
 
-  // Called when CreateAndShow is called, allowing subclass window-related
-  // setup. Subclasses should return false if setup fails.
+  // Create 成功创建窗口后调用，供子类初始化；返回 false 表示失败。
   virtual bool OnCreate();
 
-  // Called when Destroy is called.
+  // Destroy 时调用，供子类释放资源。
   virtual void OnDestroy();
 
  private:
   friend class WindowClassRegistrar;
 
-  // OS callback called by message pump. Handles the WM_NCCREATE message which
-  // is passed when the non-client area is being created and enables automatic
-  // non-client DPI scaling so that the non-client area automatically
-  // responds to changes in DPI. All other messages are handled by
-  // MessageHandler.
+  // 系统窗口过程。在 WM_NCCREATE 时把 this 绑定到窗口并开启非客户区 DPI 自动缩放，
+  // 其余消息转给 MessageHandler。
   static LRESULT CALLBACK WndProc(HWND const window,
                                   UINT const message,
                                   WPARAM const wparam,
                                   LPARAM const lparam) noexcept;
 
-  // Retrieves a class instance pointer for |window|
+  // 从窗口的 GWLP_USERDATA 取回对应的 Win32Window 实例。
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Update the window frame's theme to match the system theme.
+  // 让窗口边框的深浅色跟随系统「应用模式」设置。
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
 
-  // window handle for top level window.
+  // 顶层窗口句柄。
   HWND window_handle_ = nullptr;
 
-  // window handle for hosted content.
+  // 承载内容（Flutter 视图）的子窗口句柄。
   HWND child_content_ = nullptr;
 };
 

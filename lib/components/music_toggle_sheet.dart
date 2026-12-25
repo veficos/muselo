@@ -27,7 +27,7 @@ import 'ios/ios_sheet.dart' show IosSheetDetents;
 import 'ios/ios_theme.dart';
 import 'source_selector.dart' show SourceNameTypeBuilder;
 
-/// 面板底部的一个操作。返回 true 时关闭面板。
+/// 换源面板底部的一个操作按钮。[onPress] 接收用户选中的结果，返回 true 时关闭面板。
 class MusicToggleAction {
   final String label;
   final bool primary;
@@ -35,19 +35,21 @@ class MusicToggleAction {
   const MusicToggleAction({required this.label, required this.onPress, this.primary = false});
 }
 
+/// 单个源的搜索状态。
 enum _Load { loading, done, error }
 
+/// 单个源的搜索结果与加载状态。
 class _SourceResult {
   _Load state = _Load.loading;
   List<MusicInfo> list = const [];
 }
 
-/// 歌曲换源面板（iOS sheet）：上方是当前歌曲，中间按源分段列出搜索结果，下方是确认操作。
+/// 歌曲换源面板（iOS sheet）：上方是当前歌曲，中间按源分段列出搜索结果，底部是确认操作。
 ///
-/// * 各源搜索并行发出、先到先显示（不再等最慢的源）；每个源单独显示加载、无结果与失败重试；
-/// * 与当前歌曲同名同歌手、时长相差不超过 5 秒的结果排在前面并标「匹配」；
-/// * 点行选中（左侧圆形勾选），行尾的播放钮只是试听：插到「稍后播放」队首并立即播放，不改动列表；
-/// * 底部操作由调用方给出：我的列表里是「替换」，在线歌单里是「添加到…」与「播放」。
+/// * 各源搜索并行发出、先到先显示，不等最慢的源；每个源独立显示加载中、无结果与失败重试。
+/// * 与当前歌曲同名同歌手且时长相差不超过 5 秒的结果排在前面，并标「匹配」（见 [MusicToggleSheetState.isMatch]）。
+/// * 点行选中（左侧圆形勾选）；行尾播放钮只是试听：插到「稍后播放」队首，若正在播放则立即切过去，不改动任何列表。
+/// * 底部操作由调用方提供：我的列表中是「替换」，在线歌单中是「添加到…」与「播放」。
 class MusicToggleSheet extends StatefulWidget {
   final List<MusicToggleAction> actions;
   const MusicToggleSheet({super.key, required this.actions});
@@ -64,9 +66,10 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
   MusicInfo? _picked;
   bool _busy = false;
 
-  /// 每次打开递增；关掉后晚到的搜索结果作废。
+  /// 搜索批次号，每次打开递增；关闭面板时也递增，使晚到的旧结果作废。
   int _seq = 0;
 
+  /// 以 [musicInfo] 为当前歌曲打开面板，并重新搜索所有源。首次调用时才创建弹层。
   void show(MusicInfo musicInfo) {
     _current = musicInfo;
     _picked = null;
@@ -83,6 +86,7 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
 
   void hide() => _popupKey.currentState?.setVisible(false);
 
+  /// 搜索所有源；传入 [only] 时只重试该源，沿用当前批次号。
   void _search([String? only]) {
     final current = _current;
     if (current == null) return;
@@ -90,7 +94,7 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
     final tasks = searchMusicEachSource(name: current.name, singer: current.singer, only: only);
     if (only == null) {
       _results = {for (final s in tasks.keys) s: _SourceResult()};
-      // 默认停在当前歌曲以外的第一个源：换源通常是要换到别的平台。
+      // 默认停在当前歌曲所在源以外的第一个源：换源通常就是要换到别的平台。
       _source = tasks.keys.firstWhere((s) => s != current.source, orElse: () => tasks.keys.isEmpty ? '' : tasks.keys.first);
     } else {
       _results[only] = _SourceResult();
@@ -110,8 +114,10 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
     });
   }
 
+  /// 比较用的归一化：转小写并去掉空白与常见标点（中英文）。
   static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s\-_·.,，、&/()（）\[\]【】]'), '');
 
+  /// 把 `mm:ss` / `hh:mm:ss` 时长解析成秒；无法解析返回 null。
   static int? _seconds(String? interval) {
     if (interval == null || interval.isEmpty) return null;
     var total = 0;
@@ -123,13 +129,14 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
     return total;
   }
 
+  /// 两首歌是否视为同一首：归一化后歌名、歌手都相同，且时长相差不超过 5 秒（任一方缺时长时不比较时长）。
   static bool isMatch(MusicInfo a, MusicInfo b) {
     if (_norm(a.name) != _norm(b.name) || _norm(a.singer) != _norm(b.singer)) return false;
     final x = _seconds(a.interval), y = _seconds(b.interval);
     return x == null || y == null || (x - y).abs() <= 5;
   }
 
-  /// 匹配的排前面，其余保持源返回的顺序。
+  /// 匹配的结果排在前面，其余保持源返回的原顺序。
   static List<MusicInfo> _rank(MusicInfo current, List<MusicInfo> list) {
     final matched = <MusicInfo>[], rest = <MusicInfo>[];
     for (final m in list) {
@@ -138,6 +145,7 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
     return [...matched, ...rest];
   }
 
+  /// 试听：插到「稍后播放」队首；当前有歌在播时立即切到下一首（即这首）。
   void _preview(MusicInfo musicInfo) {
     final isPlaying = playerState.playMusicInfoMusicInfo != null;
     addTempPlayList([
@@ -146,6 +154,7 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
     if (isPlaying) playNext();
   }
 
+  /// 执行底部操作，执行期间禁用按钮；操作返回 true 时关闭面板。
   Future<void> _runAction(MusicToggleAction action) async {
     final picked = _picked;
     if (picked == null || _busy) return;
@@ -159,11 +168,11 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
     if (close) hide();
   }
 
-  // ---------------------------------------------------------------- 视图
+  // ---------------------------------------------------------------- 视图构建
 
   static String _shortSourceName(BuildContext context, String nameType, String id) {
     final name = context.t('source_${nameType}_$id');
-    // 「酷狗音乐」→「酷狗」：五个分段放得下，也和系统分段控件的短标签一致。
+    // 「酷狗音乐」→「酷狗」：五个分段才放得下，也与系统分段控件的短标签风格一致。
     return name.length > 2 && name.endsWith('音乐') ? name.substring(0, name.length - 2).trimRight() : name;
   }
 
@@ -372,8 +381,8 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
           ? const SizedBox.shrink()
           : SourceNameTypeBuilder(
               builder: (context, nameType) => _withDetents(Column(
-                // 手机上由 IosSheetDetents 定高（中 / 大两档），列表填满、操作栏贴底；
-                // PC 居中面板没有档位，仍按内容高度
+                // 手机上高度由 IosSheetDetents 决定（中 / 大两档），列表填满、操作栏贴底；
+                // PC 居中面板没有档位，仍按内容高度布局。
                 mainAxisSize: isDesktopPlatform ? MainAxisSize.min : MainAxisSize.max,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -414,13 +423,15 @@ class MusicToggleSheetState extends State<MusicToggleSheet> {
   }
 }
 
-/// 换源结果可能很长（五个源、每源几十条）：手机上像系统 sheet 一样先停在中档（约半屏），
-/// 拖 grabber / 标题栏向上展开到大档，中档再向下拖关闭。PC 是居中面板，不分档。
+/// 换源结果可能很长（五个源、每源几十条）：手机上像系统 sheet 一样先停在中档（屏高 55%），
+/// 拖 grabber / 标题栏向上展开到大档，中档再向下拖则关闭。PC 是居中面板，不分档。
 Widget _withDetents(Widget child) => isDesktopPlatform ? child : IosSheetDetents(medium: 0.55, child: child);
 
+/// 面板内容的左右内缩。
 double get _inset => scaleSizeW(12);
 
-/// 换源面板里的短标签用 Flutter 文本：原生文本视图异步测量宽度，和徽标同排时会被提前截断成「七里…」。
+/// 面板中的单行短标签。刻意使用 Flutter 的 Text 而非原生文本视图：后者异步测量宽度，
+/// 与徽标同排时会被提前截断成「七里…」。
 Widget _label(String text, {required double size, required Color color, FontWeight? weight}) => Text(
       text,
       maxLines: 1,

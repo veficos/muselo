@@ -13,8 +13,10 @@ import 'components/list.dart';
 import 'utils.dart';
 import '../../utils/frame.dart';
 
+// 每页评论条数。
 const _limit = 15;
 
+// 按 JS Object.is 的语义比较歌曲 id：在 SameValueZero 基础上区分 +0 与 -0。
 bool _sameId(dynamic a, dynamic b) {
   if (a is num && b is num && a == 0 && b == 0) {
     return a.isNegative == b.isNegative;
@@ -22,15 +24,18 @@ bool _sameId(dynamic a, dynamic b) {
   return legacySameValueZero(a, b);
 }
 
+/// 评论页中的一个分页列表（热门或最新评论），负责分页加载、下拉刷新和切歌时重新加载。
+///
+/// 切到其他分段时保持存活，不会重新加载。每次拿到第一页都通过 [onUpdateTotal] 回报评论总数。
 class CommentListPage extends StatefulWidget {
   final bool isHot;
   final MusicInfo musicInfo;
   final void Function(dynamic total) onUpdateTotal;
 
-  /// 由评论页持有：页头随它的滚动距离收起。
+  /// 由评论页持有，页头根据它的滚动距离收起。
   final ScrollController controller;
 
-  /// 列表顶部留给页头（歌曲卡片 + 分段控件）的高度。
+  /// 列表顶部给页头（歌曲卡片和分段控件）留出的高度。
   final double topPadding;
   const CommentListPage({
     super.key,
@@ -88,6 +93,7 @@ class _CommentListPageState extends State<CommentListPage>
     }
   }
 
+  // 接口没给 maxPage 时记为 NaN，后续 page >= NaN 恒为 false，即视为还有下一页。
   void _setMaxPage(Map<String, dynamic> info) {
     _maxPage = info.containsKey('maxPage') ? info['maxPage'] : double.nan;
   }
@@ -125,6 +131,7 @@ class _CommentListPageState extends State<CommentListPage>
     _updateStatus();
   }
 
+  // 清空并加载 [musicInfo] 的第一页；歌曲没有 id 或其平台不支持评论时不加载。
   void _handleShowComment(MusicInfo musicInfo) {
     if (!legacyTruthy(legacyProperty(musicInfo, 'id')) ||
         musicSdk[musicInfo.source]?.comment == null)
@@ -150,7 +157,7 @@ class _CommentListPageState extends State<CommentListPage>
             Timer(const Duration(milliseconds: 300), _updateStatus);
           });
         })
-        // 首屏加载失败时把列表切到错误状态（带重试），不要一直停在「加载中」。
+        // 首屏加载失败时切到带重试的错误状态，不要一直停在「加载中」；请求被取消则不处理。
         .catchError((_) {
           if (_isLoadError) _updateStatus();
         });

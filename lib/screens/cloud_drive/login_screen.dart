@@ -29,8 +29,13 @@ import '../../utils/tools.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform, supportsInAppWebView;
 import 'actions.dart';
 
-/// 网盘登录页。OAuth 与网页登录在应用内网页中完成（Google 用系统浏览器）；扫码登录显示二维码并轮询；
-/// PikPak 用账号密码；网络存储与媒体服务器填写服务器连接表单。本次构建缺开发者应用参数的网盘只显示说明。
+/// 网盘登录页，按 [CloudProviderInfo.login] 的类型选择登录方式。
+///
+/// * OAuth 与网页登录在应用内网页中完成；标记为 systemBrowser 的 OAuth（如 Google）改用系统浏览器。
+/// * 扫码登录显示二维码并轮询状态；PikPak 用账号密码；网络存储与媒体服务器填写服务器连接表单。
+/// * 本次构建没有开发者应用参数的网盘、以及不带 WebView 的平台上需要网页的登录方式，只显示说明。
+///
+/// 登录成功后添加账号、提示并返回上一页。
 class CloudLogin extends StatefulWidget {
   final String componentId;
   final String providerId;
@@ -45,11 +50,11 @@ class _CloudLoginState extends State<CloudLogin> {
   bool _done = false;
   String _error = '';
 
-  /// 账号密码登录的输入（登录按钮在导航栏，需要在这里判断是否可用）
+  // 账号密码登录的输入。登录按钮在导航栏上，需要在页面这一层判断是否可点。
   String _user = '';
   String _password = '';
 
-  /// 服务器连接表单的输入
+  // 服务器连接表单的输入，按字段 key 存放。
   final Map<String, String> _server = {};
 
   @override
@@ -58,6 +63,7 @@ class _CloudLoginState extends State<CloudLogin> {
     _provider = cloudProviderById(widget.providerId);
   }
 
+  // 执行登录并保存账号；进行中或已成功时忽略重复调用，失败时在页面顶部显示原因。
   Future<void> _finish(Future<CloudLoginResult> Function() login) async {
     if (_done || _busy) return;
     setState(() {
@@ -78,7 +84,7 @@ class _CloudLoginState extends State<CloudLogin> {
     }
   }
 
-  /// 连接服务器；把认证失败与表单错误换成可读文案
+  // 连接服务器，并把认证失败和表单校验错误换成本地化文案。
   Future<CloudLoginResult> _serverLogin(ServerLogin spec) async {
     try {
       return await spec.login({for (final e in _server.entries) e.key: e.value});
@@ -111,7 +117,7 @@ class _CloudLoginState extends State<CloudLogin> {
           child: MuseloText(i18n.t('cloud_not_available_tip', {'name': cloudProviderName(p.id)}),
               size: IosType.ptBody, textAlign: TextAlign.center, color: IosColors.secondaryLabel(context.theme)),
         ),
-      // Linux 版不带 WebView：网页登录与应用内 OAuth 只给说明
+      // 不带 WebView 的平台（如 Linux）：网页登录和应用内 OAuth 只显示说明。
       OAuthLogin(systemBrowser: false) || WebLogin() when !supportsInAppWebView => Padding(
           padding: EdgeInsets.symmetric(horizontal: scaleSizeW(32), vertical: scaleSizeH(24)),
           child: MuseloText(i18n.t('cloud_web_login_unsupported', {'name': cloudProviderName(p.id)}),
@@ -168,7 +174,8 @@ class _CloudLoginState extends State<CloudLogin> {
 
 // ---------------------------------------------------------------- 网页
 
-/// 登录用网页：每次打开前清空网页 Cookie 与网页存储（localStorage 等），避免自动登录上一个账号。
+// 登录用的网页。每次打开前清空 Cookie 和网页存储（localStorage 等），避免自动登录上一个账号。
+// [intercept] 返回 true 的地址不会被加载。
 class _LoginWebView extends StatefulWidget {
   final String url;
   final String? userAgent;
@@ -272,7 +279,7 @@ class _OAuthViewState extends State<_OAuthView> {
   final _pkce = Pkce.create();
   bool _handled = false;
 
-  /// 跳转到回调地址时取出 code（不加载该地址）
+  // 跳转到回调地址时取出 code 并换取令牌，该地址本身不加载。state 不符或授权出错时报登录失败。
   bool _intercept(Uri url) {
     final redirect = Uri.tryParse(widget.config[redirectUriField] ?? '');
     if (redirect == null || url.scheme != redirect.scheme || url.host != redirect.host) return false;
@@ -298,8 +305,9 @@ class _OAuthViewState extends State<_OAuthView> {
   );
 }
 
-/// 系统浏览器 OAuth：在本机 127.0.0.1 的随机端口监听回调，用应用内的系统浏览器页
-/// （Android 自定义标签页、iOS SFSafariViewController）打开授权页。应用一直在前台，回调能及时收到。
+// 系统浏览器 OAuth：在本机 127.0.0.1 的随机端口监听回调，用应用内的系统浏览器页打开授权页
+// （Android 自定义标签页、iOS SFSafariViewController；桌面端用外部浏览器）。
+// 移动端应用始终在前台，回调能及时收到。
 class _BrowserOAuthView extends StatefulWidget {
   final OAuthLogin spec;
   final Map<String, String> config;
@@ -393,13 +401,13 @@ class _WebLoginViewState extends State<_WebLoginView> {
   bool _checking = false;
   bool _finished = false;
 
-  /// 拦截到的登录正在换取令牌
+  // 拦截到的登录正在换取令牌，期间再拦截到的跳转直接取消。
   bool _intercepting = false;
 
   @override
   void initState() {
     super.initState();
-    // 部分网站登录后只通过请求设置 Cookie、不跳转页面，定时检查
+    // 部分网站登录后只通过请求设置 Cookie、不跳转页面，所以每 3 秒检查一次登录状态。
     if (widget.spec.check != null) _timer = Timer.periodic(const Duration(seconds: 3), (_) => _check());
   }
 
@@ -418,6 +426,7 @@ class _WebLoginViewState extends State<_WebLoginView> {
     super.dispose();
   }
 
+  // 读取相关网址的 Cookie 和页面脚本发来的消息，交给 spec.check 判断是否已登录。
   Future<void> _check() async {
     final check = widget.spec.check;
     if (check == null || _checking || _finished) return;
@@ -447,6 +456,7 @@ class _WebLoginViewState extends State<_WebLoginView> {
     userAgent: widget.spec.userAgent,
     userScript: widget.spec.userScript,
     intercept: widget.spec.intercept == null ? null : _intercept,
+    // 注入脚本通过名为 muselo 的 JS handler 回传消息，只保留最近 20 条。
     onCreated: (c) => c.addJavaScriptHandler(
       handlerName: 'muselo',
       callback: (List<dynamic> args) {
@@ -473,6 +483,7 @@ class _QrView extends StatefulWidget {
   State<_QrView> createState() => _QrViewState();
 }
 
+// 生成二维码后每 2 秒轮询扫码状态，过期或完成时停止。
 class _QrViewState extends State<_QrView> {
   QrSession? _session;
   QrState _state = QrState.waiting;
@@ -533,7 +544,7 @@ class _QrViewState extends State<_QrView> {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final s = _session;
-    // 网盘专用的提示（如 Plex 的授权页）以 <键>_<网盘 id> 覆盖通用文案
+    // 网盘专用的文案（如 Plex 的授权页）以「<键>_<网盘 id>」覆盖通用文案。
     String text(String key) {
       final own = i18n.t('${key}_${widget.providerId}');
       return own.isEmpty ? i18n.t(key) : own;
@@ -591,8 +602,8 @@ class _PasswordViewState extends State<_PasswordView> {
 
   @override
   Widget build(BuildContext context) {
-    // 「登录」在导航栏右上角，两项都填写后才可点按；键盘回车在用户名跳到密码、在密码直接提交。
-    // 包进 AutofillGroup，让系统 / 密码管理器能识别并保存这组账号密码。
+    // 「登录」在导航栏右上角，两项都填写后才可点按；回车在用户名框跳到密码框，在密码框直接提交。
+    // 包进 AutofillGroup，让系统或密码管理器能识别并保存这组账号密码。
     return AutofillGroup(
       child: ListView(padding: EdgeInsets.only(top: scaleSizeH(8), bottom: scaleSizeH(40)), children: [
         IosSection(footer: i18n.t('cloud_password_tip'), children: [
@@ -637,8 +648,8 @@ class _ServerView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 「连接」在导航栏右上角，必填项都填写后才可点按；连接时会实际列出一次目录来验证。
-    // 首个字段自动聚焦，回车在字段间依次前移，最后一个字段用「完成」。
+    // 「连接」按钮在导航栏右上角，必填项都填好才可点按；连接时会实际列出一次目录来验证。
+    // 首个字段自动聚焦，回车依次跳到下一个字段，最后一个字段的回车键为「完成」。
     final fields = spec.fields;
     return ListView(padding: EdgeInsets.only(top: scaleSizeH(8), bottom: scaleSizeH(40)), children: [
       IosSection(footer: i18n.t('network_tip_$providerId'), children: [

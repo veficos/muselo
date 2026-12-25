@@ -4,12 +4,13 @@ import 'dart:ffi' show DynamicLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/utils/native_modules/user_api_engine.dart';
 
-/// 真实 QuickJS 引擎：拼接出来的长字符串（rope）传给原生函数时要先拍平，
-/// 否则超过 8192 字符的 base64 到 Dart 侧是空串（deflate / inflate / aesEncrypt 等失败）。
+// 用真实 QuickJS 引擎回归测试：JS 里拼接出的长字符串（rope）传给原生函数前必须先拍平，
+// 否则超过 8192 字符的 base64 到 Dart 侧会变成空串，导致 deflate / inflate / aesEncrypt 等调用失败。
+// 这个问题只有真实引擎能复现，测试替身发现不了。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // 需要已构建的 QuickJS 原生库（如 LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib），找不到时跳过。
+  // 依赖已构建的 QuickJS 原生库（例如 LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib），找不到时跳过。
   var hasEngine = true;
   try {
     DynamicLibrary.open('libquickjs_c_bridge_plugin.so');

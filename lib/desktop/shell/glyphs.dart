@@ -1,8 +1,8 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
-/// 桌面歌词图标：一块屏幕上浮着两行歌词（第二行错开，像双行桌面歌词），
-/// 比「词」/「LRC」文字更能看出是「显示在桌面上的歌词」。播放条与「正在播放」共用。
+/// 桌面歌词图标：屏幕上浮着两行错开的歌词（像双行桌面歌词），比「词」或「LRC」文字更能表达「显示在桌面上的歌词」。
+/// 播放条与「正在播放」页共用。
 class DesktopLyricGlyph extends StatelessWidget {
   final double size;
   final Color color;
@@ -29,14 +29,14 @@ class _DesktopLyricPainter extends CustomPainter {
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    // 屏幕
+    // 屏幕外框
     canvas.drawRRect(
       RRect.fromLTRBR(s * 0.06, s * 0.12, s * 0.94, s * 0.74, Radius.circular(s * 0.12)),
       outline,
     );
     // 底座
     canvas.drawLine(Offset(s * 0.36, s * 0.9), Offset(s * 0.64, s * 0.9), outline);
-    // 两行歌词，略粗于外框，一眼读成「文字行」
+    // 两行歌词，线条略粗于外框，一眼就能读成文字行
     final line = Paint()
       ..color = color
       ..strokeWidth = stroke * 1.15
@@ -49,7 +49,7 @@ class _DesktopLyricPainter extends CustomPainter {
   bool shouldRepaint(_DesktopLyricPainter old) => old.color != color;
 }
 
-/// 歌曲详情（正在播放）图标：一张圆角封面里一个音符。播放条按钮与 ⌘L / Ctrl+L 对应。
+/// 歌曲详情（正在播放）图标：圆角封面中一个音符。对应播放条按钮与 ⌘L / Ctrl+L。
 class SongDetailGlyph extends StatelessWidget {
   final double size;
   final Color color;
@@ -74,13 +74,13 @@ class SongDetailGlyph extends StatelessWidget {
   }
 }
 
-/// 在 [center] 处画一个向右的圆角实心播放三角形，高 [height]。
+/// 在 [center] 处画一个高 [height]、向右、圆角的实心播放三角形。
 ///
-/// 字体里的 play 字形按包围盒居中，三角形的重心却在离竖边 1/3 宽处，放进圆形按钮里
-/// 总显得偏左；而且字形的左右留白随字体、平台与 DPI 取整而变（Windows 上更明显），
-/// 靠手调 padding 只能对准一种渲染。这里直接按几何画：重心横向落在 [center]，上下对称。
+/// 字体中的 play 字形按包围盒居中，而三角形的视觉重心在距竖边 1/3 宽处，放进圆形按钮里总显得偏左；
+/// 字形左右留白还会随字体、平台和 DPI 取整变化（Windows 上更明显），手调 padding 只能对准其中一种渲染。
+/// 所以这里按几何直接绘制：重心横向落在 [center]，上下对称。
 void paintPlayTriangle(Canvas canvas, Offset center, double height, Color color) {
-  // 圆角靠同色粗描边 + 圆形拐角实现，描边会向外扩半个线宽，先把三角形收进去。
+  // 圆角靠同色粗描边加圆形拐角实现；描边会向外扩半个线宽，所以先把三角形收小。
   final round = height * 0.14;
   final h = height - round;
   final w = h * 0.88;
@@ -108,7 +108,7 @@ void paintPlayTriangle(Canvas canvas, Offset center, double height, Color color)
   );
 }
 
-/// 自绘播放三角形（见 [paintPlayTriangle]），在 [size] 见方的格子里按重心居中。
+/// 自绘播放三角形（见 [paintPlayTriangle]），在 [size] 见方的格子中按重心居中。
 class PlayTriangleGlyph extends StatelessWidget {
   final double size;
   final Color color;

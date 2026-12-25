@@ -32,13 +32,14 @@ import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 
-/** com.muselo.app/utils: device info, sharing, permissions and screen events. */
+/** 通道 com.muselo.app/utils：设备信息、分享、权限、屏幕常亮、窗口尺寸，以及亮屏 / 熄屏事件（screen-state）。 */
 public class UtilsModule extends ChannelModule {
   private final Context reactContext;
 
   private BroadcastReceiver screenReceiver;
   private boolean invalidated;
 
+  // 构造时（引擎启动阶段）的窗口可见区域，供 getStartupWindowSize 返回。
   private final Rect startupFrame;
 
   public UtilsModule(BinaryMessenger messenger, ModuleHost host) {
@@ -87,7 +88,6 @@ public class UtilsModule extends ChannelModule {
 
   private void registerScreenBroadcastReceiver() {
     final IntentFilter theFilter = new IntentFilter();
-    /** System Defined Broadcast */
     theFilter.addAction(Intent.ACTION_SCREEN_ON);
     theFilter.addAction(Intent.ACTION_SCREEN_OFF);
 
@@ -175,10 +175,7 @@ public class UtilsModule extends ChannelModule {
     });
   }
 
-  /**
-   Gets the device's WiFi interface IP address
-   @return device's WiFi IP if connected to WiFi, else '0.0.0.0'; null on error
-   */
+  /** 回复 WiFi 网卡的 IPv4 地址；未连接 WiFi 时为 "0.0.0.0"，出错时为 null。 */
   private void getWIFIIPV4Address(final Reply promise) {
     WifiManager wifi = (WifiManager) reactContext.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
     try {
@@ -221,7 +218,7 @@ public class UtilsModule extends ChannelModule {
     Objects.requireNonNull(getCurrentActivity()).startActivity(Intent.createChooser(shareIntent, shareTitle));
   }
 
-  // 通过系统分享面板把本机文件发送给其他应用。文件经 FileProvider 以 content:// 授予临时读取权限。
+  /** 通过系统分享面板把本机文件发给其它应用；文件经 FileProvider 以 content:// 授予临时读权限，不存在的文件跳过。 */
   private void shareFiles(String dialogTitle, String mimeType, List<?> filePaths) {
     String authority = reactContext.getPackageName() + ".provider";
     ArrayList<Uri> uris = new ArrayList<>();
@@ -255,6 +252,7 @@ public class UtilsModule extends ChannelModule {
     activity.startActivity(chooser);
   }
 
+  /** 回复系统首选语言，格式为小写的 "language_country" 或 "language"。 */
   private void getSystemLocales(Reply promise) {
     Locale locale = null;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -302,6 +300,7 @@ public class UtilsModule extends ChannelModule {
     promise.success(params);
   }
 
+  // 单位为 dp（像素 / density）。
   private void getStatusBarHeight(Reply promise) {
     int resourceId = reactContext.getResources().getIdentifier("status_bar_height", "dimen", "android");
     float height = resourceId > 0

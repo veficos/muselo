@@ -7,6 +7,7 @@ import 'components/more_btn/index.dart';
 import 'components/play_info.dart';
 import '../../../../theme/tokens/tokens.dart';
 
+/// 竖屏底部的玻璃播放面板：进度信息、播放控制与功能按钮行。
 class Player extends StatelessWidget {
   const Player({super.key});
   @override

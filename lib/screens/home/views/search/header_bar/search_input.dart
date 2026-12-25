@@ -10,13 +10,14 @@ import '../../../../../core/common.dart' show setNavActiveId;
 import '../../../../../desktop/shell/desktop_navigation.dart' show consumeDesktopSearchFocus, desktopSearchFocusRequest;
 import '../../../../../store/common/state.dart';
 
+/// 搜索框（手机在搜索页顶栏，桌面在窗口顶栏）。输入变化以去掉首尾空白的文字回调，按下即触发 [onTouchStart]。
 class SearchInput extends StatefulWidget {
   final void Function(String text) onChangeText;
   final void Function(String text) onSubmit;
   final VoidCallback onBlur;
   final VoidCallback onTouchStart;
 
-  /// 获得/失去焦点（搜索页据此显示「取消」并收起大标题）。
+  /// 焦点变化（搜索页据此显示「取消」并收起大标题）。
   final ValueChanged<bool>? onFocusChange;
   const SearchInput({super.key, required this.onChangeText, required this.onSubmit, required this.onBlur, required this.onTouchStart, this.onFocusChange});
   @override
@@ -28,6 +29,7 @@ class SearchInputState extends State<SearchInput> {
   final _controller = TextEditingController();
   dynamic _text = '';
 
+  /// 设置输入框文字；非字符串按空串显示。
   void setText(dynamic text) {
     setState(() => _text = text);
     final nativeText = text is String ? text : '';
@@ -38,7 +40,7 @@ class SearchInputState extends State<SearchInput> {
 
   void blur() => _inputKey.currentState?.blur();
 
-  /// 与输入框里的清除按钮相同：清空文字并以空关键词提交（回到搜索首页）。
+  /// 与输入框内的清除按钮相同：清空文字并以空关键词提交（回到搜索首页）。
   void clear() {
     setState(() => _text = '');
     _controller.text = '';
@@ -46,7 +48,7 @@ class SearchInputState extends State<SearchInput> {
     widget.onSubmit('');
   }
 
-  /// 桌面版：侧边栏搜索框或 ⌘F / Ctrl+F 进入搜索页时直接把光标放进输入框。
+  /// 桌面：从侧边栏搜索框或 ⌘F / Ctrl+F 进入搜索页时，直接把光标放进输入框（每次请求只消费一次）。
   void _handleFocusRequest() {
     if (!consumeDesktopSearchFocus()) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -96,7 +98,7 @@ class SearchInputState extends State<SearchInput> {
   }
 }
 
-/// 搜索页登记给顶栏搜索框的回调（桌面）。
+/// 搜索页登记给窗口顶栏搜索框的回调（桌面）。
 class DesktopSearchHandlers {
   final void Function(String text) onChange;
   final void Function(String text) onSubmit;
@@ -105,17 +107,19 @@ class DesktopSearchHandlers {
   const DesktopSearchHandlers({required this.onChange, required this.onSubmit, required this.onBlur, required this.onTouch});
 }
 
-/// 桌面版只有一个搜索框，在窗口顶栏里（网易云音乐、Apple Music 的位置），任何页面都能直接输入。
-/// 搜索页不再自带输入框：输入与提交经这里转给搜索页；搜索页还没打开时先切过去，挂载后补发最后一次输入。
+/// 桌面版只有一个搜索框，位于窗口顶栏（类似网易云音乐、Apple Music），任何页面都能直接输入。
+///
+/// 搜索页不自带输入框：输入与提交经此转给搜索页；搜索页尚未打开时先切过去，挂载后补发最后一次输入。
 class DesktopSearchBridge {
   DesktopSearchBridge._();
 
-  /// 顶栏里的 [SearchInput]。
+  /// 窗口顶栏中的 [SearchInput]。
   static final key = GlobalKey<SearchInputState>();
   static DesktopSearchHandlers? _handlers;
   static String? _pendingChange;
   static String? _pendingSubmit;
 
+  /// 搜索页挂载时登记回调，并补发它打开前顶栏的最后一次输入或提交。
   static void attach(DesktopSearchHandlers h) {
     _handlers = h;
     final change = _pendingChange;
@@ -123,7 +127,8 @@ class DesktopSearchBridge {
     _pendingChange = null;
     _pendingSubmit = null;
     if (submit == null && change == null) return;
-    // attach 在搜索页 initState（构建阶段）里调用；补发会回写顶栏输入框的 setState，推到下一帧再发
+    // attach 在搜索页 initState（构建阶段）中调用；补发会触发顶栏输入框的 setState，所以推到下一帧再发。
+    // 同时有待发的提交和输入时只发提交。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!identical(_handlers, h)) return;
       if (submit != null) {
@@ -138,12 +143,15 @@ class DesktopSearchBridge {
     if (identical(_handlers, h)) _handlers = null;
   }
 
+  // 已在搜索页且已登记回调时返回 true；否则切到搜索页并返回 false。
   static bool _ensurePage() {
     if (commonState.navActiveId == 'nav_search' && _handlers != null) return true;
     setNavActiveId('nav_search');
     return false;
   }
 
+  /// 顶栏输入变化：转给搜索页；搜索页未打开时先切过去，并记下这次输入待挂载后补发。
+  /// 不在搜索页时清空输入不会触发跳转。[submit] 同理处理提交。
   static void change(String text) {
     if (text.isEmpty && commonState.navActiveId != 'nav_search') return;
     if (_ensurePage()) {

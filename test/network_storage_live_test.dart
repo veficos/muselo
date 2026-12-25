@@ -1,10 +1,10 @@
-// 网络存储端到端测试：登录表单 → 列目录 → 按区间读取 / 取下载地址。
-// 需要本机测试服务器，未设置环境变量时跳过：
-//   MUSELO_NET_FTP=host:port:user:pass     MUSELO_NET_WEBDAV=url|user|pass
+// 网络存储端到端测试：提交登录表单 → 列根目录 → 按区间读取或取下载地址 → 错误密码应被拒绝。
+// 依赖本机测试服务器，对应环境变量未设置时跳过：
+//   MUSELO_NET_FTP=host:port:user:pass         MUSELO_NET_WEBDAV=url|user|pass
 //   MUSELO_NET_SMB=host:port/share:user:pass   MUSELO_NET_NFS=host:port/export
 //   MUSELO_NET_ALIST=url|user|pass
-// 服务器根目录需要有 big.bin：字节 i 的值为 (i*7 + i~/251) % 256（nfs_live_test 的数据），
-// SMB 用 smb_live_test 的数据：((i*7) + (i>>11)) & 0xff。
+// 服务器根目录需放一个 big.bin（大于 2 MB）。默认内容与 nfs_live_test 相同：第 i 字节为 (i*7 + i~/251) % 256；
+// SMB 沿用 smb_live_test 的数据：((i*7) + (i>>11)) & 0xff。
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +15,8 @@ import 'package:muselo/core/cloud/providers.dart';
 int _byte(int i) => (i * 7 + i ~/ 251) % 256;
 int _smbByte(int i) => ((i * 7) + (i >> 11)) & 0xff;
 
+/// 对一个网络存储提供方跑完整流程。[stream] 为 true 时用 [CloudStreamDrive] 区间读取，
+/// 否则取直链后发 Range 请求；[byte] 给出 big.bin 第 i 字节的期望值。
 Future<void> _check(String providerId, Map<String, String> form, {bool stream = true, int Function(int) byte = _byte}) async {
   final p = cloudProviderById(providerId)!;
   expect(p.network, isTrue);
@@ -51,7 +53,7 @@ Future<void> _check(String providerId, Map<String, String> form, {bool stream = 
     expect(bytes.length, 1000);
     expect(bytes[0], byte(1000000));
   }
-  // 错误密码
+  // 有密码的协议还要验证错误密码会被拒绝。
   if ((form['password'] ?? '').isNotEmpty) {
     expect(() => login.login({...form, 'password': 'wrong-password'}), throwsA(isA<CloudAuthExpired>()));
   }

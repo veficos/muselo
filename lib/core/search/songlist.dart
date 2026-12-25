@@ -9,10 +9,12 @@ export '../../store/search/songlist/action.dart' show SearchResult;
 export '../../store/search/songlist/state.dart'
     show Source, ListInfoItem, searchSonglistState;
 
+/// 设置当前歌单搜索来源。
 void setSource(Source source) {
   searchSonglistActions.setSource(source);
 }
 
+/// 设置歌单搜索词。
 void setSearchText(String text) {
   searchSonglistActions.setSearchText(text);
 }
@@ -21,11 +23,15 @@ List<ListInfoItem> _setListInfo(dynamic result, int page, String text) {
   return searchSonglistActions.setListInfo(result, page, text);
 }
 
+/// 清空某来源的歌单搜索结果。
 void clearListInfo(Source source) {
   searchSonglistActions.clearListInfo(source);
 }
 
-/// 搜索歌单，返回 ListInfoItem[]
+/// 搜索歌单。
+///
+/// [sourceId] 为 `all` 时并发搜索各平台后合并，跳过页码已超过该平台最大页数的平台，单个平台失败按空结果处理。
+/// 已有相同 页码+来源+关键词 的结果时直接返回；结果返回时条件已变化则丢弃并返回空列表。
 Future<List<ListInfoItem>> search(
   String text,
   int page,

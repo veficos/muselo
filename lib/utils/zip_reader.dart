@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io' show ZLibDecoder;
 import 'dart:typed_data';
 
-/// zip 里的一个文件条目；[read] 时才解压。
+/// zip 中的一个条目，内容在调用 [read] 时才解压。
 class ZipEntry {
   final String name;
   final int size;
@@ -12,9 +12,10 @@ class ZipEntry {
 
   bool get isFile => !name.endsWith('/');
 
-  /// 解压内容；不支持的压缩方式或数据损坏时返回 null。
+  /// 解压并返回内容。只支持 stored(0) 和 deflate(8)，其他压缩方式或数据损坏时返回 null。
   Uint8List? read() {
     final b = ByteData.sublistView(_zip);
+    // 本地文件头固定 30 字节，其后是文件名与 extra 字段，二者长度以本地头为准（可能与中央目录不同）。
     if (_localOffset + 30 > _zip.length || b.getUint32(_localOffset, Endian.little) != 0x04034b50) return null;
     final start = _localOffset + 30 + b.getUint16(_localOffset + 26, Endian.little) + b.getUint16(_localOffset + 28, Endian.little);
     if (start + _compressedSize > _zip.length) return null;
@@ -31,11 +32,13 @@ class ZipEntry {
   }
 }
 
-/// 只读取 zip 中央目录（不支持 zip64 与加密）：源仓库压缩包里只需要取少量小文本文件。
-/// 不引入 archive 包（约 200 KB）。格式不对时抛 [FormatException]。
+/// 解析 zip 中央目录，返回全部条目；格式不对时抛 [FormatException]。
+///
+/// 只服务于从源仓库压缩包里取少量小文本文件，所以不支持 zip64 与加密。刻意不引入 archive 包（约 200 KB）。
 List<ZipEntry> readZipEntries(Uint8List zip) {
   final b = ByteData.sublistView(zip);
   var eocd = -1;
+  // EOCD 记录至少 22 字节，末尾可能跟最多 0xffff 字节的注释，因此只在这个窗口内从后往前找签名。
   for (var i = zip.length - 22; i >= 0 && i >= zip.length - 22 - 0xffff; i--) {
     if (b.getUint32(i, Endian.little) == 0x06054b50) {
       eocd = i;

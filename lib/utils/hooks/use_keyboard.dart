@@ -2,11 +2,13 @@ import 'package:flutter/widgets.dart';
 
 import '../native_modules/keyboard.dart';
 
+/// 软键盘状态。
 class KeyboardInfo {
   final bool keyboardShown;
   const KeyboardInfo(this.keyboardShown);
 }
 
+/// 监听软键盘显示 / 隐藏并重建。
 class KeyboardBuilder extends StatefulWidget {
   final Widget Function(BuildContext context, KeyboardInfo info) builder;
   const KeyboardBuilder({super.key, required this.builder});

@@ -6,12 +6,12 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// 中国移动云盘：在应用内打开移动云盘网页版登录，页面脚本截取网页请求文件列表时使用的
-/// Authorization 与客户端请求头，之后按相同方式签名调用个人云接口。无需开发者密钥；
-/// 网页登录凭据不能刷新，过期后需要重新登录。
+// 中国移动云盘。
+// 在应用内打开网页版登录，注入脚本截获网页请求文件列表时用的 Authorization 与客户端请求头，
+// 之后按网页相同的方式签名调用个人云接口。不需要开发者密钥；网页凭据无法刷新，过期后只能重新登录。
 const _web = 'https://yun.139.com';
 
-/// 包装 XHR 与 fetch：文件列表请求成功后，把请求地址与请求头上报给应用。
+/// 注入登录页的脚本：包装 XHR 与 fetch，文件列表请求成功后把请求地址和请求头通过 `muselo` handler 上报。
 const _captureScript = r'''
 (function () {
   if (window.__museloCapture) return;
@@ -62,9 +62,10 @@ const _captureScript = r'''
 })();
 ''';
 
-/// 不随请求重放的请求头（由本地重新生成）
+/// 截获后不保存、不重放的请求头；这些由本地每次请求时重新生成。
 const _skipHeaders = {'authorization', 'mcloud-sign', 'content-type', 'content-length', 'cookie', 'host', 'accept-encoding', 'user-agent'};
 
+/// 移动云盘的来源描述：网页登录，支持备份。拿到请求头后先实际列一次根目录验证可用。
 final cloud139Provider = CloudProviderInfo(
   id: 'cloud139',
   supportsBackup: true,
@@ -85,7 +86,7 @@ final cloud139Provider = CloudProviderInfo(
           'authorization': authorization,
           'base': base,
           'headers': {for (final e in headers.entries) if (!_skipHeaders.contains(e.key)) e.key: e.value},
-          // 沿用网页签名里的时间格式（日期时间或毫秒时间戳）
+          // 记住网页签名用的时间格式（含 `-` 为日期时间，否则为毫秒时间戳），之后按同样格式签名
           'dateSign': sign.split(',').first.contains('-'),
         };
         final (account, expires) = parseAuthorization(authorization);
@@ -100,7 +101,9 @@ final cloud139Provider = CloudProviderInfo(
   create: Cloud139.new,
 );
 
-/// 解析 `Basic <base64>`：解码后为 `<前缀>:<账号>:<令牌>`，令牌以 | 分隔，第 4 段是过期时间（毫秒）。
+/// 解析 `Basic <base64>` 形式的 Authorization，返回（账号, 过期时间毫秒）。
+///
+/// 解码后格式为 `<前缀>:<账号>:<令牌>`，令牌以 `|` 分隔，第 4 段是过期时间；解析失败返回 `('', 0)`。
 (String, int) parseAuthorization(String authorization) {
   try {
     final raw = utf8.decode(base64.decode(authorization.replaceFirst(RegExp(r'^Basic\s+', caseSensitive: false), '').trim()));
@@ -113,7 +116,8 @@ final cloud139Provider = CloudProviderInfo(
   }
 }
 
-/// mcloud-sign 签名：对请求体做 encodeURIComponent，按字符排序后 Base64，再与时间、随机串一起两次 MD5。
+/// 计算 mcloud-sign 的签名部分：请求体 encodeURIComponent 后按字符排序、Base64，
+/// 再与 `时间:随机串` 各自 MD5 后拼接再 MD5，结果转大写。
 String cloud139Sign(String body, String ts, String rand) {
   final enc = Uri.encodeComponent(body);
   final sorted = (enc.split('')..sort()).join();
@@ -123,6 +127,7 @@ String cloud139Sign(String body, String ts, String rand) {
 
 String _two(int v) => v.toString().padLeft(2, '0');
 
+/// 移动云盘的 [CloudDrive] 实现。根目录 id 为 `/`，所有接口都是带签名的 POST。
 class Cloud139 extends CloudDrive {
   Cloud139(super.account);
 
@@ -150,6 +155,7 @@ class Cloud139 extends CloudDrive {
     });
     final m = r.map;
     final code = str(m['code']);
+    // 9000/9008/9100 是网页凭据失效的业务码
     if (r.status == 401 || code == '9000' || code == '9008' || code == '9100') throw const CloudAuthExpired();
     if (!r.ok || m['success'] == false) throw CloudException(str(m['message'] ?? 'HTTP ${r.status}'));
     return m;
@@ -206,7 +212,7 @@ class Cloud139 extends CloudDrive {
 
   @override
   Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) async {
-    // 没有确认可用的覆盖模式：先把同名文件移到回收站
+    // 目前没有确认可用的覆盖上传模式，先把同名文件移进回收站
     if (existing != null) {
       await _post('/recyclebin/batchTrash', {
         'fileIds': [existing.id],
@@ -228,6 +234,7 @@ class Cloud139 extends CloudDrive {
       'fileRenameMode': 'auto_rename',
     }))['data'];
     final parts = dig(d, ['partInfos']);
+    // 文件已存在或秒传成功且无需上传分片时直接结束
     if (dig(d, ['exist']) == true || (dig(d, ['rapidUpload']) == true && (parts is! List || parts.isEmpty))) return;
     final url = parts is List && parts.isNotEmpty ? str(dig(parts.first, ['uploadUrl'])) : '';
     if (url.isEmpty) throw const CloudException('no upload url');

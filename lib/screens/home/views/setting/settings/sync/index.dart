@@ -5,12 +5,14 @@ import '../../components/section.dart';
 import 'history.dart';
 import 'is_enable.dart';
 
+/// 设置 › 数据同步：开关、本机地址、同步状态、服务器地址与历史地址。
 class Sync extends StatefulWidget {
   const Sync({super.key});
   @override
   State<Sync> createState() => _SyncState();
 }
 
+  // 同步地址由本页持有，供开关行与历史地址共享。
 class _SyncState extends State<Sync> {
   dynamic _host = '';
 

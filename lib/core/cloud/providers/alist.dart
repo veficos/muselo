@@ -2,15 +2,17 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// AList（及兼容 API 的 OpenList）：用户名密码登录取令牌，/api/fs/list 列目录，/api/fs/get 取 raw_url 播放，
-/// /api/fs/put 与 /api/fs/mkdir 上传歌单备份。用户名留空时以游客身份访问。文件 id 为 AList 内的绝对路径。
-/// 令牌过期（code 401）时用保存的用户名密码重新登录。凭据只存本机。
+// AList（以及 API 兼容的 OpenList）：用户名密码登录取令牌，/api/fs/list 列目录，/api/fs/get 取 raw_url 播放，
+// /api/fs/put 与 /api/fs/mkdir 上传歌单备份。用户名留空时以游客身份访问。文件 id 为 AList 内的绝对路径。
+// 令牌过期（code 401）时用保存的用户名密码重新登录。凭据只保存在本机。
 
+// 凭据（account.auth）中的字段名。
 const _url = 'url';
 const _user = 'username';
 const _pass = 'password';
 const _token = 'token';
 
+/// 规范化用户填写的服务器地址：缺协议时补 http，只允许 http / https，去掉末尾的 `/`；禁止地址中带账号信息。
 Uri parseAlistBase(String input) {
   var s = input.trim();
   if (!s.contains('://')) s = 'http://$s';
@@ -22,7 +24,7 @@ Uri parseAlistBase(String input) {
   return Uri(scheme: u.scheme, host: u.host, port: u.hasPort ? u.port : null, path: path);
 }
 
-/// 解包 {code, message, data}；code 401 视为令牌失效。
+/// 解包 AList 响应 `{code, message, data}` 并返回 data；HTTP 或业务 code 为 401 时视为令牌失效。
 dynamic alistData(CloudResponse r) {
   final m = r.map;
   final code = intOf(m['code']);
@@ -34,6 +36,7 @@ dynamic alistData(CloudResponse r) {
   return m['data'];
 }
 
+/// 登录取得令牌。
 Future<String> _signIn(Uri base, String user, String pass) async {
   final r = await cloudRequest('POST', '$base/api/auth/login', json: {'username': user, 'password': pass});
   final data = alistData(r);
@@ -44,6 +47,7 @@ Future<String> _signIn(Uri base, String user, String pass) async {
 
 String _join(String parent, String name) => parent == '/' ? '/$name' : '$parent/$name';
 
+/// AList 网络存储的描述：服务器连接式登录，支持歌单备份。
 final alistProvider = CloudProviderInfo(
   id: 'alist',
   network: true,
@@ -60,7 +64,7 @@ final alistProvider = CloudProviderInfo(
       var token = '';
       if (user.isNotEmpty) token = await _signIn(base, user, pass);
       final auth = {_url: base.toString(), _user: user, _pass: pass, _token: token};
-      // 验证可以列出根目录（游客模式未开放时这里失败）
+      // 验证能否列出根目录（服务器未开放游客访问时会在这里失败）。
       final drive = AlistDrive(CloudAccount(id: '', provider: 'alist', name: '', auth: auth));
       await drive.listRaw('/');
       return CloudLoginResult(auth, userId: '${user.isEmpty ? 'guest' : user}@$base', name: '${base.host}${base.hasPort ? ':${base.port}' : ''}${base.path}');
@@ -69,6 +73,7 @@ final alistProvider = CloudProviderInfo(
   create: AlistDrive.new,
 );
 
+/// AList 上的网盘操作。令牌直接放在 Authorization 头（不带 Bearer 前缀）。
 class AlistDrive extends CloudDrive {
   AlistDrive(super.account);
 
@@ -86,6 +91,7 @@ class AlistDrive extends CloudDrive {
       alistData(await cloudRequest('POST', '$_base$api', headers: _headers, json: body));
 
   @override
+  // 游客模式没有用户名，无法重新登录，只能让用户重新连接。
   Future<void> refreshRaw() async {
     final user = str(account.auth[_user]);
     if (user.isEmpty) throw const CloudAuthExpired();
@@ -110,7 +116,7 @@ class AlistDrive extends CloudDrive {
     final data = await _post('/api/fs/get', {'path': fileId, 'password': ''});
     final raw = data is Map ? str(data['raw_url']) : '';
     if (raw.isEmpty) throw const CloudException('AList: no raw_url');
-    // raw_url 可能是相对地址
+    // raw_url 可能是相对地址，需以服务器地址为基准解析。
     final url = Uri.parse('$_base/').resolve(raw);
     if (url.scheme != 'http' && url.scheme != 'https') throw const CloudException('AList: invalid raw_url');
     return CloudLink(url.toString(), expires: DateTime.now().add(const Duration(minutes: 10)));

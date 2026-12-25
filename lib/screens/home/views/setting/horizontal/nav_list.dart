@@ -12,6 +12,7 @@ import '../catalog.dart';
 import '../main.dart';
 import '../../../../../theme/tokens/tokens.dart';
 
+// 导航中的一项：图标色块 + 标题，选中项高亮。
 class _ListItem extends StatelessWidget {
   final SettingScreenIds id;
   final String activeId;
@@ -64,6 +65,7 @@ class _ListItem extends StatelessWidget {
   }
 }
 
+/// 横屏设置页左侧的二级页导航列表。
 class NavList extends StatefulWidget {
   final void Function(SettingScreenIds id) onChangeId;
   const NavList({super.key, required this.onChangeId});
@@ -71,6 +73,7 @@ class NavList extends StatefulWidget {
   State<NavList> createState() => _NavListState();
 }
 
+  // 当前二级页记在全局 muselo.settingActiveId，重新进入设置时保留。
 class _NavListState extends State<NavList> {
   String _activeId = muselo.settingActiveId;
 
@@ -82,7 +85,7 @@ class _NavListState extends State<NavList> {
 
   @override
   Widget build(BuildContext context) {
-    // 可点区域至少 44pt（与 IosRow 一致），上下各留发丝间距。
+    // 可点区域至少 44pt（与 IosRow 一致），上下各留发丝间距
     final itemHeight = IosMetrics.touchTarget + MuseloSpace.hair * 2;
     return ListView.builder(
       padding: EdgeInsets.only(top: MuseloSpace.sm, bottom: ChromeInset.bottomOf(context)),

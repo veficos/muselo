@@ -8,22 +8,22 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
-  // 主窗口；已创建后再次 activate（用户又打开了一次 Muselo）只把它调到前台。
+  // 主窗口。创建后若再次收到 activate（用户又启动了一次 Muselo），只把它调到前台。
   GtkWindow* window;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
-// Called when first Flutter frame received.
+// Flutter 渲染出第一帧后才显示窗口，避免启动时闪一下黑屏。
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
-// Implements GApplication::activate.
+// GApplication::activate：首次创建主窗口，之后只负责把已有窗口调到前台。
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
-  // 同时只运行一个 Muselo：应用以唯一 id 注册到会话总线，再次启动的进程把 activate 转发到这里后退出。
-  // 窗口缩到托盘（隐藏）或最小化时，present 会一并显示并还原。
+  // 单实例：应用以唯一 ID 注册到会话总线，后启动的进程会把 activate 转发到这里然后自行退出。
+  // 窗口被收进托盘（隐藏）或最小化时，present 会同时显示并还原它。
   if (self->window != nullptr) {
     gtk_window_present(self->window);
     return;
@@ -32,11 +32,11 @@ static void my_application_activate(GApplication* application) {
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   self->window = window;
 
-  // 标题栏由应用自己绘制（见 lib/desktop/shell/title_bar.dart）：放一个空的 titlebar，
-  // GTK 仍按客户端装饰画窗口阴影、圆角和可拖动调整大小的边缘，但不再显示系统标题栏。
-  // 窗口标题仍要设置：任务栏、窗口切换器和无障碍工具会读它。
+  // 标题栏由 Flutter 自绘（lib/desktop/shell/title_bar.dart）。这里塞一个空的 titlebar：GTK 仍按客户端装饰
+  // 绘制阴影、圆角和可拖拽缩放的边缘，但不再显示系统标题栏。窗口标题仍需设置，任务栏、窗口切换器和
+  // 无障碍工具都会读取它。
   GtkWidget* empty_titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-  // 主题给 .titlebar 的最小高度、内边距和背景都要清掉，否则仍会露出一条空标题栏。
+  // 必须清掉主题给 .titlebar 的最小高度、内边距和背景，否则仍会露出一条空白标题栏。
   g_autoptr(GtkCssProvider) css = gtk_css_provider_new();
   gtk_css_provider_load_from_data(
       css, "* { min-height: 0; padding: 0; margin: 0; border: none; background: none; box-shadow: none; }", -1, nullptr);
@@ -48,13 +48,13 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_title(window, "Muselo");
 
   gtk_window_set_default_size(window, 1280, 800);
-  // 最小窗口：与 lib/desktop/window.dart 的 minimumSize 一致。
+  // 最小尺寸须与 lib/desktop/window.dart 的 minimumSize 保持一致。
   GdkGeometry hints = {};
   hints.min_width = 760;
   hints.min_height = 540;
   gtk_window_set_geometry_hints(window, nullptr, &hints, GDK_HINT_MIN_SIZE);
 
-  // 窗口图标：用打包进 flutter_assets 的应用图标。
+  // 窗口图标取 bundle 里 flutter_assets 中的应用图标，路径相对于可执行文件定位。
   g_autofree gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
   if (exe != nullptr) {
     g_autofree gchar* dir = g_path_get_dirname(exe);
@@ -68,15 +68,13 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
+  // FlView 背景色（首帧前可见）；需要透明时可改成 #00000000。
   gdk_rgba_parse(&background_color, "#000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
-  // Show the window when Flutter renders.
-  // Requires the view to be realized so we can start rendering.
+  // 等首帧再显示窗口；view 需要先 realize 才会开始渲染。
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
@@ -87,12 +85,12 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
-// Implements GApplication::local_command_line.
+// GApplication::local_command_line：记下传给 Dart 入口的参数，注册到会话总线并触发 activate。
 static gboolean my_application_local_command_line(GApplication* application,
                                                   gchar*** arguments,
                                                   int* exit_status) {
   MyApplication* self = MY_APPLICATION(application);
-  // Strip out the first argument as it is the binary name.
+  // 第一个参数是程序名，不传给 Dart。
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
 
   g_autoptr(GError) error = nullptr;
@@ -108,25 +106,17 @@ static gboolean my_application_local_command_line(GApplication* application,
   return TRUE;
 }
 
-// Implements GApplication::startup.
+// GApplication::startup：目前没有额外工作。
 static void my_application_startup(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application startup.
-
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
 }
 
-// Implements GApplication::shutdown.
+// GApplication::shutdown：目前没有额外工作。
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application shutdown.
-
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
-// Implements GObject::dispose.
+// GObject::dispose：释放保存的 Dart 入口参数。
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
@@ -145,10 +135,7 @@ static void my_application_class_init(MyApplicationClass* klass) {
 static void my_application_init(MyApplication* self) {}
 
 MyApplication* my_application_new() {
-  // Set the program name to the application ID, which helps various systems
-  // like GTK and desktop environments map this running application to its
-  // corresponding .desktop file. This ensures better integration by allowing
-  // the application to be recognized beyond its binary name.
+  // 把程序名设为应用 ID，桌面环境才能把运行中的窗口对应到 .desktop 文件（图标、任务栏分组）。
   g_set_prgname(APPLICATION_ID);
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),

@@ -15,12 +15,13 @@ import 'text_size.dart';
 import 'theme.dart';
 import 'view_width.dart';
 
+/// 设置 › 桌面歌词（PC 浮动歌词窗 / Android 悬浮窗）。
 class LyricDesktop extends StatelessWidget {
   const LyricDesktop({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // 桌面版歌词窗没有切换动画、多行折行与竖直对齐这几项（Android 悬浮窗独有），不显示。
+    // 桌面版歌词窗没有切换动画、多行折行与竖直对齐这几项（Android 悬浮窗独有），不显示
     final desktop = isDesktopPlatform;
     return Section(title: context.t('setting_lyric_desktop'), children: [
       const IsShowLyric(),

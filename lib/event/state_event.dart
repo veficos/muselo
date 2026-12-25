@@ -1,5 +1,7 @@
 import 'event.dart';
 
+/// 状态变更通知总线：各 store 的 action 修改状态后通过它广播（设置、语言、主题、播放状态、列表、同步、版本、导航等），
+/// UI 监听对应事件重建。事件名与方法名相同。
 class StateEvent extends Event {
   void configUpdated(List<String> keys, Map<String, dynamic> setting) => emit('configUpdated', [keys, setting]);
   void languageChanged(String locale) => emit('languageChanged', [locale]);

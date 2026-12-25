@@ -42,6 +42,7 @@ String? _detectSource(String text) {
   return null;
 }
 
+/// 「打开歌单」面板：平台选择胶囊、链接输入（可粘贴）、打开按钮与说明。
 class OpenListModal extends StatefulWidget {
   final void Function(String id, String source) onOpenId;
   const OpenListModal({super.key, required this.onOpenId});
@@ -49,6 +50,7 @@ class OpenListModal extends StatefulWidget {
   State<OpenListModal> createState() => OpenListModalState();
 }
 
+  // 输入变化时按链接域名自动切换平台。
 class OpenListModalState extends State<OpenListModal> {
   final _popupKey = GlobalKey<MuseloPopupState>();
   final _inputKey = GlobalKey<MuseloInputState>();
@@ -56,7 +58,7 @@ class OpenListModalState extends State<OpenListModal> {
   bool _mounted = false;
   String _source = 'kw';
 
-  /// 由链接自动识别出的平台（用于脚注提示）。
+  /// 由链接自动识别出的平台（用于脚注提示）；识别出的平台没有平台源时为 null。
   String? _detected;
 
   @override
@@ -74,6 +76,7 @@ class OpenListModalState extends State<OpenListModal> {
     });
   }
 
+  /// 打开面板：清空输入、预选平台 [source]，弹出动画后（约 350ms）聚焦输入框。首次调用时才挂载。
   void show(String source) {
     _source = source;
     _controller.text = '';
@@ -95,7 +98,7 @@ class OpenListModalState extends State<OpenListModal> {
     final text = legacyTrim((await Clipboard.getData('text/plain'))?.text ?? '');
     if (!mounted) return;
     if (text.isEmpty) {
-      // 粘贴没有结果：用警告框说明（iOS 没有 toast）
+      // 剪贴板为空：用警告框说明（iOS 没有 toast）
       await showFailureAlert(context.t('user_api_import_paste_empty'), context: context);
       return;
     }
@@ -103,6 +106,7 @@ class OpenListModalState extends State<OpenListModal> {
     _controller.selection = TextSelection.collapsed(offset: text.length);
   }
 
+  // 打开歌单：输入超过 500 字符时截断，收起键盘与面板后回调。
   void _handleConfirm() {
     var id = legacyTrim(_controller.text);
     if (id.isEmpty) return;
@@ -112,6 +116,7 @@ class OpenListModalState extends State<OpenListModal> {
     widget.onOpenId(id, _source);
   }
 
+  // 手动选平台后清掉「已自动识别」的提示。
   void _setSource(String source) {
     if (source == _source) return;
     IosHaptics.selection();

@@ -11,6 +11,8 @@ import 'package:muselo/core/cloud/providers/aliyun_web.dart';
 import 'package:muselo/core/cloud/providers/cloud139.dart';
 import 'package:muselo/core/cloud/providers/pikpak.dart';
 
+// 网盘模块的纯逻辑测试：工具函数、签名算法、歌曲映射与网盘注册表，不发真实网络请求。
+
 void main() {
   test('Cookie 合并：覆盖、新增与删除', () {
     final merged = mergeCookieHeader('a=1; b=2', [Cookie('b', '3'), Cookie('c', '4'), Cookie('a', '')]);
@@ -39,7 +41,7 @@ void main() {
     expect(expires, 1893456000000);
     final sign = cloud139Sign('{"fileId":"1"}', '2024-01-01 00:00:00', 'abcdefgh12345678');
     expect(sign, matches(RegExp(r'^[0-9A-F]{32}$')));
-    // 相同输入签名相同，请求体变化时签名变化
+    // 签名是确定性的：输入相同则相同，请求体一变就变。
     expect(cloud139Sign('{"fileId":"1"}', '2024-01-01 00:00:00', 'abcdefgh12345678'), sign);
     expect(cloud139Sign('{"fileId":"2"}', '2024-01-01 00:00:00', 'abcdefgh12345678'), isNot(sign));
   });
@@ -59,7 +61,7 @@ void main() {
     expect(m['source'], cloudSource);
     expect(cloudMetaOf(m), {'account': 'acc', 'file': '1', 'name': '晴天 - 周杰伦.mp3', 'size': 10, 'lrc': '2'});
     expect(cloudMetaOf(songs[0])!.containsKey('lrc'), isFalse);
-    // 同一文件的歌曲 id 稳定
+    // 歌曲 id 只由文件决定，换个文件名也保持不变。
     expect(cloudFolderSongs(account, const [CloudFile(id: '1', name: 'x.mp3', isDir: false)]).first['id'], m['id']);
   });
 
@@ -71,7 +73,7 @@ void main() {
     ]);
     expect(ids.toSet().length, ids.length);
     expect(cloudProviders.take(5).every((p) => p.login is WebLogin && p.available), isTrue);
-    // 测试构建没有 --dart-define，开放平台网盘都不可登录
+    // 测试构建不带 --dart-define 的密钥，开放平台网盘都应显示为不可登录。
     expect(cloudProviders.skip(5).every((p) => p.requiredConfig.isNotEmpty && !p.available), isTrue);
     for (final id in ['aliyunweb', 'cloud139', 'cloud115', 'cloud123', 'baidu', 'pikpak', 'google', 'onedrive', 'dropbox', 'box']) {
       expect(cloudProviderById(id)!.supportsBackup, isTrue, reason: id);
@@ -79,7 +81,7 @@ void main() {
     expect(cloudProviderById('google')!.login, isA<OAuthLogin>().having((l) => l.systemBrowser, 'systemBrowser', isTrue));
     expect(cloudProviderById('cloud115')!.login, isA<QrLogin>());
     expect(cloudProviderById('pikpak')!.login, isA<PasswordLogin>());
-    // 阿里云盘开放平台版没有恢复（启动时会清掉这类账号）
+    // 阿里云盘开放平台版已移除且不再恢复，启动时会清掉这类旧账号。
     expect(cloudProviderById('aliyun'), isNull);
   });
 
@@ -90,7 +92,7 @@ void main() {
   });
 
   test('阿里云盘网页版设备签名：secp256k1 公钥与低 S 确定性签名', () {
-    // 与已在用的网页版 secp256k1 SDK 公开测试向量一致（私钥 32 个 0x01）
+    // 期望值取自网页版所用 secp256k1 SDK 的公开测试向量（私钥为 32 个 0x01 字节）。
     final device = AliyunDevice.fromHex('01' * 32);
     expect(device.publicHex,
         '041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1');

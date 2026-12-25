@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../color_parser.dart';
 import '../theme.dart';
 
-/// 按钮形状：胶囊、圆角（[MuseloButtonStyle.radius]）、方角（小圆角）。
+/// 按钮形状：胶囊、圆角（半径见 [MuseloButtonStyle.radius]）、方角（固定小圆角）。
 enum MuseloButtonShape { capsule, rounded, square }
 
 /// 主要按钮的填充：主色浅底、主色实底、主色描边。
@@ -14,8 +14,8 @@ enum MuseloButtonSecondaryFill { glass, tinted, outline }
 
 final Expando<MuseloButtonStyle> _cache = Expando<MuseloButtonStyle>('MuseloButtonStyle');
 
-/// 主题脚本 render 结果里的 `buttons`（见 theme-runtime.js 的 muselo.buttons），
-/// 由 GlassPillButton 等按钮读取；主题没给出时与原先的样式一致（胶囊、浅色底、半粗体）。
+/// 主题脚本 render 结果里的 `buttons` 段（对应 theme-runtime.js 的 muselo.buttons），GlassPillButton 等按钮读取它。
+/// 主题未提供时的默认值即原先的样式：胶囊、主色浅底、半粗体。
 class MuseloButtonStyle {
   final MuseloButtonShape shape;
 
@@ -27,7 +27,7 @@ class MuseloButtonStyle {
   /// 主要按钮文字字重。
   final FontWeight weight;
 
-  /// 主题覆盖的主要按钮底色 / 文字色；null 表示按 [fill] 从主色派生。
+  /// 主题指定的主要按钮底色 / 文字色；null 表示按 [fill] 从主色派生。
   final Color? background;
   final Color? foreground;
 
@@ -41,8 +41,10 @@ class MuseloButtonStyle {
     this.foreground,
   });
 
+  /// 取主题的按钮样式，按主题实例缓存。
   static MuseloButtonStyle of(MuseloTheme theme) => _cache[theme] ??= parse(theme.raw['buttons']);
 
+  /// 解析 `buttons` 段；未知或缺失的字段取默认值，radius 夹在 0–30pt。
   static MuseloButtonStyle parse(Object? value) {
     final m = value is Map ? value : const {};
     T pick<T extends Enum>(List<T> values, Object? v, T def) => values.where((e) => e.name == v).firstOrNull ?? def;
@@ -64,7 +66,7 @@ class MuseloButtonStyle {
     );
   }
 
-  /// 按钮高度为 [height]（已缩放）时的圆角，[scaledRadius] 把 pt 换算成像素。
+  /// 按钮高度为 [height]（已缩放）时的实际圆角，不超过高度一半；[scaledRadius] 负责把 pt 换算成像素。
   double cornerRadius(double height, double Function(double) scaledRadius) => switch (shape) {
         MuseloButtonShape.capsule => height / 2,
         MuseloButtonShape.rounded => scaledRadius(radius).clamp(0, height / 2),

@@ -13,6 +13,7 @@ import '../../lang/i18n.dart';
 import '../../utils/data.dart';
 import '../ios/ios_pull_down_menu.dart';
 
+/// 菜单操作的目标：[musicInfo] 为当前歌曲；[selectedList] 非空时表示批量操作。
 class OnlineListSelectInfo {
   final Map<String, dynamic> musicInfo;
   final List<Map<String, dynamic>> selectedList;
@@ -21,9 +22,10 @@ class OnlineListSelectInfo {
 
 typedef SelectInfoCallback = void Function(OnlineListSelectInfo info);
 
-/// 在线列表单首歌的菜单：轻点行尾「⋯」是下拉菜单，长按歌曲是带预览的上下文菜单，两者内容相同。
-/// 分组：〔稍后播放、添加到、下载〕〔分享、换源、歌手、评论〕〔选择、清理缓存〕〔不喜欢〕；
-/// 做不了的操作直接隐藏。轻点歌曲本身就是播放，菜单里不再重复「播放」。
+/// 在线列表单首歌的菜单（无界面的控制器）：轻点行尾「⋯」弹下拉菜单，长按歌曲弹带预览的上下文菜单，两者内容相同。
+///
+/// 分组：〔稍后播放、添加到、下载、上传〕〔分享、换源、歌手、专辑、评论〕〔选择、清理缓存〕〔不喜欢〕。
+/// 当前歌曲做不了的操作直接隐藏（如本地歌曲没有下载 / 换源 / 评论）。轻点歌曲本身就是播放，菜单里不再重复「播放」。
 class OnlineListMenu extends StatefulWidget {
   final SelectInfoCallback onPlayLater;
   final SelectInfoCallback onAdd;
@@ -33,7 +35,7 @@ class OnlineListMenu extends StatefulWidget {
   final SelectInfoCallback onRemoveCache;
   final SelectInfoCallback onDislikeMusic;
 
-  /// 「选择」：以这首歌为第一首进入多选。
+  /// 「选择」：以这首歌为第一首进入多选（仅移动端显示）。
   final SelectInfoCallback onSelect;
   const OnlineListMenu({
     super.key,
@@ -51,9 +53,10 @@ class OnlineListMenu extends StatefulWidget {
 }
 
 class OnlineListMenuState extends State<OnlineListMenu> {
+  /// 菜单显示期间为 true，忽略重复的打开请求。
   bool _showing = false;
 
-  /// [anchor] 为触发控件（「⋯」或整行）的屏幕矩形；给了 [preview] 时按上下文菜单展示。
+  /// 打开菜单。[anchor] 为触发控件（「⋯」或整行）的屏幕矩形；同时提供 [preview] 与 [anchor] 时以上下文菜单展示。
   Future<void> show(OnlineListSelectInfo selectInfo, {Rect? anchor, Widget? preview}) async {
     if (_showing || !mounted) return;
     _showing = true;
@@ -70,7 +73,7 @@ class OnlineListMenuState extends State<OnlineListMenu> {
     }
   }
 
-  /// 「清理缓存」要有缓存的播放地址：先查好再弹出菜单（最多等 300ms，查不到就不显示）。
+  /// 构建菜单分组。「清理缓存」只在存在缓存的播放地址时出现，因此弹出前先查询，最多等 300ms，超时视为没有缓存。
   Future<List<IosMenuSection<String>>> _sections(Map<String, dynamic> musicInfo) async {
     final isLocal = musicInfo['source'] == 'local';
     var hasCache = false;
@@ -92,7 +95,7 @@ class OnlineListMenuState extends State<OnlineListMenu> {
         if (!isLocal) IosMenuItem('musicSourceDetail', i18n.t('music_source_comment'), icon: CupertinoIcons.bubble_left),
       ]),
       IosMenuSection([
-        // PC 用 ⌘/Ctrl、Shift 单击高亮多选，右键批量操作；不再提供勾选式的「选择」模式
+        // PC 使用 ⌘/Ctrl、Shift 单击高亮多选并右键批量操作，因此不提供勾选式的「选择」模式。
         if (!isDesktopPlatform) IosMenuItem('select', i18n.t('list_select'), icon: CupertinoIcons.checkmark_circle),
         if (hasCache) IosMenuItem('removeCache', i18n.t('list_remove_cache'), icon: CupertinoIcons.clear),
       ]),
@@ -111,7 +114,7 @@ class OnlineListMenuState extends State<OnlineListMenu> {
       case 'download':
         handleSongDownload(info.musicInfo);
       case 'upload':
-        // 在线 / 网盘歌曲先下载到本机再上传
+        // 在线 / 网盘歌曲会先下载到本机再上传。
         handleUploadSongs(context, [info.musicInfo]);
       case 'toggleSource':
         widget.onToggleSource(info);

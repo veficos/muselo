@@ -24,6 +24,7 @@ import '../components/section.dart';
 import '../main.dart';
 import '../../../../../theme/tokens/tokens.dart';
 
+/// 竖屏设置页：设置首页 + 以推入动画叠在上面的二级页，支持系统返回、左边缘右滑返回与再次点按标签返回。
 class Vertical extends StatefulWidget {
   const Vertical({super.key});
   @override
@@ -33,13 +34,13 @@ class Vertical extends StatefulWidget {
 class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin {
   late final AnimationController _push = AnimationController(vsync: this);
 
-  /// 正在显示（或正在退出动画中）的二级页。
+  /// 正在显示（或正在播放退出动画）的二级页。
   SettingScreenIds? _pageId;
 
   /// 左边缘右滑返回进行中：转场按手指线性跟随，不套曲线。
   bool _swiping = false;
 
-  /// 行点按（IosRow）自带轻触反馈，这里不再重复。
+  /// 打开二级页并播放推入动画。行点按（IosRow）自带轻触反馈，这里不再额外处理。
   void _open(SettingScreenIds id) {
     muselo.settingActiveId = id;
     setState(() => _pageId = id);
@@ -55,7 +56,7 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
     });
   }
 
-  /// 从别的标签直接打开某个分页（如首页空状态的「添加平台源」）：切标签时不播推入动画，直接显示。
+  /// 从别的标签直接打开某个二级页（如首页空状态的「添加平台源」）：切标签时不播推入动画，直接显示。
   void _openDirect(SettingScreenIds id) {
     muselo.settingActiveId = id;
     setState(() => _pageId = id);
@@ -68,7 +69,7 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
     _openDirect(id);
   }
 
-  /// 再次点按「设置」标签：在分页里时退回设置首页；已在首页时交给标签页容器滚回顶部。
+  /// 再次点按「设置」标签：在二级页时退回设置首页；已在首页时不处理，交给标签页容器滚回顶部。
   void _handleReselect(TabReselect r) {
     if (r.id != 'nav_setting' || !mounted || _pageId == null || _push.status == AnimationStatus.reverse) return;
     r.handled = true;
@@ -88,6 +89,7 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
     }
   }
 
+  // 系统返回：在二级页时退回设置首页；不在设置标签或正在退出时不处理，右滑返回进行中时吞掉。
   bool _handleBack() {
     if (_pageId == null || _push.status == AnimationStatus.reverse) return false;
     if (commonState.navActiveId != 'nav_setting') return false;
@@ -149,6 +151,7 @@ class _VerticalState extends State<Vertical> with SingleTickerProviderStateMixin
   }
 }
 
+// 设置首页：大标题、应用卡片与各分组入口。
 class _SettingRoot extends StatefulWidget {
   final void Function(SettingScreenIds id) onOpen;
   const _SettingRoot({required this.onOpen});
@@ -182,6 +185,7 @@ class _SettingRootState extends State<_SettingRoot> {
     ]);
   }
 
+  // 应用卡片代替「版本」入口，所以分组里不再重复列出 version。
   Widget _list(BuildContext context) {
     return ListView(
       padding: EdgeInsets.only(bottom: MuseloSpace.xl + ChromeInset.bottomOf(context)),
@@ -204,9 +208,10 @@ class _SettingRootState extends State<_SettingRoot> {
   }
 }
 
+// 去掉文案中的 emoji，卡片状态文字只保留纯文本。
 String _plain(String text) => text.replaceAll(RegExp(r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]', unicode: true), '').trim();
 
-/// 设置首页顶部的应用卡片：图标、名称、版本与更新状态，点按进入「软件更新」。
+/// 设置首页顶部的应用卡片：图标、名称、版本与更新状态（有新版本时带红点），点按进入「软件更新」。
 class _AppCard extends StatelessWidget {
   final VoidCallback onTap;
   const _AppCard({required this.onTap});
@@ -219,7 +224,7 @@ class _AppCard extends StatelessWidget {
       padding: EdgeInsetsDirectional.only(start: IosMetrics.groupInset, end: IosMetrics.groupInset, bottom: scaleSizeH(22)),
       child: VersionInfoBuilder(
         builder: (context, info) {
-          // 没检查过（自动检查更新默认关闭）或正在检查时，不能说「发现新版本」
+          // 没检查过（自动检查更新默认关闭）或正在检查时，不能显示「发现新版本」
           final checked = info.status != 'unchecked' && info.status != 'checking';
           final hasNew = checked && !info.isLatest && !info.isUnknown;
           final status = _plain(info.status == 'unchecked'
@@ -272,6 +277,7 @@ class _AppCard extends StatelessWidget {
   }
 }
 
+// 设置首页的入口行：彩色图标块、标题与当前值摘要。
 class _EntryRow extends StatelessWidget {
   final SettingEntry entry;
   final VoidCallback onTap;
@@ -292,7 +298,7 @@ class _EntryRow extends StatelessWidget {
   }
 }
 
-/// 二级页：玻璃导航栏 + 该分组的设置内容。
+/// 设置二级页：玻璃导航栏 + 该分组的设置内容。
 class _SettingPage extends StatelessWidget {
   final SettingScreenIds id;
   final VoidCallback onBack;
@@ -304,6 +310,7 @@ class _SettingPage extends StatelessWidget {
     final title = settingEntryOf(id)?.title(context) ?? context.t('setting_$id');
     final barH = IosMetrics.navBar + MuseloSpace.sm;
     return Stack(children: [
+      // 内容从导航栏下方渐显：顶部被玻璃栏覆盖的部分用渐变遮罩淡出。
       Positioned.fill(
         child: ShaderMask(
           blendMode: BlendMode.dstIn,
@@ -325,7 +332,7 @@ class _SettingPage extends StatelessWidget {
         top: 0,
         height: barH,
         child: GlassLayer(
-          // 与 IosNavBar 一致：左侧圆形返回键，标题（Headline）在整条栏上居中，两侧对称留出 44pt 触控区。
+          // 与 IosNavBar 一致：左侧圆形返回键，标题（Headline）在整条栏上居中，两侧对称留出 44pt 触控区
           child: Stack(children: [
             Positioned.fill(
               child: Padding(

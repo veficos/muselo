@@ -25,6 +25,7 @@ import '../../../../components/common/singer_link.dart';
 
 double get headerHeight => scaleSizeH(constant.headerHeight);
 
+/// 页头标题区：歌名（可跳到所在列表），下面一行歌手 · 专辑。
 class _Title extends StatelessWidget {
   const _Title();
   @override
@@ -36,7 +37,7 @@ class _Title extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           PlayingNameLink(name: musicInfo['name']?.toString() ?? '', size: MuseloType.ptText, fontWeight: null),
-          // 歌手 · 专辑：两段分别可点（歌手页 / 专辑页），没有专辑时只有歌手。
+          // 歌手和专辑分别可点（打开歌手页 / 专辑页）；没有专辑时只显示歌手。
           Row(children: [
             Flexible(
               child: SingerLink(
@@ -67,6 +68,8 @@ class _Title extends StatelessWidget {
   }
 }
 
+/// 横屏（手机 / 平板）播放详情页页头：收起键、歌名歌手、收藏，以及桌面歌词、音频输出（AirPlay）、评论、播放设置等按钮。
+/// 桌面歌词和音频输出按钮只在平台支持时显示。
 class Header extends StatefulWidget {
   const Header({super.key});
   @override

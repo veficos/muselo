@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/core/cloud/network/smb_ntlm.dart';
 import 'package:muselo/core/cloud/network/smb_proto.dart';
 
+// SMB 客户端底层测试：NTLMv2 认证（对照 MS-NLMP 官方测试向量）、SPNEGO 封装与 SMB2 报文编解码。
+
 Uint8List hex(String s) {
   s = s.replaceAll(' ', '');
   return Uint8List.fromList([for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)]);
@@ -15,10 +17,11 @@ String toHex(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).j
 
 void main() {
   group('MS-NLMP 4.2.4 NTLMv2 测试向量', () {
-    // User "User"，域 "Domain"，密码 "Password"，服务器质询 0123456789abcdef，客户端质询 aa×8，时间 0。
+    // 规范给定的输入：用户 "User"、域 "Domain"、密码 "Password"，服务器质询 0123456789abcdef，
+    // 客户端质询为 8 个 0xaa，时间戳为 0。
     final serverChallenge = hex('0123456789abcdef');
     final clientChallenge = hex('aaaaaaaaaaaaaaaa');
-    // TargetInfo：MsvAvNbDomainName "Domain"，MsvAvNbComputerName "Server"，MsvAvEOL。
+    // TargetInfo 依次为 MsvAvNbDomainName "Domain"、MsvAvNbComputerName "Server"、MsvAvEOL。
     final targetInfo = Uint8List.fromList([
       ...[2, 0, 12, 0], ...utf16le('Domain'), //
       ...[1, 0, 12, 0], ...utf16le('Server'),
@@ -41,7 +44,7 @@ void main() {
       expect(toHex(r.lmResponse), '86c35097ac9cec102554764a57cccc19aaaaaaaaaaaaaaaa');
       expect(toHex(r.sessionBaseKey), '8de40ccadbc14a82f15cb0ad0de95ca3');
       expect(toHex(rc4(r.sessionBaseKey, Uint8List(16)..fillRange(0, 16, 0x55))), 'c5dad2544fc9799094ce1ce90bc9d03e');
-      // temp 结构：版本 1/1、Z(6)、时间、客户端质询、Z(4)、TargetInfo、Z(4)。
+      // NTProofStr 之后的 temp 结构：版本 1/1、6 字节 0、时间戳、客户端质询、4 字节 0、TargetInfo、4 字节 0。
       expect(r.ntResponse.length, 16 + 28 + targetInfo.length + 4);
       expect(r.ntResponse.sublist(16, 18), [1, 1]);
     });
@@ -87,7 +90,7 @@ void main() {
         return a.message.sublist(off, off + len);
       }
 
-      expect(field(12), Uint8List(24)); // 有 MsvAvTimestamp → LM 为 Z(24)
+      expect(field(12), Uint8List(24)); // 质询带 MsvAvTimestamp 时，LM 响应必须是 24 字节 0
       expect(fromUtf16le(field(28)), 'D');
       expect(fromUtf16le(field(36)), 'bob');
       expect(field(52).length, 16);
@@ -111,8 +114,8 @@ void main() {
       final t = spnegoInit([1, 2, 3]);
       expect(t[0], 0x60);
       expect(t[1], t.length - 2);
-      expect(toHex(t), contains('2b0601050502')); // SPNEGO OID
-      expect(toHex(t), contains('2b06010401823702020a')); // NTLMSSP OID
+      expect(toHex(t), contains('2b0601050502')); // SPNEGO 的 OID
+      expect(toHex(t), contains('2b06010401823702020a')); // NTLMSSP 的 OID
       expect(toHex(t).endsWith('0403010203'), isTrue);
     });
 
@@ -126,7 +129,7 @@ void main() {
     });
 
     test('解析 NegTokenResp 的 negState 与 responseToken', () {
-      // a1 { 30 { a0 { 0a 01 01 } a1 { 06 NTLMSSP OID } a2 { 04 'NTLMSSP\0' } } }
+      // DER 结构：a1 { 30 { a0 { 0a 01 01 } a1 { 06 NTLMSSP OID } a2 { 04 'NTLMSSP\0' } } }
       final token = [...ascii.encode('NTLMSSP\x00')];
       final oid = hex('060a2b06010401823702020a');
       final inner = [0xa0, 3, 0x0a, 1, 1, 0xa1, oid.length, ...oid, 0xa2, token.length + 2, 0x04, token.length, ...token];
@@ -135,7 +138,7 @@ void main() {
       expect(r.state, 1);
       expect(r.token, token);
       expect(parseSpnegoReply([0xa1, 7, 0x30, 5, 0xa0, 3, 0x0a, 1, 2]).state, 2);
-      // 未包装的 NTLMSSP 直接返回。
+      // 没有 SPNEGO 包装的裸 NTLMSSP 令牌原样返回。
       expect(parseSpnegoReply(token).token, token);
     });
   });

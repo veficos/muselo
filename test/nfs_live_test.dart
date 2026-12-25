@@ -7,13 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/core/cloud/models.dart';
 import 'package:muselo/core/cloud/network/nfs.dart';
 
-/// 连接真实 NFS 服务器的测试；未设置 MUSELO_NFS_TEST 时跳过。
-///
-/// 格式：`host:port:mountPort:exportPath`，mountPort 可留空（先查端口映射器，再回退到 NFS 端口）。
-/// 导出目录需包含：
-/// - `big.bin`：大于 2 MiB，第 i 个字节为 `(i * 7 + i ~/ 251) % 256`；
-/// - `a.mp3`、`sub/hello.txt`（内容 `hello\n`）、`sub/deeper/`。
-/// 可选 MUSELO_NFS_UID / MUSELO_NFS_GID 指定 AUTH_SYS 身份。
+// 连接真实 NFS 服务器的端到端测试，未设置 MUSELO_NFS_TEST 时跳过。
+//
+// MUSELO_NFS_TEST 格式为 `host:port:mountPort:exportPath`；mountPort 可留空，此时先查端口映射器，再回退到 NFS 端口。
+// 导出目录需包含：
+// - `big.bin`：大于 2 MiB，第 i 字节为 `(i * 7 + i ~/ 251) % 256`；
+// - `a.mp3`、`sub/hello.txt`（内容为 `hello\n`）、`sub/deeper/`。
+// 可选用 MUSELO_NFS_UID / MUSELO_NFS_GID 指定 AUTH_SYS 身份，默认 65534（nobody）。
 void main() {
   final spec = Platform.environment['MUSELO_NFS_TEST'];
   final skip = spec == null || spec.isEmpty ? 'set MUSELO_NFS_TEST=host:port:mountPort:exportPath' : null;
@@ -79,12 +79,12 @@ void main() {
       final size = await c.size('big.bin');
       expect(size, byName['big.bin']!.size);
 
-      // 整个文件。
+      // 读取整个文件。
       final all = await collect(c.read('big.bin', 0, size));
       expect(all.length, size);
       expectPattern(all, 0);
 
-      // 跨越读块边界的中间区间。
+      // 跨越多个读块边界的中间区间。
       final chunk = c.readChunk;
       final start = chunk - 1234;
       final end = min(start + chunk * 2 + 77, size);
@@ -92,7 +92,7 @@ void main() {
       expect(mid.length, end - start);
       expectPattern(mid, start);
 
-      // 末尾越界：只返回到文件结尾。
+      // 区间超出文件末尾时只返回到结尾为止；起点就越界时返回空。
       final tail = await collect(c.read('big.bin', size - 10, size + 1000));
       expect(tail.length, 10);
       expectPattern(tail, size - 10);
@@ -114,7 +114,7 @@ void main() {
       }, onDone: () => done.complete());
       await done.future;
       expect(received, lessThan(size));
-      // 取消后会话仍可继续使用。
+      // 取消读取后同一会话仍可继续使用。
       final again = await collect(c.read('big.bin', 100, 200));
       expectPattern(again, 100);
     });

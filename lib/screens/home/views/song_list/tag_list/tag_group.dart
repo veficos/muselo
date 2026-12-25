@@ -9,6 +9,7 @@ import '../../../../../theme/theme.dart';
 import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../utils/pixel_ratio.dart';
 
+/// 分类面板中的一个分组：小标题行（可带图标与右侧操作）+ 自动换行的胶囊区。
 class TagGroup extends StatelessWidget {
   final String name;
   final List<Widget> children;
@@ -67,7 +68,7 @@ class TagGroup extends StatelessWidget {
   }
 }
 
-/// 分组标题行右侧的文字按钮（iOS 的「编辑」「完成」）。
+/// 分组标题行右侧的文字按钮（如 iOS 的「编辑」「完成」）。
 class TagGroupAction extends StatelessWidget {
   final String label;
   final bool bold;
@@ -99,8 +100,9 @@ class TagGroupAction extends StatelessWidget {
   }
 }
 
+/// 分类胶囊的显示模式。
 enum TagChipMode {
-  /// 普通选择；[TagChip.active] 为当前分类。
+  /// 普通选择；[TagChip.active] 表示当前分类。
   select,
 
   /// 编辑中，不在首页：前置 +。
@@ -113,13 +115,14 @@ enum TagChipMode {
   remove,
 }
 
+/// 分类胶囊，外观随 [mode] 变化（见 [TagChipMode]）。
 class TagChip extends StatelessWidget {
   final String label;
   final bool active;
   final TagChipMode mode;
   final VoidCallback onPress;
 
-  /// 选中后仍可点按（多条件筛选：再点一次取消）。
+  /// 选中后仍可点按（多条件筛选：再点一次取消）；否则选中项不可再点。
   final bool toggleable;
   const TagChip({super.key, required this.label, this.active = false, this.mode = TagChipMode.select, required this.onPress, this.toggleable = false});
 

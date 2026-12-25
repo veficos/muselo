@@ -1,6 +1,8 @@
 import 'dart:collection';
 import 'legacy_undefined.dart';
 
+/// JS 的 SameValueZero 比较（Map / Set / includes 使用）：NaN 等于 NaN，+0 等于 -0，undefined 只等于 undefined，
+/// 对象按引用比较。
 bool legacySameValueZero(dynamic a, dynamic b) {
   if (a is LegacyUndefined || b is LegacyUndefined) {
     return a is LegacyUndefined && b is LegacyUndefined;
@@ -19,8 +21,8 @@ int _hash(dynamic value) {
   return identityHashCode(value);
 }
 
-/// JS Map preserves object keys and insertion order. Storage string conversion
-/// belongs at the storage-key boundary, never at this cache boundary.
+/// 语义同 JS Map 的映射：保留原始 key（对象 key 按引用）和插入顺序，-0 存为 0。
+/// 转成存储用的字符串 key 应在写存储时进行，不要在这个缓存层做。
 Map<dynamic, V> legacyMap<V>() => _LegacyMap<V>();
 
 class _LegacyMap<V> extends MapBase<dynamic, V> {
@@ -45,5 +47,6 @@ class _LegacyMap<V> extends MapBase<dynamic, V> {
   bool containsKey(Object? key) => _entries.containsKey(key);
 }
 
+/// 语义同 JS Set 的集合（SameValueZero 比较，保留插入顺序）。
 Set<dynamic> legacySet() =>
     LinkedHashSet<dynamic>(equals: legacySameValueZero, hashCode: _hash);

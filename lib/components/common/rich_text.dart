@@ -6,6 +6,8 @@ import '../../theme/typography.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 富文本：默认样式与 [MuseloText] 一致（主题字体、15 设计字号、全局文字阴影开关），[style] 覆盖在其上。
+/// [MuseloRichText.selectable] 构造可选中复制的版本。
 class MuseloRichText extends StatelessWidget {
   final TextSpan text;
   final TextStyle? style;
@@ -57,7 +59,7 @@ class MuseloRichText extends StatelessWidget {
           style: resolved,
           textAlign: textAlign,
           maxLines: maxLines,
-          // 同 MuseloText：iOS 上别让文字自身的滚动吃掉列表的竖向拖动
+          // 同 MuseloText：iOS 上不让文字自身的滚动吃掉列表的竖向拖动。
           scrollPhysics: const NeverScrollableScrollPhysics(),
         );
       }
@@ -72,6 +74,8 @@ class MuseloRichText extends StatelessWidget {
   );
 }
 
+// Flutter 的 height 是字号倍数，而原 RN 的 lineHeight 是绝对值：子 span 只改字号、没设行高时，
+// 按父级的绝对行高换算出新的倍数，保持行距不变。
 TextStyle _resolveRichStyle(TextStyle parent, TextStyle? own) {
   final merged = parent.merge(own);
   if (own?.inherit != false &&
@@ -86,6 +90,7 @@ TextStyle _resolveRichStyle(TextStyle parent, TextStyle? own) {
   return merged;
 }
 
+// 递归重建 span 树：套用上面的行高换算，并把文字过一遍 nativeText。
 TextSpan _absoluteHeightTree(TextSpan node, TextStyle parent) {
   final resolved = _resolveRichStyle(parent, node.style);
   final normal = parent.merge(node.style);

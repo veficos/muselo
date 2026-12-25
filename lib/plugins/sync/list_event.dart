@@ -8,9 +8,12 @@ import '../../models/types.dart';
 import '../../utils/list_manage.dart' show userLists;
 import '../../utils/legacy_undefined.dart' show legacyUndefined;
 
+/// 把一条本地歌单变更 `{action, data}` 发给同步服务。
 typedef SendListAction = FutureOr<void> Function(Map<String, dynamic> action);
 
-/// 构建列表信息对象，用于统一字段位置顺序
+/// 按固定字段顺序重建歌单信息，缺失的可选字段不输出。
+///
+/// 字段顺序会影响 JSON 序列化结果，进而影响与服务端比对的数据摘要，所以必须统一。
 Map<String, dynamic> buildUserListInfoFull(Map<String, dynamic> info) {
   final result = <String, dynamic>{
     'id': info['id'],
@@ -26,7 +29,7 @@ Map<String, dynamic> buildUserListInfoFull(Map<String, dynamic> info) {
   return result;
 }
 
-/// Muselo.Sync.List.ListData: {defaultList, loveList, userList}
+/// 读取本地全部歌单数据 {defaultList, loveList, userList}，供同步服务比对与合并。
 Future<Map<String, dynamic>> getLocalListData() async {
   final results = await Future.wait([
     getListMusics(ListIds.defaultList),
@@ -47,10 +50,14 @@ Future<Map<String, dynamic>> getLocalListData() async {
   };
 }
 
+/// 用服务端数据覆盖本地歌单（标记为远程来源，不会再被推回服务端）。
 Future<void> setLocalListData(Map<String, dynamic> listData) async {
   await listEvent.list_data_overwrite(listData, true);
 }
 
+/// 监听本地歌单变更并转发，返回取消监听的函数。
+///
+/// 来自远程的变更（isRemote）不转发以免回环；临时列表（[ListIds.temp]）的变更不参与同步。
 void Function() registerListActionEvent(SendListAction sendListAction) {
   Future<void> list_data_overwrite(Map<String, dynamic> listData, [bool isRemote = false]) async {
     if (isRemote) return;
@@ -155,7 +162,7 @@ void Function() registerListActionEvent(SendListAction sendListAction) {
 List<String> _strList(dynamic v) => v is List ? v.map((e) => e.toString()).toList() : <String>[];
 int _int(dynamic v) => v is num ? v.toInt() : int.tryParse(v.toString()) ?? 0;
 
-/// action: {action, data}
+/// 把服务端推来的歌单变更 `{action, data}` 应用到本地；未知 action 抛出异常。
 Future<void> handleRemoteListAction(Map<String, dynamic> event) async {
   final action = event['action'];
   final dynamic data = event['data'];

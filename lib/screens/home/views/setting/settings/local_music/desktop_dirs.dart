@@ -16,8 +16,8 @@ import '../../../../../../store/setting/hook.dart';
 import '../../../../../../theme/theme.dart';
 import '../../../../../../utils/tools.dart' show showFailureAlert;
 
-/// 设置 › 本地音乐（PC）：管理扫描的音乐文件夹（添加 / 移除），以及歌曲的下载目录（更改 / 打开 / 恢复默认）。
-/// 改动后立即重新扫描本地音乐（core/local_music.dart），文件夹里之后的变化由监视自动扫描。
+/// 设置 › 本地音乐（PC）：管理扫描的音乐文件夹（添加 / 移除）与歌曲下载目录（更改 / 打开 / 恢复默认）。
+/// 改动后立即重新扫描本地音乐（core/local_music.dart）；文件夹之后的变化由文件监视自动触发扫描。
 class DesktopMusicDirs extends StatefulWidget {
   const DesktopMusicDirs({super.key});
   @override
@@ -48,7 +48,7 @@ class _DesktopMusicDirsState extends State<DesktopMusicDirs> {
     final dir = await FilePicker.platform.getDirectoryPath(dialogTitle: context.t('local_music_add_folder'));
     if (dir == null || !mounted) return;
     if (!await addDesktopMusicFolder(dir)) {
-      // 选完文件夹后的结果说明：用警告框（iOS 没有 toast），用户确认后再继续
+      // 选完文件夹后的结果说明用警告框（iOS 没有 toast），用户确认后再继续
       if (mounted) await showFailureAlert(context.t('local_music_folder_exists'), context: context);
       return;
     }
@@ -62,6 +62,7 @@ class _DesktopMusicDirsState extends State<DesktopMusicDirs> {
     LocalMusicLibrary.instance.scan();
   }
 
+  // 更改下载目录：所选目录不可写时提示并可重新选择。
   Future<void> _changeDownloads() async {
     final dir = await FilePicker.platform.getDirectoryPath(dialogTitle: context.t('local_music_download_dir_change'));
     if (dir == null || !mounted) return;
@@ -78,6 +79,7 @@ class _DesktopMusicDirsState extends State<DesktopMusicDirs> {
     LocalMusicLibrary.instance.scan();
   }
 
+  // 打开前先确保目录存在（创建失败也照常尝试打开）。
   Future<void> _open(String path) async {
     await Directory(path).create(recursive: true).catchError((_) => Directory(path));
     await launchUrl(Uri.file(path));
@@ -133,6 +135,7 @@ class _DesktopMusicDirsState extends State<DesktopMusicDirs> {
   }
 }
 
+// 路径行尾的「移除」图标按钮。
 class _RemoveButton extends StatelessWidget {
   final String label;
   final Color color;
@@ -144,7 +147,7 @@ class _RemoveButton extends StatelessWidget {
     button: true,
     label: label,
     child: MouseRegion(
-      cursor: MouseCursor.defer, // 按钮用箭头指针，手形只给链接
+      cursor: MouseCursor.defer, // 按钮用箭头指针，手形只留给链接
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+/// 自绘的 iOS 风格对勾（圆头线段），用于列表选中态。
 class IosCheckmark extends StatelessWidget {
   final Color color;
   final double size;

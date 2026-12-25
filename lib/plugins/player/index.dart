@@ -21,7 +21,10 @@ export 'utils.dart'
         isEmpty,
         initTrackInfo;
 
-/// cacheSize 单位：MB（与设置 player.cacheSize 一致），换算成字节作为 setupPlayer 的 maxCacheSize（0 表示不缓存）
+/// 初始化全局播放器，只会执行一次（初始化中或已初始化时直接返回）。
+///
+/// [cacheSize] 单位为 MB（与设置项 player.cacheSize 一致），换算成字节后作为 setupPlayer 的 maxCacheSize，
+/// 0 表示不缓存。初始化前会先迁移旧的播放缓存，完成后应用播放选项、音量和倍速。
 Future<void> initial({
   required dynamic volume,
   required dynamic playRate,
@@ -46,8 +49,10 @@ Future<void> initial({
   await setPlaybackRate(playRate);
 }
 
+/// 播放器是否已完成 [initial]。
 bool isInitialized() => muselo.playerStatus.isInitialized;
 
+/// MB 换算为字节，结果钳制在 int64 范围内，NaN 视为 0。
 int _cacheBytes(num megabytes) {
   final kilobytes = megabytes.toDouble() * 1024;
   final bytes = kilobytes * 1024;

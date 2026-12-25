@@ -11,13 +11,15 @@ import '../../../utils/pixel_ratio.dart';
 import '../../../theme/tokens/tokens.dart';
 import '../emoticons.dart';
 
+// 折叠阈值：计算长度超过 _subTextLimit 才折叠，折叠后显示到 _textLimit 处。
 const _textLimit = 160;
 const _subTextLimit = _textLimit * 1.2;
 
+/// 评论正文：方括号表情换成 emoji，可选中复制；过长时折叠并提供「展开/收起」。
 class CommentText extends StatefulWidget {
   final String text;
 
-  /// 回复卡片里的精简字号。
+  /// 回复卡片里使用较小字号。
   final bool compact;
   const CommentText({super.key, required this.text, this.compact = false});
   @override
@@ -27,6 +29,8 @@ class CommentText extends StatefulWidget {
 class _CommentTextState extends State<CommentText> {
   bool _show = false;
 
+  // 返回折叠时的截断位置，不需要折叠时返回 0。换行按占位计长（每个换行 20，连续空行每多一行再加 24），
+  // 避免空行很多的评论不折叠却占满屏幕。
   int _computeLength(String text) {
     var count = 0;
     var bCount = 0;
@@ -46,7 +50,7 @@ class _CommentTextState extends State<CommentText> {
     return 0;
   }
 
-  // 方括号表情（[难顶]、[呲牙]…）显示前换成 emoji，截断长度也按换完的文字算
+  // 方括号表情（[难顶]、[呲牙]…）在显示前换成 emoji，截断长度也按替换后的文字计算。
   late String _text = replaceCommentEmoticons(widget.text);
 
   @override
@@ -60,7 +64,7 @@ class _CommentTextState extends State<CommentText> {
     final theme = context.theme;
     final text = _text;
     var length = _computeLength(text);
-    // 别把 emoji 的代理对从中间截断
+    // 不能从中间截断 emoji 的 UTF-16 代理对。
     if (length > 0 && (text.codeUnitAt(length - 1) & 0xFC00) == 0xD800) length--;
     final fontSize = setSpText(widget.compact ? 14 : 16);
     Widget textWidget(String t, {bool ellipsis = false}) => Padding(

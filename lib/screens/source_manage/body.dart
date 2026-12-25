@@ -25,19 +25,20 @@ import '../home/views/setting/components/plugin_folder_section.dart';
 import 'repo_add_sheet.dart';
 import 'adapters.dart';
 
-/// 一类源的管理内容（设置 › 源管理的各分段、主题与均衡器页里的「管理」入口共用）。
-/// 五类源同一套结构：
-/// 1. 还没有任何源时的空状态卡片；
-/// 2. 「内置」「已导入」与每个仓库各一组，行上是名称、状态圆点、版本 · 作者 · 来源，右侧 ⓘ 打开操作表；
-///    能选用的类（音乐源、均衡器）轻点行即选用、行首打勾；
-/// 3. 「添加」：从链接、剪贴板、文件导入，添加源仓库（链接或剪贴板里是代码仓库地址时也按源仓库添加）；
-/// 4. 脚本文件夹；5. 该类的附加设置与编写说明。
-/// [componentId] 是推入子页面（查看脚本、编写说明）用的导航栈。
+/// 一类源的管理内容，设置 › 源管理的各分段以及主题、均衡器页中的「管理」入口共用。
+///
+/// 五类源结构相同，自上而下为：
+/// 1. 没有任何源时的空状态卡片；否则依次是「已导入」、每个仓库各一组、「内置」，
+///    行上显示名称、状态与「版本 · 作者 · 来源」，右侧 ⓘ 打开操作表；可选用的类（音乐源、均衡器）轻点行即选用；
+/// 2. 「添加」：从链接、剪贴板、文件导入，或添加源仓库（链接或剪贴板内容是代码仓库地址时也按源仓库处理）；
+/// 3. 脚本文件夹；4. 本类的附加设置与编写说明。
+///
+/// 所有数据读写都经由 [SourceAdapter]。[componentId] 是推入子页面（查看脚本、编写说明）所用的导航栈。
 class SourceManageBody extends StatefulWidget {
   final SourceKind kind;
   final String? componentId;
 
-  /// 忙碌状态变化（独立页面的导航栏据此显示转圈）。
+  /// 忙碌状态变化回调，独立页面的导航栏据此显示加载指示。
   final ValueChanged<bool>? onBusyChanged;
   const SourceManageBody({super.key, required this.kind, this.componentId, this.onBusyChanged});
 
@@ -65,6 +66,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
     }
   }
 
+  // 适配器切换后旧的 init 晚到时不再触发重建。
   void _init() {
     final adapter = _adapter;
     adapter.init().then((_) {
@@ -80,7 +82,8 @@ class _SourceManageBodyState extends State<SourceManageBody> {
     widget.onBusyChanged?.call(v);
   }
 
-  /// 跑一个会联网或改动数据的操作：期间界面忙碌；成功时提示 [task] 返回的文字，失败用警告框说明并可重试。
+  /// 执行一个联网或修改数据的操作，期间界面处于忙碌状态（同时只允许一个）。
+  /// 成功时 toast [task] 返回的文字；失败时写日志并弹出失败提示，[retry] 为 true 时可重试。
   Future<void> _run(Future<String> Function() task, {required String failTitle, String Function(Object e)? reason, bool retry = true}) async {
     if (_busy) return;
     _setBusy(true);
@@ -89,6 +92,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
       if (message.isNotEmpty) toast(message, message.length > 16 ? 'long' : 'short');
     } catch (e, stack) {
       logSourceError(failTitle, e, stack);
+      // 弹窗前先解除忙碌，否则在弹窗里点「重试」会被 _busy 挡住。
       _setBusy(false);
       await showFailureAlert(
         failTitle,
@@ -119,7 +123,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
     await _run(() => _adapter.importUrl(url), failTitle: i18n.t('source_manage_import_failed'));
   }
 
-  /// 链接是代码仓库地址（而不是单个脚本）时转给「添加源仓库」弹层，带上进度直接开始。
+  /// 文本是代码仓库地址（而非单个脚本）时转交「添加源仓库」弹层并立即开始，返回 true 表示已转交。
   bool _openRepoLink(String text) {
     if (!looksLikeRepoUrl(text)) return false;
     _repoSheetKey.currentState?.show(url: text.trim());
@@ -130,11 +134,11 @@ class _SourceManageBodyState extends State<SourceManageBody> {
     final text = (await Clipboard.getData('text/plain'))?.text?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
-      // 粘贴没有结果：用警告框说明（iOS 没有 toast）
+      // 剪贴板为空时用警告框说明，因为 iOS 上没有 toast。
       await showFailureAlert(i18n.t('user_api_import_paste_empty'), context: context);
       return;
     }
-    // 剪贴板里是仓库地址就添加源仓库，是单个链接就下载，否则当作脚本正文
+    // 仓库地址 → 添加源仓库；单个链接 → 下载导入；其他 → 视为脚本正文。
     if (_openRepoLink(text)) return;
     await _run(() => _adapter.importText(text), failTitle: i18n.t('source_manage_import_failed'));
   }
@@ -151,7 +155,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
     }
     if (path == null) return;
     final file = path;
-    // 选来的文件是临时拷贝，用完即删；失败时要重新选择，所以不提供重试
+    // 选中的文件被复制到临时目录，用完即删；因此失败后无法重试，只能重新选择。
     await _run(() async {
       try {
         return await _adapter.importText(await fs.readFile(file));
@@ -161,11 +165,12 @@ class _SourceManageBodyState extends State<SourceManageBody> {
     }, failTitle: i18n.t('source_manage_import_failed'), retry: false);
   }
 
-  /// 添加源仓库：带进度的弹层，仓库里的脚本自动分到五类源。
+  /// 打开「添加源仓库」弹层，仓库中的脚本会自动归入五类源。
   void _addRepo() => _repoSheetKey.currentState?.show();
 
   // ------------------------------------------------------------------ 单项与仓库
 
+  /// 单项操作表：选用、查看脚本、本类特有操作、检查更新、删除（按适配器能力显示）。
   Future<void> _openItem(SourceItem item) async {
     final componentId = _componentId;
     final extras = _adapter.extraActions(context, componentId ?? '', item);
@@ -193,6 +198,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
     await actions[r].$3();
   }
 
+  /// 仓库操作表：检查更新、复制地址、删除（确认框写明会一并删除的脚本数）。
   Future<void> _openRepo(Map<String, dynamic> repo) async {
     final ref = refOf(repo);
     final count = _adapter.repoRemoveCount(repo['id'] as String);
@@ -277,7 +283,7 @@ class _SourceManageBodyState extends State<SourceManageBody> {
       ],
       _addSection(context),
       PluginFolderSection(kind: kind.pluginKind),
-      // 歌曲来源名称：平台名显示原名还是别名（音乐源、平台源页都可设）
+      // 歌曲来源名称显示原名还是别名，音乐源和平台源页都提供这一设置。
       if (kind == SourceKind.music || kind == SourceKind.platform)
         SettingValueBuilder<dynamic>(
           settingKey: 'common.sourceNameType',
@@ -351,7 +357,8 @@ class _SourceManageBodyState extends State<SourceManageBody> {
   }
 }
 
-/// 一个仓库：组标题带 owner/repo，列出其中的源，末行「管理仓库」（更新中显示转圈）。
+/// 一个仓库分组：标题带 owner/repo，列出其中本类的源，末行为「管理仓库」（同步中显示加载指示并禁用）。
+/// 页脚显示主机、脚本数、更新时间和短 commit。
 class _RepoSection extends StatelessWidget {
   final Map<String, dynamic> repo;
   final bool official;
@@ -399,8 +406,8 @@ class _RepoSection extends StatelessWidget {
   }
 }
 
-/// 一项源：名称（选用中加粗）、状态圆点与文字、版本 · 作者 · 来源；右侧 ⓘ 打开操作表。
-/// 能选用的类在行首留出打勾的位置（同「无线局域网」列表）。
+/// 一项源：名称（选用中加粗）、状态圆点与文字、「版本 · 作者 · 来源」，右侧 ⓘ 打开操作表。
+/// 可选用的类在行首留出打勾位置（同 iOS「无线局域网」列表）。
 class _SourceRow extends StatelessWidget {
   final SourceItem item;
   final bool selectable;
@@ -458,7 +465,7 @@ class _SourceRow extends StatelessWidget {
   }
 }
 
-/// 还没有任何源：图标、说明与「从链接导入」「添加仓库」按钮。
+/// 本类还没有任何源时的空状态卡片：图标、说明以及「从链接导入」「添加仓库」按钮。
 class _EmptyCard extends StatelessWidget {
   final SourceKind kind;
   final bool busy;

@@ -9,11 +9,13 @@ import 'version_chars.dart';
 export 'base.dart';
 export 'platform.dart' show ScriptMusicSource, waitPlatformSources;
 
+/// 在线平台的标识。
 class SourceInfo {
   final String id;
   const SourceInfo(this.id);
 }
 
+/// 全部在线平台，顺序即界面展示与搜索的顺序。
 const sources = [
   SourceInfo('kw'),
   SourceInfo('kg'),
@@ -24,28 +26,30 @@ const sources = [
   SourceInfo('ty'),
 ];
 
-/// 各平台的接口全部由平台源脚本提供（见 platform.dart）；没有平台源时这些平台只能播放、不能浏览。
+/// 平台 id → 平台实现。所有接口都由平台源脚本提供（见 platform.dart）；没有平台源时这些平台只能播放、不能浏览。
 final Map<String, MusicSource> musicSdk = {
   for (final s in sources) s.id: ScriptMusicSource(s.id),
 };
 
-/// 有平台源提供至少一个平台时为 true（首页歌单、排行榜与在线搜索据此显示）。
+/// 是否至少有一个平台由平台源提供；首页歌单、排行榜与在线搜索据此决定是否显示。
 bool get hasPlatformSource => sources.any((s) => (musicSdk[s.id] as ScriptMusicSource).def != null);
 
-/// 哔哩哔哩的音频 CDN 要求带 Referer（没有时返回 403），播放与下载都要带上。
+// 哔哩哔哩的音频 CDN 要求带 Referer（缺少时返回 403），播放与下载都必须带上。
 const _biMediaHeaders = {
   'Referer': 'https://www.bilibili.com/',
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 };
 
-/// 播放、下载该平台的音频时必须带的请求头；不需要时为 null。
+/// 播放、下载 [source] 平台音频时必须带的请求头；不需要时为 null。
 Map<String, String>? sourceMediaHeaders(dynamic source) => source == 'bi' ? _biMediaHeaders : null;
 
+/// 歌曲在平台网站上的详情页地址；平台不支持或为空时返回 null。
 String? getMusicDetailPageUrl(String source, Map<String, dynamic> songInfo) {
   final url = musicSdk[source]?.getMusicDetailPageUrl(songInfo);
   return url == null || url.isEmpty ? null : url;
 }
 
+/// 用「歌名 歌手」在除 [source] 之外的平台并发搜索第一页，返回各平台的原始搜索结果；失败的平台被忽略。
 Future<List<Map<String, dynamic>>> searchMusic({
   required dynamic name,
   dynamic singer = legacyUndefined,
@@ -54,7 +58,7 @@ Future<List<Map<String, dynamic>>> searchMusic({
 }) async {
   final musicName = name is String ? legacyTrim(name) : name;
   final tasks = <Future<Map<String, dynamic>?>>[];
-  // 哔哩哔哩是视频标题，自动换源时容易匹配错，只在手动换源里出现
+  // 哔哩哔哩的结果是视频标题，自动换源时容易匹配错，只在手动换源里出现。
   const excludeSource = ['bi'];
   for (final s in sources) {
     final sdk = musicSdk[s.id];
@@ -79,8 +83,8 @@ Future<List<Map<String, dynamic>>> searchMusic({
   return (await Future.wait(tasks)).whereType<Map<String, dynamic>>().toList();
 }
 
-/// 逐源搜索：每个可搜索的源各返回一个 Future（结果为旧格式歌曲列表，失败时抛出），
-/// 换源面板据此先显示先返回的源，不用等最慢的那个源。
+/// 逐平台搜索：每个可搜索的平台各返回一个 Future（结果为旧格式歌曲列表，失败时抛出），
+/// 换源面板据此先显示先返回的平台，不必等最慢的那个。[only] 非空时只搜该平台。
 Map<String, Future<List<Map<String, dynamic>>>> searchMusicEachSource({
   required String name,
   String singer = '',
@@ -98,7 +102,12 @@ Map<String, Future<List<Map<String, dynamic>>>> searchMusicEachSource({
   };
 }
 
-/// 对应 findMusic：在其他源中查找同一首歌（返回旧格式 musicInfo 列表）
+/// 在其他平台中查找同一首歌（自动换源用），返回按匹配程度排序的旧格式 musicInfo 列表，每个平台至多一首。
+///
+/// 比较前对歌名、歌手、专辑去掉空白与标点并转小写，多位歌手按本地化排序后统一连接。
+/// 时长相差超过 5 秒的候选直接排除；歌名中的版本标记字符（见 version_chars.dart）必须一致。
+/// 每个平台依次按「歌名相同且歌手包含」→「歌手相同且歌名包含」→「专辑、歌手、歌名都吻合」挑选一首，
+/// 再按歌手、歌名、时长、专辑的吻合程度对结果分档排序。
 Future<List<Map<String, dynamic>>> findMusic(
   Map<String, dynamic> musicInfo,
 ) async {

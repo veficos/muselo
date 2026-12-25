@@ -24,10 +24,7 @@ import java.util.Map;
 
 import io.flutter.plugin.common.BinaryMessenger;
 
-/**
- * com.muselo.app/scopedFileSystem: Storage Access Framework pickers and the
- * persisted folder grants.
- */
+/** 通道 com.muselo.app/scopedFileSystem：SAF 文件 / 目录选择器，以及持久化的目录授权管理。 */
 final class ScopedFileSystemModule extends ChannelModule {
   private static final int REQUEST_CODE = 27867;
   private ModuleHost.ActivityResultListener pending;
@@ -66,7 +63,10 @@ final class ScopedFileSystemModule extends ChannelModule {
     }
   }
 
-  /** Starts a picker; the result arrives on the worker thread. */
+  /**
+   * 启动选择器并等待结果，结果在 worker 线程回调。同一时间只保留一个待处理请求，新请求会顶替旧监听。
+   * 取消时回复 null；[onResult] 只会收到 RESULT_OK 且带 URI 的结果。
+   */
   private void startForResult(Intent intent, Reply reply, ModuleHost.ActivityResultListener onResult) {
     Activity activity = host.getActivity();
     if (activity == null) {
@@ -112,6 +112,7 @@ final class ScopedFileSystemModule extends ChannelModule {
     });
   }
 
+  /** 打开单个文件：未给 toPath 时以 UTF-8 文本读入 data，否则复制到 toPath 目录并在 data 里返回目标路径。 */
   private void openDocument(Map<String, Object> options, Reply reply) {
     if (options == null) {
       reply.error("-1", "options is null");
@@ -165,7 +166,7 @@ final class ScopedFileSystemModule extends ChannelModule {
     });
   }
 
-  /** System "save as" dialog; writes the bytes and returns the document URI, or null when cancelled. */
+  /** 系统「另存为」对话框：写入字节并返回 document URI，取消时返回 null；写入失败会删掉已创建的空文档。 */
   private void createDocument(String name, String mimeType, byte[] bytes, Reply reply) {
     Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
     intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -193,6 +194,7 @@ final class ScopedFileSystemModule extends ChannelModule {
     while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
   }
 
+  // 数值用 double 传回，与 Dart 侧的 num 解析保持一致。
   private static Map<String, Object> documentInfo(DocumentFile file) {
     Map<String, Object> info = new HashMap<>();
     boolean isFile = file.isFile();

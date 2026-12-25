@@ -5,6 +5,7 @@ allprojects {
     }
 }
 
+// 把 Android 构建产物统一放到仓库根的 build/ 下（Flutter 工具从那里取 APK）。
 val newBuildDir: Directory =
     rootProject.layout.buildDirectory
         .dir("../../build")

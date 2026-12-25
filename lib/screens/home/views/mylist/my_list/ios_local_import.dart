@@ -15,10 +15,11 @@ import '../../../../../utils/pixel_ratio.dart';
 import '../../../../../utils/tools.dart' show showFailureAlert;
 import 'list_action.dart' show handleImportLocalPaths;
 
-/// iOS 的「添加本地歌曲」：iOS 没有可以随意浏览的共享存储，也没有存储权限可申请，
-/// 应用只能读取自己的「Muselo」文件夹，以及用户在系统文件选择器里亲手选中的文件。
-/// 所以这里不用 Android 那样的目录浏览器，而是给出三个入口：
-/// - 从「文件」选择歌曲 / 文件夹：系统选择器授予临时访问，原生侧趁授权期间复制到「Muselo › Imported Music」；
+/// iOS 的「添加本地歌曲」。
+///
+/// iOS 没有可随意浏览的共享存储，也没有存储权限可申请：应用只能读取自己的「Muselo」文件夹，
+/// 以及用户在系统文件选择器中亲手选中的文件。因此不使用 Android 那样的目录浏览器，而是提供三个入口：
+/// - 从「文件」选择歌曲或文件夹：系统选择器只授予临时访问，原生侧趁授权期间复制到「Muselo › Imported Music」；
 /// - 「Muselo」文件夹里的歌曲：已在沙盒内，原地加入，不占额外空间。
 Future<void> showIosLocalImport(BuildContext context, Map<String, dynamic> listInfo) async {
   final r = await showIosActionSheet(
@@ -43,6 +44,9 @@ Future<void> showIosLocalImport(BuildContext context, Map<String, dynamic> listI
   }
 }
 
+/// 通过系统文件选择器选择歌曲（[folder] 为 true 时选文件夹），复制完成后导入列表。
+///
+/// 进度框可取消复制；有失败项时先提示失败数量。
 Future<void> _pickFromFiles(BuildContext context, Map<String, dynamic> listInfo, {required bool folder}) async {
   final progress = ValueNotifier<(int, int)>((0, 0));
   final finished = ValueNotifier(false);
@@ -53,7 +57,7 @@ Future<void> _pickFromFiles(BuildContext context, Map<String, dynamic> listInfo,
       folder: folder,
       onProgress: (done, total) {
         progress.value = (done, total);
-        // 选择器关闭、开始复制时才弹出进度；原地使用的文件没有复制，也就不弹
+        // 选择器关闭、开始复制时才弹出进度框；原地使用的文件不需要复制，也就不弹
         if (dialogShown || finished.value || total == 0 || !context.mounted) return;
         dialogShown = true;
         showIosAlert(
@@ -90,6 +94,7 @@ Future<void> _pickFromFiles(BuildContext context, Map<String, dynamic> listInfo,
   _refreshLocalMusic();
 }
 
+/// 列出「Muselo」文件夹中的歌曲（按子文件夹分组）供选择，原地加入列表；文件夹为空时引导改从「文件」选择。
 Future<void> _pickAppFolder(BuildContext context, Map<String, dynamic> listInfo) async {
   List<LocalFolder> folders;
   try {
@@ -135,18 +140,18 @@ Future<void> _pickAppFolder(BuildContext context, Map<String, dynamic> listInfo)
   } else if (r - offset < folders.length) {
     files = folders[r - offset].files;
   } else {
-    return; // 取消
+    return; // 点了「取消」
   }
   await handleImportLocalPaths(listInfo, files);
 }
 
-/// 设置 › 本地音乐已经扫描过时，重新扫描以包含刚导入的歌曲
+/// 本地音乐库已经扫描过时重新扫描，使刚导入的歌曲出现在库中。
 void _refreshLocalMusic() {
   final library = LocalMusicLibrary.instance;
   if (library.loaded) library.scan();
 }
 
-/// 复制进度：「12 / 120」与进度条；复制结束后自动关闭所在的警告框
+/// 复制进度：「12 / 120」与进度条；复制结束后自动关闭所在的警告框。
 class _CopyProgress extends StatefulWidget {
   final ValueNotifier<(int, int)> progress;
   final ValueNotifier<bool> finished;

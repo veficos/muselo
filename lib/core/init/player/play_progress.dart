@@ -21,6 +21,7 @@ import '../../../utils/tools.dart' show throttleBackgroundTimer;
 import '../../list.dart';
 import '../../player/progress.dart';
 
+/// 需要持久化的播放进度信息。
 Map<String, dynamic> _buildPlayInfo() => {
       'time': playerState.nowPlayTime,
       'maxTime': playerState.maxPlayTime,
@@ -28,6 +29,7 @@ Map<String, dynamic> _buildPlayInfo() => {
       'index': playerState.playIndex,
     };
 
+// 播放中最多每 2 秒保存一次进度
 final _delaySavePlayInfo = throttleBackgroundTimer((_) {
   savePlayInfo(_buildPlayInfo());
 }, 2000);
@@ -39,6 +41,8 @@ class _AppLifecycleObserver with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) => onChange(state);
 }
 
+/// 维护播放进度：播放时按「1 秒 / 播放速率」的间隔轮询位置并更新 store、按设置保存进度；
+/// 熄屏时停止轮询以省电，亮屏或回到前台时恢复。
 void init() {
   Timer? updateTimeout;
   var isScreenOn = true;
@@ -46,6 +50,7 @@ void init() {
   void getCurrentTime() {
     final id = legacyProperty(playerState.musicInfo, 'id');
     getPosition().then((position) {
+      // 取位置期间已切歌则丢弃结果
       if (!legacyTruthy(position) || !legacyJsonEqual(id, legacyProperty(playerState.musicInfo, 'id'))) return;
       setNowPlayTime(position);
       if (!playerState.isPlay) return;
@@ -56,6 +61,7 @@ void init() {
     });
   }
 
+  /// 更新总时长；列表里的歌曲缺少时长信息时顺便补写进列表。
   Future<void> getMaxTime() async {
     setMaxplayTime(await getDuration());
     final m = legacyProperty(playerState.playMusicInfo, 'musicInfo');
@@ -131,6 +137,7 @@ void init() {
     }
   }
 
+  // 熄屏期间可能收不到亮屏回调，回到前台时补一次
   if (defaultTargetPlatform == TargetPlatform.android) {
     nativeAppState.addChangeListener((state) {
       if (state == 'active' && !isScreenOn) handleScreenStateChanged('ON');
@@ -152,6 +159,7 @@ void init() {
   onScreenStateChange(handleScreenStateChanged);
 }
 
+/// 模拟 JS 的 `'source' in value`：非对象时抛出与 JS 相同的错误。
 bool _hasSource(dynamic value) {
   if (value is Map) return value.containsKey('source');
   if (value is List) return false;

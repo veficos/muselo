@@ -21,6 +21,7 @@ import '../../../store/setting/hook.dart';
 import '../../../store/setting/state.dart';
 import '../../../utils/tools.dart';
 
+/// 由横屏 / 竖屏布局各自提供的按钮外观构造器；本文件中的功能按钮只负责行为，外观交给它。
 typedef PlayDetailBtnBuilder = Widget Function({required String icon, Color? color, required VoidCallback onPress, VoidCallback? onLongPress});
 
 String _playModeIcon(String? togglePlayMethod) => switch (togglePlayMethod) {
@@ -32,6 +33,7 @@ String _playModeIcon(String? togglePlayMethod) => switch (togglePlayMethod) {
       _ => 'single',
     };
 
+/// 按 [musicToggleModeList] 的顺序切到下一种播放模式，写入设置并 toast 新模式名。
 void _toggleNextPlayMode(String? togglePlayMethod) {
   var index = musicToggleModeList.indexOf(togglePlayMethod ?? '');
   if (++index >= musicToggleModeList.length) index = 0;
@@ -48,6 +50,7 @@ void _toggleNextPlayMode(String? togglePlayMethod) {
   toast(i18n.t(modeName));
 }
 
+/// 播放模式按钮：图标随 `player.togglePlayMethod` 变化，轻点循环切换。
 class PlayModeBtn extends StatelessWidget {
   final PlayDetailBtnBuilder btn;
   const PlayModeBtn({super.key, required this.btn});
@@ -58,6 +61,7 @@ class PlayModeBtn extends StatelessWidget {
       );
 }
 
+/// 「添加到歌单」按钮：为正在播放的歌曲打开 [MusicAddModal]。
 class MusicAddBtn extends StatefulWidget {
   final PlayDetailBtnBuilder btn;
   const MusicAddBtn({super.key, required this.btn});
@@ -71,6 +75,7 @@ class _MusicAddBtnState extends State<MusicAddBtn> {
   void _handleShowMusicAddModal() {
     final musicInfo = playerState.playMusicInfo['musicInfo'] as Map<String, dynamic>?;
     if (musicInfo == null) return;
+    // 带 progress 字段的是下载列表条目，真正的歌曲信息在 metadata.musicInfo 里。
     _musicAddModalKey.currentState?.show(MusicAddSelectInfo(
       musicInfo: musicInfo.containsKey('progress') ? (musicInfo['metadata'] as Map)['musicInfo'] as Map<String, dynamic> : musicInfo,
       isMove: false,
@@ -85,7 +90,7 @@ class _MusicAddBtnState extends State<MusicAddBtn> {
       ]);
 }
 
-/// 播放队列：查看正在播放的列表与「稍后播放」，轻点歌曲切换播放。
+/// 播放队列按钮：打开 [PlayQueueSheet]，查看当前列表与「稍后播放」并可切歌。
 class PlayQueueBtn extends StatefulWidget {
   final PlayDetailBtnBuilder btn;
   const PlayQueueBtn({super.key, required this.btn});
@@ -103,6 +108,7 @@ class _PlayQueueBtnState extends State<PlayQueueBtn> {
       ]);
 }
 
+/// 定时停止播放按钮：计时进行中用 [activeColor] 着色，轻点打开定时设置弹窗。
 class TimeoutExitBtn extends StatefulWidget {
   final PlayDetailBtnBuilder btn;
   final Color activeColor;
@@ -124,6 +130,7 @@ class _TimeoutExitBtnState extends State<TimeoutExitBtn> {
       );
 }
 
+/// 桌面歌词按钮：轻点开关桌面歌词，长按切换歌词窗口锁定。
 class DesktopLyricBtn extends StatefulWidget {
   final PlayDetailBtnBuilder btn;
   const DesktopLyricBtn({super.key, required this.btn});
@@ -134,6 +141,7 @@ class DesktopLyricBtn extends StatefulWidget {
 class _DesktopLyricBtnState extends State<DesktopLyricBtn> {
   final _desktopLyricEnableKey = GlobalKey<DesktopLyricEnableState>();
 
+  // 先让原生窗口完成锁定切换，成功后再写设置，避免设置与窗口状态不一致。
   void _updateLock() {
     final isLock = !legacyTruthy(settingState.setting['desktopLyric.isLock']);
     toggleDesktopLyricLock(isLock).then((_) {
@@ -155,6 +163,7 @@ class _DesktopLyricBtnState extends State<DesktopLyricBtn> {
       );
 }
 
+/// 评论按钮：打开正在播放歌曲的评论页。
 class CommentBtn extends StatelessWidget {
   final PlayDetailBtnBuilder btn;
   const CommentBtn({super.key, required this.btn});
@@ -165,7 +174,7 @@ class CommentBtn extends StatelessWidget {
       );
 }
 
-/// 只在开启均衡器（`player.equalizer.enable`）时由 [builder] 加入均衡器按钮；行布局按 [enabled] 决定是否放入 [EqualizerBtn]。
+/// 监听均衡器开关设置并把开关状态交给 [builder]，按钮行据此决定是否放入 [EqualizerBtn]。
 class EqualizerVisibility extends StatelessWidget {
   final Widget Function(BuildContext context, bool enabled) builder;
   const EqualizerVisibility({super.key, required this.builder});
@@ -176,8 +185,10 @@ class EqualizerVisibility extends StatelessWidget {
 const _eqOff = '@off';
 const _eqOpen = '@open';
 
-/// 均衡器下拉菜单：第一组切换均衡器脚本（当前项打勾），第二组套用当前脚本的预设（当前预设打勾，
-/// 没有预设的脚本不显示），最后是关闭均衡器与打开均衡器页。
+/// 弹出均衡器下拉菜单并执行所选操作。
+///
+/// 分组依次为：切换均衡器脚本（当前项打勾）、套用当前脚本的预设（当前预设打勾，脚本无预设时不显示）、
+/// 关闭均衡器与打开均衡器页。套用预设时以脚本默认值为底再覆盖预设值。
 Future<void> showEqualizerMenu(BuildContext context) async {
   await eq.initEqualizerRegistry();
   final current = eq.selectedEqualizerScript;
@@ -186,7 +197,7 @@ Future<void> showEqualizerMenu(BuildContext context) async {
     try {
       d = await eq.describeEqualizer(current);
     } catch (_) {
-      // 脚本描述失败时只是不显示预设组，切换与关闭仍可用。
+      // 读取脚本描述失败只影响预设组，切换脚本和关闭仍然可用。
     }
   }
   if (!context.mounted) return;
@@ -227,7 +238,7 @@ Future<void> showEqualizerMenu(BuildContext context) async {
   }
 }
 
-/// 均衡器按钮：轻点弹出 [showEqualizerMenu]，长按直接打开均衡器页。
+/// 均衡器按钮：轻点弹出 [showEqualizerMenu]，长按直接进入均衡器页。
 class EqualizerBtn extends StatelessWidget {
   final PlayDetailBtnBuilder btn;
   const EqualizerBtn({super.key, required this.btn});

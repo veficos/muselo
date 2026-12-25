@@ -6,6 +6,7 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/hooks/use_drag.dart';
 
+/// 一段进度条。宽度比例大于 1 时不截断（保持旧实现行为），否则夹在 0–1 之间。
 Widget _bar(double widthFactor, Color? color) => FractionallySizedBox(
   alignment: Alignment.centerLeft,
   widthFactor: widthFactor.isFinite && widthFactor > 1
@@ -20,6 +21,10 @@ Widget _bar(double widthFactor, Color? color) => FractionallySizedBox(
   ),
 );
 
+/// 播放栏使用的紧凑进度条：铺满父级大小，底层为缓冲 / 已播放条，上层是透明的拖动与点按手势区。
+///
+/// [progress] 与 [buffered] 为 0–1 的比例，[duration] 为总时长（秒）；松手时通过 appEvent.setProgress 跳转。
+/// [paddingTop] 只下移进度条本身，手势区仍覆盖整个区域。
 class MuseloProgress extends StatefulWidget {
   final double progress;
   final dynamic duration;
@@ -37,6 +42,7 @@ class MuseloProgress extends StatefulWidget {
 }
 
 class _MuseloProgressState extends State<MuseloProgress> {
+  // 元素被移出树（deactivate）后不能再 setState；此时同时释放拖动状态，重新插入时恢复。
   bool _attached = true;
   bool _draging = false;
   double _dragProgress = 0;
@@ -103,6 +109,7 @@ class _MuseloProgressState extends State<MuseloProgress> {
               onTapDown: (d) =>
                   _drag.onDragStart(d.globalPosition.dx, d.localPosition.dx),
               onTapUp: (_) => _drag.onDragEnd(),
+              // 点按被取消（例如手势竞争输给了外层滚动）且尚未进入拖动时，结束这次按下。
               onTapCancel: () {
                 if (_drag.isDraging && !_draging) _drag.onDragEnd();
               },

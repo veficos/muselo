@@ -16,7 +16,6 @@ import java.util.List;
 
 public class NotificationPermissionUtil {
 
-  /** 检查通知权限是否开启（Android O+ 还要求没有被设为 IMPORTANCE_NONE 的通知渠道） */
   public static boolean isNotificationsEnabled(Context context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       NotificationManager manager =
@@ -46,7 +45,6 @@ public class NotificationPermissionUtil {
     }
   }
 
-  /** 安全地打开通知设置页 */
   public static boolean openNotificationPermissionActivity(Context context) {
     String packageName = context.getPackageName();
     Intent intent = new Intent();

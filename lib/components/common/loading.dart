@@ -6,9 +6,9 @@ import '../../utils/pixel_ratio.dart';
 import 'text.dart';
 import '../../theme/tokens/tokens.dart';
 
-/// 加载指示：iOS 活动指示器（菊花），可带一行文字。
+/// 加载指示：iOS 活动指示器（菊花），可在右侧带一行文字。
 class MuseloLoading extends StatelessWidget {
-  /// 设计尺寸（经 setSpText）
+  /// 设计尺寸（经 setSpText 缩放），即指示器直径；文字字号为它的 0.8 倍。
   final double size;
   final String? label;
   final Color? color;

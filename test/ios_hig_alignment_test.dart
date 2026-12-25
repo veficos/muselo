@@ -127,12 +127,12 @@ void main() {
     await pumpSheet(tester, sheet(onDismiss: () => dismissed = true, detents: true));
     await tester.pumpAndSettle();
     double bodyH() => tester.getSize(find.byKey(const ValueKey('body'))).height;
-    expect(bodyH(), 400); // 中档：屏幕一半
+    expect(bodyH(), 400); // 中档高度：屏幕的一半
     expect(find.byType(IosGrabber), findsOneWidget);
 
     await tester.drag(find.byKey(const ValueKey('header')), const Offset(0, -250), warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(bodyH(), closeTo(700 - 48 - 13, 2)); // 大档：父级给的最大高度
+    expect(bodyH(), closeTo(700 - 48 - 13, 2)); // 大档高度：父级给出的最大高度
     expect(dismissed, isFalse);
 
     await tester.drag(find.byKey(const ValueKey('header')), const Offset(0, 250), warnIfMissed: false);

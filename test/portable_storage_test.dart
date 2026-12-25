@@ -5,7 +5,9 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 
 import 'package:muselo/utils/portable_storage.dart';
 
-/// 模拟旧版的系统目录（%APPDATA%\com.muselo\Muselo 与「文档」）。
+// 绿色版（便携）存储测试：把应用目录重定向到程序所在文件夹，并一次性迁移旧数据。
+
+/// 模拟非便携模式下的系统目录（Windows 上即 %APPDATA%\com.muselo\Muselo 与「文档」）。
 class _SystemPaths extends PathProviderPlatform {
   final String support;
   final String documents;
@@ -66,12 +68,12 @@ void main() {
     expect(File('$data${sep}window_state.json').existsSync(), isTrue);
     expect(File('$data${sep}list_covers${sep}a.jpg').existsSync(), isTrue);
     expect(File('$data${sep}theme_images${sep}bg.png').existsSync(), isTrue);
-    // 网盘下载与图片缓存索引不复制；原数据保留
+    // 网盘下载和图片缓存索引不迁移；原位置的数据保持不动。
     expect(Directory('$data${sep}cloud_downloads').existsSync(), isFalse);
     expect(File('$data${sep}libCachedImageData.json').existsSync(), isFalse);
     expect(File('${support.path}/AsyncStorage').existsSync(), isTrue);
 
-    // 已有绿色版数据时不再覆盖
+    // 程序目录里已有绿色版数据时，不再用旧数据覆盖。
     File('$data${sep}AsyncStorage').writeAsStringSync('new');
     PathProviderPlatform.instance = _SystemPaths(support.path, documents.path);
     await initPortableStorage(force: true, programDir: program.path);
@@ -84,7 +86,7 @@ void main() {
     final program = Directory('${tmp.path}/ro')..createSync();
     await Process.run('chmod', ['555', program.path]);
     if (Platform.environment['USER'] == 'root') {
-      // root 无视权限位，没法模拟只读目录。
+      // root 不受权限位限制，无法模拟只读目录。
       markTestSkipped('running as root');
       return;
     }

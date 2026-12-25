@@ -6,13 +6,13 @@ import '../../../theme/theme.dart';
 import '../../../theme/tokens/tokens.dart';
 import 'icon_btn.dart';
 
-/// 播放详情页的上一首 / 播放暂停 / 下一首按钮（横竖屏共用）。
+/// 播放详情页的上一首 / 播放暂停 / 下一首按钮，横竖屏共用；[size] 为视觉直径。
 class PlayDetailCtrlBtn extends StatelessWidget {
   final String icon;
   final double size;
   final VoidCallback onPress;
 
-  /// 主按钮（播放/暂停）为实色圆形
+  /// 为 true 时画成带光晕的强调色实心圆（用于播放 / 暂停）。
   final bool primary;
   const PlayDetailCtrlBtn({super.key, required this.icon, required this.size, required this.onPress, this.primary = false});
   @override

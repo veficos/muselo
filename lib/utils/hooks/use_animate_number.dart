@@ -1,8 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+/// 数值动画默认时长（毫秒）。
 const defaultDuration = 800;
 
-/// useAnimateNumber：数值变化时以 duration 过渡
+/// [value] 变化时以 [duration] 毫秒平滑过渡，把当前插值交给 [builder]。
 class AnimatedNumberBuilder extends StatelessWidget {
   final double value;
   final int duration;
@@ -16,7 +17,7 @@ class AnimatedNumberBuilder extends StatelessWidget {
       );
 }
 
-/// useAnimateOnecNumber：挂载时从 value 动画到 toValue 一次
+/// 挂载时从 [value] 动画到 [toValue]，只播放一次。
 class AnimateOnceNumberBuilder extends StatelessWidget {
   final double value;
   final double toValue;

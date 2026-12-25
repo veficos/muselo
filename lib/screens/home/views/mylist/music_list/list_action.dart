@@ -19,8 +19,10 @@ import '../../../../../config/legacy_values.dart' show legacyTruthy;
 import '../../../../../utils/legacy_undefined.dart';
 import '../../../../../utils/legacy_string.dart' show legacyString, legacyJsonEqual;
 
+// 「我的列表」歌曲列表的操作集合：播放、移除、移动、编辑、搜索、换源等，供列表与菜单调用。
 void handlePlay(dynamic listId, int index) => playMyList(listId, index);
 
+/// 稍后播放：有多选时作用于全部选中项并退出多选，否则只作用于 [musicInfo]。
 void handlePlayLater(dynamic listId, MusicInfo musicInfo, List<MusicInfo> selectedList, void Function() onCancelSelect) {
   if (selectedList.isNotEmpty) {
     playLater(selectedList);
@@ -30,6 +32,7 @@ void handlePlayLater(dynamic listId, MusicInfo musicInfo, List<MusicInfo> select
   }
 }
 
+/// 移除歌曲：多选时弹确认后批量移除；单首走 [removeMusicWithUndo]。
 void handleRemove(dynamic listId, MusicInfo musicInfo, List<MusicInfo> selectedList, void Function() onCancelSelect) {
   if (selectedList.isNotEmpty) {
     confirmDialog(message: i18n.t('list_remove_music_multi_tip', {'num': selectedList.length}), confirmButtonText: i18n.t('delete'), destructive: true).then((isRemove) {
@@ -42,7 +45,7 @@ void handleRemove(dynamic listId, MusicInfo musicInfo, List<MusicInfo> selectedL
   }
 }
 
-/// 移除单首歌（左滑「移除」或菜单「移除」）：不弹确认，移除后底部提示 5 秒，可「撤销」放回原位置。
+/// 移除单首歌（左滑或菜单「移除」）：不弹确认，移除后底部提示 5 秒，可「撤销」放回原位置。
 Future<void> removeMusicWithUndo(dynamic listId, MusicInfo musicInfo) async {
   final id = legacyProperty(musicInfo, 'id');
   final index = (await getListMusics(listId)).indexWhere((m) => legacyJsonEqual(legacyProperty(m, 'id'), id));
@@ -53,6 +56,7 @@ Future<void> removeMusicWithUndo(dynamic listId, MusicInfo musicInfo) async {
   });
 }
 
+/// 把选中歌曲（无多选时为 [musicInfo]）移动到 [position]。
 void handleUpdateMusicPosition(num position, dynamic listId, MusicInfo musicInfo, List<MusicInfo> selectedList, void Function() onCancelSelect) {
   if (selectedList.isNotEmpty) {
     updateListMusicPosition(listId, position, selectedList.map((s) => legacyProperty(s, 'id')).toList());
@@ -62,7 +66,7 @@ void handleUpdateMusicPosition(num position, dynamic listId, MusicInfo musicInfo
   }
 }
 
-/// newInfo: Metadata {name, singer, albumName}
+/// 编辑歌曲信息；[newInfo] 包含 `name`、`singer`、`albumName`，专辑名写入 `meta`。
 void handleUpdateMusicInfo(dynamic listId, MusicInfo musicInfo, Map<String, dynamic> newInfo) {
   updateListMusics([
     {
@@ -93,6 +97,9 @@ String _searchText(MusicInfo m) {
       '${legacyTruthy(album) ? legacyString(album) : ''}';
 }
 
+/// 列表内搜索。
+///
+/// 排序：歌名包含 > 歌手包含 > 专辑包含 > 其余按字符顺序模糊匹配（`a.*b.*c`）并按相似度降序。
 List<MusicInfo> searchListMusic(List<MusicInfo> list, String text) {
   final fullName = Set<MusicInfo>.identity();
   final fullSinger = Set<MusicInfo>.identity();
@@ -124,16 +131,17 @@ List<MusicInfo> searchListMusic(List<MusicInfo> list, String text) {
   return [...fullName, ...fullSinger, ...fullAlbum, ...sortedList.map((i) => i.data).toList().reversed];
 }
 
-/// Muselo：列表菜单「歌曲评论」——直接打开这首歌的评论页。
+/// 列表菜单「歌曲评论」：直接打开这首歌的评论页。
 void handleShowMusicComment(Map<String, dynamic> minfo) {
   pushCommentScreenFor(minfo);
 }
 
+/// 清除这首歌缓存的播放地址，成功/失败都会给出提示。
 Future<void> clearMusicUrl(MusicInfo musicInfo) async {
   try {
     await clearMusicUrlByMusic(musicInfo);
   } catch (error) {
-    // 原始错误只写日志；警告框说明没清理成功，重试代价很低
+    // 原始错误只写日志；弹窗只说明清理失败并提供重试（重试代价很低）
     log.error('clear music url cache failed: $error');
     await showFailureAlert(i18n.t('list_remove_cache_fail_tip'), message: i18n.t('list_remove_cache_fail_reason'), onRetry: () => clearMusicUrl(musicInfo));
     return;
@@ -141,6 +149,7 @@ Future<void> clearMusicUrl(MusicInfo musicInfo) async {
   toast(i18n.t('list_remove_cache_success_tip'));
 }
 
+/// 确认后把歌曲（含歌手）加入不喜欢列表；若当前播放的歌命中不喜欢规则则立即切下一首。
 Future<void> handleDislikeMusic(MusicInfo musicInfo) async {
   final confirm = await confirmDialog(
     message: musicInfo.singer.isNotEmpty
@@ -159,6 +168,10 @@ Future<void> handleDislikeMusic(MusicInfo musicInfo) async {
   if (hasDislike(playerState.playMusicInfoMusicInfo)) playNext(true);
 }
 
+/// 换源：用 [toggleMusicInfo] 替换列表中的 [musicInfo]，并保持原位置。
+///
+/// 原歌曲已不在列表时直接按设置位置添加；若新歌曲已存在于列表，先确认再一并移除旧条目。
+/// 正在播放的就是被替换的歌时，切到新歌播放。返回 false 表示用户取消。
 Future<bool> handleToggleSource(dynamic listId, MusicInfo musicInfo, MusicInfo toggleMusicInfo) async {
   final list = getListMusicSync(listId);
   final oldId = legacyProperty(musicInfo, 'id');

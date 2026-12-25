@@ -14,20 +14,23 @@ import '../../utils/request.dart';
 import '../source_repo.dart' show excludeRepoScript;
 import 'engine.dart';
 
-/// 外观主题注册表：内置主题脚本（assets/themes）、导入的主题脚本、各主题的选项取值与缓存。
-///
-/// 主题脚本自身只描述「怎样由选项算出主题数据」；本文件负责把脚本、用户选项和运行环境
-/// 交给 [runThemeJobs]，并缓存 describe（按脚本哈希）与 render（按脚本、选项、深浅色与语言）结果。
+// 外观主题注册表：管理内置主题脚本（assets/themes）、导入的主题脚本、各主题的选项取值以及运行结果缓存。
+//
+// 主题脚本只负责「由选项算出主题数据」；本文件把脚本、用户选项和运行环境交给 [runThemeJobs]，
+// 并缓存 describe 结果（按脚本哈希，持久化）与 render 结果（按脚本、选项、深浅色、平台和语言）。
 
 const builtinThemeIndexAsset = 'assets/themes/index.json';
 const defaultLightThemeId = 'muselo_white';
 const defaultDarkThemeId = 'muselo_dark';
+/// 单个主题脚本的字符数上限。
 const maxThemeScriptLength = 1000000;
+/// 最多可导入的主题数。
 const maxImportedThemes = 50;
 
-/// 导入主题的 id 前缀，避免与内置主题撞名。
+/// 导入主题的 id 前缀，避免与内置主题重名。
 const importedThemeIdPrefix = 'ext_';
 
+/// 主题导入、校验或渲染失败；[message] 可直接展示给用户。
 class ThemeException implements Exception {
   final String message;
   const ThemeException(this.message);
@@ -35,9 +38,10 @@ class ThemeException implements Exception {
   String toString() => message;
 }
 
-// ------------------------------------------------------------------ meta
+// ------------------------------------------------------------------ 元数据
 
-/// 脚本头部注释里的元数据：@name、@name:zh-tw、@id、@version、@author、@description（@homepage 等其他标签不读取）。
+/// 脚本头部块注释中的元数据：@name、@name:zh-tw 等本地化名称、@id、@version、@author、@description。
+/// 其他标签（如 @homepage）不读取；名称、描述等字段会截断到固定长度。
 class ThemeMeta {
   final Map<String, String> names;
   final Map<String, String> descriptions;
@@ -53,6 +57,7 @@ class ThemeMeta {
 final _headerRxp = RegExp(r'^\s*/\*\*?([\s\S]*?)\*/');
 final _tagRxp = RegExp(r'^@([A-Za-z]+)(?::([A-Za-z]{2}(?:-[A-Za-z]{2})?))?\s+(.+)$');
 
+/// 解析脚本开头 `/** ... */` 中的 `@tag[:locale] value` 行；没有头部注释时返回空元数据。
 ThemeMeta parseThemeMeta(String script) {
   final m = _headerRxp.firstMatch(script);
   if (m == null) return const ThemeMeta();
@@ -86,7 +91,7 @@ ThemeMeta parseThemeMeta(String script) {
 
 String get _localeKey => i18n.locale.replaceAll('_', '-');
 
-/// 取多语言文本：当前语言 → 无语言标记 → 简体中文 → 英文 → 任意一个。
+/// 取多语言文本，优先级：当前语言 → 无语言标记 → 简体中文 → 英文 → 任意非空值。[value] 也可以是普通字符串。
 String localizedText(Object? value) {
   if (value == null) return '';
   if (value is String) return value;
@@ -102,8 +107,9 @@ String localizedText(Object? value) {
   return value.toString();
 }
 
-// ------------------------------------------------------------------ models
+// ------------------------------------------------------------------ 模型
 
+/// 一个主题脚本（内置或导入），构造时计算内容 sha1 并解析元数据。
 class ThemeScript {
   final String id;
   final bool builtin;
@@ -114,13 +120,13 @@ class ThemeScript {
   final int? addedAt;
   final int? updatedAt;
 
-  /// 导入主题的脚本文件（相对插件根目录，如 `theme-source/ext_foo.js`）；内置主题为 null。
+  /// 导入主题的脚本文件，相对插件根目录（如 `theme-source/ext_foo.js`）；内置主题为 null。
   final String? file;
 
-  /// 文件大小与修改时间，扫描时据此判断文件是否被改过。
+  /// 文件大小与修改时间的组合，扫描时据此判断文件是否被外部改过。
   final String? stamp;
 
-  /// 来自源仓库 `theme/<目录>` 时的仓库 id 与目录名；手动导入为 null。
+  /// 来自源仓库 `theme/<目录>` 时的仓库 id 与目录名；手动导入时为 null。
   final String? repo;
   final String? repoDir;
   ThemeScript({
@@ -139,7 +145,7 @@ class ThemeScript {
 
   String get name => meta.name.isEmpty ? id : meta.name;
 
-  /// 只存元数据；脚本正文在 [file] 里。
+  /// 持久化用的记录，只含元数据；脚本正文保存在 [file] 中。
   Map<String, dynamic> toJson() => {
     'id': id,
     if (file != null) 'file': file,
@@ -153,9 +159,9 @@ class ThemeScript {
   };
 }
 
-/// describe 的结果：适用的深浅色与选项定义。
+/// describe 的结果：主题适用的外观与选项定义。
 class ThemeDescriptor {
-  /// light / dark / both。
+  /// `light` / `dark` / `both`。
   final String appearance;
   final List<Map<String, dynamic>> options;
   const ThemeDescriptor(this.appearance, this.options);
@@ -167,11 +173,11 @@ class ThemeDescriptor {
 
   bool supports(bool dark) => appearance == 'both' || (appearance == 'dark') == dark;
 
-  /// 选项默认值。
+  /// 各选项的默认值。
   Map<String, dynamic> get defaults => {for (final o in options) o['key'] as String: o['default']};
 }
 
-/// 主题列表里的一项：脚本、描述与预览（按请求的深浅色渲染）。
+/// 主题列表中的一项：脚本、描述、按请求的深浅色渲染出的预览，以及失败原因。
 class ThemeEntry {
   final ThemeScript script;
   final ThemeDescriptor? descriptor;
@@ -180,22 +186,22 @@ class ThemeEntry {
   const ThemeEntry(this.script, this.descriptor, this.preview, this.error);
 }
 
-// ------------------------------------------------------------------ state
+// ------------------------------------------------------------------ 状态
 
-/// 主题脚本、选项或缓存发生变化时递增，界面据此刷新。
+/// 主题脚本、选项或缓存变化时递增，界面监听它刷新。
 final themeRegistryRevision = ValueNotifier<int>(0);
 
 List<ThemeScript> _builtin = const [];
 List<ThemeScript> _imported = const [];
 Map<String, Map<String, dynamic>> _options = {};
 
-/// sha → describe 结果（持久化）。
+/// 脚本 sha1 → describe 结果（持久化）。
 final Map<String, Map<String, dynamic>> _describeCache = {};
 
-/// sha → describe 失败原因（仅本次运行）。
+/// 脚本 sha1 → describe 失败原因（只在本次运行内记忆，下次启动会重试）。
 final Map<String, String> _describeErrors = {};
 
-/// render 结果：内存里按完整键缓存，另把每侧当前主题的结果持久化以便冷启动。
+/// render 结果：内存中按完整键缓存（有上限）；另外把每侧当前主题的结果持久化，供冷启动直接使用。
 final Map<String, Map<String, dynamic>> _renderMemo = {};
 Map<String, dynamic> _persistedRenders = {};
 
@@ -203,6 +209,7 @@ Future<void>? _initFuture;
 
 void _bump() => themeRegistryRevision.value++;
 
+/// 加载内置主题、导入主题、选项与缓存；只执行一次，可重复 await。
 Future<void> initThemeRegistry() => _initFuture ??= _init();
 
 Future<void> _init() async {
@@ -219,7 +226,7 @@ Future<void> _init() async {
     String? rel = t['file'] is String ? t['file'] as String : null;
     String? text;
     if (rel == null && t['script'] is String) {
-      // 旧版把脚本存在数据库里：搬进主题脚本文件夹。
+      // 旧版把脚本存在数据库里，这里搬到主题脚本文件夹。
       if (!pluginFoldersReady) continue;
       text = t['script'] as String;
       rel = newPluginRel(PluginKind.theme, id, taken: {for (final s in imported) ?s.file});
@@ -227,7 +234,7 @@ Future<void> _init() async {
       migrated = true;
     } else if (rel != null && pluginFoldersReady) {
       text = await readPluginFile(rel);
-      // 文件被删掉：主题随之移除。
+      // 文件已被删除，主题随之移除。
       if (text == null) migrated = true;
     }
     if (rel == null || text == null) continue;
@@ -261,6 +268,7 @@ Future<void> _init() async {
   if (renders is Map) _persistedRenders = renders.cast<String, dynamic>();
 }
 
+/// 文件的 `大小:修改时间` 戳；文件不存在时返回 null。
 Future<String?> _stampOf(String rel) async {
   try {
     final st = await pluginFileOf(rel).stat();
@@ -272,6 +280,7 @@ Future<String?> _stampOf(String rel) async {
 
 Future<void> _saveImported() => data.saveAppearanceThemes([for (final s in _imported) s.toJson()]);
 
+/// 保存缓存前先清掉已不存在脚本的 describe 结果。
 Future<void> _saveCache() {
   final live = {for (final s in allThemeScripts) s.hash};
   _describeCache.removeWhere((k, _) => !live.contains(k));
@@ -301,7 +310,7 @@ ThemeDescriptor? cachedThemeDescriptor(ThemeScript s) {
 
 String? themeDescribeError(ThemeScript s) => _describeErrors[s.hash];
 
-/// 为尚未描述过的脚本批量执行 describe。
+/// 对尚未 describe 过（且本次运行未失败过）的脚本批量执行 describe，并持久化缓存。
 Future<void> describeThemes(Iterable<ThemeScript> scripts) async {
   final pending = [
     for (final s in scripts)
@@ -326,10 +335,12 @@ Future<ThemeDescriptor?> describeTheme(ThemeScript s) async {
   return cachedThemeDescriptor(s);
 }
 
-// ------------------------------------------------------------------ options
+// ------------------------------------------------------------------ 选项
 
+/// 主题 [id] 保存的选项值副本；未设置过时为空。
 Map<String, dynamic> themeOptionValues(String id) => Map.of(_options[id] ?? const {});
 
+/// 保存主题 [id] 的选项值；传空 map 表示恢复默认。
 Future<void> setThemeOptionValues(String id, Map<String, dynamic> values) async {
   if (values.isEmpty) {
     _options.remove(id);
@@ -340,10 +351,10 @@ Future<void> setThemeOptionValues(String id, Map<String, dynamic> values) async 
   _bump();
 }
 
-// ------------------------------------------------------------------ render
+// ------------------------------------------------------------------ 渲染
 
-/// 主题脚本 ctx.platform：android、ios、windows、linux（macOS 按桌面给 macos）。
-/// 只认 android / ios 的旧脚本走自己的默认分支，照常渲染。
+/// 传给主题脚本的 `ctx.platform`：android、ios、windows、linux、macos。
+/// 只识别 android / ios 的旧脚本会走自己的默认分支，照常能渲染。
 String get _platform => Platform.isIOS
     ? 'ios'
     : Platform.isWindows
@@ -361,18 +372,20 @@ Map<String, dynamic> _renderContext(bool dark, Map<String, dynamic> options) => 
   'locale': _localeKey,
 };
 
+/// render 缓存键：选项按 key 排序后序列化，保证同一组选项得到同一个键。
 String _renderKey(ThemeScript s, bool dark, Map<String, dynamic> options) {
   final sorted = Map.fromEntries(options.entries.toList()..sort((a, b) => a.key.compareTo(b.key)));
   return '${s.hash}|${dark ? 'd' : 'l'}|${jsonEncode(sorted)}|$_platform|$_localeKey';
 }
 
+/// 写入内存缓存，超过 80 项时淘汰最早插入的一项。
 void _memo(String key, Map<String, dynamic> value) {
   if (_renderMemo.length > 80) _renderMemo.remove(_renderMemo.keys.first);
   _renderMemo[key] = value;
 }
 
-/// 渲染主题；[options] 为空时用保存的选项。[persistAs] 给出时把结果写入冷启动缓存（light / dark）。
-/// 失败抛出 [ThemeException]。
+/// 渲染主题；[options] 为 null 时使用已保存的选项。
+/// 指定 [persistAs]（`light` / `dark`）时优先读冷启动缓存，并把结果写回该槽位。失败抛 [ThemeException]。
 Future<Map<String, dynamic>> renderTheme(
   ThemeScript s, {
   required bool dark,
@@ -402,7 +415,8 @@ Future<Map<String, dynamic>> renderTheme(
   return result;
 }
 
-/// 列出适用于 [dark] 一侧的全部主题，并批量渲染预览（使用各自保存的选项）。
+/// 列出适用于 [dark] 一侧的全部主题，并用各自保存的选项批量渲染预览。
+/// describe 失败的主题也会列出（带错误），以便用户看到并删除。
 Future<List<ThemeEntry>> loadThemeEntries({required bool dark}) async {
   final scripts = allThemeScripts;
   await describeThemes(scripts);
@@ -438,8 +452,9 @@ Future<List<ThemeEntry>> loadThemeEntries({required bool dark}) async {
   return out;
 }
 
-// ------------------------------------------------------------------ import
+// ------------------------------------------------------------------ 导入
 
+/// 导入主题的 id：[importedThemeIdPrefix] 加脚本 @id（非法字符替换为 `_`）；没有 @id 时用名称与作者的哈希。
 String _importedId(ThemeMeta meta, String script) {
   final raw = (meta.id ?? '').trim();
   final base = raw.isNotEmpty
@@ -448,7 +463,8 @@ String _importedId(ThemeMeta meta, String script) {
   return '$importedThemeIdPrefix$base';
 }
 
-/// 校验并导入主题脚本；同 id 的已导入主题会被原地更新（保留选项）。返回导入后的脚本。
+/// 校验并导入主题脚本，返回导入后的脚本。同 id 的已导入主题被原地更新（保留选项）。
+/// 脚本为空、过大、缺少 @name、无法渲染或导入数量超限时抛 [ThemeException]。
 Future<ThemeScript> importThemeScript(String script, {String? sourceUrl}) async {
   await initThemeRegistry();
   final text = script.replaceFirst('﻿', '');
@@ -456,7 +472,7 @@ Future<ThemeScript> importThemeScript(String script, {String? sourceUrl}) async 
   if (text.length > maxThemeScriptLength) throw ThemeException(i18n.t('theme_import_err_too_large'));
   final meta = parseThemeMeta(text);
   if (meta.names.isEmpty) throw ThemeException(i18n.t('theme_import_err_no_name'));
-  // describe 并用默认选项试渲染一次，确认脚本能产出主题。
+  // 先 describe 再用默认选项试渲染一次，确认脚本确实能产出主题。
   _describeCache[sha1.convert(utf8.encode(text)).toString()] = await _validate(text);
 
   final id = _importedId(meta, text);
@@ -471,7 +487,7 @@ Future<ThemeScript> importThemeScript(String script, {String? sourceUrl}) async 
   });
 }
 
-/// 把已写好的脚本文件 [rel] 登记为主题 [id]（替换同 id 的旧记录）。
+/// 把已写好的脚本文件 [rel] 登记为主题 [id]，替换同 id 的旧记录，并保存、通知刷新。
 Future<ThemeScript> _register(
   String id,
   String text,
@@ -505,7 +521,7 @@ Future<ThemeScript> _register(
   return next;
 }
 
-/// 校验脚本：能 describe，并能用默认选项渲染出主题。返回 describe 结果。
+/// 校验脚本：能 describe，且能用默认选项渲染出主题。返回 describe 结果；失败抛 [ThemeException]。
 Future<Map<String, dynamic>> _validate(String text) async {
   final results = await runThemeJobs([ThemeJob.describe(text)]);
   if (!results.single.ok) throw ThemeException(results.single.error!);
@@ -517,7 +533,7 @@ Future<Map<String, dynamic>> _validate(String text) async {
   return results.single.data!;
 }
 
-/// 主题脚本文件夹同步的结果。
+/// 主题脚本同步的结果（新增、修改、删除的主题 id）。
 class ThemeFileSync {
   final added = <String>[];
   final changed = <String>[];
@@ -525,11 +541,12 @@ class ThemeFileSync {
   bool get isEmpty => added.isEmpty && changed.isEmpty && removed.isEmpty;
 }
 
-/// 校验失败、已经记过日志的文件（路径+内容哈希），同一内容不再重试。
+/// 校验失败且已记日志的文件（`路径#内容哈希`），内容不变就不再重试，避免每次扫描刷日志。
 final _rejectedThemeFiles = <String>{};
 
-/// 让导入主题与 `Plugins/theme-source` 文件夹一致：文件被删的主题移除，被改过的重新载入，
-/// 新放入的 .js 经 describe 与试渲染校验后加为主题（id 为 ext_ 加脚本 @id，与已有主题重复时跳过）。
+/// 让导入主题与 `Plugins/theme-source` 文件夹保持一致：文件被删的主题移除，被改过的重新载入，
+/// 新放入的 .js 经 describe 与试渲染校验后加为主题（id 为 ext_ 加 @id，与已有主题重复则跳过）。
+/// 正在由应用自己写入的文件（[pendingPluginWrites]）不参与比较。
 Future<ThemeFileSync> syncThemeFiles() async {
   final result = ThemeFileSync();
   if (!pluginFoldersReady) return result;
@@ -541,7 +558,7 @@ Future<ThemeFileSync> syncThemeFiles() async {
     final rel = s.file;
     if (rel != null && !files.containsKey(rel) && !pendingPluginWrites.contains(rel)) {
       result.removed.add(s.id);
-      // 删掉了仓库主题的文件：之后同步不再导入该目录。
+      // 用户删掉了仓库主题的文件：之后同步不再导入该目录。
       if (s.repo != null && s.repoDir != null) unawaited(excludeRepoScript(s.repo!, 'theme/${s.repoDir}'));
       _options.remove(s.id);
       _persistedRenders.removeWhere((_, v) => v is Map && v['id'] == s.id);
@@ -611,7 +628,7 @@ Future<ThemeFileSync> syncThemeFiles() async {
   return result;
 }
 
-/// 下载并导入主题脚本。
+/// 从网址下载并导入主题脚本。
 Future<ThemeScript> importThemeFromUrl(String url) async {
   final u = url.trim();
   if (!RegExp(r'^https?://\S+$').hasMatch(u)) throw ThemeException(i18n.t('theme_import_err_url'));
@@ -622,7 +639,7 @@ Future<ThemeScript> importThemeFromUrl(String url) async {
   return importThemeScript(text, sourceUrl: u);
 }
 
-/// 从导入来源重新下载；脚本没变时返回 null。
+/// 从导入来源重新下载；脚本内容没变时返回 null。
 Future<ThemeScript?> updateThemeFromSource(String id) async {
   final s = _imported.where((t) => t.id == id).firstOrNull;
   final url = s?.sourceUrl;
@@ -632,17 +649,18 @@ Future<ThemeScript?> updateThemeFromSource(String id) async {
   final body = resp.body;
   final text = (body is String ? body : resp.rawBody).replaceFirst('﻿', '');
   if (sha1.convert(utf8.encode(text)).toString() == s.hash) return null;
-  // 新版本若声明了不同的 @id，会作为另一个主题导入，旧的保留，选中的主题不会突然消失。
+  // 新版本若声明了不同的 @id，会作为另一个主题导入；旧主题保留，正在用的主题不会突然消失。
   return importThemeScript(text, sourceUrl: url);
 }
 
+/// 用户删除主题；来自源仓库的主题同时记入该仓库的排除列表，之后同步不再导入。
 Future<void> removeThemeScript(String id) async {
   final prev = _imported.where((s) => s.id == id).firstOrNull;
   if (prev?.repo != null && prev?.repoDir != null) await excludeRepoScript(prev!.repo!, 'theme/${prev.repoDir}');
   await _dropThemes({id});
 }
 
-/// 删除主题记录、文件、选项与持久化渲染（不记入仓库排除）。
+/// 删除主题记录、脚本文件、选项与持久化的渲染结果（不写仓库排除列表）。
 Future<void> _dropThemes(Set<String> ids) async {
   if (ids.isEmpty) return;
   final files = [for (final s in _imported) if (ids.contains(s.id)) s.file];
@@ -661,11 +679,11 @@ Future<void> _dropThemes(Set<String> ids) async {
   _bump();
 }
 
-// ------------------------------------------------------------------ source repo
+// ------------------------------------------------------------------ 源仓库
 
-/// 让源仓库 [repoId] 的 `theme/` 主题与 [sources]（目录名 → 脚本）一致：校验并新增、原地更新、
-/// 移除上游已删除的目录。主题 id 仍是 ext_ 加 @id；同 id 的手动导入主题被仓库接管（选项保留）。
-/// 校验不过的目录跳过，已有旧版本时保留旧版本。
+/// 让源仓库 [repoId] 的 `theme/` 主题与 [sources]（目录名 → 脚本）一致：校验后新增、原地更新，并移除上游已删除的目录。
+/// 主题 id 规则同手动导入（ext_ 加 @id）；同 id 的手动导入主题会被仓库接管（选项保留），属于其他仓库则跳过。
+/// 校验失败的目录跳过，已有旧版本时保留旧版本。
 Future<ThemeFileSync> syncThemeRepoScripts(String repoId, Map<String, String> sources, Set<String> excluded) async {
   final result = ThemeFileSync();
   await initThemeRegistry();
@@ -703,14 +721,14 @@ Future<ThemeFileSync> syncThemeRepoScripts(String repoId, Map<String, String> so
       if (prev != null) keep.add(prev.id);
     }
   }
-  // 上游删掉的目录，以及新版本换了 @id 留下的旧主题。
+  // 上游已删除的目录，以及新版本换了 @id 后留下的旧主题。
   final stale = {for (final s in existing.values) if (!keep.contains(s.id)) s.id};
   result.removed.addAll(stale);
   await _dropThemes(stale);
   return result;
 }
 
-/// 删除源仓库导入的主题；返回被删的 id。
+/// 删除源仓库导入的全部主题，返回被删除的 id。
 Future<List<String>> removeRepoThemeScripts(String repoId) async {
   await initThemeRegistry();
   final ids = [for (final s in _imported) if (s.repo == repoId) s.id];
@@ -718,4 +736,5 @@ Future<List<String>> removeRepoThemeScripts(String repoId) async {
   return ids;
 }
 
+/// 源仓库导入的主题数。
 int repoThemeCount(String repoId) => _imported.where((s) => s.repo == repoId).length;

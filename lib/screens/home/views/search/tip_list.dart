@@ -17,6 +17,7 @@ import '../../../../utils/music_sdk/index.dart';
 import '../../../../utils/pixel_ratio.dart';
 import '../../../../utils/frame.dart';
 
+// 与 history_search.dart 的 keywordDisplayText 相同：把联想项转成显示文本。
 String _displayTipText(dynamic value) {
   if (legacyNullish(value) || value is bool) return '';
   if (value is String || value is num) return legacyString(value);
@@ -37,12 +38,14 @@ final _debounceTipSearch = debounce((args) {
       .catchError((_) {});
 }, 200);
 
+/// 防抖 200ms 后向平台 [source] 请求 [keyword] 的联想词，失败时静默忽略。
 void debounceTipSearch(
   String keyword,
   String source,
   void Function(List<dynamic>) callback,
 ) => _debounceTipSearch([keyword, source, callback]);
 
+/// 搜索框下方的联想词列表，点击联想词直接搜索。
 class TipList extends StatefulWidget {
   final void Function(dynamic keyword) onSearch;
   const TipList({super.key, required this.onSearch});
@@ -55,6 +58,7 @@ class TipListState extends State<TipList> {
   bool _visible = false;
   bool _visibleList = false;
 
+  // 只采用与当前输入一致的联想结果；联想列表不可见时只更新状态不显示。
   void _handleSearch(dynamic keyword, double height) {
     _listKey.currentState?.setHeight(height);
     setSearchText(keyword);
@@ -81,6 +85,7 @@ class TipListState extends State<TipList> {
     }
   }
 
+  // 联想列表懒挂载：首次使用时先挂载再执行 [fn]；本帧还能完成挂载时等到帧末，否则直接执行。
   void _ensureVisible(VoidCallback fn) {
     if (_listKey.currentState != null) {
       fn();
@@ -105,14 +110,17 @@ class TipListState extends State<TipList> {
     }
   }
 
+  /// 记录正在输入的关键词并（防抖后）拉取联想词。
   void search(dynamic keyword, double height) =>
       _ensureVisible(() => _handleSearch(keyword, height));
 
+  /// 显示上次的联想结果（如果有）。
   void show(double height) {
     _visibleList = true;
     _ensureVisible(() => _handleShowList(height));
   }
 
+  /// 隐藏联想列表（下一帧执行）。
   void hide() {
     requestAnimationFrame(() {
       _visibleList = false;

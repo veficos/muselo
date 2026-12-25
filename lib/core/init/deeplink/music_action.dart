@@ -9,6 +9,7 @@ import '../../player/player.dart';
 import '../../player/temp_play_list.dart';
 import 'utils.dart';
 
+/// `music/play` 链接数据中各平台共有字段的校验规则。
 const _base = [
   VerifyRule('name', types: ['string'], required: true, max: 200),
   VerifyRule('singer', types: ['string'], required: true, max: 200),
@@ -21,6 +22,7 @@ const _base = [
   VerifyRule('types', types: ['object'], required: true),
 ];
 
+/// 按来源追加平台专有字段后校验歌曲信息，并筛选音质列表；未知来源抛异常。
 Map<String, dynamic> _filterInfoByPlayMusic(dynamic musicInfo) {
   final source = linkProperty(musicInfo, 'source');
   List<VerifyRule> rules;
@@ -48,6 +50,7 @@ Map<String, dynamic> _filterInfoByPlayMusic(dynamic musicInfo) {
   return info;
 }
 
+/// `music/play`：用链接携带的完整歌曲信息生成歌曲，加入「稍后播放」队首；正在播放时立即切过去。
 void _handlePlayMusic(Map<String, dynamic> params) {
   final raw = _filterInfoByPlayMusic(legacyProperty(params, 'data'));
   final types = <String, dynamic>{};
@@ -78,6 +81,9 @@ Map<String, dynamic> _verifyInfo(dynamic info) => dataVerify(const [
       VerifyRule('playLater', types: ['boolean']),
     ], info);
 
+/// `music/searchPlay`：按歌名（路径可写成 `歌名-歌手`）或 data 里的信息搜索换源，播放第一个结果。
+///
+/// `playLater` 为 true 时只追加到稍后播放末尾，不打断当前播放。
 Future<void> _handleSearchPlayMusic(Map<String, dynamic> params) async {
   final paths = (params['paths'] as List?)?.cast<String>() ?? const [];
   dynamic info;
@@ -123,6 +129,7 @@ Future<void> _handleSearchPlayMusic(Map<String, dynamic> params) async {
   }
 }
 
+/// 处理 `muselo://music/<action>` 链接，[action] 取 play 或 searchPlay。
 Future<void> handleMusicAction(String action, Map<String, dynamic> info) async {
   switch (action) {
     case 'play':

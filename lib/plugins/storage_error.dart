@@ -2,8 +2,8 @@ import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import '../utils/legacy_undefined.dart';
 
-/// Preserve the original AsyncStorage rejection's `message` property without
-/// losing the SQLite exception type, result code, or diagnostic SQL.
+// 包装 SQLite 异常：对 legacy 属性读取暴露原 AsyncStorage 报错的 `message`，
+// 同时保留 DatabaseException 类型、结果码和诊断用的 toString。
 class _StorageDatabaseException extends DatabaseException
     implements LegacyPropertyObject {
   _StorageDatabaseException(this.cause, String? message, this.errorArray)
@@ -28,8 +28,10 @@ class _StorageDatabaseException extends DatabaseException
       key == 'message' && !errorArray ? _legacyMessage : legacyUndefined;
 }
 
-/// AsyncStorage returns one Error for reads and removeItem, but rejects with
-/// Error[] for multiSet/multiRemove. The latter has no `message` property.
+/// 执行一次存储操作，并把其中的 [DatabaseException] 转成与原 AsyncStorage 一致的报错形态。
+///
+/// AsyncStorage 的读取和 removeItem 失败时抛单个 Error，multiSet/multiRemove 则抛 Error[]，后者没有 `message`
+/// 属性；批量操作需传 [errorArray] 为 true。
 Future<T> legacyStorageOperation<T>(
   Future<T> Function() operation, {
   bool errorArray = false,

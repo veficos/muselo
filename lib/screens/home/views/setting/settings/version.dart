@@ -17,6 +17,8 @@ import '../components/sub_title.dart';
 
 const _currentVer = appVersionName;
 
+/// 设置 › 版本：当前 / 最新版本、检查与下载状态、更新窗口入口、自动检查开关。
+/// 没有配置更新源的构建只显示当前版本。
 class Version extends StatelessWidget {
   const Version({super.key});
 
@@ -24,6 +26,7 @@ class Version extends StatelessWidget {
     showModal();
   }
 
+  // 根据检查 / 下载状态给出分组标题与脚注；不支持应用内更新的平台（如 iOS）只提示去外部更新。
   (String, String) _getTitleTip(BuildContext context, VersionInfoState versionInfo, ProgressInfo progress) {
     if (versionInfo.status == 'unchecked') return (context.t('version_title_update'), '');
     if (versionInfo.status == 'checking') return (context.t('version_title_checking'), '');
@@ -57,7 +60,7 @@ class Version extends StatelessWidget {
     if (enable) checkUpdate();
   }
 
-  /// 「自动检查更新」开关；说明放在分组脚注里（iOS 设置的写法）。
+  /// 「自动检查更新」开关；说明放在分组脚注里（iOS「设置」的写法）。
   Widget _autoCheckSection(BuildContext context) {
     return SettingValueBuilder<bool>(
       settingKey: 'common.checkUpdate',
@@ -87,7 +90,7 @@ class Version extends StatelessWidget {
           final (title, tip) = _getTitleTip(context, versionInfo, progress);
           final status = versionInfo.status;
           final busy = status == 'checking' || status == 'downloading';
-          // 已查到新版本（未忽略与否都可以再打开更新窗口）
+          // 已查到新版本：无论是否被忽略，都可以再次打开更新窗口
           final hasNew = status != 'unchecked' && !versionInfo.isLatest && !versionInfo.isUnknown && versionInfo.newVersion != null;
           return SubTitle(
             title: title,

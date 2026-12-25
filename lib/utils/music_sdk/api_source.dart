@@ -5,17 +5,17 @@ import '../legacy_string.dart';
 import '../legacy_undefined.dart';
 import 'base.dart';
 
-/// 音频源负责的平台（有声书、视频音频）；其余平台由音乐源负责。
-/// 音乐源同时只运行一个脚本；音频源全部脚本同时运行，各自负责自己声明的平台。
+/// 由音频源负责播放地址的平台（有声书、视频音频）；其余平台由音乐源负责。
+/// 音乐源同一时间只运行一个脚本；音频源的全部脚本同时运行，各自负责自己声明的平台。
 const audioApiSources = {'bi', 'ty'};
 
-/// 同时运行全部脚本的种类（音乐源同时只运行一个）。
+/// 全部脚本同时运行的源种类（音乐源同一时间只运行一个）。
 const multiScriptKinds = ['audio', 'platform'];
 
-/// 播放地址由哪类源负责：平台 [source] 属于音频源还是音乐源。
+/// 平台 [source] 的播放地址由哪类源负责：'audio' 或 'music'。
 String userApiKindOfSource(String source) => audioApiSources.contains(source) ? 'audio' : 'music';
 
-/// 源脚本信息（脚本头 `@type audio` / `@type platform`）所属种类；缺省为音乐源。
+/// 源脚本信息所属种类（来自脚本头 `@type audio` / `@type platform`）；缺省为 'music'。
 String userApiKindOf(Map<dynamic, dynamic>? info) => switch (info?['type']?.toString()) {
       'audio' => 'audio',
       'platform' => 'platform',
@@ -23,16 +23,17 @@ String userApiKindOf(Map<dynamic, dynamic>? info) => switch (info?['type']?.toSt
     };
 
 
-/// 返回提供 getMusicUrl/getLyric/getPic 的 api 对象（UserApi 源为 muselo.apis[source]）
+/// 返回平台 [source] 提供 getMusicUrl / getLyric / getPic 的 api 对象，即 `muselo.apis[source]`。
+/// 音乐源平台要求当前选中的接口源是自定义源（user_api*），否则抛 [LegacyError]。
 dynamic apis(String source) {
-  // 音频源的平台（Bilibili、听友FM）总是由正在运行的音频源脚本提供
+  // 音频源的平台总是由正在运行的音频源脚本提供，与接口源设置无关。
   if (userApiKindOfSource(source) == 'audio') return legacyProperty(muselo.apis, source);
   final apiSource = settingState.setting['common.apiSource']?.toString() ?? '';
   if (apiSource.startsWith('user_api')) return legacyProperty(muselo.apis, source);
   throw LegacyError('Api is not found');
 }
 
-/// 接口源 api 对象（对应 JS 中 `apis[source] = { getMusicUrl, getLyric, getPic }`）
+/// 某个平台的接口源 api 对象，对应原版 JS 的 `apis[source] = { getMusicUrl, getLyric, getPic }`。
 class SourceApi implements LegacyPropertyObject {
   Function? getMusicUrl;
   CancelableResult<dynamic> Function(Map<String, dynamic> songInfo)? getLyric;
@@ -47,9 +48,9 @@ class SourceApi implements LegacyPropertyObject {
   };
 }
 
-/// Resolve the method before evaluating its arguments, as JS member calls do.
-/// A missing receiver fails here; a non-callable method fails only when called,
-/// after argument evaluation. Successful functions retain their identity.
+/// 取 `apis(source)[method]`，与 JS 成员调用一样先解析方法、再求值参数。
+/// api 对象不存在时在这里就抛 TypeError；方法不可调用时返回一个调用时才抛错的函数（即参数求值之后才失败）。
+/// 能取到的函数原样返回，保持同一性。
 Function sourceApiMethod(String source, String method) {
   final api = apis(source);
   if (legacyNullish(api)) {

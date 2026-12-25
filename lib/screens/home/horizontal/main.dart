@@ -10,6 +10,9 @@ import '../views/song_list/index.dart';
 import '../../../utils/frame.dart';
 import '../../../theme/tokens/tokens.dart';
 
+/// 首页的当前分页：随 navActiveIdUpdated 事件切换到首页歌单、排行榜、收藏、设置或搜索，切换时淡入。
+///
+/// 手机横竖屏与桌面端共用。未知的导航 id 显示搜索页。
 class Main extends StatefulWidget {
   const Main({super.key});
   @override

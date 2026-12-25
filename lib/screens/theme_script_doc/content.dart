@@ -1,7 +1,7 @@
 import '../../components/doc/doc_model.dart';
 
-/// 主题脚本编写说明的正文数据（API v1，对应 assets/script/theme-runtime.js）。
-/// 段落里用反引号包住的片段按行内代码渲染。
+// 主题脚本编写说明的正文数据（API v1），内容须与 assets/script/theme-runtime.js 的实际行为保持一致。
+// 段落中用反引号包住的片段会渲染为行内代码。
 
 const themeDocIntro = <DocBlock>[
   DocText(

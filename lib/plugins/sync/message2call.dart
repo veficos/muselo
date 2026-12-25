@@ -4,7 +4,12 @@ import '../../config/legacy_values.dart' show legacyTruthy, legacyNumber;
 import '../../utils/legacy_undefined.dart';
 import '../../utils/legacy_string.dart';
 
-/// 将 Dart 异常转换为与 JS `err.message` 等价的文本
+// 基于消息的双向 RPC（移植自 JS 的 message2call），同步连接在其上互相调用对方暴露的方法。
+//
+// 调用消息为 {name, path, data}，name 是「路径__随机数」形式的唯一事件名；响应消息为 {name, error, data}。
+// 收到带 path 的消息视为对端调用，否则视为对本端某次调用的响应。
+
+/// 把异常转成与 JS `err.message` 等价的文本（去掉 Dart 的 `Exception: ` 前缀）。
 String errorMessage(Object? err) {
   if (err == null) return '';
   if (err is Msg2CallError) return err.message;
@@ -13,7 +18,7 @@ String errorMessage(Object? err) {
   return s;
 }
 
-/// 对应 JS `new Error(message)`
+/// 对应 JS 的 `new Error(message)`，toString 只输出消息本身。
 class Msg2CallError implements Exception {
   final String message;
   Msg2CallError(this.message);
@@ -26,14 +31,21 @@ typedef Msg2CallOnError =
     void Function(Object error, List<String> path, String? groupName);
 typedef Msg2CallOnCallBeforeParams = dynamic Function(dynamic rawArgs);
 
+/// [createMsg2call] 的配置。
 class Msg2CallOptions {
-  /// 暴露给对端调用的对象：值可以是 Function、嵌套 Map 或普通值
+  /// 暴露给对端调用的对象；值可以是 Function、嵌套 Map 或普通值（直接作为返回数据）。
   final Map<String, dynamic> funcsObj;
+
+  /// 把消息发给对端。
   final Msg2CallSendMessage sendMessage;
+
+  /// 本端发起的调用失败时回调。
   final Msg2CallOnError? onError;
 
-  /// 调用超时（毫秒），默认 120 * 1000
+  /// 本端发起调用的超时（毫秒），默认 120 * 1000。
   final int? timeout;
+
+  /// 对端调用本端方法前，用它把原始参数转换成实际参数列表（例如在前面插入 socket）。
   final Msg2CallOnCallBeforeParams? onCallBeforeParams;
   const Msg2CallOptions({
     required this.funcsObj,
@@ -44,6 +56,7 @@ class Msg2CallOptions {
   });
 }
 
+/// 按 JS 展开运算符 `...args` 的语义把参数转成列表：字符串按字符拆开，其他不可迭代的值抛出与 JS 相同措辞的错误。
 List<dynamic> syncCallArguments(dynamic args) {
   if (args is List) return args;
   if (args is String) return args.runes.map(String.fromCharCode).toList();
@@ -62,6 +75,7 @@ class _Handler {
   _Handler(this.fn);
 }
 
+// 队列组：同一组内的调用串行执行，前一个完成后才发出下一个。
 class _QueueGroup {
   bool handling = false;
   final List<(void Function(), void Function(Object error))> queue = [];
@@ -69,7 +83,7 @@ class _QueueGroup {
 
 final _random = Random();
 
-/// 对应 String(Math.random()).substring(2)
+// 模拟 JS 的 String(Math.random()).substring(2)，生成 15~17 位随机数字。
 String _randomDigits() {
   final sb = StringBuffer();
   final len = 15 + _random.nextInt(3);
@@ -98,6 +112,7 @@ class _FuncsTools {
     }
   }
 
+  // 模拟 JS Function.prototype.apply 对参数列表的处理：类数组对象按 length 取值。
   List<dynamic> _applyArgs(dynamic args) {
     if (legacyNullish(args)) return [];
     if (args is List) return List<dynamic>.from(args);
@@ -121,6 +136,7 @@ class _FuncsTools {
     return errorMessage(error);
   }
 
+  // 处理对端调用：沿 path 找到目标，是函数则调用并回传结果或错误，否则直接回传其值。
   Future<void> handleResponseData(
     dynamic eventName,
     List<dynamic> path,
@@ -178,7 +194,8 @@ class _FuncsTools {
     });
   }
 
-  /// [data] 为 null 表示不发送 data 字段（对应 JS 中以属性 await 的方式取值）
+  // 发起一次远程调用并等待响应。[data] 为 null 时不发送 data 字段，对应 JS 中直接 await 远程属性取值的写法。
+  // 指定 [groupName] 时排队串行执行；超时或连接销毁时以错误结束。
   Future<dynamic> getData(
     String? groupName,
     List<String> pathname, [
@@ -269,6 +286,7 @@ class _FuncsTools {
     }
   }
 
+  // 让所有等待中的调用以 destroy 错误结束。
   void onDestroy() {
     while (events.isNotEmpty) {
       final handler = events.values.first;
@@ -277,8 +295,7 @@ class _FuncsTools {
   }
 }
 
-/// 远程代理对象（对应 JS Proxy）
-/// - `remote.invoke(['a', 'b'], [args])`：调用远程方法
+/// 远程方法代理，替代 JS 版的 Proxy；`remote.invoke(['a', 'b'], [args])` 调用对端的 a.b(args)。
 class Msg2CallRemote {
   final _FuncsTools _tools;
   final String? groupName;
@@ -288,23 +305,25 @@ class Msg2CallRemote {
       _tools.getData(groupName, [...path], List<dynamic>.from(args));
 }
 
+/// 一条连接上的 RPC 实例。
 class Msg2Call {
   final _FuncsTools _tools;
   Msg2Call._(this._tools);
 
-  /// create remote proxy object of queue calls
+  /// 创建一个队列组的远程代理，经它发起的调用按顺序串行执行。
   Msg2CallRemote createQueueRemote(String groupName) {
     _tools.queueGroups[groupName] = _QueueGroup();
     return Msg2CallRemote._(_tools, groupName);
   }
 
-  /// on message function
+  /// 交给它处理从对端收到的已解码消息。
   void message(dynamic data) => _tools.onMessage(data);
 
-  /// destroy
+  /// 连接关闭时调用，结束所有等待中的调用。
   void destroy() => _tools.onDestroy();
 }
 
+/// 按 [options] 创建 RPC 实例。
 Msg2Call createMsg2call(Msg2CallOptions options) {
   final tools = _FuncsTools()..init(options);
   return Msg2Call._(tools);

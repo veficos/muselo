@@ -10,7 +10,7 @@ void main() {
     final controller = ScrollController();
     await tester.pumpWidget(
       MaterialApp(
-        // 应用的滚动行为给所有 Scrollable 都套了 AlwaysScrollable，问题正是由它引出的
+        // 必须用应用自己的滚动行为：它给所有 Scrollable 套上 AlwaysScrollable，被测问题正是由此引起的。
         scrollBehavior: const MuseloScrollBehavior(),
         home: Scaffold(
           body: ListView(

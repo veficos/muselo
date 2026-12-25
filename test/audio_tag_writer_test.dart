@@ -7,6 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/utils/audio_tag_writer.dart';
 import 'package:muselo/utils/audio_tags.dart';
 
+// audio_tag_writer 测试：用 ffmpeg 生成真实的 MP3/FLAC/M4A/Ogg 文件，改写标签后校验
+// 标签读回正确、音频数据逐字节不变、解码结果不变，以及容器结构（填充复用、CRC、偏移修正）。
+// 没有 ffmpeg 的环境跳过这些用例。
+
 final _hasFfmpeg = Process.runSync('sh', ['-c', 'command -v ffmpeg']).exitCode == 0;
 
 late Directory _dir;
@@ -40,11 +44,11 @@ Future<String> _ffmpeg(String ext, List<String> args) async {
   return out;
 }
 
-/// 解码后 PCM 的 md5；解码出错时测试失败
+/// 返回解码后 PCM 的 md5，解码报错时让测试失败。
 Future<String> _decodedMd5(String path) async {
   final r = await Process.run('ffmpeg', ['-v', 'error', '-i', path, '-map', '0:a', '-f', 'md5', '-']);
   expect(r.exitCode, 0, reason: r.stderr.toString());
-  // 测试用的随机“封面”不是有效图片，忽略图片解码器的报错，只看音频
+  // 测试用的随机“封面”不是合法图片，图片解码器的报错要忽略，只关心音频是否出错。
   final errors = const LineSplitter()
       .convert(r.stderr.toString())
       .where((l) => l.trim().isNotEmpty && !RegExp(r'^\[(png|mjpeg) @').hasMatch(l));
@@ -65,7 +69,7 @@ Uint8List _randomImage(int size, {bool png = false}) {
   return b;
 }
 
-/// MP3：ID3v2 之后的音频字节
+/// 取出 MP3 中 ID3v2 标签之后的音频字节。
 Uint8List _mp3Audio(Uint8List b) {
   final start = b.length >= 10 && ascii.decode(b.sublist(0, 3)) == 'ID3'
       ? 10 + (b[6] << 21 | b[7] << 14 | b[8] << 7 | b[9])
@@ -73,7 +77,7 @@ Uint8List _mp3Audio(Uint8List b) {
   return b.sublist(start);
 }
 
-/// FLAC：元数据块之后的音频帧
+/// 取出 FLAC 中元数据块之后的音频帧。
 Uint8List _flacAudio(Uint8List b) {
   var p = 4;
   while (true) {
@@ -111,7 +115,7 @@ int _oggCrc(List<int> d) {
   return crc;
 }
 
-/// 校验每一页的 CRC 与序号连续，返回 (页数, 全部数据包拼接后的字节[跳过前 skip 个包])
+/// 校验 Ogg 每一页的 CRC 和页序号连续，返回 (页数, 跳过前 [skipPackets] 个包后其余数据包拼接的字节)。
 (int, List<int>) _checkOgg(Uint8List b, {int skipPackets = 0}) {
   var p = 0;
   var expectSeq = -1;
@@ -192,14 +196,14 @@ void main() {
       expect(latin1.decode(b.sublist(0, 200)), contains('TSSE'), reason: 'unknown frames preserved');
       expect(_mp3Audio(b), audio);
 
-      // 填充区内修改：文件大小不变
+      // 改动能放进原有填充区时原地写入，文件大小不变。
       final size = b.length;
       await writeAudioTags(path, title: 'T', lyrics: 'short');
       expect(File(path).lengthSync(), size);
       t = await readAudioTags(path);
       expect([t.title, t.artist, t.album, t.lyrics], ['T', '新歌手', 'Old Album', 'short']);
 
-      // 超出填充区：重写文件
+      // 超出填充区时整体重写文件。
       final big = List.filled(3000, '歌').join();
       await writeAudioTags(path, lyrics: big);
       expect(File(path).lengthSync(), greaterThan(size));
@@ -208,7 +212,7 @@ void main() {
       expect(_mp3Audio(_bytes(path)), audio);
       expect(await _decodedMd5(path), md5);
 
-      // 空字符串删除字段
+      // 传空字符串表示删除该字段。
       await writeAudioTags(path, album: '', lyrics: '');
       t = await readAudioTags(path);
       expect([t.title, t.album, t.lyrics], ['T', '', '']);
@@ -302,7 +306,7 @@ void main() {
         expect(_mdat(_bytes(path)), mdat);
         expect(await _decodedMd5(path), md5);
 
-        // 缩小：落入 free 填充，文件大小不变
+        // 标签变小时，空出的部分并入 free 填充，文件大小不变。
         final size = File(path).lengthSync();
         await writeAudioTags(path, picture: _jpg);
         expect(File(path).lengthSync(), size);
@@ -342,7 +346,7 @@ void main() {
         expect([t.title, t.artist, t.album, t.lyrics], ['Old', '歌手', 'Alb', lyric]);
         expect(_checkOgg(_bytes(path), skipPackets: headers).$2, audio);
 
-        // 大封面：注释头跨多页，后续页面序号整体后移
+        // 大封面让注释头跨越多页，其后所有页的序号要整体后移。
         final big = _randomImage(150 * 1024);
         await writeAudioTags(path, picture: big, title: '新');
         t = await readAudioTags(path);

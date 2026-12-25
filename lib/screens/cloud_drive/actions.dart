@@ -25,17 +25,22 @@ import '../../utils/tools.dart';
 import 'folder_picker.dart' show showCloudFolderPicker;
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
 
+// 网盘页面共用的组件与操作：错误文案、歌曲下载/上传入口、页面外框和输入框。
+
+/// 网盘类型的本地化名称。
 String cloudProviderName(String providerId) => i18n.t('cloud_provider_$providerId');
 
-/// 错误提示文字：登录失效时提示重新登录。
+/// 错误的显示文字：登录失效时给出重新登录提示，其他错误去掉 `Exception: ` 前缀后原样显示。
 String cloudErrorText(Object error) {
   if (error is CloudAuthExpired) return i18n.t('cloud_login_expired');
   final s = error.toString();
   return s.startsWith('Exception: ') ? s.substring(11) : s;
 }
 
-/// 提示 / 警告框里给用户看的失败原因：登录失效、文件过大、网盘不支持、没有可上传的文件这几种有明确说明；
-/// 其余（HTTP 状态码、服务器或系统的原始报错）用户看不懂，一律给通用说明，原文由调用方写进日志。
+/// 提示或警告框中给用户看的失败原因。
+///
+/// 登录失效、网盘不支持、文件过大、没有可上传的文件有专门说明；其余（HTTP 状态码、服务器或系统的原始报错）
+/// 用户看不懂，统一显示通用说明，原文由调用方写进日志。
 String cloudFailureReason(Object error) {
   if (error is CloudAuthExpired) return i18n.t('cloud_login_expired_tip');
   if (error is CloudUnsupported) return i18n.t('cloud_unsupported_tip');
@@ -44,21 +49,22 @@ String cloudFailureReason(Object error) {
   return i18n.t('failure_check_network');
 }
 
-/// 下载歌曲到本机（歌单、排行榜、网盘等歌曲菜单中的「下载音乐」）：加入下载列表，进度在收藏页右上角的下载列表里查看。
+/// 歌曲菜单（歌单、排行榜、网盘等）中的「下载音乐」：加入下载列表，进度在收藏页右上角的下载列表里查看。
+/// 开始和完成都有轻提示；用户取消不提示。
 void handleSongDownload(MusicInfo musicInfo) {
   toast(i18n.t('cloud_download_start', {'name': musicInfo.name}));
   CloudDownloads.instance.add(musicInfo).then((path) {
     toast(i18n.t('cloud_download_done', {'name': musicInfo.name}), 'long');
   }).catchError((Object error) {
     if (error is CloudDownloadCanceled) return;
-    // 下载在后台进行、完成时用户可能在做别的事：失败保留不打断的轻提示（原因用平实说明，原文写日志）
+    // 下载在后台进行，失败时用户可能正在做别的事，所以只用不打断的轻提示；原因用平实说明，原文写日志。
     log.warn('[下载] ${musicInfo.name} 下载失败：$error');
     toast(i18n.t('cloud_download_failed', {'message': cloudFailureReason(error)}), 'long');
   });
 }
 
-/// 批量下载（桌面多行选中时菜单里的「下载音乐」）：能下载的歌曲逐首加入下载列表，只提示一次；
-/// 不能下载的（本地歌曲等）跳过。完成与失败在下载列表里查看，失败原文写日志。
+/// 批量「下载音乐」（桌面端多选时的菜单项）：可下载的歌曲逐首加入下载列表，只提示一次；
+/// 不能下载的（如本地歌曲）跳过。结果在下载列表里查看，失败原文写日志。
 void handleSongsDownload(List<MusicInfo> songs) {
   final list = [for (final s in songs) if (songDownloadKeyOf(s) != null) s];
   if (list.isEmpty) return;
@@ -72,7 +78,7 @@ void handleSongsDownload(List<MusicInfo> songs) {
   }
 }
 
-/// 网盘相关页面的通用外框：导航栏 + 可滚动内容。
+/// 网盘相关页面的通用外框：导航栏加可滚动内容。传入 [body] 时替代默认的 [children] 列表。
 class CloudPage extends StatelessWidget {
   final String componentId;
   final String title;
@@ -81,8 +87,10 @@ class CloudPage extends StatelessWidget {
   final List<Widget>? children;
   final Widget? body;
 
-  /// 底部显示与首页相同的浮动迷你播放器（有歌曲时才出现）：浏览网盘、网络存储与媒体服务器时，
-  /// 点歌播放后能直接看到正在播放的歌曲并进入播放详情。列表底部为它让出空间，可滚到胶囊下方。
+  /// 是否在底部显示与首页相同的浮动迷你播放器（有歌曲时才出现）。
+  ///
+  /// 浏览网盘、网络存储和媒体服务器时点歌播放，可以直接看到正在播放的歌曲并进入播放详情。
+  /// 列表底部会为它留出空间，内容能滚到胶囊下方。
   final bool miniPlayer;
   const CloudPage({
     super.key,
@@ -118,13 +126,13 @@ class CloudPage extends StatelessWidget {
   }
 }
 
-/// 已登录、支持上传的网盘与网络存储账号（登录失效的不列出）
+/// 已登录且支持上传的网盘与网络存储账号；登录失效的不列出。
 List<CloudAccount> uploadableCloudAccounts() => [
   for (final a in cloudAccounts.value)
     if (!a.expired && (cloudProviderById(a.provider)?.supportsBackup ?? false)) a,
 ];
 
-/// 选择上传到哪个网盘的哪个文件夹；没有可上传的网盘时提示并返回 null。
+// 先选目标网盘账号，再选其中的文件夹；没有可上传的网盘时弹框提示并返回 null，任一步取消也返回 null。
 Future<({CloudAccount account, CloudUploadTarget target})?> _pickUploadTarget(BuildContext context, String message) async {
   await initCloudAccounts();
   if (!context.mounted) return null;
@@ -145,21 +153,23 @@ Future<({CloudAccount account, CloudUploadTarget target})?> _pickUploadTarget(Bu
   if (r == null || r < 0 || r >= accounts.length) return null;
   final account = accounts[r];
   if (!context.mounted) return null;
-  // 选择上传到网盘里的哪个文件夹（默认上次选的，首次为「Muselo/Music」）
+  // 再选网盘中的目标文件夹，默认上次选的，首次为「Muselo/Music」。
   final target = await showCloudFolderPicker(context, account);
   if (target == null) return null;
   return (account: account, target: target);
 }
 
-/// 提示里的上传位置：「账号/文件夹」，根目录只显示账号。
+/// 提示中的上传位置「账号/文件夹」；根目录只显示账号。
 String _driveLabel(CloudAccount account, CloudUploadTarget target) =>
     target.path.isEmpty ? account.name : '${account.name}/${target.display}';
 
-/// 单首「上传到网盘」（本地音乐、歌单歌曲菜单）：选择已登录的网盘与文件夹后加入上传列表；
-/// 还没下载的在线 / 网盘歌曲先下载到本机再上传。开始、完成与失败用轻提示告知，进度在「下载与上传」列表查看。
+/// 单首歌曲的「上传到网盘」（本地音乐、歌单歌曲菜单），等同于只传一首的 [handleUploadSongs]。
 Future<void> handleUploadLocalSong(BuildContext context, MusicInfo song) => handleUploadSongs(context, [song]);
 
-/// 「上传到网盘」：选一次网盘与文件夹，把歌曲逐首加入上传列表（还没下载的在线歌曲先下载），最后汇总提示。
+/// 「上传到网盘」：选一次网盘和文件夹，把歌曲逐首加入上传列表，进度在「下载与上传」列表查看。
+///
+/// 还没下载到本机的在线或网盘歌曲由上传队列先下载再上传。单首时提示开始和结果；多首时提示开始，
+/// 全部结束后汇总上传、已存在、失败的数量。
 Future<void> handleUploadSongs(BuildContext context, List<MusicInfo> songs) async {
   if (songs.isEmpty) return;
   final single = songs.length == 1;
@@ -178,7 +188,7 @@ Future<void> handleUploadSongs(BuildContext context, List<MusicInfo> songs) asyn
       final result = await uploads.add(song, account, target, drive);
       toast(i18n.t(result == CloudUploadResult.exists ? 'cloud_upload_exists' : 'cloud_upload_done', {'name': song.name, 'drive': drive}), 'long');
     } catch (error) {
-      // 上传在后台进行：失败保留不打断的轻提示（原因用平实说明，原文已写日志）
+      // 上传在后台进行，失败只用不打断的轻提示；原因用平实说明，原文已由上传队列写日志。
       toast(i18n.t('cloud_upload_failed', {'message': cloudFailureReason(error)}), 'long');
     }
     return;
@@ -210,7 +220,7 @@ Future<void> handleUploadSongs(BuildContext context, List<MusicInfo> songs) asyn
   toast(lastError == null ? summary : '$summary\n${cloudFailureReason(lastError!)}', 'long');
 }
 
-/// 设置项样式的输入框：输入即回调，不依赖失去焦点。
+/// 设置项样式的带标题输入框；每次输入都回调 [onChanged]，不等失去焦点。
 class CloudField extends StatelessWidget {
   final String label;
   final String value;

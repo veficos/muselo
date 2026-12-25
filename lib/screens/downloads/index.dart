@@ -25,14 +25,16 @@ import '../../utils/pixel_ratio.dart';
 import '../cloud_drive/actions.dart' show cloudErrorText, cloudFailureReason;
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
 
-/// 下载与上传列表（收藏页右上角进入）：分「下载」「上传」两页。
-/// 下载：网盘、网络存储与在线歌曲的下载进度、取消、重试；轻点已下载完成的歌曲即播放。
-/// 上传：上传到网盘的歌曲（还没下载的先下载再上传），状态、重试与移除。
-/// 液态玻璃风格：顶部是总进度玻璃卡片，每首歌一张玻璃卡片，底部叠浮动迷你播放器。
+/// 「下载与上传」页（从收藏页右上角进入），分「下载」「上传」两个分页。
+///
+/// * 下载：网盘、网络存储与在线歌曲的下载任务，可取消、重试；已完成的歌曲不逐条列出，统一到本地音乐中查看。
+/// * 上传：上传到网盘的任务（还没下载的先下载再上传），显示状态，可重试、移除。
+///
+/// 液态玻璃风格：顶部是总进度卡片，每个任务一张卡片，底部叠浮动迷你播放器。导航栏右侧的「清除」移除已结束的任务。
 class DownloadsScreen extends StatefulWidget {
   final String componentId;
 
-  /// 打开时显示的分页：'downloads' 或 'uploads'；不给时回到上次的分页（有进行中的上传而没有下载时显示上传）。
+  /// 打开时显示的分页，'downloads' 或 'uploads'。为空时回到上次的分页；但有进行中的上传而没有下载时显示上传。
   final String? initialTab;
   const DownloadsScreen({super.key, required this.componentId, this.initialTab});
 
@@ -40,7 +42,7 @@ class DownloadsScreen extends StatefulWidget {
   State<DownloadsScreen> createState() => _DownloadsScreenState();
 }
 
-/// 上次查看的分页（应用运行期间保留）
+// 上次查看的分页，只在本次运行期间保留。
 String _lastTab = 'downloads';
 
 class _DownloadsScreenState extends State<DownloadsScreen> {
@@ -98,12 +100,13 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   }
 }
 
-/// 下载分页只管任务：进行中、等待、失败的任务各一张卡片；已下载完成的歌不再在这里列一遍，
-/// 摘要下方一行「已下载 N 首 · 在本地音乐中查看」，去本地音乐里播放、加入列表、分享。
+// 下载分页只展示任务：进行中、等待、失败和已取消的任务各一张卡片。已下载完成的歌曲不在这里重复列出，
+// 摘要下方用一行「已下载 N 首 · 在本地音乐中查看」引导到本地音乐里播放、加入列表或分享。
 class _DownloadsBody extends StatelessWidget {
   final String componentId;
   const _DownloadsBody({required this.componentId});
 
+  // 打开本地音乐；音乐库已加载过时先触发重新扫描，让刚下载的歌曲出现。
   void _openLocal() {
     final library = LocalMusicLibrary.instance;
     if (library.loaded) unawaited(library.scan());
@@ -116,7 +119,7 @@ class _DownloadsBody extends StatelessWidget {
     return ValueListenableBuilder<List<DownloadTask>>(
       valueListenable: downloads.tasks,
       builder: (context, tasks, _) => ListenableBuilder(
-        // 任务状态变化（完成、失败）时刷新顶部摘要
+        // 同时监听各任务本身，任务状态变化（完成、失败）时刷新顶部摘要。
         listenable: Listenable.merge([downloads.activeCount, ...tasks]),
         builder: (context, _) {
           if (tasks.isEmpty) {
@@ -131,7 +134,7 @@ class _DownloadsBody extends StatelessWidget {
           return ListView.builder(
             padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, scaleSizeH(8), IosMetrics.groupInset, scaleSizeH(40) + floatingMiniPlayerInset(context)),
             itemCount: pending.length + 1,
-            // 卡片按任务保持身份：新任务插到最前时，已有卡片（及其原生文字）跟着任务移动而不是被复用
+            // 卡片按任务 key 保持身份：新任务插到最前时，已有卡片（及其文字）随任务移动，而不是被错位复用。
             findChildIndexCallback: (key) {
               final k = (key as ValueKey<String>).value;
               final i = pending.indexWhere((t) => t.key == k);
@@ -211,7 +214,7 @@ class _UploadsBody extends StatelessWidget {
   }
 }
 
-/// 上传任务的状态文字（手机与 PC 共用）
+/// 上传任务的状态文字，手机与 PC 共用。
 String uploadStatusText(BuildContext context, UploadTask task) {
   switch (task.status) {
     case UploadStatus.downloading:
@@ -356,6 +359,7 @@ class _UploadCard extends StatelessWidget {
 
 // ---------------------------------------------------------------- 顶部摘要
 
+// 下载分页顶部的总进度卡片：进行中数量、已完成与失败数量。
 class _Summary extends StatelessWidget {
   final List<DownloadTask> tasks;
   const _Summary({required this.tasks});
@@ -524,7 +528,7 @@ class _TaskCard extends StatelessWidget {
           ),
         );
         final active = status == DownloadStatus.waiting || status == DownloadStatus.downloading;
-        // 行尾左滑：进行中的任务取消，其余从下载列表移除（与卡片右侧按钮一致）
+        // 左滑操作：进行中的任务为取消，其余为从列表移除（与卡片右侧按钮对应）。
         return IosSwipeActions(
           action: active
               ? IosSwipeAction(label: context.t('downloads_cancel'), onPress: () => downloads.cancel(task))
@@ -539,7 +543,7 @@ class _TaskCard extends StatelessWidget {
   }
 }
 
-/// 卡片右侧的小玻璃圆钮（卡片里不采样背景）
+// 卡片右侧的小玻璃圆钮；放在卡片里，不做背景模糊采样。
 class _CardButton extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -583,7 +587,7 @@ class _CardButton extends StatelessWidget {
 
 // ---------------------------------------------------------------- 进度
 
-/// 圆形进度环；[progress] 为 null 或 [spinning] 时显示转动的弧。进度变化带动画。
+// 圆形进度环：[progress] 为 null 或 [spinning] 时显示转动的弧，否则按进度绘制并带过渡动画。
 class _Ring extends StatefulWidget {
   final double size;
   final double stroke;
@@ -662,10 +666,10 @@ class _RingPainter extends CustomPainter {
   final Color track;
   final Color color;
 
-  /// 弧长占比 0–1
+  // 弧长占整圈的比例，0~1。
   final double value;
 
-  /// 起点（圈数，0 为正上方）
+  // 弧的起点，单位为圈，0 为正上方。
   final double start;
   const _RingPainter({required this.stroke, required this.track, required this.color, required this.value, required this.start});
 
@@ -696,7 +700,7 @@ class _RingPainter extends CustomPainter {
       old.value != value || old.start != start || old.color != color || old.track != track || old.stroke != stroke;
 }
 
-/// 胶囊进度条；进度未知时只画底槽
+// 胶囊进度条；进度未知时只画底槽。
 class _Bar extends StatelessWidget {
   final double? progress;
   final Color color;
@@ -731,7 +735,7 @@ class _Bar extends StatelessWidget {
 
 // ---------------------------------------------------------------- 收藏页按钮的角标
 
-/// 顶栏「下载与上传」按钮右上角的角标：有进行中的下载或上传时显示数量。
+/// 收藏页顶栏「下载与上传」按钮右上角的角标：有进行中的下载或上传时弹出显示总数，超过 99 显示 99+。
 class DownloadsBadge extends StatelessWidget {
   const DownloadsBadge({super.key});
 

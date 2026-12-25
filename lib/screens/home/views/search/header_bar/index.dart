@@ -19,6 +19,10 @@ import '../../../../../utils/pixel_ratio.dart';
 import '../search_type_selector.dart';
 import 'search_input.dart';
 
+/// 搜索页顶栏。
+///
+/// 手机：返回键 + 平台选择、可收起的大标题、搜索框与「取消」、内容类型分段；
+/// 桌面：大标题 + 类型分段 + 平台选择，输入框在窗口顶栏中。输入事件统一回调给父级。
 class HeaderBar extends StatefulWidget {
   final void Function(String source) onSourceChange;
   final void Function(String text) onTipSearch;
@@ -45,10 +49,11 @@ class HeaderBarState extends State<HeaderBar> {
 
   bool get _active => _focused || _hasText;
 
+  /// 更新平台选择器的可选平台与当前平台。
   void setSourceList(List<String> list, dynamic source) =>
       _sourceSelectorKey.currentState?.setSourceList(list, source);
 
-  /// 桌面版的输入框在窗口顶栏里（[DesktopSearchBridge]）。
+  /// 当前生效的输入框：桌面版在窗口顶栏里（[DesktopSearchBridge]），手机版在本组件内。
   SearchInputState? get _input => isDesktopPlatform ? DesktopSearchBridge.key.currentState : _searchInputKey.currentState;
   late final _desktopHandlers = DesktopSearchHandlers(
     onChange: (text) {
@@ -65,8 +70,9 @@ class HeaderBarState extends State<HeaderBar> {
 
   void Function()? _removeBack;
 
-  /// 手机：搜索页是从首页右上角的搜索按钮推进来的一层（不在底部标签栏里），系统返回键 / 返回手势
-  /// 与左上角返回键一样回到首页，而不是直接退出应用。推入的页面（歌单详情等）在导航里先出栈，轮不到这里。
+  /// 手机：搜索页是从首页右上角搜索按钮推进来的一层（不在底部标签栏里），系统返回键 / 返回手势与左上角
+  /// 返回键一样回到首页，而不是退出应用。推入的页面（歌单详情等）会先在导航中出栈，轮不到这里处理。
+  /// 桌面：把输入回调挂到窗口顶栏的搜索框上。
   @override
   void initState() {
     super.initState();
@@ -93,12 +99,13 @@ class HeaderBarState extends State<HeaderBar> {
     setNavActiveId('nav_songlist');
   }
 
-  /// 打开搜索页时回填上次的关键词。桌面顶栏的搜索框常驻、自己保留着文字，里面有字（可能正在输入）时不覆盖。
+  /// 打开搜索页时回填上次的关键词。桌面顶栏的搜索框常驻并保留自己的文字，里面有字（可能正在输入）时不覆盖。
   void restoreText(dynamic text) {
     if (isDesktopPlatform && (_input?.text.isNotEmpty ?? false)) return;
     setText(text);
   }
 
+  /// 设置输入框文字（非字符串视为空）。
   void setText(dynamic text) {
     _input?.setText(text);
     _setHasText(text is String && text.isNotEmpty);
@@ -110,6 +117,7 @@ class HeaderBarState extends State<HeaderBar> {
     if (v != _hasText && mounted) setState(() => _hasText = v);
   }
 
+  // 「取消」：收起键盘、清空输入并恢复大标题。
   void _cancel() {
     blur();
     _searchInputKey.currentState?.clear();
@@ -119,7 +127,7 @@ class HeaderBarState extends State<HeaderBar> {
     });
   }
 
-  /// 桌面：一行大标题，右侧是内容类型分段与平台选择。搜索框在窗口顶栏里（[DesktopSearchBridge]）。
+  /// 桌面：一行大标题，右侧为内容类型分段与平台选择；搜索框在窗口顶栏里（[DesktopSearchBridge]）。
   Widget _buildDesktop(BuildContext context) {
     return IosTabHeader(
       title: context.t('nav_search'),
@@ -170,7 +178,7 @@ class HeaderBarState extends State<HeaderBar> {
         alignment: AlignmentDirectional.topStart,
         child: _active
             ? const SizedBox(width: double.infinity)
-            // 与收藏、排行榜等一级页面相同的标题栏
+            // 与收藏、排行榜等一级页面相同的大标题；输入框获得焦点或有文字时收起
             : IosTabHeader(
                 title: context.t('nav_search'),
                 semanticLabel: context.t('nav_search'),

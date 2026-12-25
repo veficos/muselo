@@ -10,6 +10,9 @@ int _int(dynamic v) {
 
 List<Map<String, dynamic>> _mapList(dynamic v) => v is List ? v.map((e) => Map<String, dynamic>.from(e as Map)).toList() : [];
 
+// 非首页且没有总数或没有数据时，把总数视为 limit × page，使当前页成为最后一页（setList 与 setListDetail 相同）。
+
+/// 歌单广场与歌单详情状态的修改入口，每次修改后通知监听者。
 class SonglistActions {
   void setTags(TagInfo tagInfo, Source source) {
     songlistState.tags[source] = tagInfo;
@@ -23,7 +26,7 @@ class SonglistActions {
     songlistState.notify();
   }
 
-  /// result: musicSdk songList.getList 的返回 {list, total, page, limit, source}
+  /// 写入歌单广场第 [page] 页（musicSdk songList.getList 的返回：list、total、page、limit、source）；第 1 页替换，之后追加。
   ListInfo setList(Map<String, dynamic> result, String tagId, String sortId, int page) {
     final listInfo = songlistState.listInfo;
     final list = _mapList(result['list']);
@@ -46,6 +49,7 @@ class SonglistActions {
     return listInfo;
   }
 
+  /// 清空歌单广场列表。
   void clearList() {
     final listInfo = songlistState.listInfo;
     listInfo.list = [];
@@ -62,7 +66,8 @@ class SonglistActions {
     songlistState.notify();
   }
 
-  /// result: core/songlist getListDetail 的返回 {list(新格式), total, page, limit, source, info}
+  /// 写入歌单详情第 [page] 页（core/songlist 中 getListDetail 的返回：list、total、page、limit、source、info）。
+  /// total 保留原值，无法换算时 maxPage 为 NaN。
   ListDetailInfo setListDetail(Map<String, dynamic> result, String id, int page) {
     final d = songlistState.listDetailInfo;
     final list = (result['list'] as List).cast<Map<String, dynamic>>();
@@ -86,6 +91,7 @@ class SonglistActions {
     return d;
   }
 
+  /// 清空歌单详情，恢复默认分页参数。
   void clearListDetail() {
     final d = songlistState.listDetailInfo;
     d.list = [];

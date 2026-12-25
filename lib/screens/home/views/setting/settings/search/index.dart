@@ -5,6 +5,7 @@ import '../../components/section.dart';
 import 'is_show_history_search.dart';
 import 'is_show_hot_search.dart';
 
+/// 「搜索」分组：是否显示热门搜索与搜索历史。
 class Search extends StatelessWidget {
   const Search({super.key});
 

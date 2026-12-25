@@ -17,19 +17,25 @@ import 'socket.dart';
 import 'sync/index.dart';
 import 'utils.dart';
 
+// 同步服务的 WebSocket 连接：建立加密通道、心跳与断线重连，并把远程调用分发给 sync 模块。
+
 final SyncStatus _status = SyncStatus(status: false, message: '');
 
+/// 更新并广播同步连接状态。
 void sendSyncStatus(SyncStatus newStatus) {
   _status.status = newStatus.status;
   _status.message = newStatus.message;
   setSyncStatus(_status);
 }
 
+/// 只更新状态消息，连接状态不变。
 void sendSyncMessage(String message) {
   _status.message = message;
   setSyncStatus(_status);
 }
 
+// 心跳与重连：服务端定期发 ping，超过 31 秒没收到就关闭连接触发重连；
+// 重连间隔随失败次数增长，上限 30 秒；连接 120 秒仍未打开按失败处理。
 class _HeartbeatTools {
   int failedNum = 0;
   int maxTryNum = 100000;
@@ -124,11 +130,14 @@ final _heartbeatTools = _HeartbeatTools();
 
 SyncSocket? _client;
 
-/// Overridable socket constructor. Runtime connections use the normal
-/// transport, including reconnects.
+/// 创建 socket 的工厂，测试时可替换；运行时（包括重连）使用默认实现。
 @visibleForTesting
 SyncSocket Function(String url) syncSocketFactory = SyncSocket.new;
 
+/// 用认证得到的 [keyInfo] 连接同步服务。
+///
+/// 收发的消息都经 AES 加解密；服务端调用 finished 时表示同步完成，状态置为已连接。
+/// 解密或解析失败时以 failed 关闭连接，非主动关闭会自动重连。
 void connect(UrlInfo urlInfo, KeyInfo keyInfo) {
   final client = syncSocketFactory(
     '${urlInfo.wsProtocol}//${urlInfo.hostPath}/socket?i=${Uri.encodeComponent(legacyString(keyInfo.clientId))}&t=${Uri.encodeComponent(aesEncrypt(SyncCode.msgConnect, keyInfo.key))}',
@@ -246,6 +255,7 @@ void connect(UrlInfo urlInfo, KeyInfo keyInfo) {
   });
 }
 
+/// 主动断开连接，并停止心跳与重连。
 Future<void> disconnect() async {
   final client = _client;
   if (client == null) return;
@@ -256,6 +266,7 @@ Future<void> disconnect() async {
   _heartbeatTools.failedNum = 0;
 }
 
+/// 当前同步连接状态。
 SyncStatus getStatus() => _status;
 
 void _connectClient(UrlInfo urlInfo, KeyInfo keyInfo) =>

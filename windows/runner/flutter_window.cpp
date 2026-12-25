@@ -18,11 +18,10 @@ bool FlutterWindow::OnCreate() {
 
   RECT frame = GetClientArea();
 
-  // The size here must match the window dimensions to avoid unnecessary surface
-  // creation / destruction in the startup path.
+  // 初始尺寸必须与窗口客户区一致，否则启动时会多一次渲染表面的创建与销毁。
   flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
       frame.right - frame.left, frame.bottom - frame.top, project_);
-  // Ensure that basic setup of the controller was successful.
+  // 引擎或视图创建失败时放弃创建窗口。
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
@@ -32,18 +31,19 @@ bool FlutterWindow::OnCreate() {
   window_chrome::Register(flutter_controller_->engine(), GetHandle(),
                           flutter_controller_->view()->GetNativeWindow());
 
+  // 等 Flutter 渲染出第一帧再显示窗口，避免闪白。
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
 
-  // Flutter can complete the first frame before the "show window" callback is
-  // registered. The following call ensures a frame is pending to ensure the
-  // window is shown. It is a no-op if the first frame hasn't completed yet.
+  // 第一帧可能在上面的回调注册之前就已完成；强制再请求一帧，保证窗口最终会显示。
+  // 若第一帧尚未完成，这个调用不产生影响。
   flutter_controller_->ForceRedraw();
 
   return true;
 }
 
+// 先销毁依赖引擎 messenger 的原生通道，再释放 flutter_controller_（引擎随之关闭）。
 void FlutterWindow::OnDestroy() {
   desktop_lyric::Destroy();
   window_chrome::Destroy();
@@ -58,14 +58,15 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  // 自绘最大化按钮的命中测试与非客户区鼠标消息（Windows 11 贴靠布局）。只认领最大化按钮矩形内的消息，
-  // 先于 window_manager 的委托处理：它对 WM_NCHITTEST 只在窗口不可调整大小时返回 HTNOWHERE，两者不冲突。
+  // 自绘最大化按钮需要的命中测试与非客户区鼠标消息（用于 Windows 11 贴靠布局菜单）。这里只认领落在最大化按钮
+  // 矩形内的消息，并且先于 window_manager 的委托处理；window_manager 只在窗口不可调整大小时对 WM_NCHITTEST
+  // 返回 HTNOWHERE，二者不冲突。
   if (std::optional<LRESULT> chrome =
           window_chrome::HandleTopLevelMessage(hwnd, message, wparam, lparam)) {
     return *chrome;
   }
 
-  // Give Flutter, including plugins, an opportunity to handle window messages.
+  // 让 Flutter（包括插件）优先处理窗口消息。
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,

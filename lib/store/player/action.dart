@@ -6,6 +6,9 @@ import '../../utils/legacy_string.dart' show legacyJsonEqual, legacyJsonNumber;
 import '../../utils/legacy_undefined.dart';
 import 'state.dart';
 
+// 修改播放器状态的入口：每个函数更新 state 后通过 stateEvent 广播对应事件（多数广播副本，避免监听方修改原对象）。
+
+/// [setMusicInfo] 允许更新的字段。
 const _musicInfoKeys = [
   'id',
   'pic',
@@ -19,17 +22,20 @@ const _musicInfoKeys = [
   'album',
 ];
 
+/// 更新当前歌曲在所属列表中的序号与在播放器队列中的序号。
 void updatePlayIndex(int playIndex, int playerPlayIndex) {
   state.playInfo['playIndex'] = playIndex;
   state.playInfo['playerPlayIndex'] = playerPlayIndex;
   stateEvent.playInfoChanged({...state.playInfo});
 }
 
+/// 设置播放器当前播放的列表 id。
 void setPlayListId(dynamic playerListId) {
   state.playInfo['playerListId'] = playerListId;
   stateEvent.playInfoChanged({...state.playInfo});
 }
 
+/// 设置正在播放的条目：所属列表、歌曲信息，以及是否来自「稍后播放」（[isTempPlay]，undefined 视为 false）。
 void setPlayMusicInfo(
   dynamic listId,
   dynamic musicInfo, [
@@ -44,7 +50,8 @@ void setPlayMusicInfo(
   stateEvent.playMusicInfoChanged(state.playMusicInfo);
 }
 
-/// 仅更新 [musicInfo] 中出现的 key（值为 LegacyUndefined 的跳过，值可为 null），随后广播 playerMusicInfoChanged
+/// 合并更新当前歌曲的展示信息：只更新 [musicInfo] 中出现的 [_musicInfoKeys]，
+/// 值为 LegacyUndefined 的跳过（null 会被写入），随后广播 playerMusicInfoChanged。
 void setMusicInfo(Map<String, dynamic> musicInfo) {
   for (final key in _musicInfoKeys) {
     if (musicInfo.containsKey(key) && musicInfo[key] is! LegacyUndefined) {
@@ -64,6 +71,7 @@ void setStatusText(String statusText) {
   stateEvent.playStateTextChanged(statusText);
 }
 
+/// 更新当前播放时间（秒）及其文字、进度比例。
 void setNowPlayTime(dynamic time) {
   final p = state.progress;
   p['nowPlayTime'] = time;
@@ -75,6 +83,7 @@ void setNowPlayTime(dynamic time) {
   stateEvent.playProgressChanged({...p});
 }
 
+/// 更新总时长（秒）及其文字、进度比例。
 void setMaxplayTime(dynamic time) {
   final p = state.progress;
   p['maxPlayTime'] = time;
@@ -86,6 +95,7 @@ void setMaxplayTime(dynamic time) {
   stateEvent.playProgressChanged({...p});
 }
 
+/// 同时更新当前播放时间与总时长（秒）。
 void setProgress(dynamic currentTime, dynamic totalTime) {
   final p = state.progress;
   p['nowPlayTime'] = currentTime;
@@ -99,6 +109,7 @@ void setProgress(dynamic currentTime, dynamic totalTime) {
   stateEvent.playProgressChanged({...p});
 }
 
+/// 记录一首已播放的歌曲（选下一首时用来过滤已播过的歌曲）；已存在相同 id 时忽略。
 void addPlayedList(Map<String, dynamic> info) {
   final id = legacyProperty(info['musicInfo'], 'id');
   if (state.playedList.any(
@@ -110,6 +121,7 @@ void addPlayedList(Map<String, dynamic> info) {
   stateEvent.playPlayedListChanged(_listEventValue(state.playedList));
 }
 
+// 列表类事件以「序号字符串 → 元素」的 Map 形式广播，沿用旧事件格式。
 Map<String, dynamic> _listEventValue(List<Map<String, dynamic>> list) => {
   for (var i = 0; i < list.length; i++) '$i': list[i],
 };
@@ -124,7 +136,7 @@ void clearPlayedList() {
   stateEvent.playPlayedListChanged(_listEventValue(state.playedList));
 }
 
-/// list: Muselo.Player.TempPlayListItem[] = [{listId, musicInfo, isTop?}]
+/// 加入「稍后播放」：[list] 的每项为 `{listId, musicInfo, isTop?}`，isTop 为真的插到队首，其余追加到队尾。
 void addTempPlayList(List<Map<String, dynamic>> list) {
   final topList = <Map<String, dynamic>>[];
   final bottomList = <Map<String, dynamic>>[];
@@ -159,6 +171,7 @@ void setLoadErrorPicUrl(String url) {
   state.loadErrorPicUrl = url;
 }
 
+/// 记录上一次的歌词；不传参数时置为 undefined。
 void setLastLyric([dynamic lrc = legacyUndefined]) {
   state.lastLyric = lrc;
 }

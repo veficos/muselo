@@ -11,22 +11,23 @@ import '../common/icon.dart';
 import '../common/text.dart';
 import '../ios/ios_theme.dart' show IosHaptics;
 
+/// 玻璃材质的公共取值：投影、前景色、背景模糊与着色浓度，均从当前主题的玻璃样式派生。
 class MuseloGlass {
   MuseloGlass._();
 
-  /// 浮动玻璃的外投影（主题关闭投影时为空）。
+  /// 浮动玻璃的外投影；主题关闭投影时为空。
   static List<BoxShadow> shadows(MuseloTheme theme) => !theme.glass.shadow
       ? const []
       : [BoxShadow(color: theme.tokens.shadow, blurRadius: MuseloSpace.ptXxl, offset: const Offset(0, 10))];
 
-  /// 滚动内容里的玻璃卡片：更柔和、更近的投影，只用来把卡片从背景上托起。
+  /// 滚动内容里玻璃卡片的投影：更柔和、更近，只用来把卡片从背景上托起。
   static List<BoxShadow> cardShadows(MuseloTheme theme) => !theme.glass.shadow
       ? const []
       : [
         BoxShadow(color: theme.tokens.shadow.withValues(alpha: theme.tokens.shadow.a * 0.55), blurRadius: MuseloSpace.ptLg, offset: const Offset(0, 4)),
       ];
 
-  /// 玻璃上的前景色（文字/图标）。
+  /// 玻璃上的前景色（文字 / 图标），以及次要前景色与强调色。
   static Color foreground(MuseloTheme theme) => theme.tokens.label;
   static Color foregroundMuted(MuseloTheme theme) => theme.tokens.labelSecondary;
   static Color accent(MuseloTheme theme) => theme.tokens.accent;
@@ -37,24 +38,24 @@ class MuseloGlass {
   /// 按下玻璃按钮时叠在玻璃内容上的高光。
   static Color pressHighlight(MuseloTheme theme) => theme.tokens.pressHighlight;
 
-  /// 当前上下文应使用的玻璃样式：系统开启「增强对比度」（iOS Increase Contrast，
-  /// Flutter 经 [MediaQueryData.highContrast] 暴露）或「降低透明度」（Flutter 不暴露，
-  /// 由原生上报到 [reduceTransparency]）时退回不透明面板，让玻璃不再透出背景，
-  /// 保证前景可读。其余情况沿用主题玻璃样式。
+  /// 当前上下文应使用的玻璃样式。系统开启「增强对比度」（iOS Increase Contrast，Flutter 经
+  /// [MediaQueryData.highContrast] 暴露）或「降低透明度」（Flutter 不暴露，由原生上报到 [reduceTransparency]）时
+  /// 退回不透明面板，让玻璃不再透出背景、保证前景可读；其余情况沿用主题玻璃样式。
   ///
-  /// [reduceTransparency] 是全局通知器而非 InheritedWidget：玻璃组件需自己监听它才能
-  /// 在开关变化时重建（见 [_ReduceTransparencyScope]）；未监听的地方下次重建时生效。
+  /// [reduceTransparency] 是全局通知器而不是 InheritedWidget：玻璃组件需自己监听才能在开关变化时重建
+  /// （见 [_ReduceTransparencyScope]）；没有监听的地方在下次重建时生效。
   static MuseloGlassStyle styleOf(BuildContext context, MuseloTheme theme) =>
       MediaQuery.highContrastOf(context) || reduceTransparency.value ? theme.glass.opaque : theme.glass;
 
-  /// 背景模糊滤镜；主题为扁平或模糊为 0 时返回 null（不采样背景）。
+  /// 背景模糊滤镜；主题为扁平或模糊半径为 0 时返回 null（此时不采样背景）。
   static ui.ImageFilter? backdrop(MuseloTheme theme, [MuseloGlassStyle? style]) {
     final g = style ?? theme.glass;
     if (!g.samplesBackdrop) return null;
     return ui.ImageFilter.blur(sigmaX: g.blur, sigmaY: g.blur, tileMode: TileMode.clamp);
   }
 
-  /// 着色浓度：tintAmount 0 → 通透，1 → 几乎不透明。
+  /// 玻璃填充色。[tintAmount] 0 → 通透，1 → 几乎不透明；传入 [tint] 时以它的不透明度为基准。
+  /// 最终透明度再经玻璃样式调整（例如不透明模式）。
   static Color fill(MuseloTheme theme, double tintAmount, {Color? tint, MuseloGlassStyle? style}) {
     final base = tint ?? theme.tokens.glassTint;
     final t = tintAmount.clamp(0.0, 1.0);
@@ -64,8 +65,8 @@ class MuseloGlass {
   }
 }
 
-/// 监听系统「降低透明度」开关：它来自原生通知器而不是 MediaQuery，自己不会触发重建；
-/// 会采样背景的玻璃组件包一层，开关一变就在不透明 / 玻璃间切换。
+// 监听系统「降低透明度」开关：它来自原生通知器而不是 MediaQuery，自己不会触发重建；
+// 会采样背景的玻璃组件包一层，开关一变就在不透明与玻璃之间切换。
 class _ReduceTransparencyScope extends StatelessWidget {
   final WidgetBuilder builder;
   const _ReduceTransparencyScope({required this.builder});
@@ -75,19 +76,18 @@ class _ReduceTransparencyScope extends StatelessWidget {
       ValueListenableBuilder<bool>(valueListenable: reduceTransparency, builder: (context, _, _) => builder(context));
 }
 
-/// 玻璃按钮的按压反馈。
+/// 玻璃按钮的按压逻辑（按下态、点击、长按）。
 ///
-/// 不对玻璃本身做 Opacity / 变形：半透明图层里的背景模糊会读到错误的背景，
-/// 表现为按压时材质发灰闪烁、边缘错位。玻璃形状始终不变，只把玻璃里的内容
-/// 轻微缩小并叠一层高光（见 [GlassPressContent]）。
+/// 不对玻璃本身做 Opacity / 变形：半透明图层里的背景模糊会读到错误的背景，表现为按压时材质发灰闪烁、
+/// 边缘错位。玻璃形状始终不变，只把玻璃里的内容轻微缩小并叠一层高光（见 [GlassPressContent]）。
 class GlassPressable extends StatefulWidget {
   final Widget Function(BuildContext context, bool pressed) builder;
   final VoidCallback? onPress;
   final VoidCallback? onLongPress;
   final bool disabled;
 
-  /// 轻触时的触感反馈。默认关闭：HIG 不建议普通按钮轻点发出触感，只有确有意义的
-  /// 选择变化（如切换选中态）才传 true。长按打开菜单始终有反馈。
+  /// 轻点时是否有触感反馈。默认关闭：HIG 不建议普通按钮轻点发出触感，只有确有意义的选择变化
+  /// （如切换选中态）才传 true。长按打开菜单始终有反馈。
   final bool haptic;
   const GlassPressable({super.key, required this.builder, this.onPress, this.onLongPress, this.disabled = false, this.haptic = false});
 
@@ -128,7 +128,7 @@ class _GlassPressableState extends State<GlassPressable> {
   }
 }
 
-/// 玻璃内部的按压态：内容缩小 + 形状内高光；[disabled] 时只淡化内容，不淡化玻璃。
+/// 玻璃内部的按压态：内容缩小并在形状内叠高光；[disabled] 时只淡化内容，不淡化玻璃。
 class GlassPressContent extends StatelessWidget {
   final bool pressed;
   final bool disabled;
@@ -160,7 +160,7 @@ class GlassPressContent extends StatelessWidget {
   }
 }
 
-/// 弹窗/菜单/面板等承载大量文字的玻璃：着色更重以保证可读性。
+/// 弹窗 / 菜单 / 面板等承载大量文字的玻璃：着色更重以保证可读性。
 class GlassPanel {
   GlassPanel._();
   static const double tintAmount = 0.82;
@@ -173,7 +173,7 @@ class _GlassLayerScope extends InheritedWidget {
   bool updateShouldNotify(_GlassLayerScope oldWidget) => oldWidget.tintAmount != tintAmount;
 }
 
-/// 共享一次背景拷贝的玻璃图层；[tintAmount] 作为其下 grouped 玻璃的默认浓度。
+/// 共享一次背景拷贝的玻璃图层（BackdropGroup）；[tintAmount] 作为其下 grouped 玻璃的默认浓度。
 class GlassLayer extends StatelessWidget {
   final Widget child;
   final double tintAmount;
@@ -187,15 +187,15 @@ class GlassLayer extends StatelessWidget {
 
 const double _defaultRadius = MuseloRadius.ptPanel;
 
-/// 标记「已在一块玻璃里」：内层 [GlassSurface] 据此跳过背景模糊。只做存在性查询
-/// （getInheritedWidgetOfExactType，不建立依赖），所以永不通知。
+// 标记「已在一块玻璃里」，内层 GlassSurface 据此跳过背景模糊。只做存在性查询
+// （getInheritedWidgetOfExactType，不建立依赖），所以永不通知。
 class _GlassSurfaceScope extends InheritedWidget {
   const _GlassSurfaceScope({required super.child});
   @override
   bool updateShouldNotify(_GlassSurfaceScope oldWidget) => false;
 }
 
-/// 一块玻璃。默认是圆角超椭圆（[radius]），或传入任意 [shape]。
+/// 一块玻璃：着色、光泽、描边、可选背景模糊与外投影。默认是圆角超椭圆（[radius]），也可传入任意 [shape]。
 class GlassSurface extends StatelessWidget {
   final Widget child;
   final double radius;
@@ -207,15 +207,15 @@ class GlassSurface extends StatelessWidget {
   final Color? tint;
   final double tintAmount;
 
-  /// 独立背景拷贝（弹窗/菜单/面板）：不加入调用方所在的 GlassLayer，
-  /// 否则会与图层里其它玻璃共用一份背景、看不到其下的内容。
+  /// 使用独立的背景拷贝（弹窗 / 菜单 / 面板）。不能加入调用方所在的 GlassLayer，
+  /// 否则会与图层里其它玻璃共用一份背景，看不到自己下面的内容。
   final bool ownLayer;
 
-  /// false：不采样背景，只画玻璃材质（着色、光泽、边缘）。用于滚动内容里的卡片与
-  /// 卡片内的按钮——它们下面只有纯色背景，背景模糊看不出区别，却要为每块玻璃拷贝背景。
+  /// 为 false 时不采样背景，只画玻璃材质（着色、光泽、边缘）。用于滚动内容里的卡片与卡片内的按钮——
+  /// 它们下面只有纯色背景，背景模糊看不出区别，却要为每块玻璃拷贝一次背景。
   final bool blur;
 
-  /// 自定义外投影；默认是浮动玻璃的投影。
+  /// 自定义外投影；默认用浮动玻璃的投影。
   final List<BoxShadow>? shadows;
   const GlassSurface({
     super.key,
@@ -231,8 +231,8 @@ class GlassSurface extends StatelessWidget {
     this.shadows,
   });
 
-  /// 是否已在一块玻璃里（弹窗、卡片）。玻璃按钮据此不再采样背景：下面已是模糊过的玻璃，
-  /// 再模糊一次看不出区别，却要多拷贝一次背景、让材质发灰。只做存在性查询，不建立依赖。
+  /// 是否已在一块玻璃里（弹窗、卡片）。玻璃按钮据此不再采样背景：下面已是模糊过的玻璃，再模糊一次看不出区别，
+  /// 却要多拷贝一次背景并让材质发灰。只做存在性查询，不建立依赖。
   static bool isInside(BuildContext context) => context.getInheritedWidgetOfExactType<_GlassSurfaceScope>() != null;
 
   @override
@@ -240,7 +240,7 @@ class GlassSurface extends StatelessWidget {
 
   Widget _build(BuildContext context) {
     final theme = context.theme;
-    // 未指定圆角时用面板圆角并跟随主题圆角系数；调用方传入的值已是最终尺寸。
+    // 未指定圆角时用面板圆角并跟随主题圆角系数；调用方显式传入的值视为最终尺寸。
     final r = radius == _defaultRadius ? MuseloRadius.scaled(_defaultRadius) : radius;
     final s = shape ?? RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(r));
     final layer = context.dependOnInheritedWidgetOfExactType<_GlassLayerScope>();
@@ -301,10 +301,11 @@ class GlassBar extends StatelessWidget {
   }
 }
 
-/// iOS 滚动边缘式顶栏：内容停在顶部时完全透明，顶栏元素直接落在页面上；内容滚到它下面时，
-/// 背景模糊与主题着色随动效淡入，底边不画硬分隔线，而是向下延伸 [feather] 高度的渐隐着色，
-/// 让滚上来的内容柔和地没入顶栏（对应 iOS 的 scroll edge effect）。
-/// 渐隐带画在自身尺寸之外，不参与布局与命中测试，父级 Stack 不能裁到它。
+/// iOS 滚动边缘式顶栏（scroll edge effect）：内容停在顶部时完全透明，顶栏元素直接落在页面上；内容滚到它下面时，
+/// 背景模糊与主题着色随动效淡入。底边不画硬分隔线，而是向下延伸 [feather] 高度的渐隐着色，让滚上来的内容
+/// 柔和地没入顶栏。
+///
+/// 渐隐带画在自身尺寸之外，不参与布局与命中测试，父级 Stack 不能裁掉它。
 class GlassScrollEdgeBar extends StatelessWidget {
   final Widget child;
   final bool scrolled;
@@ -339,6 +340,7 @@ class GlassScrollEdgeBar extends StatelessWidget {
   }
 }
 
+// 在自身下边缘之外画一条从 color 到透明的渐隐带。
 class _EdgeFeatherPainter extends CustomPainter {
   final Color color;
   final double height;
@@ -358,7 +360,7 @@ class _EdgeFeatherPainter extends CustomPainter {
   bool shouldRepaint(covariant _EdgeFeatherPainter old) => old.color != color || old.height != height;
 }
 
-/// 着色 + 顶部光泽 + 上亮下暗的渐变描边。
+// 着色 + 顶部光泽 + 上亮下暗的渐变描边；浅色模式另加一圈极淡的暗色外描边。
 class _GlassMaterialPainter extends CustomPainter {
   final ShapeBorder shape;
   final Color fill;
@@ -376,6 +378,7 @@ class _GlassMaterialPainter extends CustomPainter {
     canvas.drawPath(path, Paint()..color = fill);
 
     if (sheen) {
+      // 光泽只覆盖顶部最多 120px 的 60%。
       final sheenH = size.height.clamp(0.0, 120.0);
       canvas.drawPath(
         path,
@@ -426,7 +429,7 @@ class _GlassMaterialPainter extends CustomPainter {
       old.textDirection != textDirection;
 }
 
-/// 只画在形状外侧的投影：内侧挖空，半透明玻璃下面不会出现灰色阴影。
+// 只画在形状外侧的投影：内侧挖空，半透明玻璃下面不会透出灰色阴影。
 class _GlassShadowPainter extends CustomPainter {
   final ShapeBorder shape;
   final List<BoxShadow> shadows;
@@ -456,6 +459,7 @@ class _GlassShadowPainter extends CustomPainter {
 }
 
 /// 圆形玻璃图标按钮。[icon] 为 Muselo 图标名，或传 [iconData]（Cupertino 图标）。
+/// 视觉直径小于最小点按尺寸时，点按区仍撑到 [MuseloSize.touchTarget]。
 class GlassIconButton extends StatelessWidget {
   final String icon;
   final IconData? iconData;
@@ -511,9 +515,9 @@ class GlassIconButton extends StatelessWidget {
 ///   [primary]     主色着色玻璃（iOS「prominent glass」），文字用主色
 ///   [destructive] 红色着色玻璃，文字用红色
 ///   [expand]      撑满可用宽度
-///   [blur]        false 时不采样背景（放在卡片里时）
-///   [color]       自定义着色（如「已收藏」用粉红），优先于 primary/destructive
-/// 形状、主要按钮的填充 / 字重 / 颜色与普通按钮的填充由主题脚本的 `buttons` 决定（[MuseloButtonStyle]）。
+///   [blur]        为 false 时不采样背景（放在卡片里时）
+///   [color]       自定义着色（如「已收藏」用粉红），优先于 primary / destructive
+/// 形状、主要按钮的填充 / 字重 / 颜色，以及普通按钮的填充由主题脚本的 `buttons` 决定（[MuseloButtonStyle]）。
 class GlassPillButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPress;
@@ -549,7 +553,7 @@ class GlassPillButton extends StatelessWidget {
     final custom = color;
     final accentAction = primary && !destructive && custom == null;
     final secondaryAction = !primary && !destructive && custom == null;
-    // 主要按钮的填充与颜色由主题脚本的 buttons 决定（muselo.buttons）。
+    // 主要按钮的填充与颜色由主题脚本的 buttons（muselo.buttons）决定。
     final solid = accentAction && style.fill == MuseloButtonFill.solid;
     final Color fg;
     if (custom != null) {
@@ -615,7 +619,7 @@ class GlassPillButton extends StatelessWidget {
       child: GlassPressable(
         onPress: onPress,
         disabled: disabled,
-        // 胶囊视觉 40pt，点按区撑到 44pt（桌面 28pt）。
+        // 胶囊视觉高 40pt，点按区撑到 44pt（桌面 28pt）。
         builder: (context, pressed) => ButtonHitBox(
           expand: expand,
           child: GlassSurface(
@@ -624,7 +628,7 @@ class GlassPillButton extends StatelessWidget {
           // 玻璃叠玻璃时不再模糊（见 GlassSurface.isInside）。
           blur: blur && !GlassSurface.isInside(context),
           tint: tint,
-          // 实色底不透出背景；禁用时改回半透明，与可点的状态区分开。
+          // 实色底不透出背景；禁用时改回半透明，与可点状态区分开。
           tintAmount: solid && !disabled ? 1 : 0.35,
           child: DecoratedBox(
             // 描边画在按压缩放之外，按下时边框不跟着缩。
@@ -646,14 +650,13 @@ class GlassPillButton extends StatelessWidget {
   }
 }
 
-/// 顶栏与下方列表分开布局时的滚动边缘效果：列表滚动状态由 [ScrollEdgeBody] 写入，
-/// [ScrollEdgeHeader] 读取后淡入材质，[ScrollEdgeBody] 在列表顶端画同色渐隐边，
-/// 效果与 [GlassScrollEdgeBar] 浮在列表上时一致（layout.md › Scroll edge effect）。
+/// 顶栏与下方列表分开布局时的滚动边缘效果：[ScrollEdgeBody] 写入列表是否已滚动，[ScrollEdgeHeader] 读取后淡入材质，
+/// [ScrollEdgeBody] 再在列表顶端画同色渐隐边，整体效果与 [GlassScrollEdgeBar] 浮在列表上时一致（HIG layout › Scroll edge effect）。
 class ScrollEdgeController extends ValueNotifier<bool> {
   ScrollEdgeController() : super(false);
 }
 
-/// 顶栏：内容在顶部时透明，列表滚动后显现材质（不画渐隐边，渐隐边由 [ScrollEdgeBody] 画在列表上方）。
+/// 顶栏：内容在顶部时透明，列表滚动后显现材质。不画渐隐边，渐隐边由 [ScrollEdgeBody] 画在列表上方。
 class ScrollEdgeHeader extends StatelessWidget {
   final ScrollEdgeController controller;
   final Widget child;
@@ -667,7 +670,7 @@ class ScrollEdgeHeader extends StatelessWidget {
       );
 }
 
-/// 列表区：监听最近一层纵向滚动，并在顶端叠一条不拦截点按的渐隐边。
+/// 列表区：监听最近一层纵向滚动（只看 depth 0），并在顶端叠一条不拦截点按的渐隐边。
 class ScrollEdgeBody extends StatelessWidget {
   final ScrollEdgeController controller;
   final Widget child;

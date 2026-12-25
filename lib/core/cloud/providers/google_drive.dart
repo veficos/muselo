@@ -5,12 +5,12 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// Google 云端硬盘（Drive API v3）。需要在 Google Cloud 控制台创建「桌面应用」类型的 OAuth 客户端
-/// （client id 与 client secret）。Google 不允许在内嵌网页里登录，授权页在系统浏览器中打开，
-/// 回调到本机 127.0.0.1 的随机端口。
-///
-/// 根目录列出「我的云端硬盘」，并附加「与我共享」「共享云端硬盘」两个虚拟文件夹。
-/// 共享云端硬盘里的文件夹 id 形如 `<drive_id>|<folder_id>`，列目录时需要带上盘 id。
+// Google 云端硬盘（Drive API v3）。
+// 需要在 Google Cloud 控制台创建「桌面应用」类型的 OAuth 客户端（client id + client secret）。
+// Google 禁止在内嵌网页中登录，所以授权页用系统浏览器打开，回调到本机 127.0.0.1 的随机端口。
+//
+// 根目录列出「我的云端硬盘」，并附加「与我共享」「共享云端硬盘」两个虚拟文件夹。
+// 共享云端硬盘中的文件夹 id 形如 `<drive_id>|<folder_id>`，因为列目录时必须同时带上盘 id。
 const _envClientId = String.fromEnvironment('MUSELO_GOOGLE_CLIENT_ID');
 const _envClientSecret = String.fromEnvironment('MUSELO_GOOGLE_CLIENT_SECRET');
 const _api = 'https://www.googleapis.com/drive/v3';
@@ -22,9 +22,10 @@ const _sharedRoot = 'shared';
 const _drivesRoot = 'drives';
 const _fileFields = 'nextPageToken,files(id,name,mimeType,size,shortcutDetails)';
 
-/// 开发者应用参数，只来自编译时 --dart-define
+/// 开发者应用参数，只来自编译时 `--dart-define`。
 const _config = <String, String>{clientIdField: _envClientId, clientSecretField: _envClientSecret};
 
+/// Google 云端硬盘的来源描述：系统浏览器 OAuth + PKCE，支持备份。
 final googleDriveProvider = CloudProviderInfo(
   id: 'google',
   supportsBackup: true,
@@ -41,7 +42,7 @@ final googleDriveProvider = CloudProviderInfo(
         'state': state,
         'code_challenge': pkce.challenge,
         'code_challenge_method': 'S256',
-        // offline + consent：每次授权都返回 refresh token
+        // offline + consent 组合保证每次授权都会下发 refresh token
         'access_type': 'offline',
         'prompt': 'consent',
       },
@@ -76,6 +77,7 @@ String _error(CloudResponse r) {
   return str(m['error_description'] ?? e ?? 'HTTP ${r.status}');
 }
 
+/// 换取或刷新令牌。
 Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String> form) async {
   final r = await cloudRequest(
     'POST',
@@ -84,21 +86,22 @@ Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String>
   );
   final m = r.map;
   if (!r.ok || m['access_token'] == null) {
-    // invalid_grant：refresh token 被撤销或过期（测试状态的应用 7 天过期）
+    // 刷新失败（如 invalid_grant）说明 refresh token 已被撤销或过期，处于测试状态的应用 7 天就会过期
     if (form['grant_type'] == 'refresh_token') throw CloudAuthExpired(_error(r));
     throw CloudException(_error(r));
   }
   return {
     'accessToken': m['access_token'],
-    // 刷新时通常不返回新的 refresh token，沿用原来的
+    // 刷新时一般不会下发新的 refresh token，沿用原来的
     'refreshToken': m['refresh_token'] ?? form['refresh_token'],
     'expiresAt': expiresAtFrom(m['expires_in']),
   };
 }
 
-/// Drive 查询里的字符串字面量
+/// 把字符串转成 Drive 查询语法里的单引号字面量（转义反斜杠和单引号）。
 String _quote(String v) => "'${v.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
 
+/// Google 云端硬盘的 [CloudDrive] 实现。根目录 id 为 `root`。
 class GoogleDrive extends CloudDrive {
   GoogleDrive(super.account, super.config);
 
@@ -124,7 +127,7 @@ class GoogleDrive extends CloudDrive {
     return r.map;
   }
 
-  /// `<drive_id>|<folder_id>` → (盘 id, 文件夹 id)；普通 id 的盘 id 为空
+  /// 拆分 `<drive_id>|<folder_id>`，返回（盘 id, 文件夹 id）；普通 id 的盘 id 为空串。
   (String, String) _split(String id) {
     final i = id.indexOf('|');
     return i < 0 ? ('', id) : (id.substring(0, i), id.substring(i + 1));
@@ -147,6 +150,7 @@ class GoogleDrive extends CloudDrive {
       'spaces': 'drive',
       'supportsAllDrives': 'true',
       'includeItemsFromAllDrives': 'true',
+      // 「与我共享」的查询不支持这种排序
       if (folderId != _sharedRoot) 'orderBy': 'folder,name_natural',
       if (driveId.isNotEmpty) ...{'corpora': 'drive', 'driveId': driveId},
     };
@@ -164,7 +168,7 @@ class GoogleDrive extends CloudDrive {
     return out;
   }
 
-  /// 快捷方式按目标文件处理；Google 文档等在线格式没有可下载的内容，跳过
+  /// 把 API 条目转成 [CloudFile]：快捷方式按其目标处理；Google 文档等在线格式没有可下载内容，返回 null。
   CloudFile? _file(Map e, String driveId) {
     var id = str(e['id']);
     var mime = str(e['mimeType']);
@@ -185,7 +189,7 @@ class GoogleDrive extends CloudDrive {
       final m = await _get('/drives', {'pageSize': '100', 'fields': 'nextPageToken,drives(id,name)', 'pageToken': ?token});
       for (final d in (m['drives'] as List? ?? const [])) {
         if (d is! Map || str(d['id']).isEmpty) continue;
-        // 共享云端硬盘的根文件夹 id 就是盘 id
+        // 共享云端硬盘的根文件夹 id 就等于盘 id
         out.add(CloudFile(id: '${d['id']}|${d['id']}', name: str(d['name']), isDir: true));
       }
       final next = str(m['nextPageToken']);
@@ -194,7 +198,7 @@ class GoogleDrive extends CloudDrive {
     return out;
   }
 
-  /// 下载地址需要带授权头；有效期跟随访问令牌
+  /// 下载地址需要带授权头，所以有效期跟随访问令牌（未知时按 50 分钟估算）。
   @override
   Future<CloudLink> linkRaw(String fileId) async {
     final exp = account.auth['expiresAt'];
@@ -205,6 +209,7 @@ class GoogleDrive extends CloudDrive {
     );
   }
 
+  /// 取可作为父目录的真实文件夹 id；两个虚拟根目录下不能新建内容。
   String _parentOf(String id) {
     if (id == _sharedRoot || id == _drivesRoot) throw const CloudUnsupported();
     return _split(id).$2;
@@ -234,7 +239,7 @@ class GoogleDrive extends CloudDrive {
   Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) async {
     final CloudResponse r;
     if (existing != null) {
-      // 覆盖：只替换内容，保留文件 id
+      // 覆盖时只替换文件内容，保留原文件 id
       r = await cloudRequest(
         'PATCH',
         '$_upload/files/${Uri.encodeComponent(existing.id)}',

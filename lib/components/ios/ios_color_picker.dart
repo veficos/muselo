@@ -14,7 +14,7 @@ import '../common/text.dart';
 import 'ios_alert.dart';
 import 'ios_theme.dart';
 
-/// 常用色：iOS 系统色与几种中性色，点一下即可选用。
+// 常用色：iOS 系统色与几种中性色，点一下即可选用。
 const _presets = <Color>[
   Color(0xFFFF3B30),
   Color(0xFFFF9500),
@@ -32,11 +32,13 @@ const _presets = <Color>[
   Color(0xFF2F2F2F),
 ];
 
+/// 颜色转为 `#rrggbb`（忽略透明度）。
 String colorToHex(Color c) {
   String h(double v) => (v * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
   return '#${h(c.r)}${h(c.g)}${h(c.b)}';
 }
 
+/// 解析 `#rgb` / `#rrggbb`（# 可省略），格式不对返回 null；结果总是不透明。
 Color? parseHexColor(String text) {
   var s = text.trim().replaceFirst('#', '');
   if (s.length == 3) s = s.split('').map((c) => '$c$c').join();
@@ -44,7 +46,7 @@ Color? parseHexColor(String text) {
   return Color(0xFF000000 | int.parse(s, radix: 16));
 }
 
-/// 取色弹窗：色相、饱和度、亮度三条渐变滑杆，加上十六进制输入与常用色。返回 #rrggbb，取消返回 null。
+/// 取色弹窗：色相、饱和度、亮度三条渐变滑杆，加上十六进制输入与常用色。确定时返回 `#rrggbb`，取消返回 null。
 Future<String?> showIosColorPicker({required BuildContext context, required String title, required Color initial}) async {
   final value = ValueNotifier<HSVColor>(HSVColor.fromColor(initial.withValues(alpha: 1)));
   try {
@@ -121,6 +123,7 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
               borderRadius: BorderRadius.circular(MuseloRadius.scaled(scaleSizeW(10))),
               padding: EdgeInsets.symmetric(horizontal: MuseloSpace.sm + 2),
               returnKeyType: TextInputAction.done,
+              // 只在输入完整合法时更新颜色，且不回写输入框，避免打字时被改写。
               onChangeText: (t) {
                 final c = parseHexColor(t);
                 if (c != null) _set(HSVColor.fromColor(c), syncHex: false);
@@ -150,8 +153,8 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
           onChanged: (v) => _set(_hsv.withValue(v)),
         ),
         gap,
-        // 预设色块外观 26pt，手机端每块的点按区补到 44pt（HIG 最小点按目标），
-        // 原来 8pt 的间距并进点按区里，色块之间不再留不可点的空隙。
+        // 预设色块外观 26pt；手机端每块的点按区补到 44pt（HIG 最小点按目标），原来 8pt 的间距并入点按区，
+        // 色块之间不再留有不可点的空隙。
         Wrap(
           spacing: isDesktopPlatform ? scaleSizeW(8) : 0,
           runSpacing: isDesktopPlatform ? scaleSizeW(8) : 0,
@@ -199,7 +202,7 @@ class _Label extends StatelessWidget {
   );
 }
 
-/// 渐变轨道 + 白色圆形滑块；点按或拖动设置 0~1 的值。
+// 渐变轨道 + 白色圆环滑块；点按或拖动设置 0~1 的值。
 class _GradientSlider extends StatelessWidget {
   final double value;
   final List<Color> colors;

@@ -9,6 +9,8 @@ import '../ios/ios_theme.dart' show IosHaptics;
 import 'glass.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 玻璃质感的分段控件：选中段底下有滑动的高亮块，切换时有选择触觉反馈；点已选中的段不触发回调。
+/// 桌面端（且有选中项时）改用紧凑的 DesktopSegmented。
 class GlassSegmented<T> extends StatelessWidget {
   final List<T> values;
   final T? selected;
@@ -18,7 +20,7 @@ class GlassSegmented<T> extends StatelessWidget {
   final double itemMinWidth;
   final bool shadow;
 
-  /// 撑满父级宽度，各段等分（iOS 搜索范围栏样式）。
+  /// 撑满父级宽度，各段等分（iOS 搜索范围栏样式）；否则每段宽 [itemMinWidth]。
   final bool expand;
   const GlassSegmented({
     super.key,
@@ -34,7 +36,7 @@ class GlassSegmented<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // PC：统一用紧凑的桌面分段控件（与本地音乐、搜索类型等桌面页面一致），靠左放，不撑满整行
+    // PC：统一用紧凑的桌面分段控件（与本地音乐、搜索类型等桌面页面一致），靠左放，不撑满整行。
     if (isDesktopPlatform && selected != null) {
       return Align(
         alignment: AlignmentDirectional.centerStart,

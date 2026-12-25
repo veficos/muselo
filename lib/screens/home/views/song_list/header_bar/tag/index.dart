@@ -16,6 +16,7 @@ import '../../../../../../theme/theme.dart';
 import '../../../../../../theme/tokens/tokens.dart';
 import '../../../../../../utils/pixel_ratio.dart';
 
+/// 歌单顶栏的分类行：横滑的分类胶囊 + 行尾「浏览分类」入口。
 class Tag extends StatefulWidget {
   final void Function(String name, String id) onTagChange;
   const Tag({super.key, required this.onTagChange});
@@ -46,8 +47,8 @@ class TagState extends State<Tag> {
     if (_hot.isEmpty && _source.isNotEmpty) _loadHot(_source);
   }
 
-  /// 把选中的标签滚到横滑栏中间。只滚这一条横滑列表自己：Scrollable.ensureVisible 会连带
-  /// 滚动所有祖先滚动容器（包括首页的横向 PageView），整页会先被拖偏再弹回，看起来就是「颤抖」。
+  /// 把选中的分类滚到横滑栏中间。只滚这一条横滑列表自身：Scrollable.ensureVisible 会连带滚动所有祖先
+  /// 滚动容器（包括首页的横向 PageView），整页会先被拖偏再弹回，看起来就像「颤抖」。
   void _revealActive() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ro = _chipKeys[_activeId]?.currentContext?.findRenderObject();
@@ -65,18 +66,20 @@ class TagState extends State<Tag> {
     });
   }
 
-  /// 多条件筛选的平台：可多选的组为非 null（见 songlist_filter.dart）。
+  /// 多条件筛选的平台返回可多选的组，否则为 null（见 songlist_filter.dart）。
   Set<String>? get _multiGroups => songlistMultiSelectGroups(_source);
 
+  // 多条件筛选时，单个筛选值按组合是否包含它判断选中；含 '|' 的组合 id 与「全部」按整体比较。
   bool _isActive(String id) {
     if (id.isEmpty || _multiGroups == null || id.contains('|')) return id == _activeId;
     return filterTagActive(_activeId, id);
   }
 
+  // 选择分类：多条件筛选的平台上普通筛选标签可组合切换；其余为单选。
   void _select(String name, String id) {
     final multi = _multiGroups;
     if (multi != null && id.isNotEmpty && !id.contains('|')) {
-      // 筛选标签：轻点切换选中，与已选的其他条件组合
+      // 筛选标签：轻点切换选中，并与已选的其他条件组合
       final next = toggleFilterTag(_activeId, id, multi);
       IosHaptics.selection();
       _handleChange(filterTagName(songlistState.tags[_source], next, name), next);
@@ -87,6 +90,7 @@ class TagState extends State<Tag> {
     _handleChange(name, id);
   }
 
+  /// 由顶栏同步平台与当前分类；平台变化时清空热门标签、滚回开头并重新加载。
   void setSelectedTagInfo(String source, String name, String activeId) {
     final changed = source != _source;
     setState(() {
@@ -106,7 +110,7 @@ class TagState extends State<Tag> {
     _loadHot(source);
   }
 
-  /// 热门标签；首次加载失败（如网络不通）时，下次选择分类再重试。
+  /// 加载热门标签；首次加载失败（如网络不通）时，下次选择分类会再重试。
   void _loadHot(String source) {
     getTags(source).then((info) {
       if (!mounted || _source != source) return;
@@ -149,16 +153,18 @@ class TagState extends State<Tag> {
   @override
   Widget build(BuildContext context) {
     final home = _homeTags;
+    // 分类行：「全部」+（不在首页分类中的）当前选中分类 + 首页分类。
     final chips = <({String id, String name})>[
       (id: '', name: context.t('songlist_tag_default')),
       if (_activeId.isNotEmpty && !home.any((t) => t.id == _activeId)) (id: _activeId, name: _activeName),
       ...home,
     ];
-    // 胶囊外观 32pt，整行 44pt：胶囊上下各留 6pt 的可点区域（iOS 推荐 44×44pt 的点按区域）
+    // 胶囊外观 32pt、整行 44pt：胶囊上下各留 6pt 可点区域（iOS 推荐 44×44pt 点按区域）
     return SizedBox(
       height: IosMetrics.touchTarget,
       child: Row(children: [
         Expanded(
+          // 右端渐隐，提示还能继续横滑
           child: ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (rect) => LinearGradient(

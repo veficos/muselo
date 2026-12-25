@@ -7,7 +7,7 @@ import '../../utils/pixel_ratio.dart';
 import 'adapters.dart';
 import 'body.dart';
 
-/// 单一种类的源管理独立页面：从「外观 › 主题管理」、均衡器页等处推入，内容与设置 › 源管理一致。
+/// 单一类别的源管理独立页面，从「外观 › 主题管理」、均衡器页等处推入，内容与设置 › 源管理的对应分段相同。
 class SourceManageScreen extends StatefulWidget {
   final String componentId;
   final SourceKind kind;

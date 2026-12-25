@@ -1,3 +1,5 @@
+/// 进度条拖动的计算：把横向拖动换算成 0–1 的进度。
+/// 拖动中通过 [setDragProgress] 更新预览进度，松手时用 [onSetProgress] 提交最终进度。
 class DragHelper {
   final void Function(double progress) onSetProgress;
   final void Function(bool drag) onDragState;
@@ -12,7 +14,7 @@ class DragHelper {
 
   void onLayout(double width) => progressWidth = width;
 
-  /// offsetX: 全局 x；locationX: 相对控件的 x
+  /// 开始拖动：[offsetX] 为全局 x，[locationX] 为相对控件的 x，按下位置立即成为当前进度。
   void onDragStart(double offsetX, double locationX) {
     isDraging = true;
     dragStartX = offsetX;

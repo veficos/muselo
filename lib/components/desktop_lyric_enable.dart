@@ -6,8 +6,8 @@ import '../lang/i18n.dart';
 import '../utils/log.dart';
 import 'ios/ios_alert.dart';
 
-/// 开关桌面歌词。没有悬浮窗权限时用居中的 iOS 警告框说明并请用户前往开启
-/// （原先是底部 sheet + 两个并排胶囊按钮，与应用里其他确认框不一致）。
+/// 桌面歌词开关（无界面，通过 [DesktopLyricEnableState.setEnabled] 调用）。没有悬浮窗权限时用居中的 iOS 警告框
+/// 说明并请用户前往开启（原先是底部 sheet + 两个并排胶囊按钮，与应用里其它确认框不一致）。
 class DesktopLyricEnable extends StatefulWidget {
   const DesktopLyricEnable({super.key});
   @override
@@ -30,7 +30,7 @@ class DesktopLyricEnableState extends State<DesktopLyricEnable> {
     if (r == 1) {
       openDesktopLyricOverlayPermissionActivity();
     } else {
-      // 不同意：开关就地回到关闭，不再额外弹提示
+      // 不同意：开关就地回到关闭，不再额外提示。
       updateSetting({'desktopLyric.enable': false});
     }
   }
@@ -41,6 +41,7 @@ class DesktopLyricEnableState extends State<DesktopLyricEnable> {
         await checkDesktopLyricOverlayPermission();
         await showDesktopLyric();
       } catch (err) {
+        // 权限检查或显示失败一律当作缺少悬浮窗权限处理。
         log.warn('enable desktop lyric failed: $err');
         _handlePermissionPrompt();
       }

@@ -8,6 +8,8 @@ import '../../../../../utils/pixel_ratio.dart';
 import 'more_btn/btn.dart';
 import '../../../components/ctrl_btn.dart';
 
+/// 竖屏播放控制：上一首 / 播放暂停 / 下一首。
+/// 按钮尺寸随窗口宽度与系统字号缩放，限制在功能按钮的 1.2–1.6 倍之间，且不超过窗口高度的 11%。
 class ControlBtn extends StatelessWidget {
   const ControlBtn({super.key});
 

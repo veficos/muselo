@@ -26,7 +26,7 @@ import tarfile
 import zlib
 
 MAGIC = b"MUSELOP2"
-# 第 1 版（不压缩）的魔数，只用来认出已经打过包的 exe。
+# 旧版（第 1 版，不压缩）格式的魔数，只用于识别已经打过包的 exe，防止重复打包。
 OLD_MAGICS = (b"MUSELOPK",)
 METHOD_STORED = 0
 METHOD_DEFLATE = 1
@@ -34,6 +34,7 @@ LINUX_HEADER_SIZE = 8192
 
 
 def _files(root, skip=()):
+    """按确定的顺序列出目录下的全部文件 (相对路径, 绝对路径)，保证同样内容得到同样的版本哈希。"""
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames.sort()
@@ -47,12 +48,16 @@ def _files(root, skip=()):
 
 
 def _deflate(data):
-    # 原始 DEFLATE（无 zlib 头），与 runner 的 payload_inflate.cpp 对应。
+    # wbits=-15 输出不带 zlib 头的原始 DEFLATE 流，必须与 runner 中 payload_inflate.cpp 的解码器一致。
     c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
     return c.compress(data) + c.flush()
 
 
 def pack_windows(bundle, out, exe_name="muselo.exe"):
+    """把 Release 目录里除 exe 外的文件逐个追加到 exe 末尾，最后写 40 字节尾部（魔数、偏移、长度、版本）。
+
+    返回 (版本, 文件数, 原始总字节数, 附加数据字节数)。先写临时文件再原子替换。
+    """
     exe_path = os.path.join(bundle, exe_name)
     with open(exe_path, "rb") as f:
         exe = f.read()
@@ -72,7 +77,7 @@ def pack_windows(bundle, out, exe_name="muselo.exe"):
             with open(full, "rb") as src:
                 data = src.read()
             packed = _deflate(data)
-            # 压不小（已压缩的图片、字体等）就原样存，解包时直接拷贝。
+            # 压缩后不变小（图片、字体等本身已压缩）就原样存储，解包时直接拷贝。
             method = METHOD_DEFLATE if len(packed) < len(data) else METHOD_STORED
             body = packed if method == METHOD_DEFLATE else data
             head = (struct.pack("<I", len(name)) + name
@@ -123,10 +128,11 @@ exit 1
 
 
 def pack_linux(bundle, out):
+    """生成自解压文件：固定 LINUX_HEADER_SIZE 字节的 sh 启动头，后接 tar.gz 程序目录。返回 (版本, 负载字节)。"""
     if not os.path.isfile(os.path.join(bundle, "muselo")):
         raise SystemExit(f"{bundle} does not look like a Flutter Linux bundle (no muselo)")
     raw = io.BytesIO()
-    # 固定时间戳与属主，同样的内容得到同样的版本哈希。
+    # 固定 gzip/tar 时间戳与属主，保证同样的内容得到同样的版本哈希。
     with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w", format=tarfile.GNU_FORMAT) as tar:
             for rel, full in _files(bundle):
@@ -144,7 +150,7 @@ def pack_linux(bundle, out):
     header = _LINUX_HEADER.format(offset=LINUX_HEADER_SIZE + 1, version=version).encode("utf-8")
     if len(header) > LINUX_HEADER_SIZE - 2:
         raise SystemExit("launcher header too large")
-    # 用注释行补齐到固定长度；exec/exit 之后的内容 sh 不会读到。
+    # 用 # 注释行把头部补齐到固定长度（tail 偏移依赖于此）；exec/exit 之后的内容 sh 不会执行到。
     header += b"#" * (LINUX_HEADER_SIZE - len(header) - 1) + b"\n"
     tmp = out + ".tmp"
     with open(tmp, "wb") as f:

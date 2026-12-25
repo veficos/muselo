@@ -11,42 +11,44 @@ import 'ios_theme.dart';
 import '../../desktop/shell/controls.dart' show DesktopIconButton;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
-/// 顶栏右侧的一个操作。
+/// 顶栏右侧的一个操作按钮的描述。
 class IosHeaderAction {
   final IconData icon;
   final String label;
   final VoidCallback onPress;
 
-  /// 按钮右上角的角标（如下载数量）；自身负责显隐
+  /// 按钮右上角的角标（如下载数量）；角标组件自己决定何时显示。
   final Widget? badge;
 
-  /// 图标颜色（如已收藏的红心）；不传用各样式的默认色
+  /// 图标颜色（如已收藏的红心）；为 null 时使用当前按钮样式的默认色。
   final Color? color;
   const IosHeaderAction(this.icon, this.label, this.onPress, {this.badge, this.color});
 }
 
-/// 一级页面（搜索、排行榜、我的列表、设置等）共用的顶栏：左侧大标题（传 [onTitlePress] 时带下拉箭头、轻点切换），右侧一组操作按钮。
-/// 标题字号、箭头、间距在各页完全一致；按钮外观由主题 controls.headerButtons 决定（玻璃圆钮或纯主色图标），
-/// controls.headerTiles 打开时在标题前显示 [tile]。
+/// 一级页面（搜索、排行榜、我的列表、设置等）共用的顶栏：左侧大标题，右侧一组操作按钮。
+///
+/// 提供 [onTitlePress] 时标题带下拉箭头、可轻点（通常用于切换）。标题字号、箭头与间距在各页保持一致；
+/// 按钮外观由主题 controls.headerButtons 决定（玻璃圆钮或纯主色图标），controls.headerTiles 打开时在标题前显示 [tile]。
+/// 桌面平台渲染为工具栏式页头，见 [_buildDesktop]。
 class IosTabHeader extends StatelessWidget {
   final String title;
   final String semanticLabel;
 
-  /// 为 null 时标题只是静态的大标题：不显示下拉箭头，也不可点。
+  /// 为 null 时标题只是静态大标题：不显示下拉箭头，也不可点。
   final VoidCallback? onTitlePress;
   final VoidCallback? onTitleLongPress;
 
-  /// 标题前的彩色图标块（仅主题打开 headerTiles 时显示）。
+  /// 标题前的彩色图标块，仅在主题打开 headerTiles 时显示。
   final Widget? tile;
 
-  /// 取代下拉箭头的状态指示（如加载中的菊花）。
+  /// 替代下拉箭头的状态指示（如加载中的菊花）；静态标题也会显示。
   final Widget? indicator;
   final List<IosHeaderAction> actions;
 
-  /// 自定义的额外尾部组件（放在操作按钮之前，例如需要挂载弹窗的按钮）。
+  /// 额外的自定义尾部组件，位于操作按钮之前（例如需要自己挂载弹窗的按钮）。
   final Widget? trailing;
 
-  /// 二级视图的返回：在标题前显示返回箭头。
+  /// 二级视图的返回回调：非 null 时在标题前显示返回箭头（仅移动端，桌面不显示页内返回）。
   final VoidCallback? onBack;
   final String? backLabel;
   const IosTabHeader({
@@ -63,7 +65,7 @@ class IosTabHeader extends StatelessWidget {
     this.backLabel,
   });
 
-  /// 桌面：标题更大（26pt）、上下留白更多，左边与歌曲表格对齐。
+  /// 顶栏高度：桌面固定 64（标题更大、上下留白更多），移动端 52pt 缩放。
   static double get height => isDesktopPlatform ? 64 : scaleSizeH(52);
 
   @override
@@ -105,7 +107,7 @@ class IosTabHeader extends StatelessWidget {
                   ),
                   if (!static || indicator != null) ...[
                     SizedBox(width: MuseloSpace.xs + 1),
-                    // 标题菜单的箭头与标题同色、略小：iOS 不给它着主题色，主题色只留给选中态与主要操作
+                    // 箭头与标题同色、略小：iOS 不给它着主题色，主题色只留给选中态与主要操作。
                     indicator ?? Icon(CupertinoIcons.chevron_down, size: scaleSizeW(13), color: theme.tokens.label),
                   ],
                 ]),
@@ -135,8 +137,8 @@ class IosTabHeader extends StatelessWidget {
 }
 
 extension on IosTabHeader {
-  /// 桌面版顶栏：没有页内返回（窗口标题栏的返回键与 Esc / Alt+← 统一负责），
-  /// 大标题 26pt 与表格左边对齐，操作是工具栏式的方形悬停按钮而不是玻璃圆钮。
+  /// 桌面版顶栏：不提供页内返回（统一由窗口标题栏的返回键与 Esc / Alt+← 负责），
+  /// 26pt 大标题与表格左边对齐，操作按钮是工具栏式的方形悬停按钮而非玻璃圆钮。
   Widget _buildDesktop(BuildContext context) {
     final theme = context.theme;
     final static = onTitlePress == null;
@@ -163,7 +165,7 @@ extension on IosTabHeader {
                       label: semanticLabel,
                       excludeSemantics: true,
                       child: MouseRegion(
-                        cursor: MouseCursor.defer, // 标题是按钮（弹出菜单），用箭头指针
+                        cursor: MouseCursor.defer, // 标题是弹出菜单的按钮而非链接，保持箭头指针。
                         child: MuseloTouchableOpacity(activeOpacity: 0.6, onPress: onTitlePress!, onLongPress: onTitleLongPress, child: titleRow),
                       ),
                     ),
@@ -177,7 +179,8 @@ extension on IosTabHeader {
   }
 }
 
-/// 顶栏按钮组：玻璃圆钮（共享一次背景拷贝）或纯主色图标，按主题 controls.headerButtons。
+/// 顶栏按钮组。桌面为方形悬停按钮；移动端按主题 controls.headerButtons 渲染为玻璃圆钮
+/// （放在同一个 [GlassLayer] 里共享一次背景拷贝）或纯主色图标。
 class IosHeaderButtons extends StatelessWidget {
   final List<IosHeaderAction> actions;
   const IosHeaderButtons({super.key, required this.actions});

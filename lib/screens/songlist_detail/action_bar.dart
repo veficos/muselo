@@ -13,6 +13,8 @@ import 'state.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 歌单详情页的「播放全部」与「收藏歌单」按钮。手机端是两个平分宽度的玻璃胶囊，PC 端是两个桌面按钮。
+/// 详情尚未加载（没有歌单名）时两个按钮都不响应；收藏状态随「我的列表」变化。
 class ActionBar extends StatelessWidget {
   const ActionBar({super.key});
 
@@ -26,7 +28,7 @@ class ActionBar extends StatelessWidget {
             onPress: onPress,
             primary: primary,
             color: color,
-            // 撑满 Expanded 给的宽度：两个大胶囊各占一半（不加 expand 时点按区外框会把胶囊缩成文字宽）
+            // 必须 expand：否则点按区外框会把胶囊收缩到文字宽度，无法各占一半。
             expand: true,
             height: 44,
             padding: EdgeInsets.symmetric(horizontal: scaleSizeW(8)),

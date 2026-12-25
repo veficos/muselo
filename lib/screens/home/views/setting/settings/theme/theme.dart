@@ -26,6 +26,7 @@ import '../../../../../theme_config/preview.dart';
 
 enum _Mode { light, dark, auto }
 
+// 当前外观模式；设备不支持跟随系统时 auto 按浅色处理。
 _Mode _currentMode() => switch (appearanceMode()) {
   'auto' when getIsSupportedAutoTheme() => _Mode.auto,
   'dark' => _Mode.dark,
@@ -36,9 +37,9 @@ String? get _homeId => commonState.componentIds[ComponentIds.home];
 
 /// 外观覆盖：跟随系统（默认、第一项）/ 始终浅色 / 始终深色。
 ///
-/// 为什么放在页面底部的「高级」里：HIG 不建议应用自带外观开关，默认应跟随系统；
-/// 浅色、深色各自选哪套主题才是常用设置（见 [ThemePicker]），强制浅色 / 深色只留给少数需要的人。
-/// 设备不支持跟随系统时只列浅色与深色，也不显示「默认跟随系统」的说明。
+/// 放在页面底部「高级」里的原因：HIG 不建议应用自带外观开关，默认应跟随系统；
+/// 浅色、深色各用哪套主题才是常用设置（见 [ThemePicker]），强制浅色 / 深色只留给少数需要的人。
+/// 设备不支持跟随系统时只列出浅色与深色，也不显示「默认跟随系统」的说明。
 class AppearanceMode extends StatefulWidget {
   const AppearanceMode({super.key});
   @override
@@ -69,7 +70,7 @@ class _AppearanceModeState extends State<AppearanceMode> with SettingWatcher {
 }
 
 /// 主题选择：列出适用于当前一侧（浅色或深色）的全部主题脚本，带实时渲染的缩略图。
-/// 跟随系统时按系统当前的外观决定设置哪一侧。
+/// 跟随系统时按系统当前外观决定设置哪一侧；下方是当前主题的设置入口与主题管理入口。
 class ThemePicker extends StatefulWidget {
   const ThemePicker({super.key});
   @override
@@ -97,6 +98,7 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
     super.dispose();
   }
 
+  // 当前要设置的一侧：true 为深色。
   bool get _side => switch (_currentMode()) {
     _Mode.auto => themeState.shouldUseDarkColors,
     _Mode.dark => true,
@@ -105,6 +107,7 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
 
   void _reload() => _load(force: true);
 
+  // 加载当前一侧的主题列表；序号用于丢弃切换后晚到的旧结果。
   Future<void> _load({bool force = false}) async {
     final side = _side;
     if (!force && _loadedSide == side && _entries != null) return;
@@ -199,7 +202,7 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
   }
 }
 
-/// 一个主题：缩略图 + 名称；选中时外圈描边并在角上打勾，导入的主题名称前带标记。
+/// 一个主题：缩略图 + 名称；选中时外圈描边并在角上打勾，导入的主题名称前带标记，脚本出错时显示警告图标。
 /// 轻点直接使用；长按弹出带缩略图预览的上下文菜单（PC 上右键在指针处弹出）：〔使用此主题〕〔主题设置〕。
 class _ThemeTile extends StatelessWidget {
   final ThemeEntry entry;
@@ -207,11 +210,11 @@ class _ThemeTile extends StatelessWidget {
   final bool active;
   final VoidCallback onPress;
 
-  /// 打开该主题的设置；为 null 时（主题脚本无效）不提供菜单。
+  /// 打开该主题的设置；为 null（主题没有描述信息，如脚本无效）时不提供菜单。
   final VoidCallback? onSettings;
   const _ThemeTile({super.key, required this.entry, required this.width, required this.active, required this.onPress, this.onSettings});
 
-  /// [at] 为右键位置（PC）：菜单在指针处弹出，不带预览；长按时以主题为锚点并带缩略图预览。
+  /// 弹出主题菜单。[at] 为右键位置（PC）：菜单在指针处弹出，不带预览；否则（长按）以主题为锚点并带缩略图预览。
   Future<void> _showMenu(BuildContext context, Widget face, {Offset? at}) async {
     final sections = [
       IosMenuSection([

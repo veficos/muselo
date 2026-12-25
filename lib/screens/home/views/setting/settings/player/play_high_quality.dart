@@ -9,9 +9,10 @@ import '../../components/check_box_item.dart';
 import '../../components/section.dart';
 import '../../components/sub_title.dart';
 
+// 可选音质：可尝试的音质列表再加 128k，倒序后从高到低。
 final _playQualityList = [...TRY_QUALITYS_LIST, '128k'].reversed.toList();
 
-/// 音质的显示名（「无损（FLAC）」）；未知值原样显示。
+/// 音质的显示名（如「无损（FLAC）」）；没有翻译的值原样显示。
 String playQualityLabel(BuildContext context, String? id) {
   if (id == null || id.isEmpty) return '';
   final key = 'setting_play_quality_$id';
@@ -23,6 +24,7 @@ String playQualityLabel(BuildContext context, String? id) {
 String playQualityShortLabel(BuildContext context, String? id) =>
     playQualityLabel(context, id).replaceAll(RegExp(r'\s*[（(].*[)）]\s*$'), '');
 
+/// 播放 › 音质：单选列表，从高到低排列。
 class PlayHighQuality extends StatelessWidget with SettingSubSection {
   const PlayHighQuality({super.key});
 

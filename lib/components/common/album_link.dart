@@ -7,12 +7,14 @@ import '../../lang/i18n.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 import 'button.dart';
 
-/// 可点的专辑名：点了打开专辑页（与 [SingerLink] 同样的交互）。
-/// 歌曲不能打开专辑（没有专辑 id、本地歌曲、平台不支持专辑）时原样显示，不可点。
+/// 可点击的专辑名，点击后打开专辑页，交互与 [SingerLink] 一致。
+/// 歌曲无法打开专辑（没有专辑 id、本地歌曲、平台不支持专辑）时只显示、不可点。
+///
+/// [builder] 的 `hover` 只在桌面端有意义，移动端恒为 false。
 class AlbumLink extends StatelessWidget {
   final Map musicInfo;
 
-  /// 在「正在播放」里：点了先收起它。
+  /// 位于「正在播放」页内时为 true：点击前先收起播放详情。
   final bool fromPlayDetail;
   final Widget Function(BuildContext context, bool hover) builder;
   const AlbumLink({super.key, required this.musicInfo, required this.builder, this.fromPlayDetail = false});
@@ -34,8 +36,8 @@ class AlbumLink extends StatelessWidget {
   }
 }
 
-/// 「正在播放」里的专辑名：取当前播放的歌曲（带平台与专辑 id），没有专辑名时什么也不显示。
-/// [builder] 拿到专辑名与悬停态。
+/// 「正在播放」里的专辑名：取当前播放歌曲（带平台与专辑 id），没有专辑名时不显示任何内容。
+/// [builder] 收到专辑名与悬停态。
 class PlayingAlbumLink extends StatelessWidget {
   final Widget Function(BuildContext context, String album, bool hover) builder;
   const PlayingAlbumLink({super.key, required this.builder});

@@ -8,6 +8,9 @@ import '../common/input.dart';
 import '../common/text.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 多行文本项，用于歌词编辑与文件名展示。
+///
+/// 提供 [onChanged] 时可编辑，并显示「移除」「在线匹配」操作；为 null 时作为展示用，改动不会回传给外部。
 class MetadataTextAreaItem extends StatelessWidget {
   final String? value;
   final String label;

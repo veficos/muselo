@@ -12,6 +12,12 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * LRC 歌词计时器：解析主歌词与扩展歌词（翻译、罗马音），按播放进度用 Handler 定时推进当前行，
+ * 每到一行回调 [onPlay]。子类覆写 [onPlay] / [onSetLyric] 接收结果。时间单位均为毫秒。
+ *
+ * 扩展歌词按时间标签挂到主歌词同一时间的行上；同一时间标签的重复主歌词行也并入扩展歌词。
+ */
 public class LyricPlayer {
   final String timeFieldExp = "^(?:\\[[\\d:.]+])+";
   final String timeExp = "\\d{1,3}(:\\d{1,3}){0,2}(?:\\.\\d{1,3})";
@@ -28,6 +34,7 @@ public class LyricPlayer {
   float playbackRate = 1;
   int curLineNum = 0;
   int maxLine = 0;
+  // 提前量（毫秒），让歌词略早于音频切换。
   int offset = 150;
   int performanceTime = 0;
   int startPlayTime = 0;
@@ -43,6 +50,7 @@ public class LyricPlayer {
     msTimePattern = Pattern.compile(msTimeRxp);
   }
 
+  /** 临时暂停（熄屏省电）：置位后下一次定时触发时停下；取消时若已停下则从当前进度续上。 */
   public void setTempPause(boolean isPaused) {
     if (isPaused) {
       tempPause = true;
@@ -108,6 +116,7 @@ public class LyricPlayer {
   }
 
 
+  // 去掉时间标签各段的前导 0，使 "01:02.30" 与 "1:2.30" 归一成同一个键，用于对齐扩展歌词。
   final String t_rxp_1 = "^0+(\\d+)";
   final String t_rxp_2 = ":0+(\\d+)";
   final String t_rxp_3 = "\\.0+(\\d+)";
@@ -139,6 +148,7 @@ public class LyricPlayer {
   }
 
   private void initLines() {
+    // 文中若出现三位毫秒的标签则按毫秒解析，否则两位或一位小数视为百分秒 / 十分秒补齐到毫秒。
     boolean isMsTime = msTimePattern.matcher(this.lyric).find();
     String[] linesStr = lyric.split("\r\n|\n|\r");
     lines = new ArrayList<>();
@@ -252,6 +262,7 @@ public class LyricPlayer {
     }
   }
 
+  /** 从 [curTime]（毫秒）开始播放；会叠加歌词 [offset] 标签与固定提前量。 */
   public void play(int curTime) {
     if (this.lines.size() == 0) return;
     pause();
@@ -285,6 +296,7 @@ public class LyricPlayer {
     this.pause();
   }
 
+  // 推进到下一行：按与下一行的时间差（考虑漂移与倍速）排下一次定时；若已落后则跳到正确行再继续。
   private void refresh() {
     if (tempPaused) tempPaused = false;
 

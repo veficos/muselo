@@ -1,7 +1,6 @@
-/// JS replacement-string tokens for the app's non-capturing placeholders.
+/// 按 JS `String.prototype.replace` 的替换串规则替换，支持 `$$`、`$&`、`` $` `` 与 `$'`（本应用的占位符不含捕获组）。
 ///
-/// Each match reads its prefix/suffix from [input], before this replacement.
-/// Unknown tokens (including $1 without capture groups) remain literal.
+/// 每次匹配的前缀 / 后缀都取自替换前的原始 [input]。未知记号（包括没有捕获组时的 `$1`）按字面保留。
 String replaceWithJsTokens(
   String input,
   Pattern search,

@@ -10,6 +10,9 @@ import 'package:muselo/utils/plugin_folders.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show sqfliteFfiInit, databaseFactoryFfi;
 
+// 均衡器测试：内置脚本清单、QuickJS 沙箱里的 describe/render、频响计算与脚本注册表。
+// 需要 QuickJS 原生库的用例在找不到库时跳过。
+
 Future<ThemeJobResult> _job(ThemeJob job) async => (await runHostedScriptJobs(equalizerRuntimeAsset, equalizerHost, [job])).single;
 
 bool _quickJsAvailable() {
@@ -56,9 +59,9 @@ void main() {
       expect(r.error, isNull);
       final chain = EqualizerChain.fromJson(r.data!);
       expect(chain.stages.map((s) => s['freq']), [32, 1000, 16000]);
-      // 超出滑杆范围的值被收回到 +12 dB。
+      // 超出滑杆范围的增益被钳制到 +12 dB。
       expect(chain.stages.last['gain'], 12);
-      // 自动前级增益只抵消最高提升（约 +12 dB）的一半，余量交给末端限幅器。
+      // 自动前级增益只抵消最大提升（约 +12 dB）的一半，剩余余量交给末端限幅器处理。
       expect(chain.preamp, lessThan(-5.5));
       expect(chain.preamp, greaterThan(-7));
     }, skip: skipJs);
@@ -144,11 +147,11 @@ muselo.defineEqualizer({ options: [{ type: 'switch', key: 'on', default: true }]
 
 void registryMain(Object skipJs) {
   group('registry', () {
-    // 存储走 sqflite 的 FFI 实现（数据库在 .dart_tool 下）。
+    // 注册表的存储改用 sqflite 的 FFI 实现。
     setUpAll(() async {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
-      // FFI 的数据库目录在 .dart_tool 下、跨次运行保留：先清掉上次的数据。
+      // FFI 的数据库放在 .dart_tool 下且跨运行保留，必须先删掉上次留下的数据。
       await databaseFactoryFfi.deleteDatabase('${await databaseFactoryFfi.getDatabasesPath()}/AsyncStorage');
     });
     setUp(resetEqualizerRegistryForTest);
@@ -166,7 +169,7 @@ void registryMain(Object skipJs) {
       expect(r.updated, ['eqrepo_1.a']);
       expect(r.added, ['eqrepo_1.d']);
       expect(r.failed, ['c']);
-      // c 的新版本校验失败：保留旧版本与选项。
+      // c 的新版本校验失败，应保留旧版本及其选项值。
       expect(findEqualizerScript('eqrepo_1.c'), isNotNull);
       expect(equalizerOptionValues('eqrepo_1.c'), {'on': false});
       final chain = await renderEqualizer(findEqualizerScript('eqrepo_1.a')!);
@@ -176,7 +179,7 @@ void registryMain(Object skipJs) {
       expect(r.removed, unorderedEquals(['eqrepo_1.c', 'eqrepo_1.d']));
       expect(equalizerOptionValues('eqrepo_1.c'), isEmpty);
       expect(importedEqualizerScripts.map((s) => s.id), ['eqrepo_1.a']);
-      // 内置均衡器始终在列表最前面。
+      // 内置均衡器总是排在列表最前。
       expect(allEqualizerScripts.first.id, defaultEqualizerId);
     }, skip: skipJs);
 

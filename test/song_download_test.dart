@@ -6,6 +6,8 @@ import 'package:muselo/core/cloud/library.dart';
 import 'package:muselo/core/online_download.dart';
 import 'package:muselo/store/setting/state.dart';
 
+// 歌曲下载测试：哪些歌可下载及其去重键、下载文件命名规则等。
+
 void main() {
   test('which songs can be downloaded', () {
     final online = {'id': 'kw_1', 'name': 'A', 'singer': 'B', 'source': 'kw', 'meta': {}};

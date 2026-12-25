@@ -12,7 +12,7 @@ import '../../components/section.dart';
 import '../../components/sub_title.dart';
 
 /// 桌面版「点关闭按钮时」：最小化（macOS 为隐藏窗口）继续在后台播放，或退出应用。
-/// 空值按平台习惯（见 [DesktopWindow.closeMinimizes]），这里显示为实际生效的那一项。
+/// 配置为空时按平台习惯决定（见 [DesktopWindow.closeMinimizes]），这里勾选的是实际生效的那一项。
 class CloseAction extends StatelessWidget with SettingSubSection {
   const CloseAction({super.key});
 

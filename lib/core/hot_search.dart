@@ -5,6 +5,10 @@ import '../utils/music_sdk/index.dart' show musicSdk;
 
 export '../store/hot_search/state.dart' show Source, hotSearchState;
 
+/// 获取热搜词列表，结果写入热搜 store 并返回。
+///
+/// [source] 为 `all` 时并发拉取所有平台（已有缓存的直接复用，单个平台失败按空列表处理）；
+/// 否则只取该平台，有缓存时直接返回缓存。
 Future<List<dynamic>> getList(Source source) async {
   if (source == 'all') {
     final task = <Future<Map<String, dynamic>>>[];

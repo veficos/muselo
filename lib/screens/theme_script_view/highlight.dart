@@ -1,10 +1,10 @@
-/// 主题脚本（JavaScript）的轻量语法着色：按行切成带类别的片段，供代码查看页渲染。
+/// 脚本（JavaScript）的轻量语法着色：把源码按行切成带类别的片段，供代码查看页渲染。
 ///
-/// 只区分注释、字符串（含模板字符串）、数字、关键字与普通文本，够读代码用；不做完整词法
-/// （正则字面量按普通文本处理）。纯函数，可放进后台 isolate 跑。
+/// 只区分注释、字符串（含模板字符串）、数字、关键字、字面量与普通文本，足够阅读；不做完整词法分析
+/// （例如正则字面量按普通文本处理）。全部是纯函数，可以在后台 isolate 中运行。
 library;
 
-/// 片段类别；用 int 便于跨 isolate 传递。
+/// 片段类别常量；用 int 而不是 enum，便于跨 isolate 传递。
 abstract final class JsTok {
   static const plain = 0;
   static const comment = 1;
@@ -13,14 +13,14 @@ abstract final class JsTok {
   static const keyword = 4;
   static const literal = 5;
 
-  /// 超长行被截断时的提示片段。
+  /// 超长行被截断时追加的「… +N」提示片段。
   static const truncated = 6;
 }
 
-/// 一行里的一段文字及其类别。
+/// 一行中的一段文字及其 [JsTok] 类别。
 typedef JsRun = (String text, int kind);
 
-/// 每行最多渲染的字符数：内嵌 base64 图片之类的单行可能有几百 KB，整行排版会卡死界面。
+/// 每行最多渲染的字符数。内嵌 base64 图片之类的单行可能有几百 KB，整行排版会卡死界面。
 const maxLineChars = 2000;
 
 const _keywords = {
@@ -39,12 +39,14 @@ bool _isIdentPart(int c) => _isIdentStart(c) || (c >= 0x30 && c <= 0x39);
 
 bool _isDigit(int c) => c >= 0x30 && c <= 0x39;
 
-/// 把脚本切成按行的着色片段。换行符统一按 \n 处理（\r 去掉）。
+/// 把脚本切成按行组织的着色片段；\r\n 与 \r 统一视为 \n。
+/// 超过 [maxLineChars] 的部分不输出，改为在行尾追加 [JsTok.truncated] 片段说明被隐藏的字符数。
 List<List<JsRun>> highlightJs(String source) {
   final src = source.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   final lines = <List<JsRun>>[[]];
   final lineLen = <int>[0];
 
+  // 输出一个片段：遇到换行就开新行；lineLen 记录每行的真实长度（含被截掉的部分），用于最后生成截断提示。
   void emit(String text, int kind) {
     if (text.isEmpty) return;
     final parts = text.split('\n');
@@ -79,18 +81,18 @@ List<List<JsRun>> highlightJs(String source) {
     int? end;
     int? kind;
     if (c == 0x2F && next == 0x2F) {
-      // 行注释
+      // 行注释，到行尾为止。
       var j = src.indexOf('\n', i);
       if (j < 0) j = n;
       end = j;
       kind = JsTok.comment;
     } else if (c == 0x2F && next == 0x2A) {
-      // 块注释
+      // 块注释，未闭合时延续到文件末尾。
       final j = src.indexOf('*/', i + 2);
       end = j < 0 ? n : j + 2;
       kind = JsTok.comment;
     } else if (c == 0x22 || c == 0x27 || c == 0x60) {
-      // 字符串 / 模板字符串（模板里的 ${} 不再细分）
+      // 字符串与模板字符串；模板中的 ${} 不再细分着色。
       var j = i + 1;
       while (j < n) {
         final d = src.codeUnitAt(j);
@@ -102,7 +104,7 @@ List<List<JsRun>> highlightJs(String source) {
           j++;
           break;
         }
-        // 普通引号字符串不跨行
+        // 普通引号字符串不能跨行，遇到换行即结束（容错未闭合的引号）。
         if (d == 0x0A && c != 0x60) break;
         j++;
       }
@@ -110,6 +112,7 @@ List<List<JsRun>> highlightJs(String source) {
       kind = JsTok.string;
     } else if (_isDigit(c) || (c == 0x2E && next >= 0 && _isDigit(next))) {
       final prev = i > 0 ? src.codeUnitAt(i - 1) : -1;
+      // 紧跟在标识符后的数字（如 a1）属于标识符，不单独着色。
       if (prev < 0 || !_isIdentPart(prev)) {
         var j = i + 1;
         while (j < n) {
@@ -130,7 +133,7 @@ List<List<JsRun>> highlightJs(String source) {
       }
       final word = src.substring(i, j);
       final prev = i > 0 ? src.codeUnitAt(i - 1) : -1;
-      // obj.default 之类的属性名不当关键字
+      // 点号后的属性名（如 obj.default）不当作关键字或字面量。
       if (prev != 0x2E && _keywords.contains(word)) {
         end = j;
         kind = JsTok.keyword;
@@ -153,7 +156,7 @@ List<List<JsRun>> highlightJs(String source) {
   }
   flushPlain(n);
 
-  // 被截断的行补一个「还有多少字符」的提示片段。
+  // 为被截断的行追加「还有多少字符」的提示片段。
   for (var l = 0; l < lines.length; l++) {
     final hidden = lineLen[l] - maxLineChars;
     if (hidden > 0) lines[l].add(('… +$hidden', JsTok.truncated));

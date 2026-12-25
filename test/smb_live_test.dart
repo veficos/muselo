@@ -1,12 +1,12 @@
-// 对真实 SMB 服务器的联机测试；未设置环境变量 MUSELO_SMB_TEST 时跳过。
+// 连接真实 SMB 服务器的端到端测试，未设置 MUSELO_SMB_TEST 时跳过。
 //
 //   MUSELO_SMB_TEST=host:port:share:user:password   需要认证的共享
-//   MUSELO_SMB_GUEST=share                           （可选）同一服务器上允许 guest 的共享
+//   MUSELO_SMB_GUEST=share                           可选，同一服务器上允许 guest 访问的共享
 //
 // 共享根目录需包含：
 //   big.bin   3 MiB + 12345 字节，第 i 字节为 ((i * 7) + (i >> 11)) & 0xff
 //   sub/      至少含一个文件的子目录
-// 生成方式：
+// big.bin 可这样生成：
 //   python3 -I -c "n=3*1024*1024+12345; open('big.bin','wb').write(bytes(((i*7)+(i>>11))&0xff for i in range(n)))"
 import 'dart:async';
 import 'dart:io';

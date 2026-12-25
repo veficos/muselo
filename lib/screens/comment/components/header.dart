@@ -6,6 +6,7 @@ import '../../../models/types.dart';
 import '../../../navigation/navigation.dart' as navigations;
 import '../../../store/common/state.dart';
 
+/// 评论页的导航栏，标题包含当前歌曲的歌名和歌手。
 class CommentHeader extends StatelessWidget {
   final MusicInfo? musicInfo;
   const CommentHeader({super.key, this.musicInfo});

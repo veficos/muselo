@@ -13,12 +13,11 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
 /**
- * A native module exposed as com.muselo.app/&lt;name&gt; with an event stream on
- * com.muselo.app/&lt;name&gt;_event. Dart passes arguments as an ordered List.
- * Calls run in order on the host's worker thread; replies go back on main.
+ * 一个原生模块：方法通道名为 com.muselo.app/&lt;name&gt;，事件流通道为 com.muselo.app/&lt;name&gt;_event。
+ * Dart 侧按顺序以 List 传参；调用在宿主的工作线程上按序执行，回复切回主线程发出。
  */
 public abstract class ChannelModule {
-  /** One-shot reply; later calls are ignored. */
+  /** 一次性回复：只有第一次 success / error 生效，之后的调用被忽略，可在任意线程调用。 */
   public final class Reply {
     private final MethodChannel.Result result;
     private final AtomicBoolean done = new AtomicBoolean();
@@ -53,9 +52,9 @@ public abstract class ChannelModule {
     });
   }
 
-  /** Called on main before the call is queued. */
+  /** 在主线程、调用入队之前执行。 */
   protected void beforeCall(MethodCall call) {}
-  /** Called on the worker after the call ran (or failed). */
+  /** 在 worker 线程、调用执行完（或抛错）之后执行。 */
   protected void afterCall(MethodCall call) {}
 
   private void onMethodCall(MethodCall call, MethodChannel.Result result) {
@@ -75,12 +74,12 @@ public abstract class ChannelModule {
   }
 
   /**
-   * Handles one call. Returns false for an unknown method. A method that
-   * returns true must reply, now or later.
+   * 处理一次调用，未知方法返回 false。返回 true 的方法必须回复（立即或稍后）。
+   * 抛出的异常会被转换成 error 回复。
    */
   protected abstract boolean handle(String method, List<?> args, Reply reply) throws Exception;
 
-  /** Sends {name, ...payload} to every listener, on main. */
+  /** 把 {name, ...payload} 发给所有监听者，在主线程派发。 */
   public void emit(String name, Map<String, Object> payload) {
     Map<String, Object> event = payload == null ? new HashMap<>() : new HashMap<>(payload);
     event.put("name", name);
@@ -95,6 +94,7 @@ public abstract class ChannelModule {
     sinks.clear();
   }
 
+  // 参数读取助手：索引越界或值为 null 时 str / map / list 返回 null。
   protected static String str(List<?> args, int index) {
     Object value = index < args.size() ? args.get(index) : null;
     return value == null ? null : (String) value;

@@ -11,6 +11,7 @@ import '../music_add_modal/title.dart';
 import '../music_add_modal/list.dart';
 import '../../utils/frame.dart';
 
+/// 批量添加 / 移动的请求参数。[listId] 为来源列表：移动时作为来源，同时在目标列表中被排除。
 class MusicMultiAddSelectInfo {
   final List<Map<String, dynamic>> selectedList;
   final dynamic listId;
@@ -18,6 +19,7 @@ class MusicMultiAddSelectInfo {
   const MusicMultiAddSelectInfo({required this.selectedList, this.listId = '', this.isMove = false});
 }
 
+/// 批量「添加到列表 / 移动到列表」弹层，选中目标列表后立即关闭并在后台执行。
 class MusicMultiAddModalView extends StatefulWidget {
   final VoidCallback? onAdded;
   const MusicMultiAddModalView({super.key, this.onAdded});
@@ -34,13 +36,14 @@ class MusicMultiAddModalViewState extends State<MusicMultiAddModalView> {
     requestAnimationFrameWhenMounted(_dialogKey, () => _dialogKey.currentState?.setVisible(true));
   }
 
+  /// 关闭动画开始后的下一帧清空所选歌曲，保留来源列表与模式。
   void _handleHide() {
     requestAnimationFrame(() {
       if (mounted) setState(() => _selectInfo = MusicMultiAddSelectInfo(selectedList: const [], listId: _selectInfo.listId, isMove: _selectInfo.isMove));
     });
   }
 
-  /// 添加 / 移动失败：警告框说明并可重试（iOS 没有 toast）；原始错误写日志。
+  /// 添加 / 移动失败：原始错误写日志，界面用可重试的警告框说明，而不是一闪而过的 toast。
   void _failed(String titleKey, Object err, VoidCallback retry) {
     log.error('$titleKey: $err');
     showFailureAlert(i18n.t(titleKey), onRetry: retry);
@@ -51,7 +54,7 @@ class MusicMultiAddModalViewState extends State<MusicMultiAddModalView> {
     _apply(_selectInfo, listInfo);
   }
 
-  /// 选中的歌曲在关闭 sheet 后会被清空，重试时用这里捕获的 [info]。
+  /// 执行添加或移动。关闭 sheet 后 [_selectInfo] 会被清空，所以重试必须使用这里捕获的 [info]。
   void _apply(MusicMultiAddSelectInfo info, Map<String, dynamic> listInfo) {
     final type = settingState.setting['list.addMusicLocationType'];
     final list = [...info.selectedList];

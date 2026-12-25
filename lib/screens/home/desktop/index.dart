@@ -7,9 +7,10 @@ import '../horizontal/main.dart';
 
 const double _gap = 10;
 
-/// 桌面版（Windows / Linux / macOS）首页的内容区：只放当前分页（[Main]，与手机横屏共用同一套页面）。
-/// 侧边栏、标题栏里的播放控制与全局快捷键都在窗口外壳里（lib/desktop/shell），推入其它页面时也常驻。
-/// 列表多选时的操作栏浮在内容区底部中央。
+/// 桌面版（Windows/Linux/macOS）首页的内容区，只放当前分页（[Main]，与手机横屏共用同一套页面）。
+///
+/// 侧边栏、标题栏里的播放控制和全局快捷键都在窗口外壳里（lib/desktop/shell），推入其他页面时也常驻。
+/// 列表多选时的操作栏（[homeBottomToolbar]）浮在内容区底部中央，此时内容区底部让出相应高度。
 class DesktopHome extends StatelessWidget {
   const DesktopHome({super.key});
 

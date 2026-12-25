@@ -29,12 +29,16 @@ import 'shuffle_rounds.dart';
 import 'temp_play_list.dart';
 import 'utils.dart';
 
+// 播放控制核心：切歌（上一首/下一首/列表播放）、取播放地址与重试、加载封面与歌词、收藏/不喜欢等。
+
+/// 打印并写入错误日志（发布版和 iOS 上靠日志排查播放问题）。
 void _log(Object? msg) {
   // ignore: avoid_print
   print(msg);
   log.warn('[播放] ${msg != null && (msg is Error || msg is Exception) ? errMessage(msg) : msg}');
 }
 
+/// 一个「延迟后自动下一首」的定时器（后台也会触发）；定时退出已生效时不切歌。
 class _DelayNextTimeout {
   final int delay;
   Timer? _timeout;
@@ -55,14 +59,18 @@ class _DelayNextTimeout {
   }
 }
 
+// 出错后 5 秒切下一首
 final _delayNext = _DelayNextTimeout(5000);
+// 取链整体超时 100 秒后切下一首
 final _loadTimeout = _DelayNextTimeout(100000);
 
+/// 当前播放项里的歌曲信息（可能是下载列表项），没有时为 null。
 Map<String, dynamic>? get _curPlayMusic {
   final musicInfo = playerState.playMusicInfo['musicInfo'];
   return legacyNullish(musicInfo) ? null : musicInfo as Map<String, dynamic>;
 }
 
+/// 歌曲的 meta；下载列表项取其中保存的原始歌曲的 meta。
 dynamic _playMusicMeta(Map<String, dynamic> musicInfo) {
   final info = musicInfo.containsKey('progress')
       ? legacyProperty(legacyProperty(musicInfo, 'metadata'), 'musicInfo')
@@ -70,6 +78,7 @@ dynamic _playMusicMeta(Map<String, dynamic> musicInfo) {
   return legacyProperty(info, 'meta');
 }
 
+/// 取链标识：`歌曲id_换源后歌曲id`，用于判断取链结果是否仍属于当前歌曲。
 String _createGettingUrlId(Map<String, dynamic> musicInfo) {
   final toggle = legacyProperty(_playMusicMeta(musicInfo), 'toggleMusicInfo');
   final toggleId = legacyNullish(toggle)
@@ -78,7 +87,9 @@ String _createGettingUrlId(Map<String, dynamic> musicInfo) {
   return '${legacyString(legacyProperty(musicInfo, 'id'))}_${legacyNullish(toggleId) ? '' : legacyString(toggleId)}';
 }
 
-/// 检查音乐信息是否已更改；歌曲 ID 按 JS 宽松相等比较（legacyJsonEqual）。
+/// 这次取链的结果是否已作废：取链标识变了、当前歌曲换了，或已经在播放。
+///
+/// 歌曲 id 按 JS 宽松相等比较（legacyJsonEqual）。
 bool _diffCurrentMusicInfo(Map<String, dynamic> curMusicInfo) {
   final current = _curPlayMusic;
   return _createGettingUrlId(curMusicInfo) != muselo.gettingUrlId ||
@@ -89,15 +100,17 @@ bool _diffCurrentMusicInfo(Map<String, dynamic> curMusicInfo) {
       playerState.isPlay;
 }
 
+/// 取消正在等待的延迟重试（并让其以 null 结束）。
 void Function()? _cancelDelayRetry;
 
+/// 随机等待 2~6 秒后重新取链，用于应对「请求过于频繁」。
 Future<dynamic> _delayRetry(
   Map<String, dynamic> musicInfo, [
   bool isRefresh = false,
 ]) {
   final completer = Completer<dynamic>();
   final time = getRandom(2, 6);
-  // 取链到真正开始播放之间统一显示「缓冲中，请稍等」，不再逐步报告取链、重试、换源
+  // 从取链到真正开始播放统一显示「缓冲中」，不再逐步报告取链、重试、换源
   setStatusText(i18n.t('player__buffering'));
   final timeout = Timer(Duration(seconds: time), () {
     _getMusicPlayUrl(musicInfo, isRefresh, true)
@@ -118,6 +131,8 @@ Future<dynamic> _delayRetry(
   return completer.future;
 }
 
+/// 相当于 JS 的 `promise.then(onValue, onError)`：回调的返回值（可以是 Future）成为新 future 的结果，
+/// 回调抛出的异常转为错误。
 Future<dynamic> _musicUrlReaction(
   Future<dynamic> source, {
   FutureOr<dynamic> Function(dynamic)? onValue,
@@ -144,6 +159,10 @@ Future<dynamic> _musicUrlReaction(
   return completion.future;
 }
 
+/// 取播放地址，结果为 null 表示已作废（切歌、定时停止或请求被取消）。
+///
+/// 有换源记录（toggleMusicInfo）时先不换源地取它的地址，失败再按原歌曲取（允许换源）；
+/// 请求过于频繁时延迟重试，其它错误自动重试一次，仍失败则抛出。
 Future<dynamic> _getMusicPlayUrl(
   Map<String, dynamic> musicInfo, [
   bool isRefresh = false,
@@ -203,9 +222,13 @@ Future<dynamic> _getMusicPlayUrl(
   });
 }
 
+/// 确保是 `Map<String, dynamic>`，必要时复制。
 Map<String, dynamic> asMapDyn(Map m) =>
     m is Map<String, dynamic> ? m : Map<String, dynamic>.from(m);
 
+/// 为 [musicInfo] 取播放地址并交给播放器，从 [playerState.nowPlayTime] 处开始。
+///
+/// 取链失败时显示错误并在 5 秒后切下一首。正在为同一首取链时忽略重复调用。
 void setMusicUrl(Map<String, dynamic> musicInfo, [bool isRefresh = false]) {
   if (!_diffCurrentMusicInfo(musicInfo)) return;
   _cancelDelayRetry?.call();
@@ -216,7 +239,7 @@ void setMusicUrl(Map<String, dynamic> musicInfo, [bool isRefresh = false]) {
     if (!legacyTruthy(url)) return;
     final link = Uri.tryParse(legacyString(url));
     _log('已取得链接 ${musicInfo['source']} ${musicInfo['name']} -> ${link == null ? '?' : '${link.scheme}://${link.host}${link.path}'}');
-    // 链接已到手：先放开播放状态闸门，新曲的 playing / buffering 才能更新界面。
+    // 链接已到手：先清掉取链标识（播放状态闸门），新歌的 playing / buffering 才能更新界面
     muselo.gettingUrlId = '';
     _loadTimeout.clearDelayNextTimeout();
     player.setResource(musicInfo, url, playerState.nowPlayTime);
@@ -239,6 +262,9 @@ void setMusicUrl(Map<String, dynamic> musicInfo, [bool isRefresh = false]) {
   });
 }
 
+/// 异步加载封面与歌词并写入播放器状态；结果回来时歌曲已切换则丢弃。
+///
+/// [capturedPlayMusicInfo] 用于在恢复播放时固定比较对象。
 void _loadPicAndLyric(
   Map<String, dynamic> musicInfo,
   dynamic listId, {
@@ -276,7 +302,7 @@ void _loadPicAndLyric(
           'rawlrc': (lyricInfo['rawlrcInfo'] as Map?)?['lyric'],
         });
         appEvent.lyricUpdated();
-        // 取到了但没有歌词内容：与获取失败一样提示「此歌没有歌词」。
+        // 取到了但没有歌词内容：与获取失败一样提示「此歌没有歌词」
         final lyric = lyricInfo['lyric']?.toString().trim() ?? '';
         lyricUnavailable.value = lyric.isEmpty;
         if (lyric.isEmpty) setStatusText(i18n.t('lyric__load_error'));
@@ -291,7 +317,7 @@ void _loadPicAndLyric(
       });
 }
 
-/// 恢复上次播放的状态
+/// 恢复上次播放的状态：恢复进度（按设置决定是否从上次位置继续）、通知栏信息、封面歌词，不取链。
 Future<void> _handleRestorePlay(Map<String, dynamic> restorePlayInfo) async {
   final musicInfo = _curPlayMusic;
   if (musicInfo == null) return;
@@ -318,6 +344,7 @@ Future<void> _handleRestorePlay(Map<String, dynamic> restorePlayInfo) async {
   _recordPlayed(playMusicInfo);
 }
 
+// 连续切歌时 200 毫秒防抖，只为最后一首取链
 final _debouncePlay = debounceBackgroundTimer((args) {
   final musicInfo = args![0] as Map<String, dynamic>;
   setMusicUrl(musicInfo);
@@ -327,13 +354,13 @@ final _debouncePlay = debounceBackgroundTimer((args) {
   );
 }, 200);
 
-/// 处理音乐播放
+/// 开始播放当前播放项：必要时先初始化播放器；处于恢复状态时只恢复不取链；否则停止当前播放后取链。
 Future<void> _handlePlay() async {
   if (!player.isInitialized()) {
     await checkNotificationPermission();
     checkIgnoringBatteryOptimization();
     final cacheSize = settingState.setting['player.cacheSize'];
-    // 'unlimited'：不限制缓存大小（只在手动清理时删除）。
+    // 'unlimited' 表示不限制缓存大小（只在手动清理时删除）
     final num parsedCacheSize = cacheSize == 'unlimited'
         ? double.infinity
         : legacyTruthy(cacheSize)
@@ -368,8 +395,8 @@ Future<void> _handlePlay() async {
   final musicInfo = playMusicInfo['musicInfo'];
   if (!legacyTruthy(musicInfo)) return;
 
-  // 先记入已播放再等待停止：等待期间若又触发下一曲（如加载失败自动切歌与手动切歌同时发生），
-  // 已播放列表里找得到当前歌曲，不会误跳回列表开头而重复播放
+  // 先记入已播放再等待停止：等待期间若又触发下一首（如加载失败自动切歌与手动切歌同时发生），
+  // 已播放列表里能找到当前歌曲，不会误跳回列表开头而重复播放
   _recordPlayed(playMusicInfo);
 
   await player.setStop();
@@ -381,7 +408,9 @@ Future<void> _handlePlay() async {
   _debouncePlay([musicInfo]);
 }
 
-/// 播放列表内歌曲
+/// 播放列表 [listId] 中 id 为 [id] 的歌曲，找不到时什么也不做。
+///
+/// 换了列表或开启「自动清空已播放列表」时清空已播放列表；同时清空稍后播放。
 Future<void> playListById(dynamic listId, String id) async {
   final prevListId = playerState.playerListId;
   setPlayListId(listId);
@@ -397,7 +426,7 @@ Future<void> playListById(dynamic listId, String id) async {
   await _handlePlay();
 }
 
-/// 播放列表内歌曲
+/// 播放列表 [listId] 中第 [index] 首，其余行为同 [playListById]。
 Future<void> playList(dynamic listId, dynamic index) async {
   final prevListId = playerState.playerListId;
   setPlayListId(listId);
@@ -411,14 +440,16 @@ Future<void> playList(dynamic listId, dynamic index) async {
   await _handlePlay();
 }
 
+/// 没有可播放的歌曲：停止并清空播放项。
 Future<void> _handleToggleStop() async {
   await stop();
   Timer.run(() => setPlayMusicInfo(null, null));
 }
 
+/// 随机类模式下预先选定的下一首，保证预加载的与实际播放的是同一首。
 Map<String, dynamic>? _randomNextMusicInfo;
 
-/// 随机类模式下记录已播放：已播放列表用于上一曲/下一曲回溯；假随机另按列表记入本轮已播放
+/// 随机类模式下记录已播放：已播放列表用于上一首/下一首回溯；假随机还会按列表记入本轮已播放。临时播放不记录。
 void _recordPlayed(Map<String, dynamic> playMusicInfo) {
   final mode = settingState.setting['player.togglePlayMethod'];
   if (!isRandomToggleMode(mode) || legacyTruthy(legacyProperty(playMusicInfo, 'isTempPlay'))) return;
@@ -428,15 +459,18 @@ void _recordPlayed(Map<String, dynamic> playMusicInfo) {
   }
 }
 
-/// 假随机挑下一首：只选当前列表本轮没播过的歌曲
+/// 假随机挑下一首：只从当前列表本轮没播过的歌曲中选。
 Future<int> _pickShuffle(dynamic listId, List<Map<String, dynamic>> list) =>
     ShuffleRounds.instance.pick(listId, list, currentId: legacyProperty(playerState.playMusicInfo['musicInfo'], 'id'));
 
+/// 作废预先选定的随机下一首。
 void resetRandomNextMusicInfo() {
   if (_randomNextMusicInfo != null) _randomNextMusicInfo = null;
 }
 
-/// 从已播放列表中找下一首（或上一首），并移除已从原列表删除的歌曲；返回 index
+/// 在已播放列表中找当前歌曲的下一首（或上一首）的下标，顺带移除已从原列表删除的歌曲。
+///
+/// 返回值越界（>= 长度或 < 0）表示已播放列表里没有可回溯的歌曲。
 int _findPlayedIndex(
   List<Map<String, dynamic>> currentList,
   dynamic currentListId,
@@ -472,11 +506,15 @@ int _findPlayedIndex(
   return index;
 }
 
+/// 列表中当前播放位置的歌曲。
 Map<String, dynamic>? _playerMusicInfoIn(List<Map<String, dynamic>> list) {
   final i = playerState.playerPlayIndex;
   return i >= 0 && i < list.length ? list[i] : null;
 }
 
+/// 预测自动播放时的下一首（供预加载），不切歌。
+///
+/// 依次考虑稍后播放、已播放列表回溯、预选的随机下一首，最后按播放模式计算；列表顺序播完或无可播时返回 null。
 Future<Map<String, dynamic>?> getNextPlayMusicInfo() async {
   if (playerState.tempPlayList.isNotEmpty) return playerState.tempPlayList[0];
   if (_curPlayMusic == null) return null;
@@ -534,6 +572,7 @@ Future<Map<String, dynamic>?> getNextPlayMusicInfo() async {
   return nextPlayMusicInfo;
 }
 
+/// 切到指定播放项并开始播放。
 Future<void> _handlePlayNext(Map<String, dynamic> playMusicInfo) async {
   setPlayMusicInfo(
     legacyProperty(playMusicInfo, 'listId'),
@@ -543,7 +582,10 @@ Future<void> _handlePlayNext(Map<String, dynamic> playMusicInfo) async {
   await _handlePlay();
 }
 
-/// 下一曲
+/// 播放下一首。
+///
+/// 优先取稍后播放，其次已播放列表回溯、预选的随机下一首，最后按播放模式计算。
+/// [isAutoToggle] 为 false（用户手动切歌）时，顺序播放、单曲循环、不切换都按列表循环处理。
 Future<void> playNext([bool isAutoToggle = false]) async {
   if (playerState.tempPlayList.isNotEmpty) {
     final playMusicInfo = playerState.tempPlayList[0];
@@ -621,7 +663,7 @@ Future<void> playNext([bool isAutoToggle = false]) async {
   });
 }
 
-/// 上一曲
+/// 播放上一首。优先回溯已播放列表，否则按播放模式计算；手动切歌时的模式处理同 [playNext]。
 Future<void> playPrev([bool isAutoToggle = false]) async {
   final playMusicInfo = playerState.playMusicInfo;
   if (_curPlayMusic == null) return _handleToggleStop();
@@ -690,7 +732,7 @@ Future<void> playPrev([bool isAutoToggle = false]) async {
   });
 }
 
-/// 恢复播放
+/// 继续播放；播放器还没有资源时先取链（已在取链中则忽略）。
 void play() {
   final musicInfo = _curPlayMusic;
   if (musicInfo == null) return;
@@ -703,18 +745,18 @@ void play() {
   player.setPlay();
 }
 
-/// 暂停播放
+/// 暂停播放。
 Future<void> pause() async {
   await player.setPause();
 }
 
-/// 停止播放
+/// 停止播放，并在下一轮事件循环发出 stop 事件。
 Future<void> stop() async {
   await player.setStop();
   Timer.run(() => appEvent.stop());
 }
 
-/// 播放、暂停播放切换
+/// 切换播放/暂停；同时解除定时退出的「播完再停」状态。
 void togglePlay() {
   if (muselo.isPlayedStop) muselo.isPlayedStop = false;
   if (playerState.isPlay) {
@@ -724,7 +766,7 @@ void togglePlay() {
   }
 }
 
-/// 收藏当前播放的歌曲
+/// 把当前播放的歌曲加入「我的收藏」。
 void collectMusic() {
   final m = _curPlayMusic;
   if (m == null) return;
@@ -733,14 +775,14 @@ void collectMusic() {
   ], settingState.setting['list.addMusicLocationType']);
 }
 
-/// 取消收藏当前播放的歌曲
+/// 把当前播放的歌曲移出「我的收藏」。
 void uncollectMusic() {
   final m = _curPlayMusic;
   if (m == null) return;
   removeListMusics(ListIds.love, [legacyProperty(toMusicInfo(m), 'id')]);
 }
 
-/// 不喜欢当前播放的歌曲
+/// 把当前歌曲加入不喜欢列表（按歌名+歌手）并切到下一首。
 Future<void> dislikeMusic() async {
   final m = _curPlayMusic;
   if (m == null) return;

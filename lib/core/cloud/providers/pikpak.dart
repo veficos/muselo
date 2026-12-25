@@ -7,9 +7,11 @@ import '../http.dart';
 import '../models.dart';
 import '../oss.dart';
 
-/// PikPak：账号密码登录。需要用户自行提供客户端 client id / secret；
-/// 获取下载地址需要验证码签名参数（客户端版本、包名、签名盐，逗号分隔），未填写时尝试直接读取文件链接。
-/// 服务在部分地区不可用（错误 4126）。上传按 GCID 秒传，未命中时用下发的 OSS 临时凭据 PutObject。
+// PikPak：账号密码登录。
+// - 客户端 client id / secret 只能在编译时用 `--dart-define` 提供。
+// - 获取下载地址需要验证码签名参数（客户端版本、包名、逗号分隔的签名盐）；未提供时不带验证码令牌直接读取文件链接。
+// - 服务在部分地区不可用，会返回错误 4126。
+// - 上传先按 GCID 秒传，未命中时用服务端下发的 OSS 临时凭据 PutObject。
 const _envClientId = String.fromEnvironment('MUSELO_PIKPAK_CLIENT_ID');
 const _envClientSecret = String.fromEnvironment('MUSELO_PIKPAK_CLIENT_SECRET');
 const _envVersion = String.fromEnvironment('MUSELO_PIKPAK_CLIENT_VERSION');
@@ -22,9 +24,10 @@ const _versionField = 'clientVersion';
 const _packageField = 'packageName';
 const _saltsField = 'captchaSalts';
 
-/// 开发者应用参数，只来自编译时 --dart-define
+/// 开发者应用参数，只来自编译时 `--dart-define`。
 const _config = <String, String>{clientIdField: _envClientId, clientSecretField: _envClientSecret, _versionField: _envVersion, _packageField: _envPackage, _saltsField: _envSalts};
 
+/// PikPak 的来源描述：先申请登录验证码令牌再用账号密码登录；每次登录生成新的设备 id。
 final pikpakProvider = CloudProviderInfo(
   id: 'pikpak',
   supportsBackup: true,
@@ -55,11 +58,13 @@ final pikpakProvider = CloudProviderInfo(
 
 Map<String, String> _base(String deviceId) => {'X-Device-Id': deviceId, 'User-Agent': desktopUserAgent};
 
+/// 错误描述；地区封禁（4126 / AccessProhibited）统一成固定文案，便于识别。
 String _error(Map<String, dynamic> m, int status) {
   if (intOf(m['error_code']) == 4126 || m['error_description'] == 'AccessProhibited') return 'AccessProhibited (4126)';
   return str(m['error_description'] ?? m['error'] ?? 'HTTP $status');
 }
 
+/// 解析令牌响应并附上设备 id 与用户 sub。传入 [oldRefresh] 表示刷新：失败抛 [CloudAuthExpired]。
 Map<String, dynamic> _auth(CloudResponse r, String deviceId, String? oldRefresh) {
   final m = r.map;
   if (m['access_token'] == null) {
@@ -75,6 +80,7 @@ Map<String, dynamic> _auth(CloudResponse r, String deviceId, String? oldRefresh)
   };
 }
 
+/// PikPak 的 [CloudDrive] 实现，根目录 id 为空串。
 class PikPak extends CloudDrive {
   PikPak(super.account, super.config);
 
@@ -131,7 +137,9 @@ class PikPak extends CloudDrive {
     return out;
   }
 
-  /// 为已登录的操作申请验证码令牌；未配置签名参数时返回 null。
+  /// 为已登录状态下的 [action]（`方法:路径`）申请验证码令牌；未配置签名参数或申请失败时返回 null。
+  ///
+  /// 签名：`clientId+版本+包名+设备id+时间戳` 依次拼接每个盐后做 MD5，结果加 `1.` 前缀。
   Future<String?> _captchaToken(String action) async {
     final salts = (config[_saltsField] ?? '').split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
     final version = config[_versionField] ?? '';
@@ -143,7 +151,7 @@ class PikPak extends CloudDrive {
     for (final salt in salts) {
       s = md5.convert(utf8.encode(s + salt)).toString();
     }
-    // 已登录操作的验证码申请要带账号授权头
+    // 已登录操作申请验证码时必须带账号授权头
     final r = await cloudRequest('POST', '$_user/v1/shield/captcha/init', headers: _h, json: {
       'client_id': clientId,
       'action': action,
@@ -171,6 +179,7 @@ class PikPak extends CloudDrive {
       url = str(dig(media, ['link', 'url']));
       if (url.isNotEmpty) break;
     }
+    // 优先用 medias 里的播放链接，没有时退回 web_content_link
     if (url.isEmpty) url = str(m['web_content_link']);
     if (url.isEmpty) throw const CloudException('no download url');
     return CloudLink(url, headers: const {'User-Agent': desktopUserAgent}, expires: DateTime.now().add(const Duration(minutes: 30)));
@@ -190,7 +199,7 @@ class PikPak extends CloudDrive {
 
   @override
   Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) async {
-    // 同名文件不会被覆盖，先把旧文件移入回收站
+    // PikPak 上传同名文件不会覆盖，先把旧文件移入回收站
     if (existing != null) {
       _check(await cloudRequest('POST', '$_drive/files:batchTrash', headers: _h, json: {'ids': [existing.id]}));
     }
@@ -206,7 +215,7 @@ class PikPak extends CloudDrive {
       'folder_type': 'NORMAL',
     }));
     final params = dig(m, ['resumable', 'params']);
-    // 没有 resumable：服务器已有相同内容，秒传完成
+    // 响应里没有 resumable 参数，说明服务端已有相同内容，秒传完成
     if (params is! Map) return;
     final cred = OssCredential(
       endpoint: str(params['endpoint']),
@@ -221,8 +230,10 @@ class PikPak extends CloudDrive {
   }
 }
 
-/// PikPak 的文件哈希（GCID）：按块大小切分，块 SHA-1 依次拼接后再取 SHA-1，大写十六进制。
-/// 块大小从 256 KB 起倍增，直到块数不超过 512 或块达到 2 MB。
+/// 计算 PikPak 的文件哈希（GCID），返回大写十六进制。
+///
+/// 把文件按块切分，各块 SHA-1 依次拼接后再取一次 SHA-1。块大小从 256 KiB 起倍增，
+/// 直到块数不超过 512 或块大小达到 2 MiB。
 String pikpakGcid(List<int> bytes) {
   var block = 0x40000;
   while (bytes.length / block > 0x200 && block < 0x200000) {

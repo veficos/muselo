@@ -14,7 +14,7 @@ import '../../../../../../theme/theme.dart';
 import '../../../../../../theme/tokens/tokens.dart';
 import '../../../../../../utils/pixel_ratio.dart';
 
-/// 第一项「跟随主题」：已播放与描影都取当前主题（见 core/desktop_lyric.dart）。
+/// 可选配色：[已播放颜色, 描影颜色]。第一项「跟随主题」的两种颜色都取当前主题（见 core/desktop_lyric.dart）。
 const _themes = [
   [desktopLyricThemeColor, desktopLyricThemeColor],
   ['#08e664', 'rgba(0,0,0,0.6)'],
@@ -28,7 +28,7 @@ const _themes = [
   ['#ffffff', 'rgba(0,0,0,0.6)'],
 ];
 
-/// 一枚颜色：圆形色块，选中时外圈一道主色环。
+/// 一个颜色选项：圆形色块，选中时外圈一道主色环。
 class _ThemeItem extends StatelessWidget {
   final List<String> color;
   final bool active;
@@ -51,7 +51,7 @@ class _ThemeItem extends StatelessWidget {
           IosHaptics.selection();
           change(color);
         },
-        // 色块 30pt（连选中环 38pt），触控区补足 44pt。
+        // 色块 30pt（连同选中环 38pt），触控区补足到 44pt
         child: SizedBox.square(
           dimension: IosMetrics.touchTarget,
           child: Center(
@@ -81,7 +81,8 @@ class _ThemeItem extends StatelessWidget {
   }
 }
 
-/// 卡片里的一行：标题在上，颜色在下排成一行（放不下时换行）。
+/// 桌面歌词颜色：卡片中的一行，标题在上，颜色在下排成一行（放不下时换行）。
+/// 选中项按颜色值比较；「跟随主题」只与自身匹配。
 class Theme extends StatelessWidget {
   const Theme({super.key});
 

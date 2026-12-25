@@ -28,6 +28,7 @@ import '../../components/button.dart' as setting;
 import '../player/max_cache.dart';
 import '_rows.dart';
 
+/// 「歌曲与图片缓存」分组（大小、上限、清理）与「缓存位置」分组（显示 / 更改 / 打开 / 恢复默认）。
 class ResourceCache extends StatefulWidget {
   const ResourceCache({super.key});
   @override
@@ -38,6 +39,7 @@ class _ResourceCacheState extends State<ResourceCache> {
   bool _cleaning = false;
   String? _cacheSize;
 
+  // 缓存大小 = 应用缓存 + 播放器缓存。
   void _handleGetAppCacheSize() {
     Future.wait<num>([getAppCacheSize(), getCacheSize()]).then((sizes) {
       if (!mounted) return;
@@ -46,6 +48,7 @@ class _ResourceCacheState extends State<ResourceCache> {
     });
   }
 
+  // 清理全部缓存：应用缓存、播放缓存、播放地址缓存，并重置通知权限与电池优化的检查标记。
   void _handleCleanCache() {
     if (_cacheSize == null) return;
     confirmDialog(
@@ -82,13 +85,14 @@ class _ResourceCacheState extends State<ResourceCache> {
 
   bool _moving = false;
 
-  /// 选新的缓存位置：搬移已缓存的歌曲后写入设置；无法写入时给出警告框，位置不变。
+  /// 选新的缓存位置：搬移已缓存的歌曲后写入设置；无法写入时弹警告框，位置保持不变。
   Future<void> _changeCacheDir() async {
     final dir = await FilePicker.platform.getDirectoryPath(dialogTitle: i18n.t('setting_storage_cache_dir_change'));
     if (dir == null || dir.isEmpty || !mounted) return;
     await _applyCacheDir(dir);
   }
 
+  // 切换缓存根目录（空串为恢复默认）：搬移成功后才写入设置。
   Future<void> _applyCacheDir(String dir) async {
     setState(() => _moving = true);
     try {
@@ -106,6 +110,7 @@ class _ResourceCacheState extends State<ResourceCache> {
     }
   }
 
+  // 打开前先确保目录存在（创建失败也照常尝试打开）。
   Future<void> _openCacheDir() async {
     final dir = Directory(trackPlayer.cacheDir);
     await dir.create(recursive: true).catchError((_) => dir);
@@ -117,7 +122,7 @@ class _ResourceCacheState extends State<ResourceCache> {
     builder: (context, value) {
       final custom = value?.toString().trim() ?? '';
       final current = trackPlayer.cacheDirFor(custom);
-      // iOS 只能用应用沙盒里的目录：只显示位置，不能更改。
+      // iOS 只能用应用沙盒里的目录：只显示位置，不能更改
       final changeable = !Platform.isIOS;
       return IosSection(
         header: context.t('setting_storage_cache_dir'),
@@ -171,13 +176,13 @@ class _ResourceCacheState extends State<ResourceCache> {
 }
 
 
-/// 手机的缓存位置行：第一行是看得懂的位置名（默认位置为「应用内部存储」，自选时为所选文件夹名，
-/// 后面跟「默认」标记），第二行把路径换成「内部存储 › Music › MuseloCache」这样的层级，
-/// 不再把 /data/user/0/… 整串路径按斜杠折成好几行。轻点或长按可复制完整路径。
+/// 手机的缓存位置行：第一行是看得懂的位置名（默认位置显示「应用内部存储」并带「默认」标记，自选时为所选文件夹名），
+/// 第二行把路径换成「内部存储 › Music › MuseloCache」这样的层级，而不是把 /data/user/0/… 整串路径按斜杠折成好几行。
+/// 轻点或长按弹出菜单复制完整路径。
 class _MobileCacheDirRow extends StatelessWidget {
   final String path;
 
-  /// 设置里的自选文件夹（空为默认位置）。
+  /// 设置中的自选文件夹（空为默认位置）。
   final String custom;
   const _MobileCacheDirRow({required this.path, required this.custom});
 
@@ -235,13 +240,14 @@ class _MobileCacheDirRow extends StatelessWidget {
   }
 }
 
-/// 路径最后一级的名字。
+/// 路径最后一级的名字（空路径原样返回）。
 String storagePathLeaf(String path) {
   final parts = path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty);
   return parts.isEmpty ? path : parts.last;
 }
 
-/// 把手机上的绝对路径换成给人看的层级：共享存储根换成「内部存储」，应用沙盒换成「应用数据」。
+/// 把手机上的绝对路径换成给人看的层级：共享存储根换成「内部存储」，应用沙盒换成「应用数据」；
+/// 其他路径按分隔符拆开。
 List<String> storagePathCrumbs(BuildContext context, String path) {
   final rules = <(RegExp, String)>[
     // Android 共享存储（/storage/emulated/0、/sdcard）
@@ -257,7 +263,7 @@ List<String> storagePathCrumbs(BuildContext context, String path) {
     final rest = path.substring(m.end).split('/').where((p) => p.isNotEmpty);
     return [label, ...rest];
   }
-  // SD 卡等其他存储（/storage/XXXX-XXXX）
+  // SD 卡等其他存储（/storage/XXXX-XXXX）：保留卷名作第一级
   final sd = RegExp(r'^/storage/([^/]+)(?=/|$)').firstMatch(path);
   if (sd != null) {
     return [sd.group(1)!, ...path.substring(sd.end).split('/').where((p) => p.isNotEmpty)];

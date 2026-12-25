@@ -15,7 +15,7 @@ const _list = [
   ('clipboard', 'setting_basic_share_type_clipboard'),
 ];
 
-/// 每种分享方式对应的页脚说明，随选中项切换。
+/// 每种分享方式对应的页脚说明，随选中项切换；未知值按「发送文件」说明。
 const _footer = {
   'file': 'setting_basic_share_type_file_tip',
   'system': 'setting_basic_share_type_system_tip',
@@ -26,6 +26,7 @@ void _setShareType(String type) {
   updateSetting({'common.shareType': type});
 }
 
+/// 基本设置 › 分享方式：发送文件 / 系统分享 / 复制到剪贴板，页脚说明随选中项变化。
 class ShareType extends StatelessWidget with SettingSubSection {
   const ShareType({super.key});
 

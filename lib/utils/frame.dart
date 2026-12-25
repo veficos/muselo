@@ -1,10 +1,9 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show GlobalKey;
 
-/// Runs [callback] at the start of the next Flutter frame (transient frame
-/// callbacks, before build and layout), like a browser requestAnimationFrame.
-/// With [afterHostCommit] it runs once that frame's layout is complete.
-/// The returned id cancels a plain request via cancelFrameCallbackWithId.
+/// 在下一帧开始时（transient 帧回调阶段，build 与 layout 之前）执行 [callback]，类似浏览器的 requestAnimationFrame。
+/// [afterHostCommit] 为 true 时改为在该帧布局完成后执行，此时返回 -1，不可取消。
+/// 普通请求返回的 id 可交给 cancelFrameCallbackWithId 取消。
 int requestAnimationFrame(
   void Function() callback, {
   bool afterHostCommit = false,
@@ -16,18 +15,17 @@ int requestAnimationFrame(
   return SchedulerBinding.instance.scheduleFrameCallback((_) => callback());
 }
 
-/// Flutter layout completion for adapters whose original entry was an onLayout
-/// or mount event. This is deliberately separate from requestAnimationFrame.
+/// 在下一帧布局完成后执行 [callback]，并确保会有这一帧。
+/// 用于原版入口是 onLayout / mount 事件的适配代码，刻意与 [requestAnimationFrame] 分开。
 void requestLayoutFrame(void Function() callback) {
   final binding = SchedulerBinding.instance;
   binding.addPostFrameCallback((_) => callback());
   binding.scheduleFrame();
 }
 
-/// A legacy setState (e.g. setVisible(true)) only schedules a build, so the
-/// child behind [key] may not be mounted yet when the frame callback runs.
-/// When [key] is not yet mounted and a Flutter frame is still pending, run
-/// [callback] right after that frame. Otherwise this is [requestAnimationFrame].
+/// 等 [key] 对应的子组件挂载后再执行的 [requestAnimationFrame]。
+/// 原版式的 setState（如 setVisible(true)）只是安排一次 build，帧回调执行时子组件可能还没挂载；
+/// 这种情况下若仍有待完成的帧，就推迟到该帧结束后执行，否则立即执行。
 int requestAnimationFrameWhenMounted(
   GlobalKey key,
   void Function() callback, {

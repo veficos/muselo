@@ -6,7 +6,7 @@ class _RowKey extends ValueKey<String> {
   const _RowKey(super.value);
 }
 
-/// 按行 key 建子项的委托：列表增删、重排后，行状态跟随数据而不是位置。
+/// 按行 key 构建子项的 sliver 委托：列表增删、重排后，行状态跟随数据而不是位置。
 SliverChildBuilderDelegate keyedRowsDelegate({
   required List<String> rowKeys,
   required IndexedWidgetBuilder itemBuilder,
@@ -23,7 +23,7 @@ SliverChildBuilderDelegate keyedRowsDelegate({
   );
 }
 
-/// 多列时一行的 key 由该行各项的 id 拼成。
+/// 计算多列网格每一行的 key：由该行各项的 `id` 以 ':' 拼接。
 List<String> rowKeysOf(List<Map<String, dynamic>> items, int columns) => [
   for (var i = 0; i < items.length; i += columns)
     [
@@ -32,7 +32,7 @@ List<String> rowKeysOf(List<Map<String, dynamic>> items, int columns) => [
     ].join(':'),
 ];
 
-/// 定高行列表（Flutter 自带按视口懒加载）；滚动到第 n 行即 `controller.jumpTo(n * extent)`。
+/// 定高行列表（Flutter 自带按视口懒加载）。滚动到第 n 行只需 `controller.jumpTo(n * extent)`。
 class KeyedRowsListView extends ListView {
   KeyedRowsListView({
     super.key,

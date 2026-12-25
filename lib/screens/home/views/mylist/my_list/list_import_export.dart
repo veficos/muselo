@@ -9,12 +9,14 @@ import '../../../../../utils/frame.dart';
 import 'ios_local_import.dart';
 import 'list_action.dart';
 
+/// 列表导入 / 导出 / 添加本地歌曲时的路径选择器：选好路径后交给 list_action.dart 中对应的处理函数。
 class ListImportExport extends StatefulWidget {
   const ListImportExport({super.key});
   @override
   State<ListImportExport> createState() => ListImportExportState();
 }
 
+  // 路径选择器懒挂载：首次使用时才创建 [MuseloChoosePath]。
 class ListImportExportState extends State<ListImportExport> {
   bool _visible = false;
   bool _renderedVisible = false;
@@ -23,9 +25,11 @@ class ListImportExportState extends State<ListImportExport> {
   Map<String, dynamic> _listInfo = {};
   int _index = 0;
 
+  /// 导入列表文件，导入的列表插入到位置 [index]。
+  /// 下方 export / selectFile 同样返回一个以 (listInfo, index) 调用的处理函数。
   void Function(Map<String, dynamic>, int) get import => _actionHandle('import');
   void Function(Map<String, dynamic>, int) get export => _actionHandle('export');
-  /// iOS 不浏览目录：改用系统文件选择器与「Muselo」文件夹（见 ios_local_import.dart）
+  /// 为列表添加本地歌曲。iOS 不浏览目录，改用系统文件选择器与「Muselo」文件夹（见 ios_local_import.dart）。
   void Function(Map<String, dynamic>, int) get selectFile =>
       Platform.isIOS ? (listInfo, _) => showIosLocalImport(context, listInfo) : _actionHandle('selectFile');
 

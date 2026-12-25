@@ -3,13 +3,14 @@ import Foundation
 import UIKit
 import UniformTypeIdentifiers
 
-/// 从「文件」App 导入歌曲（documentImport 通道）。
+/// 从「文件」App 导入歌曲，服务于 documentImport 通道。
 ///
-/// iOS 应用只能读写自己的沙盒。用户在系统文件选择器里选中的沙盒外文件或文件夹，只在
-/// startAccessingSecurityScopedResource() 与 stop… 之间可读，应用重启后就失效。所以这里在授权期间
-/// 把歌曲（连同同名 .lrc 歌词）复制进应用的 Documents，歌单里记录的是副本路径，以后照常播放。
-/// 选中的本来就在 Documents 里的文件原地使用，不复制。
-/// iCloud 里还没下载的文件通过 NSFileCoordinator 读取，系统会先下载。
+/// iOS 应用只能长期访问自己的沙盒：选择器给出的沙盒外文件或文件夹只在 startAccessingSecurityScopedResource()
+/// 与 stopAccessingSecurityScopedResource() 之间可读，应用重启后授权失效。因此在授权期间把歌曲连同 .lrc 歌词
+/// 复制进应用的 Documents，歌单记录副本路径，之后可照常播放。
+/// - 本来就在 Documents 里的选择直接原地使用，不复制；
+/// - iCloud 上尚未下载的文件经 NSFileCoordinator 读取，系统会先完成下载；
+/// - 复制在后台串行队列执行，进度通过 importProgress([done, total]) 回调到 Dart。
 final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
     static let audioExts: Set<String> = [
         "mp3", "flac", "m4a", "aac", "wav", "ogg", "oga", "opus", "ape", "wma", "aif", "aiff", "aifc",
@@ -35,7 +36,10 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
         super.init()
     }
 
-    /// args: [mode("files"|"folder"), 复制目标目录, Documents 目录]
+    /// 弹出系统文件选择器。args 为 [模式 "files" 或 "folder", 复制目标目录, Documents 目录]。
+    ///
+    /// 同一时间只允许一个导入，否则返回 busy 错误。用户取消时 result 为 nil；
+    /// 完成时返回 files / copied / existing / failed / cancelled / folderName 汇总。
     func pick(_ args: [Any], presenter: UIViewController?, result: @escaping FlutterResult) {
         guard pending == nil else {
             result(FlutterError(code: "busy", message: "Another import is running", details: nil))
@@ -60,11 +64,12 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
         picker.allowsMultipleSelection = !folderMode
         picker.delegate = self
         picker.presentationController?.delegate = self
-        // 默认打开「我的 iPhone › Muselo」，用户放进来的歌曲最容易找到
+        // 默认定位到「我的 iPhone › Muselo」（即本应用 Documents），用户自己放进来的歌曲最容易找到。
         picker.directoryURL = URL(fileURLWithPath: documents, isDirectory: true)
         presenter.present(picker, animated: true)
     }
 
+    /// 请求中止正在进行的复制；已复制的文件保留，汇总里 cancelled 为 true。
     func cancel() {
         cancelled = true
     }
@@ -85,7 +90,7 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
         finishCancelled()
     }
 
-    /// 下滑关闭选择器
+    /// 用户下滑关掉选择器时不会走 documentPickerWasCancelled，需要在这里同样按取消处理。
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         finishCancelled()
     }
@@ -100,7 +105,7 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
 
     private struct Item {
         let source: URL
-        /// 相对目标目录的路径
+        /// 相对于复制目标目录的路径。
         let relPath: String
         let isAudio: Bool
     }
@@ -121,7 +126,8 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             if folder { folderName = url.lastPathComponent }
 
-            // 已经在本应用 Documents 里：原地使用，路径换成 Dart 侧的 Documents 写法
+            // 已在本应用 Documents 内的选择原地使用。比较用的是解析过符号链接的真实路径，
+            // 返回给 Dart 时要换回 Dart 传入的 Documents 前缀，否则路径写法对不上。
             let real = standardPath(url.path)
             if real == docsReal || real.hasPrefix(docsReal + "/") {
                 let local = documents + String(real.dropFirst(docsReal.count))
@@ -184,7 +190,8 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
         ]
     }
 
-    /// 文件夹里的歌曲与歌词（不进隐藏文件夹，最多 8 层）。iCloud 未下载的文件以 .名字.icloud 占位，这里还原成真实文件名。
+    /// 递归收集文件夹里的歌曲与 .lrc 歌词，跳过隐藏项，最多深入 [maxDepth] 层，同层按 Finder 顺序排序。
+    /// iCloud 未下载的文件以「.名字.icloud」占位，这里还原成真实文件名，复制时再经协调读取触发下载。
     private func collect(_ root: URL) -> [Item] {
         var items: [Item] = []
         let fm = FileManager.default
@@ -214,7 +221,8 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
         return items
     }
 
-    /// 协调读取后复制：iCloud 文件会先下载到本机
+    /// 经 NSFileCoordinator 读取后复制（iCloud 文件会先下载到本机）。先写 .part 再改名，
+    /// 中途失败不会留下看似完整的目标文件。
     private func copyCoordinated(_ source: URL, to target: URL) throws {
         var coordinationError: NSError?
         var copyError: Error?
@@ -231,6 +239,7 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
         if let error = coordinationError ?? copyError { throw error }
     }
 
+    // 目标已存在且大小相同时视为同一首歌，不重复复制。
     private func sameSize(_ a: URL, _ b: URL) -> Bool {
         let fm = FileManager.default
         guard let sa = (try? fm.attributesOfItem(atPath: a.path))?[.size] as? NSNumber,
@@ -238,7 +247,7 @@ final class DocumentImport: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
         return sa == sb
     }
 
-    /// 同名但内容不同：改名为「名字 (2).扩展名」
+    /// 同名但内容不同时，生成第一个不冲突的「名字 (n).扩展名」，n 从 2 开始。
     private func uniqueURL(_ url: URL) -> URL {
         let dir = url.deletingLastPathComponent()
         let ext = url.pathExtension

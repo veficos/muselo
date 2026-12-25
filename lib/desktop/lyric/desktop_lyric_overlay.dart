@@ -18,28 +18,28 @@ import '../../theme/typography.dart' show platformDefaultFamily;
 import '../../utils/legacy_undefined.dart' show legacyProperty;
 import '../shell/glyphs.dart' show paintPlayTriangle;
 
-/// 桌面版的桌面歌词：置顶、透明、不进任务栏的独立小窗，浮在所有窗口之上（网易云音乐的「桌面歌词」）。
+/// 桌面版的「桌面歌词」：置顶、透明、不进任务栏的独立小窗，浮在所有窗口之上（类似网易云音乐的桌面歌词）。
 ///
-/// 业务层与 Android 共用 `com.muselo.app/lyricDesktop` 通道（core/desktop_lyric.dart、设置页、开关按钮都不改），
-/// 桌面的 Dart 宿主（native_host.dart）把这条通道转给这里。分工：
-/// - 这里：取应用内歌词播放器（plugins/lyric.dart 的 lrcTools）的当前行与播放时间，用随包字体把歌词画成位图——
-///   一张未播放色（含悬停时的底板与按钮），一张只有当前行的已播放色；三个平台字形、排版完全一致；
-/// - 原生窗口（linux/runner、windows/runner、macos/Runner 的 desktop lyric window）：只负责显示位图，
-///   按进度把已播放色那张裁到当前行的已唱部分叠上去，处理拖动、悬停、按钮点击和锁定后的鼠标穿透。
+/// 业务层与 Android 共用 `com.muselo.app/lyricDesktop` 通道（core/desktop_lyric.dart、设置页、开关按钮无需区分平台），
+/// 桌面的 Dart 宿主（native_host.dart）把这条通道转发到这里。分工如下：
+/// - 本类：从应用内歌词播放器（plugins/lyric.dart 的 lrcTools）取当前行和播放时间，用 [platformDefaultFamily] 字体
+///   把歌词画成两张位图：一张未播放色（含悬停时的底板与按钮），一张只含当前行的已播放色。由 Dart 绘制，三个平台字形与排版完全一致；
+/// - 原生窗口（linux/runner、windows/runner、macos/Runner 中的 desktop lyric window）：只负责显示位图，
+///   按进度把已播放色位图裁到当前行已唱部分叠加上去，并处理拖动、悬停、按钮点击以及锁定后的鼠标穿透。
 ///
-/// 原生通道 `muselo/desktop_lyric_window`：
-/// - Dart → 原生：show {x,y,width,height,scale}（逻辑像素，左上角原点）、hide、
-///   images {width,height,base,played,clip:[x0,y0,x1,y1],buttons:[[id,x0,y0,x1,y1]…]}（位图像素，RGBA 预乘）、
-///   progress {value}、locked {value}；
-/// - 原生 → Dart：hover {value}（原生端轮询光标是否在窗内，锁定时也报）、action {id}、moved {x,y}。
-///   锁定时原生端只让 buttons 区域（解锁按钮）接收点击，其余穿透。
+/// 原生通道 `muselo/desktop_lyric_window` 协议：
+/// - Dart → 原生：`show {x,y,width,height,scale}`（逻辑像素，左上角为原点）、`hide`、
+///   `images {width,height,base,played,clip:[x0,y0,x1,y1],buttons:[[id,x0,y0,x1,y1]…],progress}`（位图像素，RGBA 预乘）、
+///   `progress {value}`、`locked {value}`；
+/// - 原生 → Dart：`hover {value}`（原生端轮询光标是否在窗内，锁定时也上报）、`action {id}`、`moved {x,y}`。
+///   锁定时原生端只让 buttons 区域（解锁按钮）接收点击，其余区域鼠标穿透。
 class DesktopLyricOverlay {
   DesktopLyricOverlay._();
   static final DesktopLyricOverlay instance = DesktopLyricOverlay._();
 
   static const _window = MethodChannel('muselo/desktop_lyric_window');
 
-  /// 向 `lyricDesktop_event` 事件通道发事件（由 native_host 注入）。
+  /// 向 `lyricDesktop_event` 事件通道发送事件，由 native_host 注入。
   void Function(Object? event)? emit;
 
   bool _attached = false;
@@ -55,27 +55,33 @@ class DesktopLyricOverlay {
   Color _played = const Color(0xFF7C6CF2);
   Color _shadow = const Color(0x99000000);
 
-  // 播放时间（ms）：play(time) 时记下锚点，暂停时冻结。应用内歌词播放器暂停后时间仍在走，不能直接用。
+  // 播放时间（ms）：play(time) 时记下锚点并开始计时，暂停时冻结。
+  // 不能直接读应用内歌词播放器的时间：它在暂停后仍会继续走。
   num _anchor = 0;
   bool _playing = false;
   double _rate = 1;
   final Stopwatch _clock = Stopwatch();
 
+  /// 窗口位置与大小（逻辑像素），以及显示器缩放比。
   Rect _frame = Rect.zero;
   double _scale = 1;
   Timer? _ticker;
   Timer? _renderTimer;
+  /// 上次绘制时的行号；-2 表示强制重画（歌词或布局变了），-1 表示尚未唱到第一行。
   int _line = -1;
   double _progress = -1;
   bool _rendering = false;
   bool _renderAgain = false;
   _Layout? _layout;
 
+  /// 顶部按钮栏高度与歌词区内边距（逻辑像素）。
   static const _toolbarHeight = 34.0;
   static const _padX = 22.0;
   static const _padY = 8.0;
 
   // —— lyricDesktop 通道 ——
+
+  /// 处理业务层经 `lyricDesktop` 通道发来的调用，方法名与参数和 Android 端一致。
 
   Future<Object?> handle(String method, List args) async {
     Object? arg(int i) => i < args.length ? args[i] : null;
@@ -120,7 +126,7 @@ class DesktopLyricOverlay {
         _rate = _num(arg(0), 1).toDouble().clamp(0.1, 4).toDouble();
         return null;
       case 'setLyric':
-        // 换歌或歌词更新：时间回到开头，随后的 play(time) 再给出位置。
+        // 换歌或歌词更新：时间回到开头，位置由随后的 play(time) 给出。
         _anchor = 0;
         _playing = false;
         _clock.stop();
@@ -128,7 +134,7 @@ class DesktopLyricOverlay {
         _scheduleRender();
         return null;
       case 'toggleTranslation' || 'toggleRoma':
-        // 歌词行取自应用内歌词播放器 lrcTools，它此时已带上 / 去掉翻译与罗马音，这里只要重画。
+        // 歌词行取自 lrcTools，它此时已加上或去掉翻译与罗马音，这里只需重画。
         _line = -2;
         _scheduleRender();
         return null;
@@ -162,7 +168,7 @@ class DesktopLyricOverlay {
         _scheduleRender();
         return null;
       default:
-        // setShowToggleAnima、setMaxLineNum：Android 悬浮窗的选项，桌面版不用（设置页已隐藏）。
+        // setShowToggleAnima、setMaxLineNum 是 Android 悬浮窗的选项，桌面版不支持（设置页已隐藏）。
         return null;
     }
   }
@@ -183,6 +189,8 @@ class DesktopLyricOverlay {
   }
 
   // —— 窗口 ——
+
+  /// 首次显示时挂上原生回调与 lrcTools 的换行、换歌词钩子。
 
   void _attach() {
     if (_attached) return;
@@ -221,7 +229,7 @@ class DesktopLyricOverlay {
       case 'next':
         unawaited(playNext());
       case 'lock' || 'unlock':
-        // 与正在播放页的锁定按钮一致：经设置更新，设置页与开关同步。
+        // 与正在播放页的锁定按钮一致，经由设置更新，设置页与开关随之同步。
         _locked = id == 'lock';
         unawaited(_invoke('locked', {'value': _locked}));
         updateSetting({'desktopLyric.isLock': _locked});
@@ -258,8 +266,8 @@ class DesktopLyricOverlay {
     await _invoke('hide', null);
   }
 
-  /// 按字号、单 / 双行与宽度设置算出窗口大小；位置用设置里记下的（拖动后保存），没有或已不在任何
-  /// 显示器上时放到主显示器底部居中。
+  /// 按字号、单 / 双行与宽度设置计算窗口大小。位置用设置中记下的（拖动后保存）；
+  /// 没有记录或已不在任何显示器上时，放到主显示器可见区域底部居中。
   Future<void> _relayout({Offset? position}) async {
     if (!_visible) return;
     Display? primary;
@@ -287,7 +295,7 @@ class DesktopLyricOverlay {
     await _render();
   }
 
-  // —— 计时：正在播放时按 30fps 推进已唱进度，换行时重画 ——
+  // —— 计时：播放中以约 30fps 推送已唱进度，换行时整帧重画 ——
 
   void _startTicker() {
     if (!_visible || _ticker != null) return;
@@ -317,11 +325,13 @@ class DesktopLyricOverlay {
 
   List<LyricLine> get _lines => lrcTools.currentLines;
 
-  /// 当前播放时间（ms），含歌词 offset 标签与全局偏移。
+  /// 当前播放时间（ms）：锚点加上按播放速率折算的已过时间。
   num get _position => (_playing ? _anchor + _clock.elapsedMilliseconds * _rate : _anchor);
 
+  /// 用于匹配歌词行的时间：播放时间加上歌词 offset 标签与全局偏移。
   num get _lyricTime => _position + (lrcTools.lrc?.getOffsetTime() ?? 0);
 
+  /// 当前行下标（二分查找）；没有歌词或还没唱到第一行时为 -1。
   int _currentIndex() {
     final lines = _lines;
     final lrc = lrcTools.lrc;
@@ -340,18 +350,21 @@ class DesktopLyricOverlay {
     return lo;
   }
 
+  /// 第 [index] 行的已唱比例 0..1。
   double _lineProgress(int index) {
     final lines = _lines;
     final lrc = lrcTools.lrc;
     if (index < 0 || index >= lines.length || lrc == null) return 0;
     final start = lines[index].time;
-    // 最后一行没有下一行的时间：按 5 秒唱完。
+    // 最后一行没有下一行时间可参照，按 5 秒唱完计算。
     final end = index + 1 < lines.length ? lines[index + 1].time : start + 5000;
     if (end <= start) return 1;
     return ((_lyricTime - start) / (end - start)).clamp(0, 1).toDouble();
   }
 
   // —— 绘制 ——
+
+  /// 安排一次重画；默认合并到约 16ms 后，[immediate] 时立即画。
 
   void _scheduleRender({bool immediate = false}) {
     if (!_visible) return;
@@ -363,6 +376,7 @@ class DesktopLyricOverlay {
     }
   }
 
+  /// 画出两张位图并发给原生窗口；绘制中又有请求时，结束后再补画一次。
   Future<void> _render() async {
     if (!_visible) return;
     if (_rendering) {
@@ -392,7 +406,7 @@ class DesktopLyricOverlay {
         'progress': _progress,
       });
     } catch (err) {
-      // 绘制失败不影响播放；下次换行再试。
+      // 绘制失败不影响播放，下次换行再试。
       // ignore: avoid_print
       print('desktop lyric render failed: $err');
     } finally {
@@ -404,6 +418,7 @@ class DesktopLyricOverlay {
     }
   }
 
+  /// 按显示器缩放把 [paint] 画成 [w]×[h] 的 RGBA 位图。
   Future<Uint8List> _rasterize(void Function(Canvas canvas) paint, int w, int h) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
@@ -424,7 +439,7 @@ class DesktopLyricOverlay {
     try {
       await _window.invokeMethod(method, args);
     } on MissingPluginException {
-      // 原生窗口不可用（如测试环境）时静默。
+      // 原生窗口不可用（如测试环境）时静默忽略。
     } catch (err) {
       // ignore: avoid_print
       print('desktop lyric window $method failed: $err');
@@ -432,7 +447,7 @@ class DesktopLyricOverlay {
   }
 }
 
-/// 与字号相关的尺寸（逻辑像素）。
+/// 与字号相关的布局尺寸（逻辑像素）。
 class _Layout {
   final double fontSize;
   final double subSize;
@@ -441,7 +456,7 @@ class _Layout {
   final bool twoRows;
   const _Layout(this.fontSize, this.subSize, this.mainLine, this.subLine, this.twoRows);
 
-  /// 字号设置（Android 的 sp 值，默认 18）× 1.7 → 桌面逻辑像素（默认约 31）。
+  /// 字号设置沿用 Android 的 sp 值（默认 18），乘 1.7 换算成桌面逻辑像素（默认约 31），限制在 16–72。
   factory _Layout.of(DesktopLyricOverlay o) {
     final font = (o._textSize * 1.7).clamp(16.0, 72.0);
     final sub = (font * 0.72).roundToDouble();
@@ -452,7 +467,7 @@ class _Layout {
       DesktopLyricOverlay._toolbarHeight + DesktopLyricOverlay._padY * 2 + mainLine + (twoRows ? subLine : 0);
 }
 
-/// 一帧的内容：两张位图的画法、已唱部分的裁剪框、按钮区域。
+/// 一帧的内容：两张位图的绘制函数、已唱部分的裁剪框、可点击的按钮区域。
 class _Frame {
   final void Function(Canvas) paintBase;
   final void Function(Canvas) paintPlayed;
@@ -474,7 +489,7 @@ class _Frame {
         sub = lines[index + 1].text;
       }
     } else {
-      // 没有歌词或还没唱到第一行：显示歌名 - 歌手，下一行是第一句。
+      // 没有歌词或还没唱到第一行：显示「歌名 - 歌手」，下一行显示第一句歌词。
       final info = playerState.musicInfo;
       final name = '${legacyProperty(info, 'name') ?? ''}'.replaceAll('undefined', '');
       final singer = '${legacyProperty(info, 'singer') ?? ''}'.replaceAll('undefined', '');
@@ -515,7 +530,7 @@ class _Frame {
       }
 
       var p = build(s);
-      // 长句先缩小字号（最多到 70%），仍放不下再省略。
+      // 长句先缩小字号（最多缩到 70%），仍放不下再用省略号。
       if (fit && p.maxIntrinsicWidth > contentWidth) {
         s = math.max(fontSize * 0.7, fontSize * contentWidth / p.maxIntrinsicWidth).floorToDouble();
         p = build(s);
@@ -530,7 +545,7 @@ class _Frame {
     final subPara = layout.twoRows && sub.isNotEmpty ? paragraph(sub, layout.subSize, a(o._unplay, 0.78), fit: true) : null;
     final subOffset = Offset(DesktopLyricOverlay._padX, top + layout.mainLine + (layout.subLine - (subPara?.height ?? 0)) / 2);
 
-    // 已唱裁剪框：当前行文字的实际横向范围。
+    // 已唱裁剪框：当前行文字实际占据的横向范围。
     final ink = mainBase.getBoxesForRange(0, main.length);
     var left = contentWidth, right = 0.0;
     for (final box in ink) {
@@ -546,8 +561,8 @@ class _Frame {
         ? Rect.fromLTRB(mainOffset.dx + left - 2, top, mainOffset.dx + right + 2, top + layout.mainLine)
         : Rect.zero;
 
-    // 悬停时：未锁定显示半透明底板 + 顶部按钮（上一首、播放 / 暂停、下一首、锁定、关闭）；
-    // 锁定后整窗鼠标穿透，只在顶部中间露出一个解锁按钮（原生端只让这个按钮接收点击）。
+    // 悬停时：未锁定显示半透明底板和顶部按钮（上一首、播放 / 暂停、下一首、锁定、关闭）；
+    // 锁定后整窗鼠标穿透，只在顶部中间露出解锁按钮（原生端只让这个按钮接收点击）。
     final hover = o._hover && !o._locked;
     final unlockOnly = o._hover && o._locked;
     final buttons = <(String, Rect)>[];
@@ -587,7 +602,7 @@ class _Frame {
           if (id == 'toggle') canvas.drawCircle(rect.center, btn / 2, Paint()..color = const Color(0x33FFFFFF));
           if (id == 'unlock') canvas.drawCircle(rect.center, btn / 2, Paint()..color = const Color(0x8C101018));
           if (icon == CupertinoIcons.play_fill) {
-            // 播放三角形按重心自绘居中，字形按包围盒居中会偏左。
+            // 播放三角按重心自绘居中；用字形按包围盒居中会显得偏左。
             paintPlayTriangle(canvas, rect.center, 12, const Color(0xEEFFFFFF));
             continue;
           }
@@ -598,8 +613,8 @@ class _Frame {
           canvas.drawParagraph(p, Offset(rect.left, rect.center.dy - p.height / 2));
         }
       } else if (!o._locked) {
-        // 未锁定时整窗铺一层几乎看不见的底色：Windows / macOS 按像素透明度判定命中，
-        // 全透明处点不到，铺上后整块都能悬停、拖动。
+        // 未锁定时铺一层几乎不可见的底色：Windows / macOS 按像素透明度做命中判定，
+        // 全透明处点不到，铺上后整个窗口都能悬停和拖动。
         canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0x02000000));
       }
       canvas.drawParagraph(mainBase, mainOffset);

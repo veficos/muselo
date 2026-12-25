@@ -35,17 +35,21 @@ import '../../../../../components/glass/chrome_inset.dart';
 import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../components/common/scroll_to_top_button.dart';
 
+/// 「我的列表」中当前打开列表的歌曲视图。
+///
+/// 移动端为可左滑移除的多列列表，桌面为可排序的表格。负责恢复/保存滚动位置、定位播放中歌曲和多选状态；
+/// 监听列表切换、播放信息变化与列表歌曲更新事件。
 class MusicListView extends StatefulWidget {
-  /// 歌曲菜单：[anchor] 为触发控件的屏幕矩形；长按时带 [preview]（上下文菜单）。
+  /// 打开歌曲菜单；[anchor] 为触发控件的屏幕矩形，长按时带 [preview] 以上下文菜单形式弹出。
   final void Function(MusicInfo musicInfo, int index, Rect? anchor, Widget? preview)
   onShowMenu;
 
-  /// 桌面：右键的行属于多行高亮选中时的菜单，作用于整组选中（按显示顺序）。
+  /// 桌面：右键的行属于多行选中区时触发，作用于整组选中项（按显示顺序）。
   final void Function(List<MusicInfo> selection, Rect anchor)? onShowSelectionMenu;
   final VoidCallback onMuiltSelectMode;
   final void Function(bool isAll) onSelectAll;
 
-  /// 已选歌曲数（由父级持有，供多选顶栏标题与底部工具栏使用）。
+  /// 已选歌曲数，由父级持有，供多选顶栏标题与底部工具栏使用。
   final ValueNotifier<int> selectedCount;
   const MusicListView({
     super.key,
@@ -63,7 +67,7 @@ class MusicListViewState extends State<MusicListView>
     with SettingWatcher<MusicListView> {
   final _controller = ScrollController();
 
-  /// 多选模式下隐藏「回到顶部」按钮（底部有多选操作条）。
+  /// 多选模式时隐藏「回到顶部」按钮（底部有多选操作条）。
   final _multiSelectNotifier = ValueNotifier(false);
   List<MusicInfo> _list = [];
   bool _listFirstScroll = false;
@@ -86,7 +90,7 @@ class MusicListViewState extends State<MusicListView>
 
   int get _rowNum => _rowInfo.rowNum ?? 1;
 
-  /// 列表里是否混有多个来源：只有这时才在每行显示来源徽标。
+  /// 列表中是否混有多个来源；只有混合时每行才显示来源徽标。
   bool _mixedSources = false;
 
   void setIsMultiSelectMode(bool v) {
@@ -98,7 +102,7 @@ class MusicListViewState extends State<MusicListView>
     }
   }
 
-  /// 进入多选：从列表「⋯ › 选择」进入时一首都没选；从歌曲菜单「选择」进入时 [item] 就是第一首已选歌曲。
+  /// 进入多选：从列表「⋯ › 选择」进入时不选任何歌；从歌曲菜单「选择」进入时 [item] 作为第一首已选歌曲。
   void enterSelectMode([MusicInfo? item]) {
     if (_isMultiSelectMode) return;
     widget.onMuiltSelectMode();
@@ -163,10 +167,12 @@ class MusicListViewState extends State<MusicListView>
     }
   }
 
-  /// 首次挂载时恢复上次的列表；桌面侧边栏已经要求打开某个列表时以当前列表为准
-  /// （异步读到的旧 id 晚到会把刚打开的列表换掉）。
+  /// 首次挂载时恢复上次打开的列表；若桌面侧边栏已要求打开某个列表，则以当前列表为准
+  /// （否则异步读到的旧 id 晚到会把刚打开的列表换掉）。
   void _restoreList(dynamic prevId) => _updateList(myListOpenedId.value != null ? listState.activeListId : prevId);
 
+  /// 切换到列表 [id]：清空后异步读取歌曲与保存的滚动位置，渲染后恢复位置。
+  /// 若有待执行的「定位到播放中歌曲」则优先滚到播放位置。旧请求晚到时以 [_currentListId] 为准丢弃。
   void _updateList(dynamic id) {
     if (legacyJsonEqual(_currentListId, id)) return;
     _isUpdatingList = true;
@@ -213,6 +219,7 @@ class MusicListViewState extends State<MusicListView>
     });
   }
 
+  /// 当前列表的歌曲有变动时重新读取，并清空选中。
   void _handleChange(List<dynamic> ids) {
     if (!ids.contains(listState.activeListId)) return;
     final id = listState.activeListId;
@@ -227,6 +234,7 @@ class MusicListViewState extends State<MusicListView>
     });
   }
 
+  /// 定位到正在播放的歌曲：不在当前列表时先切换列表，并等列表加载完再滚动。
   void _handleJumpPosition() {
     requestAnimationFrame(() {
       final listId = playerState.playMusicInfoListId;
@@ -292,6 +300,7 @@ class MusicListViewState extends State<MusicListView>
     super.dispose();
   }
 
+  // 首次恢复位置触发的那次滚动不记录，其余滚动实时保存列表位置。
   void _handleScroll() {
     if (_listFirstScroll) {
       _listFirstScroll = false;
@@ -316,6 +325,7 @@ class MusicListViewState extends State<MusicListView>
     widget.selectedCount.value = newList.length;
   }
 
+  // 仿 JS Array.slice：支持负数下标。
   List<MusicInfo> _slice(List<MusicInfo> list, int start, int end) {
     final from = (start < 0 ? list.length + start : start).clamp(
       0,
@@ -325,6 +335,7 @@ class MusicListViewState extends State<MusicListView>
     return to <= from ? [] : list.sublist(from, to);
   }
 
+  /// 单选模式切换 [item] 的选中；连选模式从上次点击位置选到 [pressIndex]（含两端，反向时倒序）。
   void _handleSelect(
     MusicInfo item,
     int pressIndex,
@@ -358,6 +369,7 @@ class MusicListViewState extends State<MusicListView>
     );
   }
 
+  /// 点击歌曲：多选模式下切换选中，否则从该位置播放当前列表。首页分页滑动未停稳时忽略。
   void _handlePress(
     MusicInfo item,
     int index,
@@ -374,10 +386,10 @@ class MusicListViewState extends State<MusicListView>
     });
   }
 
-  /// 桌面表格换了排序：只影响显示顺序。
+  /// 桌面表格切换排序（只影响显示顺序）。
   void _setDesktopSort(DesktopTrackSort? sort) => setState(() => setDesktopTrackSort('mylist:${listState.activeListId}', sort));
 
-  /// 桌面：⌘/Ctrl + 单击加选 / 取消，Shift + 单击连选；不在多选模式时先进入多选并选中这一首。
+  /// 桌面：⌘/Ctrl + 单击切换单首选中，Shift + 单击连选；尚未进入多选时先进入并选中这一首。
   void _handleModifierTap(MusicInfo item, int index, bool range, [List<MusicInfo>? renderList]) {
     if (!_isMultiSelectMode) {
       widget.onMuiltSelectMode();
@@ -391,7 +403,7 @@ class MusicListViewState extends State<MusicListView>
     _selectMode = prev;
   }
 
-  /// 长按歌曲：弹出带预览的上下文菜单（多选模式下不响应）。进入多选改由「⋯ › 选择」。
+  /// 长按歌曲：弹出带预览的上下文菜单；多选模式下不响应（进入多选走「⋯ › 选择」）。
   void _handleLongPress(MusicInfo item, int index, Rect? rowRect, bool isShowAlbumName) {
     if (_isMultiSelectMode || rowRect == null) return;
     widget.onShowMenu(item, index, rowRect, MusicListItemPreview(item: item, isShowAlbumName: isShowAlbumName));
@@ -430,7 +442,7 @@ class MusicListViewState extends State<MusicListView>
     return LayoutBuilder(
       builder: (context, constraints) {
         final itemWidth = constraints.maxWidth * _rowInfo.rowWidth;
-        // 打开了「左右滑动切换标签页」时横向手势归分页使用，行的左滑删除关掉（默认关闭该选项，左滑删除可用）
+        // 「左右滑动切换标签页」默认关闭；打开后横向手势归分页，行左滑删除随之关闭
         final swipeEnabled = !_isMultiSelectMode && settingState.setting['common.homePageScroll'] != true;
         return KeyedRowsListView(
             padding: EdgeInsets.only(bottom: ChromeInset.bottomOf(context)),
@@ -444,8 +456,7 @@ class MusicListViewState extends State<MusicListView>
                   i < row * _rowNum + _rowNum && i < _list.length;
                   i++
                 )
-                  // 行尾左滑「移除」。首页开启左右滑动切换页面时不启用，避免与分页抢手势；
-                  // 多选模式下也不启用。
+                  // 行尾左滑「移除」：多选模式或首页开启左右滑动分页时禁用，避免与分页抢横向手势。
                   IosSwipeActions(
                       key: ValueKey(_list[i]['id']),
                       enabled: swipeEnabled,
@@ -480,9 +491,10 @@ class MusicListViewState extends State<MusicListView>
 extension _DesktopTable on MusicListViewState {
   String get _sortKey => 'mylist:${listState.activeListId}';
 
-  /// 桌面：固定表头 + 多列歌曲表格（lists-and-tables.md › macOS）。表头不随列表滚动。
-  /// 点表头按标题 / 歌手 / 专辑 / 时长 / 文件名排序（只改变显示顺序，不改列表本身；永久排序仍用「排序歌曲…」）。
-  /// 排序时：双击按显示顺序播放（作为临时列表），连选按显示顺序；菜单仍拿列表里的原始序号。
+  /// 桌面：固定表头 + 多列歌曲表格，表头不随列表滚动。
+  ///
+  /// 点表头可按标题 / 歌手 / 专辑 / 时长 / 文件名排序，只改显示顺序，不改列表数据（永久排序仍走「排序歌曲…」）。
+  /// 排序状态下：双击按显示顺序作为临时列表播放，Shift 连选也按显示顺序；菜单拿到的仍是列表中的原始下标。
   Widget _buildDesktopTable(
     List<MusicInfo> renderList,
     void Function(bool) onSelectAll,
@@ -546,12 +558,12 @@ extension _DesktopTable on MusicListViewState {
       _handleSelect(item, index, view, onSelectAll);
       return;
     }
-    // 按显示顺序替换播放列表（在播放列表本身里排序后点歌时也按新顺序）。
+    // 用当前显示顺序替换播放队列；队列本身排序后再点歌也遵循新顺序。
     playWholeList(view, index, key: 'sorted__${listState.activeListId}');
   }
 }
 
-/// 空列表：iOS 的空状态版式——图标、标题、一行说明，垂直居中略偏上。
+/// 列表为空时的占位：图标 + 标题 + 一行说明（iOS 空状态版式）。
 class _EmptyList extends StatelessWidget {
   const _EmptyList();
 

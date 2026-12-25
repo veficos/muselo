@@ -8,6 +8,8 @@ import 'package:muselo/core/local_folder_lists.dart';
 import 'package:muselo/utils/audio_tags.dart';
 import 'package:muselo/utils/fs.dart';
 
+// audio_tags 读取器测试：在内存里手工拼出各格式的最小文件，检查标签、时长与封面解析。
+
 List<int> _be32(int v) => [v >> 24 & 0xFF, v >> 16 & 0xFF, v >> 8 & 0xFF, v & 0xFF];
 List<int> _le32(int v) => [v & 0xFF, v >> 8 & 0xFF, v >> 16 & 0xFF, v >> 24 & 0xFF];
 List<int> _syncsafe(int v) => [v >> 21 & 0x7F, v >> 14 & 0x7F, v >> 7 & 0x7F, v & 0x7F];
@@ -19,10 +21,11 @@ List<int> _id3v23(List<List<int>> frames) {
   return [...ascii.encode('ID3'), 3, 0, 0, ..._syncsafe(body.length), ...body];
 }
 
-/// MPEG-1 Layer 3, 128kbps, 44.1kHz, stereo 帧头 + Xing（frames 帧）
+/// 生成 [count] 个 MPEG-1 Layer 3（128kbps、44.1kHz、立体声）空帧；给出 [xingFrames] 时首帧写入 Xing 头，
+/// 声明总帧数。
 List<int> _mp3Frames({int? xingFrames, int count = 3}) {
   const header = [0xFF, 0xFB, 0x90, 0x00];
-  const frameLen = 417; // 144 * 128000 / 44100
+  const frameLen = 417; // 帧长 = 144 * 码率 / 采样率 = 144 * 128000 / 44100，向下取整
   final out = <int>[];
   for (var i = 0; i < count; i++) {
     final frame = List<int>.filled(frameLen, 0);
@@ -84,7 +87,7 @@ void main() {
     final tags = await read('a.mp3', [
       ..._id3v23([
         _id3Frame('TIT2', [3, ...utf8.encode('晴天')]),
-        _id3Frame('TPE1', [1, 0xFF, 0xFE, 0x68, 0x54, 0x70, 0x67, 0, 0, 0x4E, 0x00]), // UTF-16LE "周杰\0N"
+        _id3Frame('TPE1', [1, 0xFF, 0xFE, 0x68, 0x54, 0x70, 0x67, 0, 0, 0x4E, 0x00]), // 带 BOM 的 UTF-16LE "周杰\0N"，\0 是多歌手分隔符
         _id3Frame('TALB', [0, ...gbkEncode('叶惠美')]),
         _id3Frame('USLT', [3, ...ascii.encode('chi'), 0, ...utf8.encode('[00:01.00]歌词')]),
         _id3Frame('APIC', [0, ...ascii.encode('image/png'), 0, 3, 0, 1, 2, 3]),
@@ -124,7 +127,7 @@ void main() {
 
   test('FLAC: STREAMINFO 时长、Vorbis Comment 与 PICTURE', () async {
     final streamInfo = List<int>.filled(34, 0);
-    // 44100Hz，总采样 441000 → 10 秒
+    // 采样率 44100Hz、总采样数 441000，对应时长 10 秒
     streamInfo[10] = 0x0A;
     streamInfo[11] = 0xC4;
     streamInfo[12] = 0x42;

@@ -16,6 +16,7 @@ import '../../../../../../config/legacy_values.dart';
 import '../../../../../../utils/legacy_undefined.dart';
 import '../../../../../../theme/tokens/tokens.dart';
 
+// 把历史条目转成显示文本（沿用原 React 渲染规则：对象类型视为错误）。
 String _historyText(dynamic value) {
   if (legacyNullish(value) || value is bool) return '';
   if (value is String) return value;
@@ -24,6 +25,7 @@ String _historyText(dynamic value) {
   throw ArgumentError('Objects are not valid as a React child');
 }
 
+// 一条历史地址：点按选用，行尾 × 删除。
 class _HistoryListItem extends StatelessWidget {
   final dynamic item;
   final int index;
@@ -65,11 +67,13 @@ class _HistoryList extends StatefulWidget {
   State<_HistoryList> createState() => _HistoryListState();
 }
 
+// 历史地址弹出层：懒挂载，首次 show 时才创建。
 class _HistoryListState extends State<_HistoryList> {
   final _popupKey = GlobalKey<MuseloPopupState>();
   bool _visible = false;
   List<dynamic> _list = [];
 
+  // 弹出后下一帧读取历史地址。
   void _handleShow() {
     _popupKey.currentState?.setVisible(true);
     requestAnimationFrame(() {
@@ -99,6 +103,7 @@ class _HistoryListState extends State<_HistoryList> {
     widget.onSelect(_list[index]);
   }
 
+  // 删除时先写入存储再更新本地列表，两者都按下标。
   void _handleRemove(int index) {
     removeSyncHostHistory(index).ignore();
     setState(() {
@@ -138,6 +143,7 @@ class _HistoryListState extends State<_HistoryList> {
   }
 }
 
+/// 「同步历史地址」入口：已启用同步时禁用，点按弹出历史地址列表。
 class History extends StatefulWidget {
   final void Function(dynamic host) setHost;
   const History({super.key, required this.setHost});
@@ -145,6 +151,7 @@ class History extends StatefulWidget {
   State<History> createState() => _HistoryState();
 }
 
+  // 选中历史地址后同时更新界面与保存的同步地址。
 class _HistoryState extends State<History> {
   final _listKey = GlobalKey<_HistoryListState>();
 

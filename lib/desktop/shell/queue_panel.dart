@@ -20,13 +20,15 @@ import 'controls.dart';
 /// 播放队列抽屉是否打开。
 final ValueNotifier<bool> desktopQueueVisible = ValueNotifier(false);
 
+/// 打开或关闭播放队列抽屉。
 void toggleDesktopQueue() => desktopQueueVisible.value = !desktopQueueVisible.value;
 
+/// 队列行高；初始滚动位置的计算依赖它，也依赖分组标题高 32。
 const double _rowHeight = 40;
 
-/// 桌面播放队列：从窗口右侧滑出的抽屉（网易云音乐的「播放列表」面板），夹在顶栏与底部播放条之间，
-/// 不挡播放控制。上面是「稍后播放」，下面是正在播放的列表，当前歌曲用强调色；双击播放。
-/// 点抽屉外、再点队列按钮、Esc 或 ⇧⌘P / Ctrl+Shift+P 关闭。
+/// 桌面播放队列：从窗口右侧滑出的抽屉（类似网易云音乐的「播放列表」面板），夹在顶栏与底部播放条之间，不遮挡播放控制。
+/// 上方是「稍后播放」，下方是正在播放的列表，当前歌曲用强调色标出；双击播放。
+/// 点抽屉外、再点队列按钮、Esc 或 ⇧⌘P / Ctrl+Shift+P 关闭。[top]/[bottom] 为抽屉上下边距。
 class DesktopQueuePanel extends StatelessWidget {
   final double top;
   final double bottom;
@@ -80,7 +82,7 @@ class _PanelState extends State<_Panel> {
   @override
   void initState() {
     super.initState();
-    // 打开时把当前歌曲滚到可见位置，上方留两行看得到上下文。
+    // 打开时把当前歌曲滚到可见位置，上方留两行作为上下文。偏移按固定行高和分组标题高计算。
     final list = getList(playerState.playerListId);
     final id = playerState.playMusicInfoMusicInfo?['id'];
     final index = id == null ? -1 : list.indexWhere((m) => m['id'] == id);
@@ -128,7 +130,7 @@ class _PanelState extends State<_Panel> {
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(
                 padding: EdgeInsets.fromLTRB(desktopCloseLeading ? 10 : 18, 16, desktopCloseLeading ? 18 : 10, 10),
-                // 关闭按钮与窗口关闭按钮同侧（controls.dart › desktopCloseLeading）
+                // 关闭按钮与窗口关闭按钮同侧（见 controls.dart 的 desktopCloseLeading）。
                 child: Row(children: [
                   if (desktopCloseLeading) ...[DesktopCloseButton(onTap: () => desktopQueueVisible.value = false), const SizedBox(width: 6)],
                   Expanded(
@@ -137,8 +139,8 @@ class _PanelState extends State<_Panel> {
                       child: DesktopText(context.t('player_queue'), size: 15, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
                     ),
                   ),
-                  // 正在播放的是收藏里的列表（通常就是「播放列表」）：在列表页里打开它，
-                  // 抽屉只是快速查看，排序、多选、批量操作都在列表页。
+                  // 正在播放的是收藏中的列表（通常就是「播放列表」）时提供「在列表中显示」：
+                  // 抽屉只用于快速查看，排序、多选和批量操作都在列表页里做。
                   if (listState.allList.any((l) => l['id'] == listId)) ...[
                     DesktopIconButton(
                       label: context.t('player_show_in_list'),
@@ -195,6 +197,7 @@ class _PanelState extends State<_Panel> {
   }
 }
 
+/// 分组标题（稍后播放 / 来自某列表）。
 class _Section extends StatelessWidget {
   final String title;
   const _Section({required this.title});
@@ -211,6 +214,7 @@ class _Section extends StatelessWidget {
       );
 }
 
+/// 队列中的一首歌；[onActivate] 为双击时的动作，稍后播放里的歌不可双击。
 class _Row extends StatefulWidget {
   final Map<String, dynamic> info;
   final bool current;

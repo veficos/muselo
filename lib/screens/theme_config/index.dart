@@ -35,13 +35,14 @@ import '../source_manage/theme_actions.dart' show checkThemeUpdate, confirmRemov
 import 'preview.dart';
 import '../../components/ios/ios_prominent_button.dart';
 
-/// 主题设置页：按主题脚本声明的选项生成设置界面，改动实时预览；
-/// 该主题正在使用时同步应用到整个应用。
+/// 主题设置页：按主题脚本声明的选项（颜色、开关、选择、滑杆、文本、图片）生成设置界面，改动实时重绘预览缩略图；
+/// 该主题正被 [dark] 对应的槽位使用且当前外观一致时，同时刷新整个应用的主题。
+/// 页面还提供重置、查看脚本源码，以及导入主题的检查更新与删除。
 class ThemeConfig extends StatefulWidget {
   final String componentId;
   final String themeId;
 
-  /// 按深色一侧渲染（主题同时支持浅色与深色时有意义）。
+  /// 配置并渲染深色一侧（主题同时支持浅色与深色时才有区别）。
   final bool dark;
   const ThemeConfig({super.key, required this.componentId, required this.themeId, required this.dark});
 
@@ -59,9 +60,12 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
 
   /// 滑杆拖动中的临时值，松手才提交。
   final Map<String, double> _dragging = {};
+
+  /// 渲染序号；较早发起但较晚完成的渲染结果直接丢弃。
   int _renderSeq = 0;
 
   @override
+  // 槽位或外观模式变化会影响「使用中」状态，需要重建。
   List<String> get watchSettingKeys => const ['theme.lightId', 'theme.darkId', 'theme.mode'];
 
   @override
@@ -119,7 +123,7 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
     }
   }
 
-  /// 保存与默认值不同的选项，然后重绘预览；正在使用时刷新应用主题。
+  /// 修改一个选项：只持久化与默认值不同的选项，然后重绘预览；该主题正在当前外观下使用时刷新应用主题。
   Future<void> _commit(String key, Object? value) async {
     final d = _descriptor;
     final s = _script;
@@ -160,7 +164,7 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
     core_theme.selectTheme(widget.themeId, dark: widget.dark);
   }
 
-  // ------------------------------------------------------------ option editors
+  // ------------------------------------------------------------ 各类选项的编辑器
 
   Future<void> _editColor(Map<String, dynamic> o) async {
     final current = parseColor(_values[o['key']]?.toString());
@@ -212,13 +216,13 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
       await Directory(dir).create(recursive: true);
       final picked = await selectFile(extTypes: const ['jpg', 'jpeg', 'png', 'webp'], toPath: dir);
       if (picked == null) return;
-      // 复制过来的文件沿用原名，换成按主题与时间唯一的名字，避免不同主题互相覆盖。
+      // 复制进来的文件保留原名，改成「主题_选项_时间戳」的唯一名称，避免不同主题或多次选择互相覆盖。
       final ext = p.extension(picked).toLowerCase();
       final name = '${widget.themeId}_${key}_${DateTime.now().millisecondsSinceEpoch}$ext';
       try {
         await fs.rename(picked, name);
       } catch (e) {
-        // 用户刚选的图片没存进来：警告框说明，原始错误写日志
+        // 图片保存失败：界面弹出说明，原始错误只写日志。
         log.error('theme image save failed: $e');
         if (mounted) await showFailureAlert(i18n.t('theme_image_failed'), message: i18n.t('theme_image_failed_tip'), context: context);
         return;
@@ -231,13 +235,14 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
     }
   }
 
+  // 只删除本主题自己保存的图片文件（file:<themeId>_ 前缀），其他引用不动。
   void _deleteImage(String? ref) {
     if (ref == null || !ref.startsWith('file:${widget.themeId}_')) return;
     final path = resolveThemeImage(ref);
     if (path != null) File(path).delete().catchError((_) => File(path));
   }
 
-  // ------------------------------------------------------------ build
+  // ------------------------------------------------------------ 界面
 
   @override
   Widget build(BuildContext context) {
@@ -329,6 +334,7 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
     );
   }
 
+  /// 内置分组名使用本地化标题，脚本自定义的分组名按多语言文本解析。
   String _sectionTitle(BuildContext context, Object? section) => switch (section) {
     null || 'general' => context.t('theme_section_general'),
     'color' => context.t('theme_section_color'),
@@ -351,7 +357,7 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
         IosSection(footer: context.t('theme_no_options'), children: const []),
       ];
     }
-    // 按 section 分组，保持选项首次出现的顺序。
+    // 按 section 分组，分组顺序为各 section 首次出现的顺序。
     final groups = <String, List<Map<String, dynamic>>>{};
     final titles = <String, Object?>{};
     for (final o in d.options) {
@@ -471,10 +477,11 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
     return const SizedBox.shrink();
   }
 
+  /// 把滑杆值对齐到 min + n × step。
   double _snap(double v, double min, double? step) {
     if (step == null || step <= 0) return v;
     final n = ((v - min) / step).round();
-    // 去掉浮点误差（0.1 + 0.2 之类），按步长的小数位数取整。
+    // 消除浮点误差（如 0.1 + 0.2），按步长的小数位数四舍五入。
     final digits = step.toString().contains('.') ? step.toString().split('.').last.length : 0;
     return double.parse((min + n * step).toStringAsFixed(digits));
   }
@@ -486,7 +493,7 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
     return v.toStringAsFixed(digits);
   }
 
-  /// 查看主题脚本源码：内置与导入的主题都有，脚本出错时也能进去看。
+  /// 查看主题脚本源码的入口：内置与导入的主题都提供，脚本出错时也能进入查看。
   Widget _scriptSection(BuildContext context, ThemeScript s) {
     final lines = '\n'.allMatches(s.script).length + 1;
     return IosSection(
@@ -509,6 +516,7 @@ class _ThemeConfigState extends State<ThemeConfig> with SettingWatcher {
     return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 
+  /// 导入主题的来源分组：检查更新（有来源链接时）与删除，删除成功后退出本页。
   Widget _importedSection(BuildContext context, ThemeScript s) {
     return IosSection(
       header: context.t('theme_section_source'),

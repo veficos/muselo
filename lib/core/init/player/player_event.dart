@@ -13,12 +13,17 @@ import '../../player/play_status.dart';
 import '../../player/player.dart';
 import '../../player/progress.dart';
 
+/// 处理播放器底层事件：缓冲提示、加载超时、出错重试与自动跳过。
+///
+/// - 加载超过 25 秒：第一次重新获取地址，同一首再次超时则跳到下一首；
+/// - 出错：同一首最多刷新地址重试 2 次（从出错位置续播），仍失败则停止并在 5 秒后跳到下一首
+///   （应用在后台时立即跳过）。
 void init() {
   var retryNum = 0;
   dynamic prevTimeoutId;
 
-  /// 上次因出错刷新地址的时间。暂停很久后继续播放、地址在中途过期也会出错：
-  /// 距上次刷新已经播放了一段时间时重新计数，不因为同一首歌之前刷新过两次就直接放弃、跳到下一首。
+  // 上次因出错刷新地址的时间。长时间暂停后继续播放，或地址在播放中途过期，也会出错；
+  // 距上次刷新超过 [retryWindow] 时重置重试次数，避免同一首歌之前刷新过两次就直接放弃跳下一首
   DateTime? lastRetryAt;
   const retryWindow = Duration(minutes: 2);
 
@@ -82,7 +87,7 @@ void init() {
     setStatusText(i18n.t('player__buffering'));
   }
 
-  // 缓冲中被暂停：不再显示「缓冲中」（迷你播放器据此停止转圈）。
+  // 缓冲中被暂停时清掉「缓冲中」文字，迷你播放器据此停止转圈
   void handlePause() {
     if (playerState.statusText == i18n.t('player__buffering')) setStatusText('');
   }
@@ -99,6 +104,7 @@ void init() {
         if (position > 0) setNowPlayTime(position);
       }).whenComplete(() {
         final cur = playerState.playMusicInfo['musicInfo'] as Map<String, dynamic>?;
+        // 等待进度期间已切歌则放弃重试
         if (!identical(cur, musicInfo)) return;
         retryNum++;
         lastRetryAt = DateTime.now();

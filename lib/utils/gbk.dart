@@ -2,21 +2,21 @@ import 'dart:convert';
 import 'dart:io' show ZLibDecoder;
 import 'dart:typed_data';
 
-/// GBK（CP936）编解码：读写 ID3v1 等老标签里的中文。
-///
-/// 码表取自 ICU gbkuni30（与原先使用的 fast_gbk 完全一致）：双字节区 0x81–0xFE × 0x40–0xFE，
-/// 按行优先逐项存 Unicode 码位的差分（0 为未定义），zlib 压缩后 base64 内嵌——约 23 KB，
-/// 而把码表写成 Dart Map 字面量会在每个平台的二进制里占 1.3 MB。首次使用时解压。
+// GBK（CP936）编解码，用于读写 ID3v1 等老标签和歌词文件里的中文。
+//
+// 码表取自 ICU gbkuni30（与原先使用的 fast_gbk 完全一致）：双字节区 0x81–0xFE × 0x40–0xFE，
+// 按行优先逐项存 Unicode 码位的差分（0 为未定义），zlib 压缩后以 base64 内嵌，约 23 KB；
+// 若写成 Dart Map 字面量，每个平台的二进制都要多占 1.3 MB。码表在首次使用时才解压。
 
 const _leadMin = 0x81, _trailMin = 0x40, _trailCount = 191;
 
-/// GBK 编码 → Unicode（下标 (lead - 0x81) * 191 + (trail - 0x40)，0 为未定义）。
+// GBK 编码 → Unicode，下标为 (lead - 0x81) * 191 + (trail - 0x40)，0 表示未定义。
 Uint16List? _decodeTable;
 
-/// Unicode → GBK 编码（由解码表反推，再补上只能单向编码的私用区字符）。
+// Unicode → GBK 编码：由解码表反推，再补上只能单向编码的私用区字符。
 Map<int, int>? _encodeTable;
 
-/// 编码时遇到 GBK 里没有的字符写入的替代编码（与 fast_gbk 相同）。
+// 编码时遇到 GBK 中不存在的字符所写入的替代编码（与 fast_gbk 相同）。
 const _replacementGbk = 0xA7F6;
 
 Uint16List _table() {
@@ -40,8 +40,8 @@ int? _lookup(int lead, int trail) {
   return u == 0 ? null : u;
 }
 
-/// 严格解码：遇到未定义或不完整的双字节序列时抛出 [FormatException]（调用方据此回退到其它编码）。
-/// 双字节 FE FF（误写进来的 BOM）直接跳过。
+/// 严格解码 GBK：遇到未定义或不完整的双字节序列抛 [FormatException]，调用方据此回退到其他编码。
+/// 双字节 FE FF（误写入的 BOM）直接跳过。
 String gbkDecode(List<int> bytes) {
   final out = StringBuffer();
   for (var i = 0; i < bytes.length; i++) {
@@ -60,7 +60,7 @@ String gbkDecode(List<int> bytes) {
   return out.toString();
 }
 
-/// 编码；GBK 里没有的字符（含 BMP 以外的字符）写成替代编码 0xA7F6。
+/// 编码为 GBK；GBK 中没有的字符（包括 BMP 以外的字符）写成替代编码 0xA7F6。
 Uint8List gbkEncode(String s) {
   final map = _encodeTable ??= _buildEncodeTable();
   final out = BytesBuilder(copy: false);
@@ -71,7 +71,7 @@ Uint8List gbkEncode(String s) {
       out.addByte(c);
       continue;
     }
-    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < units.length) i++; // 代理对整体算一个字符
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < units.length) i++; // 代理对整体算作一个字符。
     final g = (c >= 0xD800 && c <= 0xDFFF) ? null : map[c];
     final code = g ?? _replacementGbk;
     out
@@ -92,7 +92,7 @@ Map<int, int> _buildEncodeTable() {
   return map;
 }
 
-/// 只能编码、解码时对应别的字符的私用区码位（gbkuni30 的单向映射）。
+// gbkuni30 的单向映射：这些私用区码位可以编码，但对应的 GBK 码解码时会得到别的字符。
 const _encodeOnly = <int, int>{0xE815: 0xFE50,0xE819: 0xFE54,0xE81A: 0xFE55,0xE81B: 0xFE56,0xE81C: 0xFE57,0xE81D: 0xFE58,0xE81F: 0xFE5A,0xE820: 0xFE5B,0xE821: 0xFE5C,0xE822: 0xFE5D,0xE823: 0xFE5E,0xE824: 0xFE5F,0xE825: 0xFE60,0xE827: 0xFE62,0xE828: 0xFE63,0xE829: 0xFE64,0xE82A: 0xFE65,0xE82D: 0xFE68,0xE82E: 0xFE69,0xE82F: 0xFE6A,0xE830: 0xFE6B,0xE833: 0xFE6E,0xE834: 0xFE6F,0xE835: 0xFE70,0xE836: 0xFE71,0xE837: 0xFE72,0xE838: 0xFE73,0xE839: 0xFE74,0xE83A: 0xFE75,0xE83C: 0xFE77,0xE83D: 0xFE78,0xE83E: 0xFE79,0xE83F: 0xFE7A,0xE840: 0xFE7B,0xE841: 0xFE7C,0xE842: 0xFE7D,0xE844: 0xFE80,0xE845: 0xFE81,0xE846: 0xFE82,0xE847: 0xFE83,0xE848: 0xFE84,0xE849: 0xFE85,0xE84A: 0xFE86,0xE84B: 0xFE87,0xE84C: 0xFE88,0xE84D: 0xFE89,0xE84E: 0xFE8A,0xE84F: 0xFE8B,0xE850: 0xFE8C,0xE851: 0xFE8D,0xE852: 0xFE8E,0xE853: 0xFE8F,0xE856: 0xFE92,0xE857: 0xFE93,0xE858: 0xFE94,0xE859: 0xFE95,0xE85A: 0xFE96,0xE85B: 0xFE97,0xE85C: 0xFE98,0xE85D: 0xFE99,0xE85E: 0xFE9A,0xE85F: 0xFE9B,0xE860: 0xFE9C,0xE861: 0xFE9D,0xE862: 0xFE9E,0xE863: 0xFE9F};
 
 const _tableData =

@@ -6,6 +6,7 @@ import '../../button.dart';
 import '../../text.dart';
 import '../../../../theme/tokens/tokens.dart';
 
+/// 路径选择器底栏：「取消」，以及仅在选择目录模式（[dirOnly]）下出现的「确定」。
 class ChoosePathFooter extends StatelessWidget {
   final VoidCallback onConfirm;
   final VoidCallback onHide;

@@ -7,7 +7,7 @@ import '../../utils/pixel_ratio.dart';
 import '../../utils/source_name.dart';
 import 'text.dart';
 
-/// type: 'normal' | 'secondary' | 'tertiary'
+/// 小号彩色标签。[type] 取 'normal' | 'secondary' | 'tertiary'，对应主题里的三种徽标色。
 class MuseloBadge extends StatelessWidget {
   final String text;
   final String type;
@@ -38,8 +38,9 @@ class MuseloBadge extends StatelessWidget {
   }
 }
 
-/// 来源徽标：传来源 id（kw/tx/bi…），显示本地化短名（酷我/QQ/B站…）而不是大写代号。
-/// 所有显示来源的地方都应用它，避免各处各自 `toUpperCase()` 出不一致的内部代号。
+/// 来源徽标：传入来源 id（kw / tx / bi …），显示本地化短名（酷我 / QQ / B站 …）而不是大写代号。
+/// 凡是显示来源的地方都应使用它，避免各处自己 `toUpperCase()` 出不一致的内部代号。
+/// 来源没有可显示的名字时不占位。
 class MuseloSourceBadge extends StatelessWidget {
   final String? source;
   final String type;
@@ -47,7 +48,7 @@ class MuseloSourceBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 订阅语言变化：切换语言时徽标文字跟着刷新。
+    // 依赖语言作用域：切换语言时徽标文字随之刷新。
     I18nScope.of(context);
     final name = sourceShortName(source);
     if (name.isEmpty) return const SizedBox.shrink();

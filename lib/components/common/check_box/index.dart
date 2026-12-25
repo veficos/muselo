@@ -10,17 +10,20 @@ import '../text.dart';
 import 'checkbox.dart';
 import '../../../theme/tokens/tokens.dart';
 
+/// 带标签的勾选框：圆圈与标签都可点击切换，可选右侧「帮助」按钮（点击弹出 [helpTitle] / [helpDesc]）。
+/// [disabled] 时整体置灰不可点。
 class MuseloCheckBox extends StatelessWidget {
   final bool check;
   final String? label;
 
-  /// 自定义 label 内容（label 为空时使用）
+  /// 自定义标签内容，[label] 为空时使用。
   final Widget? child;
   final void Function(bool check) onChange;
   final bool disabled;
 
-  /// need=true 时：已勾选状态不允许取消（单选组用）
+  /// 为 true 时已勾选状态不允许再取消（用于单选组）。
   final bool need;
+  /// 尺寸倍率，同时作用于圆圈与标签字号。
   final double size;
   final double marginRight;
   final double marginBottom;

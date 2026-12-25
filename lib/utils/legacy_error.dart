@@ -1,8 +1,7 @@
 import 'legacy_undefined.dart';
 
-/// An Error created by the original JS module, with readable message/name.
-/// Keep Dart's Exception display for existing app error presenters; wire
-/// protocols read the fields and never obtain a message from that display.
+/// 对应原版 JS 模块抛出的 Error，可读取 message / name 属性。
+/// toString 保持 Dart Exception 的显示格式，供现有的错误展示使用；通信协议应读取字段，不要从显示文本里解析 message。
 class LegacyError implements Exception, LegacyPropertyObject {
   const LegacyError(this.message, {this.name = 'Error'});
   final String message;

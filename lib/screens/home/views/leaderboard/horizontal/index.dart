@@ -9,6 +9,9 @@ import '../../../../../core/leaderboard.dart' show resolveLeaderboardSetting;
 import '../music_list.dart';
 import 'left_bar.dart';
 
+/// 横屏和桌面端的排行榜布局：左侧榜单栏，右侧歌曲列表。
+///
+/// 打开时恢复上次的平台与榜单；切换榜单后保存为新的设置。
 class LeaderboardHorizontal extends StatefulWidget {
   const LeaderboardHorizontal({super.key});
   @override
@@ -51,7 +54,7 @@ class _LeaderboardHorizontalState extends State<LeaderboardHorizontal> {
       ]),
     );
     if (!isDesktopPlatform) return body;
-    // 桌面：与其他页面一致的大标题栏，平台选择在右侧；下面是榜单列与歌曲表格。
+    // 桌面端：与其他页面一致的大标题栏，平台选择放在右侧；下面是榜单栏和歌曲表格。
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       IosTabHeader(
         title: context.t('nav_top'),

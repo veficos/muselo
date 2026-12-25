@@ -22,6 +22,8 @@ import 'list_item.dart';
 import '../../../../theme/tokens/tokens.dart';
 import '../../../glass/glass.dart';
 
+/// 路径选择器顶栏：标题与当前路径，右侧三个操作——打开其它存储位置、新建文件夹、刷新。
+/// [onRefreshDir] 重新读取并显示某目录；[onOpenDir] 切换到新的根目录。
 class ChoosePathHeader extends StatefulWidget {
   final String title;
   final String path;
@@ -38,10 +40,10 @@ class ChoosePathHeader extends StatefulWidget {
   State<ChoosePathHeader> createState() => _ChoosePathHeaderState();
 }
 
-/// 文件夹名不能包含的字符
+/// 文件夹名不允许包含的字符。
 final _filterFileName = RegExp(r'[\\/:*?#"<>|]');
 
-/// 手动输入的存储路径不能包含的字符（路径分隔符 / 允许）
+/// 手动输入的存储路径不允许包含的字符（允许路径分隔符 /）。
 final _filterPath = RegExp(r'[\\:*?#"<>|]');
 
 String _errorMessage(Object error) {
@@ -53,8 +55,9 @@ String _errorMessage(Object error) {
 class _ChoosePathHeaderState extends State<ChoosePathHeader> {
   List<String> _storagePaths = [];
 
-  /// 新建文件夹：路径选择器本身已是一个 sheet，不再叠一个 sheet，改用 iOS 的文字输入弹框。
-  /// 名称不合法时用警告框说明，再带着原输入重新弹出；创建失败时说明原因并可重试。
+  /// 新建文件夹。路径选择器本身已是 sheet，不再叠一层 sheet，改用 iOS 文字输入弹框。
+  /// 名称不合法时先用警告框说明，再带着原输入重新弹出；创建失败时说明原因并可重试。
+  /// 创建成功后刷新当前目录并进入新文件夹。
   Future<void> _newFolder(String path, [String initial = '']) async {
     final input = await showIosTextPrompt(
       context: context,
@@ -93,8 +96,8 @@ class _ChoosePathHeaderState extends State<ChoosePathHeader> {
     }
   }
 
-  /// 打开其他存储位置：内容是「从几个位置里选一个」，用 iOS 操作列表（不再在 sheet 上叠 sheet）。
-  /// 列出检测到的存储卡与已授权的文件夹，另有「输入路径…」「打开存储路径」与「移除已授权的文件夹…」。
+  /// 打开其它存储位置。内容是「从几个位置中选一个」，用 iOS 操作列表而不是在 sheet 上再叠 sheet。
+  /// 列出检测到的存储卡与已授权的文件夹，另有「输入路径…」「打开存储路径」「移除已授权的文件夹…」。
   Future<void> _openStorage() async {
     final storage = [..._storagePaths];
     final managed = await getManagedFolders();
@@ -125,7 +128,8 @@ class _ChoosePathHeaderState extends State<ChoosePathHeader> {
     }
   }
 
-  /// 手动输入存储路径（默认填上次打开的路径）；不合法时说明后带着原输入重新弹出。
+  /// 手动输入存储路径（默认填上次打开的路径）。接受以 / 开头的绝对路径或 content:// URI；
+  /// 不合法时说明后带着原输入重新弹出。
   Future<void> _enterPath([String? initial]) async {
     initial ??= await getOpenStoragePath() ?? '';
     if (!mounted) return;
@@ -148,7 +152,7 @@ class _ChoosePathHeaderState extends State<ChoosePathHeader> {
     await _openPath(text, retry: () => _enterPath(input));
   }
 
-  /// 打开 [path]：先确认可读，打不开时用警告框说明（原始错误写日志）。
+  /// 打开 [path]：先确认可读，打不开时用警告框说明（原始错误写入日志）。成功后记住该路径。
   Future<void> _openPath(String path, {Future<void> Function()? retry}) async {
     try {
       if (!(await stat(path)).canRead) {
@@ -174,7 +178,7 @@ class _ChoosePathHeaderState extends State<ChoosePathHeader> {
     });
   }
 
-  /// 移除已授权的文件夹：再列一次，选中即移除（红色）。
+  /// 移除已授权的文件夹：再列一次，选中即移除（以红色显示）。
   Future<void> _removeManagedFolder(List<String> managed) async {
     final r = await showIosActionSheet(
       context: context,
@@ -195,6 +199,7 @@ class _ChoosePathHeaderState extends State<ChoosePathHeader> {
   }
 
   void _checkExternalStoragePath() {
+    // 只保留可读的存储卡路径，异步填充，供下次打开操作列表时使用。
     _storagePaths = [];
     getExternalStoragePaths().then((paths) async {
       for (final p in paths) {

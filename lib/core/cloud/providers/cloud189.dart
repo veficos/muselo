@@ -2,10 +2,12 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// 天翼云盘：在应用内打开天翼云盘网页版登录，保存登录 Cookie，按网页版接口浏览与下载。
-/// 无需开发者密钥；Cookie 失效后需要重新登录。上传需要加密参数与签名，暂不支持备份。
+// 天翼云盘。
+// 在应用内打开网页版登录并保存 Cookie，之后按网页版接口浏览和下载。不需要开发者密钥，Cookie 失效后
+// 只能重新登录。网页版上传需要加密参数与签名，目前未实现，所以不支持备份。
 const _web = 'https://cloud.189.cn';
 
+/// 天翼云盘的来源描述：网页登录，出现 `COOKIE_LOGIN_USER` 后用 Cookie 换取 sessionKey 即视为登录完成。
 final cloud189Provider = CloudProviderInfo(
   id: 'cloud189',
   login: WebLogin(
@@ -36,6 +38,7 @@ Map<String, String> _headers(String cookie) => {
   'User-Agent': desktopUserAgent,
 };
 
+/// 天翼云盘的 [CloudDrive] 实现。根目录 id 为 `-11`，只读。
 class Cloud189 extends CloudDrive {
   Cloud189(super.account);
 
@@ -44,6 +47,7 @@ class Cloud189 extends CloudDrive {
 
   String get _cookie => str(account.auth['cookie']);
 
+  /// 带 sessionKey 的 GET；`noCache` 用于绕过缓存。会话失效（InvalidSessionKey 等）抛 [CloudAuthExpired]。
   Future<Map<String, dynamic>> _get(String path, Map<String, String> query) async {
     final r = await cloudRequest('GET', '$_web$path', headers: _headers(_cookie), query: {
       ...query,
@@ -58,7 +62,7 @@ class Cloud189 extends CloudDrive {
     return m;
   }
 
-  /// 网页会话失效时用 Cookie 重新取一次 sessionKey；Cookie 也失效时需要重新登录。
+  /// sessionKey 失效时用 Cookie 重新换一个；Cookie 也失效则抛 [CloudAuthExpired]，需要重新登录。
   @override
   Future<void> refreshRaw() async {
     final r = await cloudRequest('GET', '$_web/api/portal/v2/getUserBriefInfo.action', headers: _headers(_cookie));
@@ -101,6 +105,7 @@ class Cloud189 extends CloudDrive {
     final m = await _get('/api/open/file/getFileDownloadUrl.action', {'fileId': fileId});
     var url = str(m['fileDownloadUrl'] ?? m['downloadUrl'] ?? m['url']).replaceAll('&amp;', '&');
     if (url.isEmpty) throw const CloudException('no download url');
+    // 接口可能给 http 地址，统一升级为 https
     if (url.startsWith('http://')) url = 'https://${url.substring(7)}';
     return CloudLink(url,
         headers: const {'User-Agent': desktopUserAgent, 'Referer': _web}, expires: DateTime.now().add(const Duration(minutes: 10)));

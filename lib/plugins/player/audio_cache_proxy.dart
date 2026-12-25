@@ -2,24 +2,25 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-/// 边下边播的本地回环代理（mpv 引擎共用）。
+/// 边下边播的本地回环 HTTP 代理（mpv 引擎使用）。
 ///
-/// mpv 自己的磁盘缓存每次都新建随机文件、用完即删，不能当「播放缓存」用；所以联网歌曲在开了缓存时
-/// 让 mpv 读 `http://127.0.0.1:<port>/<id>`：
+/// mpv 自带的磁盘缓存每次都新建随机文件、用完即删，不能当「播放缓存」用；所以开启缓存时，联网歌曲让 mpv
+/// 改读 `http://127.0.0.1:<port>/<id>`：
 ///
-/// * 会话一打开就用一条连接全速下载整首歌到 `<缓存文件>.<id>.part`，不受 mpv 读取节奏限制（暂停、
-///   缓冲区已满时也继续下载），收齐后改名为缓存文件，下次直接按本地文件播放；
-/// * mpv 的请求（含 Range）从已下载的部分读，读到下载进度时等待新数据；拖动到离下载进度很远的位置、
-///   读文件尾标签这类请求直接转发上游，不必等下载追上；
-/// * 上游非 2xx 或连接失败时，把状态码/错误回给 mpv 并记在 [AudioCacheSession.lastHttpStatus]、
-///   [AudioCacheSession.upstreamError]，由播放器改为直连或刷新链接；读不完整时删除 `.part`；
-/// * 一首歌的会话在换曲时 [AudioCacheSession.close]，未完成的下载一并丢弃。
+/// * 会话一打开就用一条连接全速把整首歌下载到 `<缓存文件>.<id>.part`，不受 mpv 读取节奏限制（暂停或缓冲区已满时
+///   也继续下载），下完后改名为缓存文件，下次直接按本地文件播放；
+/// * mpv 的请求（含 Range）从已下载部分读取，读到下载进度处等待新数据；拖动到离下载进度很远的位置、
+///   读取文件尾部标签这类请求直接转发上游，不必等下载追上；
+/// * 上游返回非 2xx 或连接失败时，把状态码 / 错误回给 mpv，并记在 [AudioCacheSession.lastHttpStatus]、
+///   [AudioCacheSession.upstreamError]，由播放器改为直连或刷新链接；下载不完整时删除 `.part`；
+/// * 换曲时调用该歌曲会话的 [AudioCacheSession.close]，未完成的下载一并丢弃。
 class AudioCacheProxy {
   HttpServer? _server;
   Future<HttpServer>? _starting;
   final Map<String, AudioCacheSession> _sessions = {};
   int _nextId = 0;
 
+  /// 懒启动监听在随机端口上的回环服务器；并发调用共享同一次启动，失败后下次重试。
   Future<HttpServer> _ensureServer() {
     final server = _server;
     if (server != null) return Future.value(server);
@@ -34,7 +35,8 @@ class AudioCacheProxy {
     });
   }
 
-  /// 为 [upstream] 打开一个缓存会话并立即开始下载；mpv 打开返回的 [AudioCacheSession.uri]。
+  /// 为 [upstream] 打开一个缓存会话并立即开始后台下载；让 mpv 打开返回的 [AudioCacheSession.uri]。
+  /// 下载完成并改名为 [target] 后回调 [onCached]。
   Future<AudioCacheSession> open(
     Uri upstream, {
     required Map<String, String> headers,
@@ -57,6 +59,7 @@ class AudioCacheProxy {
     return session;
   }
 
+  /// 关闭全部会话并停止服务器。
   Future<void> close() async {
     for (final s in _sessions.values.toList()) {
       await s.close();
@@ -67,6 +70,7 @@ class AudioCacheProxy {
     await server?.close(force: true);
   }
 
+  /// 按路径中的会话 id 分派请求；会话不存在或已关闭时回 404。
   Future<void> _serve(HttpRequest request) async {
     final id = request.uri.pathSegments.isEmpty ? '' : request.uri.pathSegments.last;
     final session = _sessions[id];
@@ -79,6 +83,7 @@ class AudioCacheProxy {
   }
 }
 
+/// 一首歌的缓存会话：后台下载整首歌，同时为 mpv 的请求提供数据。
 class AudioCacheSession {
   AudioCacheSession._(this._proxy, this._id, this.uri, this.upstream, this.headers, this.target, this.onCached)
       : _part = File('${target.path}.$_id.part');
@@ -93,8 +98,9 @@ class AudioCacheSession {
   final File target;
   final void Function(File file) onCached;
 
-  /// 拖动位置超出下载进度不到这么多字节时等下载追上，再远就直接向上游取这一段。
+  /// 请求位置超出下载进度不到这么多字节时等下载追上，再远就直接向上游取这一段。
   static const _waitAhead = 1024 * 1024;
+  /// 每次从本地文件读出并发给 mpv 的最大字节数。
   static const _readChunk = 256 * 1024;
 
   final File _part;
@@ -105,14 +111,17 @@ class AudioCacheSession {
     ..userAgent = headers['User-Agent'];
   bool _closed = false;
 
-  /// 上游最近一次失败的 HTTP 状态码（链接过期 403/410 等），供上层报错。
+  /// 上游最近一次失败的 HTTP 状态码（如链接过期的 403/410），供上层报错或刷新链接。
   int? lastHttpStatus;
 
   /// 连接上游时的异常（TLS 握手或证书校验失败、跳转出错、超时等）。mpv 直连时 FFmpeg 不校验证书、
-  /// 跳转处理也不同，同一个地址常常能直接播放，播放器据此改为直连。
+  /// 跳转处理也不同，同一个地址常常能直接播放，所以播放器据此改为直连。
   String? upstreamError;
 
   // ---- 后台下载状态 ----
+  // _ready：拿到上游成功响应、开始写 .part 时完成（失败时以错误完成）；
+  // _progress：每写入一块数据（或状态变化）就完成并换新，等待新数据的读取方 await 它。
+  // _total 为 -1 表示上游未给出长度；_readers 为正在读取本地文件的连接数。
   final Completer<void> _ready = Completer<void>();
   Completer<void> _progress = Completer<void>();
   bool _downloading = false;
@@ -126,6 +135,7 @@ class AudioCacheSession {
 
   File get _file => _renamed ? target : _part;
 
+  /// 关闭会话：断开上游连接，唤醒等待中的读取方，并按下载状态改名或删除 `.part`。
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -147,8 +157,8 @@ class AudioCacheSession {
     _notify();
   }
 
-  /// 下载完、没有连接还在读 `.part` 时改名为缓存文件（Windows 上不能改名正被打开的文件）；
-  /// 会话关闭且没下完时删除 `.part`。
+  /// 下载完成且没有连接还在读 `.part` 时，改名为缓存文件（Windows 上无法改名正被打开的文件）；
+  /// 未下完（且下载已停止）时删除 `.part`。仍有读取方或下载中时什么也不做，等它们结束后再调用。
   void _finalize() {
     if (_readers > 0 || _downloading) return;
     if (_complete && !_renamed) {
@@ -186,7 +196,7 @@ class AudioCacheSession {
       final status = resp.statusCode;
       var total = resp.contentLength;
       if (status == 206) {
-        // 个别服务器对普通 GET 也回 206：只接受从 0 开始到结尾的完整范围。
+        // 个别服务器对普通 GET 也回 206：只接受从 0 开始到结尾的完整范围，否则按失败处理。
         final m = RegExp(r'bytes 0-(\d+)/(\d+)').firstMatch(resp.headers.value(HttpHeaders.contentRangeHeader) ?? '');
         total = m == null ? -2 : int.parse(m.group(2)!);
         if (m == null || int.parse(m.group(1)!) + 1 != total) total = -2;
@@ -226,6 +236,7 @@ class AudioCacheSession {
     }
   }
 
+  /// 解析 `bytes=start-[end]` 形式的 Range 头。
   static (int, int?)? _parseRange(String? range) {
     if (range == null) return null;
     final m = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(range);
@@ -233,6 +244,7 @@ class AudioCacheSession {
     return (int.parse(m.group(1)!), m.group(2)!.isEmpty ? null : int.parse(m.group(2)!));
   }
 
+  /// 响应 mpv 的一次请求：能从本地（已下载或即将下载到）的部分提供就本地读，否则转发上游。
   Future<void> _serve(HttpRequest request) async {
     final response = request.response;
     final range = request.headers.value(HttpHeaders.rangeHeader);
@@ -242,7 +254,8 @@ class AudioCacheSession {
     try {
       await _ready.future.timeout(const Duration(seconds: 25));
     } catch (_) {
-      // 下载没连上：把上游状态码（链接过期等）或 502 回给 mpv，由播放器决定直连还是刷新链接。
+      // 等待超时但下载仍在连接中：这次请求直接转发上游；
+      // 下载已失败：把上游状态码（如链接过期）或 502 回给 mpv，由播放器决定直连还是刷新链接。
       if (!_failed && !_closed) return _forward(request, range);
       response.statusCode = lastHttpStatus ?? HttpStatus.badGateway;
       await response.close().catchError((Object _) => response);
@@ -296,7 +309,7 @@ class AudioCacheSession {
         } else if (_complete) {
           break;
         } else if (_failed) {
-          // 后台下载中途断了：这条连接改从上游续传剩下的部分，播放不中断（这首不再落盘）。
+          // 后台下载中途断了：这条连接改为向上游续传剩余部分，播放不中断（这首歌不再落盘）。
           await _resume(response, pos, limit);
           break;
         } else {
@@ -315,6 +328,7 @@ class AudioCacheSession {
     }
   }
 
+  /// 从上游以 Range 续传 [pos] 起的数据并写入 [response]；上游不返回 206 时抛错。
   Future<void> _resume(HttpResponse response, int pos, int? limit) async {
     final rest = await _request('GET', 'bytes=$pos-${limit == null ? '' : limit - 1}');
     if (rest.statusCode != HttpStatus.partialContent) {
@@ -325,7 +339,7 @@ class AudioCacheSession {
     await response.addStream(rest.timeout(const Duration(seconds: 30)));
   }
 
-  /// 直接把这次请求转发给上游（不落盘）。
+  /// 把这次请求直接转发给上游（不落盘），透传状态码与关键响应头；失败时回 502。
   Future<void> _forward(HttpRequest request, String? range) async {
     final response = request.response;
     try {

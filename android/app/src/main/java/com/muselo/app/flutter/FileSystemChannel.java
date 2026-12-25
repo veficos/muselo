@@ -21,8 +21,15 @@ import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
-/** SAF paths stay document URIs; never turn a provider URI into a guessed filesystem path. */
+/**
+ * 文件系统通道 com.muselo.app/fileSystem：同时支持普通文件路径与 SAF content:// URI。
+ * 除 getExternalStoragePaths 外，所有操作在单线程 io 执行器上串行执行，结果切回主线程；
+ * close 之后到达的结果被丢弃。
+ *
+ * 约束：SAF 路径始终保持为 document URI，绝不能把 provider URI 猜测转换成文件系统路径。
+ */
 public final class FileSystemChannel {
+  // 每个 messenger 只认最新创建的实例；旧实例 close 时不会摘掉新实例的 handler。
   private static final java.util.Map<BinaryMessenger, java.lang.ref.WeakReference<FileSystemChannel>> owners = new java.util.WeakHashMap<>();
   private final BinaryMessenger messenger;
   private final MethodChannel channel;
@@ -128,6 +135,7 @@ public final class FileSystemChannel {
         return null;
       }
       case "mkdir": return resolve(arg(call, "path"), true, true).toString();
+      // 同时支持规范的 document URI，以及 tree/document URI 后接子文件名的形式。
       case "unlink": {
         String path = arg(call, "path");
         if (!path.startsWith("content://")) throw new IOException("Expected content URI");
@@ -172,7 +180,6 @@ public final class FileSystemChannel {
     }
   }
 
-  /** Supports both canonical document URIs and a tree/document URI followed by child names. */
   private void deleteRequestedDocument(DocumentFile file) throws IOException {
     if (file.isDirectory()) {
       if (!file.canRead()) throw new IOException("permission denied");
@@ -181,6 +188,10 @@ public final class FileSystemChannel {
     file.delete();
   }
 
+  /**
+   * 把 tree URI 后面追加的子路径逐段解析成真实的 document URI；非 tree URI 原样返回。
+   * [create] 为 true 时按需创建缺失的段（中间段与 [directory] 为 true 时建目录）。
+   */
   private Uri resolve(String path, boolean create, boolean directory) throws IOException {
     Uri uri = Uri.parse(path);
     if (!DocumentsContract.isTreeUri(uri)) return uri;
@@ -211,6 +222,7 @@ public final class FileSystemChannel {
           try (Cursor c = resolver.query(found, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst()) createdName = c.getString(0);
           }
+          // 部分 provider 创建时会改名（例如追加后缀），这里改回请求的名字，失败则报错。
           if (createdName != null && !name.equals(createdName)) {
             Uri renamed = DocumentsContract.renameDocument(resolver, found, name);
             if (renamed == null) throw new IOException("Provider changed file name: " + createdName);
@@ -234,6 +246,7 @@ public final class FileSystemChannel {
     }
   }
 
+  /** content URI 能解析成 DocumentFile 时返回其信息，否则按本地路径 stat。 */
   private Map<String, Object> publicStat(String path) {
     DocumentFile file = path.startsWith("content://") ? metadataDocument(path) : null;
     return file == null ? localStat(parsePathToFile(path)) : documentInfo(file);
@@ -272,6 +285,7 @@ public final class FileSystemChannel {
     String value = dot < 0 ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(Locale.ROOT));
     return value == null ? "application/octet-stream" : value;
   }
+  /** 把 file:// 等带 scheme 的路径取出 path 部分；解析失败时按原字符串当本地路径。 */
   public static File parsePathToFile(String path) {
     if (path.contains("://")) {
       try {
@@ -291,6 +305,7 @@ public final class FileSystemChannel {
   }
   private OutputStream output(String path, boolean append) throws IOException {
     if (path.startsWith("content://")) {
+      // "wa" 追加，"wt" 截断后写入。
       OutputStream out = resolver.openOutputStream(resolve(path, true, false), append ? "wa" : "wt");
       if (out == null) throw new FileNotFoundException(path);
       return out;

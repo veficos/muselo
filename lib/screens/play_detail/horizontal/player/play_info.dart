@@ -10,9 +10,10 @@ import '../../../../theme/tokens/tokens.dart';
 import '../../../../utils/pixel_ratio.dart';
 import 'status.dart';
 
-/// 播放时间用等宽数字，走动时不左右跳动。
+/// 播放时间使用等宽数字，走秒时文字宽度不变、不会左右跳动。
 const _tabular = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 
+/// 横屏进度区：播放状态文字、当前 / 总时长，以及叠在上面的可拖动进度条（含缓冲进度）。
 class PlayInfo extends StatelessWidget {
   const PlayInfo({super.key});
 

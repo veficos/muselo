@@ -6,18 +6,20 @@ import '../../../../../../lang/i18n.dart';
 import 'actions.dart';
 import '../../../../../../utils/frame.dart';
 
+/// 全部列表导入 / 导出时的路径选择器：导入选文件，导出选目录。
 class ListImportExport extends StatefulWidget {
   const ListImportExport({super.key});
   @override
   State<ListImportExport> createState() => ListImportExportState();
 }
 
+  // 路径选择器懒挂载：首次使用时才创建 [MuseloChoosePath]。
 class ListImportExportState extends State<ListImportExport> {
   bool _visible = false;
   bool _renderedVisible = false;
   final _choosePathKey = GlobalKey<MuseloChoosePathState>();
 
-  /// 'import' | 'export'
+  /// 当前操作：'import' 或 'export'。
   String _action = 'import';
 
   void Function() get import => _actionHandle('import');

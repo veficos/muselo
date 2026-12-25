@@ -7,13 +7,16 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// Emby 与 Jellyfin 媒体服务器（两者 API 同源）：用户名密码换取访问令牌，按「音乐库 › 艺人/专辑 › 歌曲」与播放列表浏览，
-/// `Audio/{id}/stream?static=true` 播放原始文件，封面与歌词也经本机中转读取，令牌只放在请求头里、不进地址。
-/// 令牌失效（HTTP 401）时用保存的用户名密码重新登录。凭据只存本机。
-///
-/// 文件 id：
-/// - 文件夹：`''`（根）、`view:<库>`、`artists:<库>`、`albums:<库>`、`artist:<艺人>`、`album:<专辑>`、`playlists`、`playlist:<列表>`
-/// - 歌曲：条目 id；封面：`cover:<条目>:<图片 tag>`；歌词（仅 Jellyfin）：`lyrics:<条目>`
+// Emby / Jellyfin 媒体服务器（两者 API 同源，共用一份实现）。
+// - 登录：用户名密码换访问令牌；令牌失效（HTTP 401）时用本机保存的用户名密码自动重新登录。
+// - 浏览：音乐库 › 艺人/专辑 › 歌曲，以及播放列表。
+// - 播放：`Audio/{id}/stream?static=true` 取原始文件；封面、歌词同样经本机中转读取。
+//   令牌只放在请求头里，绝不拼进地址。
+//
+// 虚拟文件 id 约定：
+// - 文件夹：`''`（根）、`view:<库>`、`artists:<库>`、`albums:<库>`、`artist:<艺人>`、`album:<专辑>`、
+//   `playlists`、`playlist:<列表>`
+// - 歌曲：服务器条目 id；封面：`cover:<条目>:<图片 tag>`；歌词（仅 Jellyfin）：`lyrics:<条目>`
 
 const _url = 'url';
 const _user = 'username';
@@ -22,13 +25,15 @@ const _token = 'token';
 const _userId = 'userId';
 const _deviceId = 'deviceId';
 
-/// 每页条目数与单个文件夹的上限
+// 分页大小，以及单个虚拟文件夹最多列出的条目数
 const _pageSize = 500;
 const _maxItems = 5000;
 
 const _audioFields = 'MediaSources,Container,Artists,AlbumArtist,Album,AlbumId,AlbumPrimaryImageTag,RunTimeTicks,ImageTags';
 
-/// 规范化服务器地址：补全协议，去掉末尾的 `/`（保留 `/emby`、`/jellyfin` 等路径前缀）。
+/// 规范化用户输入的服务器地址：缺协议时补 `http://`，去掉末尾 `/`，保留 `/emby`、`/jellyfin` 等路径前缀。
+///
+/// 非 http(s)、没有主机或带 userinfo 的地址抛 [CloudException]。
 Uri parseMediaServerBase(String input) {
   var s = input.trim();
   if (!s.contains('://')) s = 'http://$s';
@@ -41,10 +46,11 @@ Uri parseMediaServerBase(String input) {
 
 String _device() => Platform.isIOS ? 'iOS' : (Platform.isAndroid ? 'Android' : Platform.operatingSystem);
 
-/// 请求头里的客户端描述（Jellyfin 的 Authorization 与 Emby 的 X-Emby-Authorization 格式相同）。
+/// `MediaBrowser ...` 客户端描述串；Jellyfin 的 Authorization 与 Emby 的 X-Emby-Authorization 格式相同。
 String _clientInfo(String deviceId, [String token = '']) =>
     'MediaBrowser Client="Muselo", Device="${_device()}", DeviceId="$deviceId", Version="$appVersionName"${token.isEmpty ? '' : ', Token="$token"'}';
 
+/// 生成请求头。Jellyfin 把令牌写进 Authorization 的 Token 字段；Emby 用单独的 X-Emby-Token 头。
 Map<String, String> mediaServerHeaders({required bool jellyfin, required String deviceId, String token = ''}) => jellyfin
     ? {'Authorization': _clientInfo(deviceId, token), 'Accept': 'application/json'}
     : {
@@ -53,10 +59,10 @@ Map<String, String> mediaServerHeaders({required bool jellyfin, required String 
         'Accept': 'application/json',
       };
 
-/// RunTimeTicks（100 纳秒）→ 秒
+/// 把 RunTimeTicks（单位 100 纳秒）换算成整秒。
 int ticksToSeconds(dynamic ticks) => intOf(ticks) ~/ 10000000;
 
-/// Jellyfin 歌词接口的结果 → LRC 文本。没有时间戳的歌词按行原样输出。
+/// 把 Jellyfin 歌词接口的 JSON 转成 LRC 文本（`[mm:ss.cc]`）；没有时间戳的行原样输出。
 String jellyfinLyricsToLrc(dynamic data) {
   final lines = data is Map ? data['Lyrics'] : null;
   if (lines is! List) return '';
@@ -76,10 +82,13 @@ String jellyfinLyricsToLrc(dynamic data) {
   return out.toString();
 }
 
-/// 文件名里不能出现的字符换成 `_`
+/// 把文件名中的非法字符（路径分隔符、通配符、控制字符等）替换为 `_`。
 String safeFileName(String name) => name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
 
-/// 条目 JSON → 歌曲文件（封面优先用歌曲自己的，其次用专辑的）。
+/// 把一条 Audio 条目 JSON 转成带 [CloudTrack] 元数据的歌曲文件。
+///
+/// 文件名取标题加容器格式后缀（缺省 mp3）；封面优先用歌曲自己的图片，其次用专辑图；
+/// 只有 Jellyfin 且条目声明有歌词时才给出 `lyrics:` id。
 CloudFile embyTrackFile(Map item, {required bool jellyfin}) {
   final id = str(item['Id']);
   final title = str(item['Name']);
@@ -116,6 +125,7 @@ CloudFile embyTrackFile(Map item, {required bool jellyfin}) {
   );
 }
 
+/// Emby 与 Jellyfin 共用的来源描述：服务器地址 + 用户名 + 密码登录。
 CloudProviderInfo _provider(String id, {required bool jellyfin}) => CloudProviderInfo(
   id: id,
   network: true,
@@ -134,6 +144,7 @@ CloudProviderInfo _provider(String id, {required bool jellyfin}) => CloudProvide
 final embyProvider = _provider('emby', jellyfin: false);
 final jellyfinProvider = _provider('jellyfin', jellyfin: true);
 
+/// 用户名密码登录，返回保存在本机的凭据（含地址、用户名、密码、令牌、用户 id、设备 id）。
 Future<CloudLoginResult> _signIn(String provider, bool jellyfin, Uri base, String user, String pass, String deviceId) async {
   Future<CloudResponse> auth(Uri b) => cloudRequest(
     'POST',
@@ -142,7 +153,7 @@ Future<CloudLoginResult> _signIn(String provider, bool jellyfin, Uri base, Strin
     json: {'Username': user, 'Pw': pass},
   );
   var r = await auth(base);
-  // Emby 常见部署在 /emby 下：根路径找不到接口时补上再试
+  // Emby 常部署在 /emby 路径下：根路径返回 404 时补上 /emby 重试一次
   if (!jellyfin && r.status == 404 && !base.path.endsWith('/emby')) {
     final alt = base.replace(path: '${base.path}/emby');
     final r2 = await auth(alt);
@@ -166,12 +177,14 @@ Future<CloudLoginResult> _signIn(String provider, bool jellyfin, Uri base, Strin
   );
 }
 
+/// Emby/Jellyfin 的只读 [CloudDrive] 实现，把媒体库映射成虚拟文件夹树（id 约定见文件开头）。
 class EmbyDrive extends CloudDrive {
   EmbyDrive(super.account, {required this.jellyfin});
   final bool jellyfin;
 
   String get _base => parseMediaServerBase('${account.auth[_url]}').toString();
   String get _uid => str(account.auth[_userId]);
+  // 旧账号可能没存 deviceId，退回用账号 id
   String get _deviceIdValue {
     final d = str(account.auth[_deviceId]);
     return d.isEmpty ? account.id : d;
@@ -189,7 +202,7 @@ class EmbyDrive extends CloudDrive {
     return r.json;
   }
 
-  /// 分页取出全部条目（至多 [_maxItems] 条）
+  /// 分页取出全部条目，最多 [_maxItems] 条。
   Future<List<Map>> _items(String path, Map<String, String> query) async {
     final out = <Map>[];
     var start = 0;
@@ -205,6 +218,7 @@ class EmbyDrive extends CloudDrive {
     return out;
   }
 
+  /// 用保存的用户名密码重新登录以换取新令牌；没有用户名时只能让用户重新登录。
   @override
   Future<void> refreshRaw() async {
     final user = str(account.auth[_user]);
@@ -278,6 +292,7 @@ class EmbyDrive extends CloudDrive {
         expires: DateTime.now().add(const Duration(days: 1)),
       );
     }
+    // 歌词不是可直接播放的链接，只能经 readSmall 读取
     if (fileId.startsWith('lyrics:')) throw const CloudUnsupported();
     return CloudLink(
       '$_base/Audio/${Uri.encodeComponent(fileId)}/stream?static=true',
@@ -286,6 +301,7 @@ class EmbyDrive extends CloudDrive {
     );
   }
 
+  /// `lyrics:` id 读取 Jellyfin 歌词并转成 LRC 字节，其它 id 按默认方式读取。
   @override
   Future<List<int>> readSmall(String fileId) {
     if (!fileId.startsWith('lyrics:')) return super.readSmall(fileId);

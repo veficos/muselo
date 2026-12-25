@@ -29,11 +29,13 @@ import '../../utils/plugin_folders.dart' show initPluginFolders;
 import '../platform_availability.dart' show initPlatformAvailability, platformSourceInstalled;
 
 bool _isFirstPush = true;
+
+/// 首页显示后调用：每次都检查防骗提示，首次还会走源仓库引导、检查更新并开始处理深链接。
 Future<void> _handlePushedHomeScreen() async {
   await cheatTip();
   if (_isFirstPush) {
     _isFirstPush = false;
-    // 首次启动且还没有任何音乐源：先走源仓库引导，关闭后再检查更新。
+    // 首次启动且还没有任何音乐源时先走源仓库引导，引导关闭后再检查更新
     if (await shouldShowSourceRepoGuide()) await pushSourceRepoGuideScreen(currentStackId);
     checkUpdate();
     initDeeplink();
@@ -42,7 +44,9 @@ Future<void> _handlePushedHomeScreen() async {
 
 bool _isInited = false;
 
-/// 返回 handlePushedHomeScreen（首页显示后调用）
+/// 应用启动初始化，按依赖顺序初始化设置、主题、语言、音源、播放器、数据和同步等。
+///
+/// 只执行一次；返回一个回调，调用方须在首页显示后调用它。
 Future<Future<void> Function()> init() async {
   if (_isInited) return _handlePushedHomeScreen;
   bootLog('Initing...');
@@ -51,14 +55,14 @@ Future<Future<void> Function()> init() async {
   bindAppEventNav();
   final setting = await initSetting();
   bootLog('Setting inited.');
-  // 歌曲缓存位置（设置 › 存储空间）：播放器初始化前就要用到（缓存大小统计、清理）。
+  // 歌曲缓存位置（设置 › 存储空间）必须在播放器初始化前设好，缓存统计与清理都依赖它
   trackPlayer.setCacheRoot(setting['player.cacheDir']?.toString());
-  // 日志开关：关闭时丢弃启动早期缓冲的日志；同步与音乐源日志跟随总开关
+  // 日志开关：关闭时丢弃启动早期缓冲的日志；同步日志与音乐源日志跟随总开关
   final logEnabled = setting['common.isEnableLog'] == true;
   setLogEnabled(logEnabled);
   muselo.isEnableSyncLog = logEnabled;
   muselo.isEnableUserApiLog = logEnabled;
-  // 脚本文件夹（plugins/）：主题、音乐源、均衡器等脚本都从这里读取，必须在它们初始化前定好位置。
+  // 主题、音乐源、均衡器等脚本都从脚本文件夹（plugins/）读取，必须先确定它的位置
   try {
     await initPluginFolders();
   } catch (e) {
@@ -74,8 +78,8 @@ Future<Future<void> Function()> init() async {
   initPlatformAvailability();
   platformSourceInstalled.addListener(() {
     if (platformSourceInstalled.value) return;
-    // 最后一个平台源被删除：标签不再消失、也不强制切去收藏页，首页/排行榜/搜索原地显示空状态。
-    // PC 上设置在浮窗里，主窗口里可能还叠着来自平台源的歌单详情等页面，已经失效，顺带关掉。
+    // 最后一个平台源被删除后，导航标签保留、也不强制切到收藏页，歌单/排行榜/搜索原地显示空状态。
+    // PC 的设置在浮窗里打开，主窗口可能还叠着来自平台源的歌单详情等页面，它们已失效，一并关掉
     if (isDesktopPlatform) unawaited(popToHomeScreen());
   });
   await initSourceRepos();
@@ -98,8 +102,8 @@ Future<Future<void> Function()> init() async {
 
   _isInited = true;
   scheduleSourceRepoAutoUpdate();
-  // 均衡器：套用上次的设置（播放器重建时由 trackPlayer 自动重新写入）。
-  // 之后扫描一次脚本文件夹，并开始监视文件夹变化（用户放入/删除/修改脚本即生效）。
+  // 均衡器套用上次的设置（播放器重建时由 trackPlayer 自动重新写入）；完成后扫描一次脚本文件夹并开始监视，
+  // 用户放入、删除或修改脚本即时生效
   unawaited(initEqualizer().whenComplete(startPluginScriptWatch));
   scheduleLocalFolderAutoSync();
   unawaited(startCloudRelayForMediaServers().catchError((Object e) => log.warn('[网盘] 中转启动失败：$e')));

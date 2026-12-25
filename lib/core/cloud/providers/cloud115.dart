@@ -8,15 +8,17 @@ import '../http.dart';
 import '../models.dart';
 import '../oss.dart';
 
-/// 115 网盘（开放平台）。扫码登录（设备码 + PKCE），需要开放平台应用的 App ID，不需要 secret。
-/// 文件 id 形如 `<fid>|<pick_code>`。上传先按 SHA-1 秒传，未命中时用下发的 OSS 临时凭据
-/// PutObject（带 115 的回调参数）。
+// 115 网盘（开放平台）。
+// - 登录：扫码（设备码 + PKCE），只需要开放平台应用的 App ID，不需要 secret。
+// - 文件 id：形如 `<fid>|<pick_code>`，下载需要 pick_code，文件夹只用 fid。
+// - 上传：先按 SHA-1 尝试秒传，未命中再用服务端下发的 OSS 临时凭据 PutObject（附带 115 的回调参数）。
 const _envClientId = String.fromEnvironment('MUSELO_115_APP_ID');
 const _api = 'https://proapi.115.com';
 
-/// 开发者应用参数，只来自编译时 --dart-define
+/// 开发者应用参数，只来自编译时 `--dart-define`。
 const _config = <String, String>{clientIdField: _envClientId};
 
+/// 115 网盘的来源描述：扫码登录，支持备份。
 final cloud115Provider = CloudProviderInfo(
   id: 'cloud115',
   supportsBackup: true,
@@ -26,6 +28,7 @@ final cloud115Provider = CloudProviderInfo(
   create: (a) => Cloud115(a, _config),
 );
 
+/// 一次扫码登录会话：持有二维码内容与轮询所需的 uid/time/sign，以及 PKCE verifier。
 class _Qr115 extends QrSession {
   _Qr115(this.content, this.uid, this.time, this.sign, this.pkce) : _started = DateTime.now();
   @override
@@ -34,13 +37,13 @@ class _Qr115 extends QrSession {
   final Pkce pkce;
   final DateTime _started;
 
-  /// 二维码会话最长等待 5 分钟
+  /// 二维码会话的最长等待时间，超时后 [poll] 直接报过期。
   static const _lifetime = Duration(minutes: 5);
 
   static Future<QrSession> start() async {
     const cfg = _config;
     final pkce = Pkce.create();
-    // 115 的 code_challenge_method 取值是 sha256
+    // 115 的 code_challenge_method 写作 `sha256`，不是标准的 S256
     final r = await cloudRequest('POST', 'https://passportapi.115.com/open/authDeviceCode', form: {
       'client_id': cfg[clientIdField]!,
       'code_challenge': pkce.challenge,
@@ -58,6 +61,7 @@ class _Qr115 extends QrSession {
         timeout: const Duration(seconds: 40));
     final m = r.map;
     final status = intOf(dig(m, ['data', 'status']));
+    // status：0 等待、1 已扫码、2 已确认、负数为取消/过期；state==0 时 status 0 也表示失效
     if (status == 0 && m['state'] == 0) return (QrState.expired, null);
     if (status == 1) return (QrState.scanned, null);
     if (status < 0) return (QrState.expired, null);
@@ -70,12 +74,15 @@ class _Qr115 extends QrSession {
     if (intOf(u.map['code']) != 0 || !RegExp(r'^[1-9][0-9]*$').hasMatch(userId)) {
       throw CloudException(str(u.map['message'] ?? 'HTTP ${u.status}'));
     }
+    // 防止令牌与用户信息对不上（例如并发扫码），两者不一致时拒绝登录
     final tokenUser = str(dig(t.map, ['data', 'user_id']));
     if (tokenUser.isNotEmpty && tokenUser != userId) throw const CloudException('user mismatch');
     return (QrState.done, CloudLoginResult(auth, userId: userId, name: str(dig(ud, ['user_name']))));
   }
 }
 
+/// 解析令牌响应。传入 [oldRefresh] 表示这是刷新请求：失败时抛 [CloudAuthExpired]，成功但未下发新
+/// refresh token 时沿用旧的。
 Map<String, dynamic> _auth(CloudResponse r, String? oldRefresh) {
   final m = r.map;
   final d = m['data'];
@@ -91,13 +98,14 @@ Map<String, dynamic> _auth(CloudResponse r, String? oldRefresh) {
   };
 }
 
+/// 115 网盘的 [CloudDrive] 实现，所有 API 请求经 [_req] 串行限速。
 class Cloud115 extends CloudDrive {
   Cloud115(super.account, super.config);
 
   @override
   String get rootId => '0';
 
-  /// 开放平台限制调用频率：所有请求至少间隔 1 秒
+  /// 开放平台限制调用频率：所有实例共享一个队列，相邻请求至少间隔 1 秒。
   static DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
   static Future<void> _queue = Future.value();
 
@@ -117,6 +125,7 @@ class Cloud115 extends CloudDrive {
     return done.future;
   }
 
+  /// 统一校验响应：401 视为登录失效，429 为限流，其余错误标志（code/state/errno/error）抛异常；返回 `data` 字段。
   dynamic _data(CloudResponse r) {
     final m = r.map;
     final code = intOf(m['code']);
@@ -165,7 +174,7 @@ class Cloud115 extends CloudDrive {
         ));
       }
       offset += list.length;
-      // 只按整页判断是否还有下一页（count 字段可能缺失或为字符串）；整页全是重复项时停止
+      // count 字段可能缺失或是字符串，只按是否满页判断还有没有下一页；整页都是重复项时也停止，避免死循环
       if (list.length < 200 || added == 0) break;
     }
     return out;
@@ -179,7 +188,7 @@ class Cloud115 extends CloudDrive {
       final info = _data(await _req('GET', '/open/folder/get_info', query: {'file_id': fileId}));
       pc = str(dig(info, ['pick_code']));
     }
-    // 下载地址与请求它时的 User-Agent 绑定，播放时必须使用同一个
+    // 下载地址与申请时的 User-Agent 绑定，播放时必须带同一个 UA，否则会被拒绝
     final d = _data(await _req('POST', '/open/ufile/downurl', form: {'pick_code': pc}, headers: {'User-Agent': desktopUserAgent}));
     if (d is! Map || d.isEmpty) throw const CloudException('no download url');
     final url = str(dig(d.values.first, ['url', 'url']));
@@ -197,7 +206,7 @@ class Cloud115 extends CloudDrive {
 
   @override
   Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) async {
-    // 115 同名文件不会覆盖，先删掉旧文件（进回收站）
+    // 115 上传同名文件不会覆盖，先把旧文件删掉（进回收站）
     if (existing != null) {
       final fid = existing.id.split('|').first;
       _data(await _req('POST', '/open/ufile/delete', form: {'file_ids': fid, 'parent_id': parentId}));
@@ -213,7 +222,7 @@ class Cloud115 extends CloudDrive {
       'topupload': '0',
     };
     var init = _data(await _req('POST', '/open/upload/init', form: fields));
-    // 二次校验：按服务端给的区间回传该段 SHA-1
+    // 秒传二次校验：服务端指定一个字节区间（含两端），需回传该区间的 SHA-1
     final signKey = str(dig(init, ['sign_key']));
     final signCheck = str(dig(init, ['sign_check']));
     if (signKey.isNotEmpty && signCheck.isNotEmpty) {
@@ -225,7 +234,7 @@ class Cloud115 extends CloudDrive {
       init = _data(await _req('POST', '/open/upload/init', form: {...fields, 'sign_key': signKey, 'sign_val': val}));
     }
     if (init is! Map) throw const CloudException('upload init failed');
-    // status 2：服务器已有相同文件，秒传完成
+    // status 2：服务端已有相同文件，秒传完成
     if (intOf(init['status']) == 2) return;
     final bucket = str(init['bucket']);
     final object = str(init['object']);
@@ -235,7 +244,7 @@ class Cloud115 extends CloudDrive {
     final cred = OssCredential(
       endpoint: str(dig(token, ['endpoint'])),
       accessKeyId: str(dig(token, ['AccessKeyId'])),
-      // 接口字段名就是 AccessKeySecrett
+      // 接口返回的字段名确实拼作 AccessKeySecrett，同时兼容正确拼写
       accessKeySecret: str(dig(token, ['AccessKeySecrett']) ?? dig(token, ['AccessKeySecret'])),
       securityToken: str(dig(token, ['SecurityToken'])),
     );
@@ -248,9 +257,10 @@ class Cloud115 extends CloudDrive {
         callbackVar: _ossParam(cb is Map ? cb['callback_var'] : init['callback_var']));
   }
 
+  /// preid 只取文件前 128 KiB 计算 SHA-1。
   static const _preSize = 128 * 1024;
 
-  /// OSS 回调头要求 base64；接口可能给 JSON 对象、JSON 文本或已编码的值
+  /// OSS 回调头必须是 base64；接口可能给 JSON 对象、JSON 文本或已经编码好的值，统一转换。
   static String _ossParam(dynamic v) {
     if (v == null) return '';
     if (v is Map) return base64.encode(utf8.encode(jsonEncode(v)));

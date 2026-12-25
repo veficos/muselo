@@ -11,6 +11,8 @@ import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/tools.dart';
 import '../../components/check_box_item.dart';
 
+/// 「蓝牙歌词」开关：开关向系统 / 外部设备发送歌词文本。首次开启前先弹一次说明；
+/// 关闭时恢复正在播放信息中正常的歌名 / 歌手 / 专辑。
 class IsShowBluetoothLyric extends StatelessWidget {
   const IsShowBluetoothLyric({super.key});
 

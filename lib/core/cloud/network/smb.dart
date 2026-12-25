@@ -9,19 +9,21 @@ import 'smb_ntlm.dart';
 import 'smb_proto.dart';
 
 /// 只读的 SMB2/3 客户端（纯 Dart）：直连 TCP 445，NTLMv2 认证（SPNEGO 包装），
-/// 方言 2.0.2 / 2.1 / 3.0 / 3.0.2，服务器要求时对请求签名；不支持 SMB1 与加密。
+/// 支持方言 2.0.2 / 2.1 / 3.0 / 3.0.2，服务器要求时对请求签名；不支持 SMB1 与加密。
 ///
 /// 同一连接上的请求由内部队列串行执行；播放时调用方为每个流单独建立连接。
+/// 任一请求超时或连接出错后连接即作废，之后的请求都返回首次记录的错误。
 class SmbClient implements ShareClient {
   final Socket _socket;
   final String _host;
   final Duration _timeout;
   late final StreamSubscription<Uint8List> _sub;
 
-  // 接收缓冲：按 4 字节长度前缀切分消息。
+  // 接收缓冲：NetBIOS 会话帧，按 4 字节头（类型 + 24 位长度）切分消息，容量不足时倍增。
   Uint8List _rx = Uint8List(64 * 1024);
   int _rxLen = 0;
 
+  // 消息序号 → 等待中的请求；信用（credits）决定还能发送多少请求。
   final Map<int, _Pending> _pending = {};
   int _messageId = 0;
   int _credits = 1;
@@ -51,7 +53,8 @@ class SmbClient implements ShareClient {
   /// 当前会话是否对请求签名。
   bool get signing => _signingKey != null;
 
-  /// 连接、认证并连上共享 [share]。[username] 为空时先匿名，再以 guest 账户尝试。
+  /// 连接、认证并连上共享 [share]。[username] 为空时先尝试匿名登录，登录失败再以 guest 账户尝试。
+  /// 用户名或密码错误抛 [CloudAuthExpired]，其他失败抛 [CloudException]。
   static Future<SmbClient> connect({
     required String host,
     int port = 445,
@@ -96,6 +99,7 @@ class SmbClient implements ShareClient {
 
   // ---- 传输 ----
 
+  /// 累积 TCP 数据并切出完整帧；只处理会话消息（类型 0），忽略 keepalive 等其他帧。
   void _onData(Uint8List data) {
     if (_rxLen + data.length > _rx.length) {
       var n = _rx.length * 2;
@@ -121,6 +125,7 @@ class SmbClient implements ShareClient {
     }
   }
 
+  /// 分发一条 SMB2 响应：按消息序号唤醒等待者，并累计服务器授予的信用。
   void _dispatch(Uint8List msg) {
     if (msg.length >= 4 && msg[0] == 0xff && msg[1] == 0x53 && msg[2] == 0x4d && msg[3] == 0x42) {
       _fail(const CloudException('SMB server only speaks SMB1, which is not supported'));
@@ -134,9 +139,9 @@ class SmbClient implements ShareClient {
     if (r == null) return;
     _credits += r.creditResponse;
     final p = _pending[r.messageId];
-    if (p == null) return; // 如 oplock break 通知
+    if (p == null) return; // 无人等待的消息，如 oplock break 通知
     if (r.status == statusPending && r.isAsync) {
-      p.restartTimer(); // 中间响应，等最终结果
+      p.restartTimer(); // STATUS_PENDING 中间响应：重置超时，继续等最终结果
       return;
     }
     _pending.remove(r.messageId);
@@ -144,6 +149,7 @@ class SmbClient implements ShareClient {
     p.completer.complete(r);
   }
 
+  /// 记录连接失效，以 [e] 结束所有等待中的请求并断开连接。
   void _fail(CloudException e) {
     _broken ??= e;
     final pending = _pending.values.toList();
@@ -161,14 +167,17 @@ class SmbClient implements ShareClient {
     _sub.cancel();
   }
 
-  /// 串行执行 [f]。
+  /// 在请求队列中串行执行 [f]。
   Future<T> _serial<T>(Future<T> Function() f) {
     final result = _queue.then((_) => f());
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
 
-  /// 发送一条请求并等待最终响应。[payloadSize] 用于计算多信用请求的 CreditCharge。
+  /// 发送一条请求并等待最终响应（调用方负责串行化）。
+  ///
+  /// [payloadSize] 用于计算支持多信用时的 CreditCharge；可用信用低于 64 时额外多申请 64 个。
+  /// 会话已建立签名密钥时，除 NEGOTIATE / SESSION_SETUP 外的请求都签名（3.x 用 AES-CMAC，2.x 用 HMAC-SHA256）。
   Future<Smb2Response> _send(int command, Uint8List body, {int payloadSize = 0, bool useTree = true}) {
     final broken = _broken;
     if (broken != null) return Future.error(CloudException(broken.message));
@@ -201,7 +210,7 @@ class SmbClient implements ShareClient {
       ..[2] = (msg.length >> 8) & 0xff
       ..[3] = msg.length & 0xff
       ..setRange(4, 4 + msg.length, msg);
-    // 超时后连接状态不可知（信用、消息序号），直接断开。
+    // 超时后连接状态（信用、消息序号）不可知，直接断开。
     final p = _Pending(_timeout, () => _fail(const CloudException('SMB request timed out')));
     _pending[messageId] = p;
     p.restartTimer();
@@ -209,10 +218,12 @@ class SmbClient implements ShareClient {
     return p.completer.future;
   }
 
+  /// 串行发送一条请求。
   Future<Smb2Response> _call(int command, Uint8List body, {int payloadSize = 0}) => _serial(() => _send(command, body, payloadSize: payloadSize));
 
   // ---- 连接建立 ----
 
+  /// NEGOTIATE：协商方言与能力，记录服务器的安全模式与最大读取 / 事务大小。
   Future<void> _negotiate() async {
     final w = LeWriter()
       ..u16(36)
@@ -230,6 +241,7 @@ class SmbClient implements ShareClient {
     try {
       r = await _call(smb2Negotiate, w.take());
     } on CloudException catch (e) {
+      // 只支持 SMB1 的服务器通常直接断开 SMB2 协商。
       if (e.message.contains('closed')) throw const CloudException('SMB negotiate failed: server closed the connection (SMB1-only servers are not supported)');
       rethrow;
     }
@@ -244,6 +256,7 @@ class SmbClient implements ShareClient {
     _multiCredit = _dialect != smbDialect202 && caps & smb2GlobalCapLargeMtu != 0;
   }
 
+  /// 发送一轮 SESSION_SETUP，携带安全令牌。
   Future<Smb2Response> _sessionSetupRound(Uint8List token) {
     final w = LeWriter()
       ..u16(25)
@@ -258,6 +271,9 @@ class SmbClient implements ShareClient {
     return _call(smb2SessionSetup, w.take());
   }
 
+  /// NTLMv2 两轮认证：NEGOTIATE → CHALLENGE → AUTHENTICATE。
+  ///
+  /// 服务器要求签名且不是 guest / 匿名会话时派生签名密钥（3.x 需要 KDF 派生，2.x 直接使用会话密钥）。
   Future<void> _sessionSetup(String user, String password, String domain) async {
     _sessionId = 0;
     _signingKey = null;
@@ -274,6 +290,7 @@ class SmbClient implements ShareClient {
       throw _StatusException('SMB session setup', r2.status);
     }
     final spnego = parseSpnegoReply(_securityBuffer(r2));
+    // SPNEGO negState 2 为 reject。
     if (spnego.state == 2) {
       _sessionId = 0;
       throw _StatusException('SMB session setup', statusLogonFailure);
@@ -287,11 +304,13 @@ class SmbClient implements ShareClient {
     }
   }
 
+  /// 取出 SESSION_SETUP 响应中的安全缓冲区。
   Uint8List _securityBuffer(Smb2Response r) {
     final b = r.body;
     return r.buffer(b.getUint16(4, Endian.little), b.getUint16(6, Endian.little));
   }
 
+  /// TREE_CONNECT 到 `\\host\share`；共享要求加密时报错。
   Future<void> _treeConnect(String share) async {
     final path = utf16le('\\\\$_host\\$share');
     final w = LeWriter()
@@ -310,6 +329,7 @@ class SmbClient implements ShareClient {
     if (shareFlags & smb2ShareFlagEncryptData != 0) throw const CloudException('SMB share requires encryption, which is not supported');
   }
 
+  /// LOGOFF 当前会话；无论成功与否都清除会话与签名密钥。
   Future<void> _logoff() async {
     final w = LeWriter()
       ..u16(4)
@@ -324,7 +344,7 @@ class SmbClient implements ShareClient {
 
   // ---- 文件操作 ----
 
-  /// CREATE（只读打开）。[dir] 为 true 要求目录，false 要求非目录。
+  /// 以只读方式 CREATE 打开路径，返回文件 id、文件大小与属性。[dir] 为 true 要求是目录，为 false 要求不是目录。
   Future<_Handle> _open(String path, {required bool dir}) async {
     final name = utf16le(path.replaceAll('/', '\\'));
     final w = LeWriter()
@@ -344,7 +364,7 @@ class SmbClient implements ShareClient {
       ..u32(0)
       ..u32(0);
     if (name.isEmpty) {
-      w.u8(0); // 缓冲区至少 1 字节
+      w.u8(0); // 共享根目录名为空，但缓冲区至少要有 1 字节
     } else {
       w.bytes(name);
     }
@@ -354,6 +374,7 @@ class SmbClient implements ShareClient {
     return _Handle(Uint8List.fromList(r.buffer(smb2HeaderSize + 64, 16)), b.getUint64(48, Endian.little), b.getUint32(56, Endian.little));
   }
 
+  /// CLOSE 句柄。
   Future<void> _closeHandle(_Handle h) async {
     final w = LeWriter()
       ..u16(24)
@@ -363,7 +384,7 @@ class SmbClient implements ShareClient {
     await _call(smb2Close, w.take());
   }
 
-  /// 关闭句柄，忽略失败（连接已断等）。
+  /// 关闭句柄并忽略失败（例如连接已断开）。
   Future<void> _closeQuietly(_Handle h) async {
     if (_broken != null) return;
     try {
@@ -372,6 +393,7 @@ class SmbClient implements ShareClient {
   }
 
   @override
+  // QUERY_DIRECTORY 分页读取（每页最多 64KB），直到 STATUS_NO_MORE_FILES。
   Future<List<ShareEntry>> list(String path) async {
     final h = await _open(path, dir: true);
     try {
@@ -421,6 +443,7 @@ class SmbClient implements ShareClient {
   }
 
   @override
+  // 按 [_chunkSize] 分块 READ [start, end)；到达文件末尾或读到空数据即结束。
   Stream<List<int>> read(String path, int start, int end) async* {
     if (end <= start) return;
     final _Handle h;
@@ -436,7 +459,7 @@ class SmbClient implements ShareClient {
           final want = min(_chunkSize(), end - offset);
           final w = LeWriter()
             ..u16(49)
-            ..u8(0x50) // Padding：数据紧跟头部与响应固定部分
+            ..u8(0x50) // Padding：让数据紧跟在头部与响应固定部分之后
             ..u8(0)
             ..u32(want)
             ..u64(offset)
@@ -463,12 +486,13 @@ class SmbClient implements ShareClient {
     }
   }
 
-  /// 单次 READ 的字节数：支持多信用时最多 1 MiB（受可用信用限制），否则 64 KiB。
+  /// 单次 READ 的字节数：支持多信用时最多 1 MiB（且不超过可用信用 × 64 KiB），否则 64 KiB；均不超过服务器的 MaxRead。
   int _chunkSize() {
     if (!_multiCredit) return min(_maxRead, 65536);
     return max(1, min(min(_maxRead, 1024 * 1024), max(1, _credits) * 65536));
   }
 
+  // 尽量礼貌地断开（TREE_DISCONNECT + LOGOFF，最多等 3 秒），失败也照样关闭连接。
   @override
   Future<void> close() async {
     if (_closed) return;
@@ -498,6 +522,7 @@ class SmbClient implements ShareClient {
   }
 }
 
+/// 已打开的文件句柄：16 字节文件 id、文件大小与属性。
 class _Handle {
   final Uint8List fileId;
   final int endOfFile;
@@ -505,6 +530,7 @@ class _Handle {
   const _Handle(this.fileId, this.endOfFile, this.attributes);
 }
 
+/// 一个等待响应的请求及其超时计时器。
 class _Pending {
   final Completer<Smb2Response> completer = Completer();
   final Duration timeout;

@@ -28,6 +28,13 @@ import java.util.regex.Pattern;
 
 import com.muselo.app.R;
 
+/**
+ * 桌面歌词悬浮窗：通过 WindowManager 以 overlay 窗口显示 [LyricSwitchView]，支持拖动、锁定（不可触摸）、
+ * 颜色 / 字号 / 宽度 / 行数等设置。窗口位置以屏幕宽高的比例保存，拖动结束后以百分比发出
+ * set-position 事件；屏幕旋转后按比例重新定位。
+ *
+ * 继承 Activity 只是为了借用 runOnUiThread，本类从不作为真正的 Activity 启动。
+ */
 public class LyricView extends Activity implements View.OnTouchListener {
   LyricSwitchView textView = null;
   WindowManager windowManager = null;
@@ -42,6 +49,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private float nowY;
   private float tranX;
   private float tranY;
+  // 窗口左上角相对屏幕宽高的比例（0~1）。
   private float prevViewPercentageX = 0;
   private float prevViewPercentageY = 0;
   private float widthPercentage = 1f;
@@ -91,6 +99,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
             Display display = windowManager.getDefaultDisplay();
             int rotation = display.getRotation();
             if(rotation != mLastRotation){
+              // 旋转后屏幕尺寸稍后才更新，延迟 300ms 再按比例修正位置。
               fixViewPositionHandler.postDelayed(fixViewPositionRunnable, 300);
             }
             mLastRotation = rotation;
@@ -120,10 +129,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     return flag;
   }
 
-  /**
-   * update screen width and height
-   * @return has updated
-   */
+  /** 刷新屏幕真实宽高（像素），尺寸有变化时返回 true。 */
   private boolean updateWH() {
     Display display = windowManager.getDefaultDisplay();
     Point size = new Point();
@@ -137,11 +143,13 @@ public class LyricView extends Activity implements View.OnTouchListener {
   private void setLayoutParamsHeight() {
     if (textView == null) return;
     int height = textView.getPaint().getFontMetricsInt(null) * maxLineNum;
+    // 窗口高度 = 行高 × 最大行数，并给屏幕留出至少 100px。
     if (height > maxHeight - 100) height = maxHeight - 100;
     layoutParams.height = height;
     textView.setHeight(height);
   }
 
+  // 按保存的比例计算窗口坐标，并夹在屏幕范围内。
   private void fixViewPosition() {
     int maxX = maxWidth - layoutParams.width;
     int x = (int)(maxWidth * prevViewPercentageX);
@@ -193,6 +201,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     return v instanceof Number ? ((Number) v).doubleValue() : fallback;
   }
 
+  /** 按 Dart 传来的选项显示悬浮窗；lyricViewX / lyricViewY / width 为百分比（0~100）。 */
   public void showLyricView(Map<String, Object> options) {
     isLock = optBool(options, "isLock", isLock);
     isSingleLine = optBool(options, "isSingleLine", isSingleLine);
@@ -220,6 +229,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     }
     listenOrientationEvent();
   }
+  /** 解析 "#rrggbb" 或 "rgb(a)(r, g, b[, a])"，无法识别时返回黑色。 */
   public static int parseColor(String input) {
     if (input.startsWith("#")) return Color.parseColor(input);
     Pattern c = Pattern.compile("rgba? *\\( *(\\d+), *(\\d+), *(\\d+)(?:, *([\\d.]+))? *\\)");
@@ -303,6 +313,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     if (isLock) {
       textView.setBackgroundColor(Color.TRANSPARENT);
 
+      // Android 12+ 对不可触摸的 overlay 有不透明度上限，锁定时降到 0.8 才能让触摸穿透。
       if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
         layoutParams.alpha = 0.8f;
       }
@@ -336,6 +347,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   }
 
   public void setLyric(String text, ArrayList<String> extendedLyrics) {
+    // 多行模式下扩展歌词（翻译、罗马音）接在主歌词后面，总行数不超过 maxLineNum。
     if (text.equals("") && text.equals(currentLyric) && extendedLyrics.size() == 0) return;
     currentLyric = text;
     currentExtendedLyrics = extendedLyrics;
@@ -418,6 +430,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
         lastY = nowY;
         break;
       case MotionEvent.ACTION_UP:
+        // 抬手时把位置换算成百分比，变化了才通知 Dart 保存。
         tranY = 0;
         float percentageX = (float)layoutParams.x / (float) maxWidth * 100f;
         float percentageY = (float)layoutParams.y / (float) maxHeight * 100f;
@@ -553,7 +566,10 @@ public class LyricView extends Activity implements View.OnTouchListener {
     layoutParams = null;
   }
 
-  /** Engine teardown also owns partially constructed, never attached views. */
+  /**
+   * 引擎销毁时调用，也负责清理构造了一半、尚未附加的视图。必须在添加窗口的那个 Looper 上移除，
+   * 当前线程不对时会转投过去再执行。
+   */
   public synchronized void dispose() {
     disposed = true;
     fixViewPositionHandler.removeCallbacks(fixViewPositionRunnable);

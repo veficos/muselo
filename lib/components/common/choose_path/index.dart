@@ -16,6 +16,7 @@ import '../../../utils/tools.dart';
 import '../../ios/ios_alert.dart';
 import 'list.dart';
 
+/// 一次选择请求的参数：[dirOnly] 为 true 时选择目录，否则选择文件；[filter] 是允许的扩展名（不含点）。
 class ReadOptions {
   final String title;
   final bool dirOnly;
@@ -23,12 +24,17 @@ class ReadOptions {
   const ReadOptions({required this.title, this.dirOnly = false, this.filter});
 }
 
-/// 系统文件选择器（对应 selectFile({extTypes, toPath})）：将文件复制到 toPath 下并返回新路径
+/// 调起系统文件选择器（对应 selectFile({extTypes, toPath})），把选中的文件复制到 [toPath] 下并返回新路径；
+/// 取消时返回 null。
 Future<String?> selectFile({List<String>? extTypes, required String toPath}) async {
   final result = await selectDocument(extTypes: extTypes, toPath: toPath);
   return result == null ? null : result['data'] as String;
 }
 
+/// 文件 / 目录选择入口。通过 [MuseloChoosePathState.show] 发起一次选择，选定后回调 [onConfirm]。
+///
+/// 分流规则：桌面端选目录走系统对话框；移动端选目录，或未开启「使用系统文件选择器」时，走应用内目录浏览
+/// （需存储权限）；其余情况走系统文件选择器，失败时可改回应用内浏览。
 class MuseloChoosePath extends StatefulWidget {
   final void Function(String path) onConfirm;
   const MuseloChoosePath({super.key, required this.onConfirm});
@@ -38,7 +44,7 @@ class MuseloChoosePath extends StatefulWidget {
 
 class MuseloChoosePathState extends State<MuseloChoosePath> {
   final _listKey = GlobalKey<ChoosePathListState>();
-  /// 已被拒绝且系统不再询问：只能说明情况，不再提供「同意」。
+  /// 权限已被拒绝且系统不再弹框时为 true：只能说明情况，不再提供「同意」。
   bool _deny = false;
   ReadOptions _readOptions = const ReadOptions(title: '');
 
@@ -62,13 +68,14 @@ class MuseloChoosePathState extends State<MuseloChoosePath> {
           ? [IosAlertAction(i18n.t('ok'), cancel: true)]
           : [IosAlertAction(i18n.t('disagree'), cancel: true), IosAlertAction(i18n.t('agree'), preferred: true)],
     );
-    // 用户自己选了不同意：不再额外弹「已取消」
+    // 用户自己点了「不同意」，不再额外提示「已取消」。
     if (_deny || r != 1) return;
     _handleTipsConfirm();
   }
 
+  /// 按 [options] 发起一次选择，分流规则见类注释。
   void show(ReadOptions options) {
-    // 桌面版一律用系统文件对话框（没有存储权限的概念，应用内目录浏览也不合鼠标操作）
+    // 桌面端一律用系统对话框：没有存储权限的概念，应用内目录浏览也不适合鼠标操作。
     if (isDesktopPlatform && options.dirOnly) {
       final onConfirm = widget.onConfirm;
       selectManagedFolder().then((dir) {
@@ -84,7 +91,7 @@ class MuseloChoosePathState extends State<MuseloChoosePath> {
         if (file == null || !mounted) return;
         if (options.filter != null && !options.filter!.any((ext) => file.toLowerCase().endsWith('.$ext'))) {
           unlink(file);
-          // 选的文件类型不对：用警告框说明（iOS 没有 toast）
+          // 文件类型不对：用警告框说明（iOS 风格没有 toast）。
           showFailureAlert(i18n.t('storage_file_no_match'), context: context);
           return;
         }
@@ -108,11 +115,12 @@ class MuseloChoosePathState extends State<MuseloChoosePath> {
 
   void _handleTipsConfirm() {
     requestStoragePermission().then((result) {
+      // result 为 null 表示被永久拒绝，之后只显示说明。
       if (mounted) setState(() => _deny = result == null);
       if (result == true) {
         _listKey.currentState?.show(_readOptions.title, '', _readOptions.dirOnly, _readOptions.filter);
       } else {
-        // 系统权限框里拒绝了：说明这个功能因此不能用
+        // 在系统权限框里拒绝了：说明该功能因此无法使用。
         showFailureAlert(i18n.t('storage_permission_tip_disagree'));
       }
     });

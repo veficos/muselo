@@ -4,7 +4,8 @@ import '../../components/common/image_background.dart';
 import '../../theme/color_parser.dart';
 import '../../theme/themes/index.dart' show resolveThemeImage;
 
-/// 主题缩略图：按主题脚本的 render 结果画一个迷你界面（壁纸/底色、标题、卡片列表、底部胶囊）。
+/// 主题缩略图：根据主题脚本 render 的结果画一个迷你界面（壁纸 / 底色、标题、卡片列表、底部胶囊）。
+/// 尺寸以 [width] 为基准按比例缩放，高度为 width × [aspect]；圆角随主题的 shape.radius 系数变化。
 class ThemePreview extends StatelessWidget {
   final Map<String, dynamic> result;
   final double width;
@@ -29,7 +30,7 @@ class ThemePreview extends StatelessWidget {
     final shape = (result['shape'] as Map? ?? const {});
     final k = shape['radius'] is num ? (shape['radius'] as num).toDouble().clamp(0.0, 2.0) : 1.0;
     final r = radius ?? BorderRadius.circular(width * 0.16);
-    // 与页面的画法一致：壁纸上盖内容底板（main）作整页底色，卡片用分组列表的表面色。
+    // 与真实页面的层次一致：壁纸上叠内容底板（background.main）作整页底色，卡片用分组列表的表面色。
     final colors = (result['colors'] as Map? ?? const {}).cast<String, dynamic>();
     final surface = colors['surface'] == null ? null : parseColor(colors['surface'].toString());
     final card = surface ?? (dark ? const Color(0x33FFFFFF) : const Color(0xB3FFFFFF));

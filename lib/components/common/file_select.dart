@@ -5,6 +5,7 @@ import '../../utils/frame.dart';
 
 export 'choose_path/index.dart' show ReadOptions;
 
+/// 文件 / 目录选择的宿主组件：首次调用 [MuseloFileSelectState.show] 时才挂载 [MuseloChoosePath]。
 class MuseloFileSelect extends StatefulWidget {
   const MuseloFileSelect({super.key});
   @override
@@ -18,6 +19,8 @@ class MuseloFileSelectState extends State<MuseloFileSelect> {
   static void _ignoreSelection(String path) {}
   void Function(String path) _onSelect = _ignoreSelection;
 
+  /// 返回一个发起选择的函数，选定后回调 onSelect。
+  /// 若选择器尚未挂载，先挂载，等下一帧挂载完成后再发起；挂载状态在 getter 被读取时就已确定。
   void Function(ReadOptions options, void Function(String path)? onSelect)
   get show {
     final visible = _renderedVisible;

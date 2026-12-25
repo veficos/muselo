@@ -7,6 +7,7 @@ import '../../../../../lang/i18n.dart';
 import '../../../../../plugins/player/index.dart' show setVolume;
 import 'setting_slider.dart';
 
+/// 音量滑块（0–100%，设置中存 0–1）。拖动中实时调整音量，松手后写入设置。
 class SettingVolume extends StatelessWidget {
   const SettingVolume({super.key});
 

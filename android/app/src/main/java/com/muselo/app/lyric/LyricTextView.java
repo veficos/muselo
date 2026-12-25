@@ -9,11 +9,16 @@ import android.view.Gravity;
 import android.widget.TextView;
 
 @SuppressLint("AppCompatCustomView")
+/**
+ * 单行歌词视图：自绘文本，文字超出宽度时在停留 [startScrollDelay] 毫秒后向左匀速滚动到末尾停下。
+ * 文本短于视图宽度时按水平 gravity 对齐且不滚动。
+ */
 public class LyricTextView extends TextView {
   private boolean isStop = true;
   private float textLength = 0F;
   private float viewWidth = 0F;
   private float viewHeight = 0F;
+  // 每帧滚动距离 = 系数 × 字号（像素）。
   private final float SPEED_LIMIT = 0.135F;
   private float speed;
   private float xx = 0F;
@@ -24,6 +29,7 @@ public class LyricTextView extends TextView {
   private final Paint mPaint;
   private final Runnable mStartScrollRunnable;
   private final Runnable invalidateRunnable;
+  // 换行后先停留的时间与滚动重绘间隔，单位毫秒。
   public static final int startScrollDelay = 1500;
   public static final int invalidateDelay = 10;
 
@@ -117,6 +123,7 @@ public class LyricTextView extends TextView {
     if (text != null) {
       Log.d("Lyric", "getHeight: " + getHeight() + " y: " + y);
       canvas.drawText(text, getDrawX(), y, mPaint);
+      // 长句（≥ 20 字）滚动速度加倍。
       if (getText().length() >= 20) {
         mSpeed += mSpeed;
       }

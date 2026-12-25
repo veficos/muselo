@@ -12,7 +12,7 @@ import '../legacy_error.dart';
 import '../legacy_object_property.dart';
 
 /// 一个脚本运行通道：独立的 QuickJS 引擎、当前脚本信息与事件监听。
-/// 音乐源用一个通道；每个音频源脚本各用一个通道，全部同时运行、互不影响。
+/// 音乐源共用一个通道；音频源 / 平台源的每个脚本各用一个通道，全部同时运行、互不影响。
 class UserApiChannel {
   UserApiChannel() {
     _engine = UserApiEngine(
@@ -26,6 +26,7 @@ class UserApiChannel {
   Map<String, dynamic>? _loadScriptInfo;
   late final UserApiEngine _engine;
 
+  /// 加载脚本（会替换该通道当前的脚本）。version / author / homepage 缺失时补为空串。
   void loadScript(Map<String, dynamic> info) {
     _loadScriptInfo = info;
     final payload = <String, dynamic>{};
@@ -37,6 +38,7 @@ class UserApiChannel {
     _engine.loadScript(payload);
   }
 
+  /// 向脚本发送动作；[data] 按 JS JSON.stringify 规则编码，循环结构按原版抛 TypeError。
   void sendAction(String action, dynamic data) {
     final String encoded;
     try {
@@ -47,6 +49,8 @@ class UserApiChannel {
     _engine.sendAction(action, encoded);
   }
 
+  // 解码事件数据后交给监听者：init 事件把脚本自报的 info 合并到加载时的脚本信息上；
+  // 未允许更新提醒的脚本发来的 showUpdateAlert 被丢弃。
   void _consume(Map<String, dynamic> event, void Function(Map<String, dynamic>) handler) {
     final raw = legacyProperty(event, 'data');
     if (legacyTruthy(raw)) event['data'] = legacyJsonDecode(legacyString(raw));
@@ -75,6 +79,7 @@ class UserApiChannel {
     }
   }
 
+  /// 监听脚本发出的动作事件，返回取消函数（可重复调用）；最后一个监听移除时断开事件流。
   void Function() onScriptAction(void Function(Map<String, dynamic>) handler) {
     _subscription ??= _eventController.stream.listen(_dispatch);
     void registration(Map<String, dynamic> event) => _consume(event, handler);
@@ -92,6 +97,7 @@ class UserApiChannel {
     };
   }
 
+  /// 销毁引擎并清除脚本信息。
   void destroy() {
     _loadScriptInfo = null;
     _engine.destroy();
@@ -101,6 +107,7 @@ class UserApiChannel {
 /// 当前音乐源脚本的通道。
 final musicUserApiChannel = UserApiChannel();
 
+// init 事件的数据为数组时，用它来承载额外的 info 属性（JS 数组可以挂命名属性）。
 class _EventArray extends ListBase<dynamic> implements LegacyWritablePropertyObject {
   _EventArray(this.values);
   final List<dynamic> values;

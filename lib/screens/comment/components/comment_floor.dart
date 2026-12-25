@@ -16,10 +16,10 @@ import 'comment_voice.dart';
 
 const _defaultUser = 'assets/images/defaultUser.jpg';
 
-/// 保留给启动流程调用（原版在此处采样尺寸）；新版尺寸随主题实时计算。
+/// 空实现，只为保留启动流程中的调用点。原版在这里采样尺寸，现在尺寸随主题实时计算。
 void initializeCommentFloorMetrics() {}
 
-/// 点赞数的紧凑写法：中文 1.2万 / 3.4亿，其它语言 12.3K / 1.2M。
+/// 点赞数的紧凑写法：中文为 1.2万、3.4亿（繁体用萬、億），其他语言为 12.3K、1.2M。无法解析时原样输出。
 String formatLikedCount(dynamic raw, String locale) {
   final n = raw is num ? raw : num.tryParse(raw?.toString() ?? '');
   if (n == null) return raw?.toString() ?? '';
@@ -38,11 +38,13 @@ String formatLikedCount(dynamic raw, String locale) {
   return '${n.toInt()}';
 }
 
+/// 一条评论：头像、昵称、时间与属地、点赞数、正文、语音、图片，以及嵌在卡片里的回复。
+/// [isLast] 为 true 时不画底部分隔线。
 class CommentFloor extends StatefulWidget {
   final Map<String, dynamic> comment;
   final bool isLast;
 
-  /// 回复卡片里的精简样式：小头像、无分隔线、无嵌套回复。
+  /// 回复卡片里的精简样式：小头像、不显示时间属地与分隔线、不再嵌套回复。
   final bool compact;
   const CommentFloor({super.key, required this.comment, this.isLast = false, this.compact = false});
   @override
@@ -99,7 +101,7 @@ class _CommentFloorState extends State<CommentFloor> {
 
     final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       header,
-      // 纯语音评论没有文字：只显示语音条，不留空行。
+      // 纯语音评论没有文字，只显示语音条，不留空行。
       if (text.isNotEmpty || voice == null) CommentText(text: text, compact: compact),
       if (voice != null) CommentVoice(url: voice.url, duration: voice.duration, compact: compact),
       if (images.isNotEmpty)
@@ -163,7 +165,7 @@ class _CommentFloorState extends State<CommentFloor> {
   }
 }
 
-/// 点赞数：拇指图标 + 紧凑数字。
+// 点赞数：拇指图标加紧凑数字。
 class _LikeBadge extends StatelessWidget {
   final String count;
   final bool compact;
@@ -188,8 +190,9 @@ class _LikeBadge extends StatelessWidget {
   }
 }
 
-/// Layout events belong to the mounted image region. Floor retains the last
-/// reported width when that region is removed, as the original useLayout does.
+/// 在布局完成后的下一帧回报子组件的位置和尺寸（相对父组件），尺寸不变时不重复回报。
+///
+/// 用于取得图片区域的可用宽度。图片区域被移除时，评论楼层保留最后一次回报的宽度，与原版 useLayout 的行为一致。
 class CommentImageLayout extends SingleChildRenderObjectWidget {
   final ValueChanged<Rect> onLayout;
   const CommentImageLayout({super.key, required this.onLayout, required super.child});

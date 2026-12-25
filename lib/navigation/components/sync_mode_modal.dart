@@ -13,8 +13,9 @@ import '../../utils/pixel_ratio.dart';
 import 'modal_content.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 同步模式选择内容；选择结果经 appEvent 的 `selectSyncMode` 事件交给 core/sync.dart 的 selectSyncMode。
 class _ModeView extends StatefulWidget {
-  /// 'list' | 'dislike'
+  /// 同步的数据类型：`'list'` 或 `'dislike'`。
   final String type;
   const _ModeView({required this.type});
   @override
@@ -25,6 +26,7 @@ class _ModeViewState extends State<_ModeView> {
   bool _isOverwrite = false;
 
   void _handleSelectMode(String mode) {
+    // 列表同步勾选了「完全覆盖」时，覆盖类模式加 `_full` 后缀。
     if (widget.type == 'list' && mode.startsWith('overwrite') && _isOverwrite) mode += '_full';
     appEvent.emit('selectSyncMode', [
       {'type': widget.type, 'mode': mode}
@@ -108,6 +110,7 @@ class _ModeViewState extends State<_ModeView> {
   }
 }
 
+/// 局域网同步的模式选择弹窗；挂载时向 sync store 登记自己的 componentId，以便同步流程关闭它。
 class SyncModeModal extends StatefulWidget {
   final String componentId;
   const SyncModeModal({super.key, required this.componentId});

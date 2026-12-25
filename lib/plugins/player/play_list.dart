@@ -13,6 +13,12 @@ import '../../event/app_event.dart';
 import '../../utils/music_sdk/index.dart' show sourceMediaHeaders;
 import 'track_player.dart';
 
+// 播放队列的组装与通知栏元数据更新。
+//
+// 每次换曲往播放器队列追加两项：真实曲目和一个 `//default` 结尾的静音占位轨。真实曲目播完后引擎自动前进到占位轨，
+// 上层据此判定「播完」并切下一首。队列只保留最后两项，旧项在换曲后异步删除。
+
+/// 与播放器队列同步的本地镜像，用于按下标查曲目 id。
 final List<Track> _list = [];
 
 const _defaultUserAgent =
@@ -20,6 +26,7 @@ const _defaultUserAgent =
 final _httpRxp = RegExp(r'^(https?://.+|/.+)');
 final _random = Random();
 
+/// 通知栏元数据去重用的状态：上次上报的播放状态与时长。
 class PlayListState {
   bool isPlaying = false;
   double prevDuration = -1;
@@ -27,6 +34,7 @@ class PlayListState {
 
 final state = PlayListState();
 
+// 下载任务（带 progress）的歌曲信息在 metadata.musicInfo 里，普通歌曲直接取自身。
 Map<String, dynamic> _formatMusicInfo(Map<String, dynamic> musicInfo) {
   final info = musicInfo.containsKey('progress')
       ? legacyProperty(legacyProperty(musicInfo, 'metadata'), 'musicInfo')
@@ -42,6 +50,7 @@ Map<String, dynamic> _formatMusicInfo(Map<String, dynamic> musicInfo) {
   };
 }
 
+// 仅在开启「蓝牙显示完整歌词」且 targetId 是当前歌曲时返回歌词。
 dynamic _getCurrentFullLyric(dynamic targetId) {
   final lyric = legacyProperty(playerState.musicInfo, 'lrc');
   return legacyTruthy(settingState.setting['player.isShowBluetoothFullLyric']) &&
@@ -50,6 +59,7 @@ dynamic _getCurrentFullLyric(dynamic targetId) {
       legacyTruthy(lyric) ? lyric : legacyUndefined;
 }
 
+// 生成 [真实曲目, 静音占位轨]；url 为空时只有占位轨。id 里拼随机数，保证同一首歌重复加入时也不重复。
 List<Track> _buildTracks(Map<String, dynamic> musicInfo, [dynamic url, dynamic duration = legacyUndefined]) {
   final mInfo = _formatMusicInfo(musicInfo);
   final track = <Track>[];
@@ -70,7 +80,7 @@ List<Track> _buildTracks(Map<String, dynamic> musicInfo, [dynamic url, dynamic d
       'album': album,
       'artwork': artwork,
       'userAgent': _defaultUserAgent,
-      // 平台要求的额外请求头（哔哩哔哩：Referer）
+      // 平台要求的额外请求头（例如哔哩哔哩需要 Referer）。
       if (sourceMediaHeaders(mInfo['source']) case final headers?) 'headers': headers,
       'musicId': mInfo['id'],
       'lyric': lyric,
@@ -91,8 +101,10 @@ List<Track> _buildTracks(Map<String, dynamic> musicInfo, [dynamic url, dynamic d
   return track;
 }
 
+/// 是否为静音占位轨的 id。
 bool isTempTrack(String trackId) => RegExp(r'//default$').hasMatch(trackId);
 
+/// 播放器当前曲目的 id；队列为空或下标越界时返回 null。
 Future<String?> getCurrentTrackId() async {
   final idx = await trackPlayer.getCurrentTrack();
   if (idx == null || idx < 0 || idx >= _list.length) return null;
@@ -105,7 +117,9 @@ Future<Track?> getCurrentTrack() async {
   return _list[idx];
 }
 
-/// musicInfo: playerState.musicInfo（Muselo.Player.MusicInfo）
+/// 按需刷新通知栏元数据。[musicInfo] 为 playerState.musicInfo。
+///
+/// 播放状态没变且未 [force] 时，只有时长变化才刷新；刷新经过防抖，见 [delayUpdateMusicInfo]。
 Future<void> updateMetaData(Map<String, dynamic> musicInfo, bool isPlay, [bool force = false]) async {
   if (!force && isPlay == state.isPlaying) {
     final duration = await trackPlayer.getDuration();
@@ -122,6 +136,7 @@ Future<void> updateMetaData(Map<String, dynamic> musicInfo, bool isPlay, [bool f
   }
 }
 
+/// 只装入占位轨并切过去，用于还没有播放链接时先在通知栏展示歌曲信息。
 Future<void> initTrackInfo(Map<String, dynamic> musicInfo, Map<String, dynamic> mInfo) async {
   final tracks = _buildTracks(musicInfo);
   await trackPlayer.add(tracks).then((_) => _list.addAll(tracks));
@@ -130,6 +145,8 @@ Future<void> initTrackInfo(Map<String, dynamic> musicInfo, Map<String, dynamic> 
   delayUpdateMusicInfo(mInfo);
 }
 
+// 队列原本为空（首次播放）时：恢复播放信息的场景只 seek 不播放，否则 seek 后播放。
+// 已有曲目时：先暂停再 seek 到 time 并播放。最后删掉除新加两项外的旧项。
 Future<void> _handlePlayMusic(Map<String, dynamic> musicInfo, dynamic url, dynamic time) async {
   final tracks = _buildTracks(musicInfo, url);
   final track = tracks[0];
@@ -164,14 +181,17 @@ Future<void> _handlePlayMusic(Map<String, dynamic> musicInfo, dynamic url, dynam
   }
 }
 
+// 换曲操作串行执行；_actionId 标识最新一次请求，排队期间被新请求取代的旧请求直接放弃。
 Future<void> _playPromise = Future.value();
 double _actionId = _random.nextDouble();
 
-/// 换曲操作卡住（播放器打开文件一直不返回）时，不能让后续所有换曲都排在它后面永远不执行：
-/// 超过时限就放行队列并按播放出错处理（刷新链接重试，仍失败则切下一首），而不是一直停在「歌曲链接获取中」。
-/// 引擎打开文件自身有 20 秒超时，这里的时限只兜底。
+/// 单次换曲的兜底时限。
+///
+/// 播放器打开文件卡住不返回时，不能让后续换曲永远排在它后面：超时后放行队列并按播放出错处理（刷新链接重试，
+/// 仍失败则切下一首），避免界面一直停在「歌曲链接获取中」。引擎打开文件本身有 20 秒超时，这里只是兜底。
 const _playActionLimit = Duration(seconds: 60);
 
+/// 用 [url] 播放歌曲并跳到 [time] 秒。连续调用时只执行最后一次，前一次完成后才开始。
 void playMusic(Map<String, dynamic> musicInfo, dynamic url, dynamic time) {
   final id = _actionId = _random.nextDouble();
   _playPromise.whenComplete(() {
@@ -196,8 +216,8 @@ void playMusic(Map<String, dynamic> musicInfo, dynamic url, dynamic time) {
   });
 }
 
-/// 换曲完成后播放器仍可能一直停在加载（状态事件在取链期间被忽略，原有的加载超时也就不会启动）。
-/// 一段时间后仍应播放却没进入播放/暂停，按播放出错处理。
+// 换曲完成后播放器仍可能一直停在加载：取链期间的状态事件被忽略，原有的加载超时也不会启动。
+// 20 秒后仍应播放却既没在播放也没暂停，就按播放出错处理。
 void _watchStart(double id) {
   backgroundTimeout(const Duration(seconds: 20), () async {
     if (id != _actionId || !playerState.isPlay || muselo.isPlayedStop) return;
@@ -205,7 +225,7 @@ void _watchStart(double id) {
     if (id != _actionId) return;
     if (state == TPState.playing || state == TPState.paused) return;
     if (state == TPState.ready) {
-      // 已就绪却没在播放：play 被跳过（例如音频会话没能激活），再请求一次播放。
+      // 已就绪却没在播放，说明 play 被跳过了（例如音频会话没能激活），再请求一次。
       playLog('换曲 20 秒后已就绪但未播放，重新请求播放');
       await trackPlayer.play();
       return;
@@ -215,7 +235,10 @@ void _watchStart(double id) {
   });
 }
 
+// 新信息没有封面时沿用上一张，避免通知栏封面闪烁。
 dynamic _prevArtwork = legacyUndefined;
+
+// 推送通知栏元数据；有当前歌词行时标题显示歌词，艺术家显示「歌名 - 歌手」。
 Future<void> _updateMetaInfo(Map<String, dynamic> mInfo) async {
   final isShowNotificationImage = legacyTruthy(settingState.setting['player.isShowNotificationImage']);
   state.isPlaying = await trackPlayer.getState() == TPState.playing;
@@ -240,7 +263,7 @@ Future<void> _updateMetaInfo(Map<String, dynamic> mInfo) async {
   }), state.isPlaying);
 }
 
-/// 解决快速切歌导致的通知栏歌曲信息与当前播放歌曲对不上的问题
+// 快速切歌时通知栏信息可能与当前歌曲对不上：更新经 500ms 防抖并串行执行，执行前再核对歌曲 id。
 class _DebounceUpdateMetaInfoTools {
   Future<void> updateMetaPromise = Future.value();
   Map<String, dynamic>? musicInfo;
@@ -280,4 +303,5 @@ class _DebounceUpdateMetaInfoTools {
   }
 }
 
+/// 防抖后的通知栏元数据更新：首次调用立即执行，500ms 内的后续调用合并为最后一次。
 final void Function(Map<String, dynamic> musicInfo) delayUpdateMusicInfo = _DebounceUpdateMetaInfoTools().init();

@@ -51,7 +51,7 @@ void main() {
     expect((t.title, t.artist, t.album, t.duration), ('Song: One', 'A、B', 'Al', 215));
     expect(t.coverId, 'cover:al1:tag9');
     expect(t.lyricsId, 'lyrics:a1');
-    // Emby 没有歌词接口；没有封面时为 null
+    // Emby 没有歌词接口，lyricsId 恒为 null；没有封面时 coverId 也为 null。
     final e = embyTrackFile({'Id': 'b', 'Name': 'x', 'AlbumArtist': 'Z', 'HasLyrics': true}, jellyfin: false);
     expect((e.track!.artist, e.track!.coverId, e.track!.lyricsId, e.ext), ('Z', null, null, 'mp3'));
   });
@@ -107,7 +107,7 @@ void main() {
       const CloudFile(id: 'a', name: 'A.mp3', isDir: false, track: CloudTrack(title: 'Ay')),
     ];
     final songs = cloudFolderSongs(account, files);
-    // 保持服务器给出的顺序
+    // 歌曲保持服务器返回的顺序，不按名称重排。
     expect([for (final s in songs) s['name']], ['Zed', 'Ay']);
     final m = songs.first;
     expect((m['singer'], m['interval'], (m['meta'] as Map)['albumName']), ('S', '01:01', 'A'));

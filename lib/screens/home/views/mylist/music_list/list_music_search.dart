@@ -21,11 +21,15 @@ import '../../../../../theme/tokens/tokens.dart';
 double get musicSearchItemHeight => scaleSizeH(46);
 double get musicSearchItemStyleHeight => scaleSizeH(musicSearchItemHeight);
 
+// 列表内搜索防抖 200ms；参数依次为 [关键词, 歌曲列表, 结果回调]。
 final _debounceSearchList = debounce((args) {
   final cb = args![2] as void Function(List<MusicInfo>);
   cb(searchListMusic(args[1] as List<MusicInfo>, args[0] as String));
 }, 200);
 
+/// 列表内搜索的结果面板：显示匹配歌曲，点击后让列表滚动到该歌曲。
+///
+/// 当前列表切换或歌曲更新时按原关键词重新搜索。
 class ListMusicSearch extends StatefulWidget {
   final void Function(MusicInfo info) onScrollToInfo;
   const ListMusicSearch({super.key, required this.onScrollToInfo});
@@ -33,6 +37,7 @@ class ListMusicSearch extends StatefulWidget {
   State<ListMusicSearch> createState() => ListMusicSearchState();
 }
 
+  // 异步结果以 [_currentListId] 校验，列表切换后到达的旧结果会被丢弃。
 class ListMusicSearchState extends State<ListMusicSearch> {
   final _listKey = GlobalKey<SearchTipListState<MusicInfo>>();
   bool _visible = false;
@@ -59,6 +64,7 @@ class ListMusicSearchState extends State<ListMusicSearch> {
     }
   }
 
+  /// 按 [keyword] 搜索当前列表并展示结果；[height] 为结果面板高度。首次调用时先挂载结果列表再搜索。
   void search(String keyword, double height) {
     if (_listKey.currentState != null) {
       _handleShowList(keyword, height);

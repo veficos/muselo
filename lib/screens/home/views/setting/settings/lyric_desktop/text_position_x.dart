@@ -12,6 +12,7 @@ import '../../components/sub_title.dart';
 // ignore: constant_identifier_names
 const X_LIST = ['left', 'center', 'right'];
 
+/// 歌词水平对齐：左 / 中 / 右。先通知原生，成功后再写入设置。
 class TextPositionX extends StatelessWidget with SettingSubSection {
   const TextPositionX({super.key});
 

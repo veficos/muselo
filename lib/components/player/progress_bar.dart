@@ -10,16 +10,21 @@ import '../../utils/hooks/use_drag.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../theme/tokens/tokens.dart';
 
+// 经典样式的设计尺寸（pt）：轨道高 3.6，上下各留 10 作为触控余量。
 const _progressContentPadding = 10.0;
 const _progressHeight = 3.6;
 const _progressContentHeight = _progressContentPadding * 2 + _progressHeight;
 
-/// 进度条的点按 / 拖动区域：视觉上仍是细轨道，但触控高度不低于 44pt（HIG 最小点按区域）。
+/// 进度条的点按 / 拖动区域高度：视觉上仍是细轨道，但触控高度不低于 44pt（HIG 最小点按区域）。
 double get _hitHeight {
   final h = scaleSizeH(_progressContentHeight);
   return h < MuseloSize.touchTarget ? MuseloSize.touchTarget : h;
 }
 
+/// 播放详情页的可拖动进度条，按主题 controls.progress 渲染为 iOS 细胶囊样式或带圆点的经典样式。
+///
+/// [progress] 与 [buffered] 为 0–1 的比例，[duration] 为总时长（秒，可能是旧数据中的字符串或数字）。
+/// 拖动 / 点按结束时通过 appEvent.setProgress 跳转；同时提供滑块语义供读屏操作。
 class MuseloProgressBar extends StatefulWidget {
   final double progress;
   final dynamic duration;
@@ -35,6 +40,7 @@ class MuseloProgressBar extends StatefulWidget {
 }
 
 class _MuseloProgressBarState extends State<MuseloProgressBar> {
+  // 元素被移出树（deactivate）后不能再 setState；此时同时释放拖动状态，重新插入时恢复。
   bool _attached = true;
   bool _draging = false;
   double _dragProgress = 0;
@@ -67,7 +73,7 @@ class _MuseloProgressBarState extends State<MuseloProgressBar> {
     super.dispose();
   }
 
-  /// 读屏 / 键盘微调的步长：与 iOS 系统播放器一致，每次 ±10 秒。
+  /// 读屏 / 键盘微调的步长（秒）：与 iOS 系统播放器一致，每次 ±10 秒。
   static const _semanticStep = 10.0;
 
   @override
@@ -76,8 +82,8 @@ class _MuseloProgressBarState extends State<MuseloProgressBar> {
     return _semantics(context, bar);
   }
 
-  /// 给细轨道补上滑块语义：否则它只是个裸 GestureDetector，VoiceOver / TalkBack 完全读不到，
-  /// 视障用户也没法快进快退。value 读作「1:23 / 4:05」，上下轻扫各跳 10 秒。
+  /// 给细轨道补上滑块语义：否则它只是裸 GestureDetector，VoiceOver / TalkBack 完全读不到，
+  /// 视障用户也无法快进快退。value 读作「1:23 / 4:05」，上下轻扫各跳 10 秒；时长无效时不提供调节动作。
   Widget _semantics(BuildContext context, Widget child) {
     final duration = legacyJsonNumber(widget.duration).toDouble();
     final valid = duration.isFinite && duration > 0;
@@ -101,7 +107,7 @@ class _MuseloProgressBarState extends State<MuseloProgressBar> {
 
   Widget _gesture() => GestureDetector(
         behavior: HitTestBehavior.opaque,
-        // 语义由外层 Semantics(slider) 统一提供，避免手势再暴露一组 scroll / tap 动作
+        // 语义统一由外层 Semantics(slider) 提供，避免手势再暴露一组 scroll / tap 动作。
         excludeFromSemantics: true,
         onHorizontalDragStart: (d) => _drag.onDragStart(d.globalPosition.dx, d.localPosition.dx),
         onHorizontalDragUpdate: (d) => _drag.onDrag(d.globalPosition.dx),
@@ -111,7 +117,7 @@ class _MuseloProgressBarState extends State<MuseloProgressBar> {
         onTapUp: (_) => _drag.onDragEnd(),
       );
 
-  /// iOS 播放器进度条：细胶囊轨道、无圆点；按住拖动时轨道加粗，已播放部分随手指走。
+  /// iOS 播放器样式：细胶囊轨道、没有圆点；按住拖动时轨道加粗，已播放部分跟随手指。
   Widget _buildIos(BuildContext context) {
     final t = context.theme.tokens;
     final contentH = _hitHeight;
@@ -151,6 +157,7 @@ class _MuseloProgressBarState extends State<MuseloProgressBar> {
     );
   }
 
+  /// 经典样式：底轨、缓冲、已播放三层细条，已播放末端带圆点；拖动时原进度变淡，拖动位置单独显示。
   Widget _buildClassic(BuildContext context) {
     final theme = context.theme;
     final barH = scaleSizeH(_progressHeight);

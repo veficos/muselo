@@ -9,6 +9,7 @@ import '../../../../../../utils/pixel_ratio.dart';
 import '../../../../../../utils/tools.dart';
 import '../../components/check_box_item.dart';
 
+/// 「蓝牙歌词显示完整歌词」开关：首次开启前先弹一次说明；开启时若当前歌曲有歌词，立即推送到正在播放信息。
 class IsShowBluetoothFullLyric extends StatelessWidget {
   const IsShowBluetoothFullLyric({super.key});
 

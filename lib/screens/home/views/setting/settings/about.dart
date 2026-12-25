@@ -17,7 +17,7 @@ import '../../../../../utils/version.dart' show projectHomeUrl, projectIssuesUrl
 import '../components/section.dart';
 import 'other/log.dart';
 
-/// 设置 › 关于：一段说明（其中 GitHub 与「许可协议」可点）、项目主页、许可协议入口与作者，以及「诊断」（错误日志）。
+/// 设置 › 关于：一段说明（其中的 GitHub 与「许可协议」可点）、项目主页、许可协议入口、作者，以及「诊断」（日志开关）。
 class About extends StatefulWidget {
   const About({super.key});
   @override

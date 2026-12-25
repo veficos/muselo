@@ -11,9 +11,11 @@ namespace {
 
 struct Button {
   std::string id;
-  double x0, y0, x1, y1;  // 位图像素
+  double x0, y0, x1, y1;  // 单位是位图像素，不是窗口坐标
 };
 
+// 浮窗的全部状态。base 是未播放部分的整幅位图，played 是已播放配色的位图；
+// 绘制时把 played 按 progress 裁剪到 clip 矩形（位图像素）内叠加在 base 上。
 struct LyricWindow {
   FlMethodChannel* channel = nullptr;
   GtkWidget* window = nullptr;
@@ -46,7 +48,8 @@ double number_value(FlValue* map, const char* key, double fallback) {
   }
 }
 
-// Dart 给的是 RGBA（预乘 alpha）；cairo ARGB32 在小端机上的字节序是 B G R A。
+// Dart 传来的是预乘 alpha 的 RGBA 字节；cairo ARGB32 按本机字节序存 uint32，小端机上内存顺序是 B G R A，
+// 所以逐像素重排。数据长度不足或尺寸非法时返回 nullptr。
 cairo_surface_t* surface_from_rgba(FlValue* bytes, int width, int height) {
   if (bytes == nullptr || fl_value_get_type(bytes) != FL_VALUE_TYPE_UINT8_LIST) return nullptr;
   const size_t length = fl_value_get_length(bytes);
@@ -78,7 +81,8 @@ void apply_input_shape() {
   GdkWindow* gdk_window = gtk_widget_get_window(g_lyric->window);
   if (gdk_window == nullptr) return;
   if (g_lyric->locked) {
-    // 锁定：输入区域只留按钮（悬停时的解锁按钮），其余鼠标事件穿透到下面的窗口。
+    // 锁定后输入区域只保留按钮（悬停时出现的解锁按钮），其他位置的鼠标事件穿透给下面的窗口。
+    // 按钮坐标是位图像素，需要按窗口实际尺寸缩放。
     cairo_region_t* region = cairo_region_create();
     const double sx = gtk_widget_get_allocated_width(g_lyric->window) / static_cast<double>(MAX(1, g_lyric->image_width));
     const double sy = gtk_widget_get_allocated_height(g_lyric->window) / static_cast<double>(MAX(1, g_lyric->image_height));
@@ -135,7 +139,7 @@ const Button* hit_button(double x, double y) {
 
 gboolean on_button_press(GtkWidget* widget, GdkEventButton* event, gpointer) {
   if (g_lyric == nullptr || event->type != GDK_BUTTON_PRESS || event->button != 1) return FALSE;
-  if (hit_button(event->x, event->y) != nullptr) return TRUE;  // 松开时触发
+  if (hit_button(event->x, event->y) != nullptr) return TRUE;  // 按钮在松开时才触发，这里只吞掉按下事件
   if (g_lyric->locked) return TRUE;
   gtk_window_begin_move_drag(GTK_WINDOW(widget), static_cast<gint>(event->button), static_cast<gint>(event->x_root),
                              static_cast<gint>(event->y_root), event->time);
@@ -161,7 +165,8 @@ void set_hover(bool hovered) {
   invoke("hover", args);
 }
 
-// 悬停按光标位置轮询判断：锁定后窗口收不到鼠标事件，仍要知道光标是否在歌词上（显示解锁按钮）。
+// 悬停状态靠轮询光标位置判断，而不是 enter/leave 事件：锁定后窗口收不到鼠标事件，
+// 但仍需知道光标是否停在歌词上，以便显示解锁按钮。窗口隐藏后自动停止轮询。
 gboolean poll_hover(gpointer) {
   if (g_lyric == nullptr) return G_SOURCE_REMOVE;
   if (g_lyric->window == nullptr || !gtk_widget_get_visible(g_lyric->window)) {
@@ -193,7 +198,7 @@ gboolean report_moved(gpointer) {
 }
 
 gboolean on_configure(GtkWidget*, GdkEventConfigure*, gpointer) {
-  // 拖动过程中会连续触发，停下 400ms 后再报位置（Dart 端忽略没变的位置）。
+  // 拖动时会连续触发，做 400ms 防抖后才上报位置；位置没变的上报由 Dart 端忽略。
   if (g_lyric == nullptr) return FALSE;
   if (g_lyric->moved_source != 0) g_source_remove(g_lyric->moved_source);
   g_lyric->moved_source = g_timeout_add(400, report_moved, nullptr);
@@ -225,11 +230,12 @@ void ensure_window() {
   g_signal_connect(window, "button-release-event", G_CALLBACK(on_button_release), nullptr);
   g_signal_connect(window, "configure-event", G_CALLBACK(on_configure), nullptr);
   g_signal_connect(window, "realize", G_CALLBACK(on_realize), nullptr);
-  // 用户不能用快捷键把它关掉：关闭只经应用（delete-event 拦下）。
+  // 拦下 delete-event，用户无法用快捷键关掉浮窗，显隐只由应用控制。
   g_signal_connect(window, "delete-event", G_CALLBACK(gtk_true), nullptr);
   g_lyric->window = window;
 }
 
+// 处理 Dart 端调用：show / hide / images（整幅位图、裁剪区、按钮表、进度）/ progress / locked。
 void method_call_cb(FlMethodChannel*, FlMethodCall* call, gpointer) {
   const gchar* method = fl_method_call_get_name(call);
   FlValue* args = fl_method_call_get_args(call);
@@ -242,7 +248,7 @@ void method_call_cb(FlMethodChannel*, FlMethodCall* call, gpointer) {
     gtk_window_move(GTK_WINDOW(g_lyric->window), static_cast<int>(number_value(args, "x", 0)),
                     static_cast<int>(number_value(args, "y", 0)));
     gtk_widget_show(g_lyric->window);
-    // 置顶由窗口管理器按 keep_above 处理；再主动提到最上层，没有窗口管理器时也不被主窗口盖住。
+    // keep_above 依赖窗口管理器；再手动 raise 一次，保证没有窗口管理器时（如 Xvfb）也不被主窗口盖住。
     if (GdkWindow* gdk_window = gtk_widget_get_window(g_lyric->window)) gdk_window_raise(gdk_window);
     apply_input_shape();
     if (g_lyric->hover_source == 0) g_lyric->hover_source = g_timeout_add(120, poll_hover, nullptr);
@@ -302,8 +308,8 @@ void method_call_cb(FlMethodChannel*, FlMethodCall* call, gpointer) {
   fl_method_call_respond_success(call, nullptr, nullptr);
 }
 
-// 主窗口（FlView 与引擎）销毁时一并清理：停掉悬停轮询与位置上报定时器并销毁歌词窗，
-// 退出过程中不再有回调经通道访问已关闭的引擎。
+// 主窗口的 FlView（连同引擎）销毁时一起清理：移除悬停轮询和位置上报定时器、销毁浮窗，
+// 保证退出过程中不会再有回调经通道访问已关闭的引擎。
 void on_view_destroy(GtkWidget*, gpointer) {
   if (g_lyric == nullptr) return;
   LyricWindow* lyric = g_lyric;
@@ -311,7 +317,8 @@ void on_view_destroy(GtkWidget*, gpointer) {
   if (lyric->hover_source != 0) g_source_remove(lyric->hover_source);
   if (lyric->moved_source != 0) g_source_remove(lyric->moved_source);
   if (lyric->window != nullptr) gtk_widget_destroy(lyric->window);
-  // 通道不释放：此时引擎已关闭，释放或改处理器都会访问已销毁的任务队列（崩溃）；进程随即退出。
+  // 故意不释放 channel：引擎此时已关闭，释放它或更换处理器都会访问已销毁的任务队列导致崩溃；
+  // 进程马上就会退出，泄漏无影响。
   if (lyric->base != nullptr) cairo_surface_destroy(lyric->base);
   if (lyric->played != nullptr) cairo_surface_destroy(lyric->played);
   delete lyric;

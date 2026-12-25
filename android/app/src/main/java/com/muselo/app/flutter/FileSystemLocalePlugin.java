@@ -4,11 +4,15 @@ import androidx.annotation.NonNull;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 
-/** Non-picker file IO and Unicode work follow the engine, not its Activity. */
+/**
+ * 注册 [FileSystemChannel] 与 [LocaleChannel]。非选择器类的文件 IO 和 Unicode 排序跟随
+ * FlutterEngine 的生命周期，而不是 Activity。
+ */
 public final class FileSystemLocalePlugin implements FlutterPlugin {
   private FileSystemChannel fileSystem;
   private LocaleChannel locale;
 
+  /** 安装到引擎；若注册过程中失败，会回滚已添加的插件后再抛出原异常。 */
   public static void install(FlutterEngine engine) {
     if (engine.getPlugins().has(FileSystemLocalePlugin.class)) return;
     try {

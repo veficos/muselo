@@ -7,6 +7,7 @@ import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../utils/pixel_ratio.dart';
 
+/// 设置页滑块，外观与全局 [MuseloSlider] 一致。
 class Slider extends StatelessWidget {
   final double value;
   final double minimumValue;
@@ -26,7 +27,6 @@ class Slider extends StatelessWidget {
     this.onValueChange,
   });
 
-  /// 与全局 [MuseloSlider] 同一外观
   @override
   Widget build(BuildContext context) => MuseloSlider(
         value: value,

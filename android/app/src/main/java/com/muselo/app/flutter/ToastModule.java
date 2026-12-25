@@ -6,7 +6,7 @@ import java.util.List;
 
 import io.flutter.plugin.common.BinaryMessenger;
 
-/** com.muselo.app/toast: a system Toast with gravity and pixel offsets. */
+/** 通道 com.muselo.app/toast：显示系统 Toast，支持 gravity 与像素偏移。 */
 final class ToastModule extends ChannelModule {
   ToastModule(BinaryMessenger messenger, ModuleHost host) {
     super(messenger, host, "toast");

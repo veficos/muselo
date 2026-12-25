@@ -2,7 +2,7 @@ import '../../../event/app_event.dart';
 import '../../../plugins/player/utils.dart' show updateMetaData;
 import '../../../store/player/state.dart';
 
-/// 监听 play / pause / stop，播放状态变化时刷新媒体通知（updateMetaData）；返回立即刷新一次的函数
+/// 监听 play / pause / stop，播放状态真正变化时刷新媒体通知（updateMetaData）。返回一个立即刷新一次的函数。
 Future<void> Function() init() {
   final buttons = {
     'empty': true,

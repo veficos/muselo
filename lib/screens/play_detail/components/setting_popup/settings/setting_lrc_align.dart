@@ -12,7 +12,7 @@ import '../../../../../utils/pixel_ratio.dart';
 
 const _alignList = ['left', 'center', 'right'];
 
-/// 歌词对齐：标题 + 撑满宽度的分段控件。
+/// 歌词对齐设置行（`playDetail.style.align`）：标题加撑满宽度的左 / 中 / 右分段控件。
 class SettingLrcAlign extends StatelessWidget {
   const SettingLrcAlign({super.key});
 

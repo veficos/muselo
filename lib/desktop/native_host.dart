@@ -9,13 +9,16 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'lyric/desktop_lyric_overlay.dart';
 
-/// 桌面版（Windows / Linux）的「原生层」：用 Dart 实现与 Android / iOS 原生插件同名的
-/// `com.muselo.app/*` 通道，业务代码不用区分平台。范围对齐 iOS 插件（muselo_native_ios）：
+/// 桌面版（Windows / Linux）的「原生层」：在 Dart 中实现与 Android / iOS 原生插件同名的 `com.muselo.app/*` 通道，
+/// 业务代码无需区分平台。接管范围与 iOS 插件（muselo_native_ios）对齐：
 /// utils、appState、intent、locale、exceptionHandler、lyricDesktop 及对应的事件通道。
-/// 其余通道在 Dart 侧已按 Platform.isAndroid 走纯 Dart 路径，这里不接管，调用仍会得到 MissingPluginException。
+/// 其他通道在 Dart 侧已按 Platform.isAndroid 走纯 Dart 路径，这里不接管，调用仍会得到 MissingPluginException。
+///
+/// 做法是替换 binding 的 [BinaryMessenger]：发往受管通道的消息在进程内解码处理，其余原样转发给引擎。
 class DesktopFlutterBinding extends WidgetsFlutterBinding {
   DesktopFlutterBinding._();
 
+  /// 在 runApp 之前调用，代替 [WidgetsFlutterBinding.ensureInitialized]；重复调用无效。
   static void ensureInitialized() {
     if (_created) return;
     _created = true;
@@ -31,6 +34,7 @@ class DesktopFlutterBinding extends WidgetsFlutterBinding {
 const _prefix = 'com.muselo.app/';
 const _codec = StandardMethodCodec();
 
+/// 拦截受管通道的 messenger；同时记下 Dart 侧注册的消息处理器，以便模拟原生端向 Dart 推送事件和调用方法。
 class _DesktopMessenger extends BinaryMessenger {
   _DesktopMessenger(this._inner) {
     _host = _DesktopHost(this);
@@ -69,21 +73,23 @@ class _DesktopMessenger extends BinaryMessenger {
     _inner.setMessageHandler(channel, handler);
   }
 
-  /// 向 Dart 侧的事件通道推送一个事件（相当于原生 EventSink.success）。
+  /// 向 Dart 侧事件通道 [name] 推送一个事件，相当于原生 EventSink.success。
   void emit(String name, Object? event) {
     final handler = _handlers['$_prefix$name'];
     if (handler != null) unawaited(handler(_codec.encodeSuccessEnvelope(event)));
   }
 
-  /// 调用 Dart 侧 setMethodCallHandler 注册的方法（相当于原生 channel.invokeMethod）。
+  /// 调用 Dart 侧通过 setMethodCallHandler 注册的方法，相当于原生 channel.invokeMethod。
   void invoke(String name, String method, Object? arguments) {
     final handler = _handlers['$_prefix$name'];
     if (handler != null) unawaited(handler(_codec.encodeMethodCall(MethodCall(method, arguments))));
   }
 }
 
+/// 方法未实现的标记：回复空消息，调用方因此得到 MissingPluginException，与原生端未实现的方法表现一致。
 const _notImplemented = Object();
 
+/// 受管通道的具体实现；监听应用生命周期与窗口尺寸，转成 appState、utils_event 上报。
 class _DesktopHost with WidgetsBindingObserver {
   _DesktopHost(this._messenger);
 
@@ -140,7 +146,7 @@ class _DesktopHost with WidgetsBindingObserver {
     }
     _observe();
     final args = call.arguments is List ? call.arguments as List : const [];
-    // lyricDesktop：桌面歌词窗（lib/desktop/lyric），与 Android 悬浮窗同一套方法。
+    // lyricDesktop：桌面歌词窗（lib/desktop/lyric），方法与 Android 悬浮窗一致。
     if (name == 'lyricDesktop') {
       final overlay = DesktopLyricOverlay.instance;
       overlay.emit ??= (event) => _messenger.emit('lyricDesktop_event', event);
@@ -148,7 +154,7 @@ class _DesktopHost with WidgetsBindingObserver {
     }
     Object? arg(int i) => i < args.length ? args[i] : null;
     switch (call.method) {
-      // utils
+      // —— utils
       case 'exitApp':
         Timer.run(() => exit(0));
         return null;
@@ -170,11 +176,11 @@ class _DesktopHost with WidgetsBindingObserver {
       case 'isIgnoringBatteryOptimization' || 'requestIgnoreBatteryOptimization':
         return true;
       case 'shareText':
-        // 桌面没有系统分享面板：复制到剪贴板。
+        // 桌面没有系统分享面板，改为复制到剪贴板。
         await Clipboard.setData(ClipboardData(text: '${arg(2) ?? ''}'));
         return null;
       case 'shareFiles':
-        // 在文件管理器中显示文件所在的文件夹。
+        // 桌面不做文件分享，改为在文件管理器中显示文件所在的文件夹。
         final paths = ((arg(2) as List?) ?? const []).cast<String>().where((p) => File(p).existsSync());
         if (paths.isNotEmpty) await _revealFile(paths.first);
         return null;
@@ -198,7 +204,7 @@ class _DesktopHost with WidgetsBindingObserver {
       case 'installApk':
         throw PlatformException(code: 'unsupported', message: 'Installing APK is not supported on desktop');
 
-      // locale
+      // —— locale
       case 'lowercase':
         final values = ((call.arguments as Map?)?['values'] as List?) ?? const [];
         return [
@@ -209,13 +215,13 @@ class _DesktopHost with WidgetsBindingObserver {
       case 'sort':
         return _sortOrder((call.arguments as Map?) ?? const {});
 
-      // appState
+      // —— appState
       case 'getConstants':
         return {'initialAppState': _appState, 'initialReadyActivityGeneration': _appState == 'active' ? 1 : 0};
       case 'getCurrentAppState':
         return {'app_state': _appState};
 
-      // intent
+      // —— intent
       case 'getInitialURL':
         return null;
       case 'canOpenURL':
@@ -229,7 +235,7 @@ class _DesktopHost with WidgetsBindingObserver {
         }
         return true;
 
-      // exceptionHandler
+      // —— exceptionHandler
       case 'install':
         return null;
 
@@ -243,7 +249,7 @@ class _DesktopHost with WidgetsBindingObserver {
   static String _formatLogTime(DateTime t) =>
       '${t.year}/${t.month}/${t.day} ${_two(t.hour)}:${_two(t.minute)}:${_two(t.second)}';
 
-  /// 与 Android UtilsModule.getSystemLocales 相同的形式："zh_cn"、"en_us"。
+  /// 系统语言，格式与 Android UtilsModule.getSystemLocales 相同，如 "zh_cn"、"en_us"；无地区的中文按书写系统补 tw / cn。
   static String _systemLocale() {
     final locale = ui.PlatformDispatcher.instance.locale;
     final language = locale.languageCode.toLowerCase();
@@ -252,6 +258,7 @@ class _DesktopHost with WidgetsBindingObserver {
     return country.isEmpty ? language : '${language}_$country';
   }
 
+  /// 第一个非回环、非链路本地的 IPv4 地址；取不到时返回空串。
   static Future<String> _ipv4Address() async {
     try {
       final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
@@ -264,6 +271,7 @@ class _DesktopHost with WidgetsBindingObserver {
     return '';
   }
 
+  /// Windows 用 explorer 选中文件；其他平台打开文件所在文件夹。
   static Future<void> _revealFile(String path) async {
     if (Platform.isWindows) {
       await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
@@ -272,7 +280,7 @@ class _DesktopHost with WidgetsBindingObserver {
     await launchUrl(Uri.file(File(path).parent.path));
   }
 
-  /// 不带 ICU 的近似本地化排序：先忽略大小写比较，再按原文比较；相同则保持原序。
+  /// 不依赖 ICU 的近似本地化排序，返回排序后的下标：先忽略大小写比较，再按原文比较，仍相同则保持原顺序（稳定）。
   static List<int> _sortOrder(Map args) {
     final List<String?> values;
     final units = args['codeUnits'] as List?;

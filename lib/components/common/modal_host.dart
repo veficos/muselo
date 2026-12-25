@@ -4,24 +4,28 @@ import 'package:flutter/services.dart';
 import '../../lang/i18n.dart';
 import 'overlay_localizations.dart';
 
-/// 根 Overlay 在 MaterialApp 之上，取不到 MaterialApp 提供的 Localizations。
-/// 输入框的文字选择菜单（拷贝/粘贴）插在根 Overlay 里，iOS 上按 CupertinoLocalizations 取按钮文字，
-/// 缺失时每帧报 Null check。这里给根 Overlay 单独提供与 App 语言一致的本地化。
+// 根 Overlay 位于 MaterialApp 之上，取不到 MaterialApp 提供的 Localizations。输入框的文字选择菜单（拷贝 / 粘贴）
+// 插在根 Overlay 里，iOS 上要按 CupertinoLocalizations 取按钮文字，缺失时每帧报 Null check。
+// 因此给根 Overlay 单独提供与 App 语言一致的本地化。
 Locale _overlayLocale(String appLocale) => switch (appLocale) {
   'zh_tw' => const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW'),
   'en_us' => const Locale('en', 'US'),
   _ => const Locale('zh', 'CN'),
 };
 
-/// A modal window shown on the host's root Overlay, above the application
-/// content. The topmost visible one consumes back/Escape before the app
-/// Navigator. The owner remains in its original widget subtree.
+/// 显示在宿主根 Overlay 上、位于应用内容之上的模态窗口。最顶层的可见窗口先于应用 Navigator 消费返回键 / Esc。
+/// 窗口的所有者仍留在原来的 widget 子树中。
 abstract interface class MuseloModalWindow {
+  /// 当前是否可见且处于显示状态。
   bool get windowVisible;
+  /// 返回键 / Esc 请求关闭；是否真的关闭由窗口自己决定。
   void requestWindowClose();
+  /// App 回到前台时调用，恢复曾因被新页面覆盖而离屏的窗口。
   void resumeWindow();
 }
 
+/// 模态窗口的宿主：提供根 Overlay，按注册顺序管理 [MuseloModalWindow]，统一处理返回键与 Esc，
+/// 并为 Overlay 补上本地化与桌面默认快捷键。应用内容作为 Overlay 的第一个 entry。
 class MuseloModalHost extends StatefulWidget {
   final Widget child;
   const MuseloModalHost({super.key, required this.child});
@@ -39,7 +43,7 @@ class MuseloModalHostState extends State<MuseloModalHost> with WidgetsBindingObs
   /// 最顶层的 Overlay（在所有 sheet / 弹窗之上），供 HUD 提示使用。
   static OverlayState? get rootOverlay => _current?._overlayKey.currentState;
 
-  /// 是否有可见的弹窗（桌面全局快捷键在弹窗打开时让位给弹窗）。
+  /// 是否有可见弹窗；桌面全局快捷键在弹窗打开时让位给弹窗。
   static bool get hasVisibleWindow => _current?._topWindow != null;
 
   final _overlayKey = GlobalKey<OverlayState>();
@@ -48,6 +52,7 @@ class MuseloModalHostState extends State<MuseloModalHost> with WidgetsBindingObs
     builder: (_) => widget.child,
   );
 
+  /// 注册（或移到最上层）一个窗口。
   void register(MuseloModalWindow window) {
     _windows.remove(window);
     _windows.add(window);
@@ -74,6 +79,7 @@ class MuseloModalHostState extends State<MuseloModalHost> with WidgetsBindingObs
     super.initState();
     _current = this;
     WidgetsBinding.instance.addObserver(this);
+    // 用 early handler 抢在焦点树之前处理，弹窗里的输入框不会先吃掉 Esc。
     FocusManager.instance.addEarlyKeyEventHandler(_handleKey);
   }
 
@@ -119,9 +125,9 @@ class MuseloModalHostState extends State<MuseloModalHost> with WidgetsBindingObs
       // 保持原来的 LTR，避免本地化改变整体布局方向。
       child: Directionality(
         textDirection: TextDirection.ltr,
-        // 根 Overlay 在 MaterialApp 之外，拿不到 WidgetsApp 提供的默认快捷键：弹窗里的输入框
-        // 在桌面上按退格、方向键、Ctrl+A 等都没反应（中文输入法组字不走按键所以能打字）。
-        // 按 WidgetsApp 的顺序补上；应用本身的路由仍以 MaterialApp 里那一套为准。
+        // 根 Overlay 在 MaterialApp 之外，拿不到 WidgetsApp 提供的默认快捷键：弹窗里的输入框在桌面上按退格、方向键、
+        // Ctrl+A 等都没反应（中文输入法组字不走按键，所以仍能打字）。这里按 WidgetsApp 的顺序补上；
+        // 应用本身的路由仍以 MaterialApp 里那一套为准。
         child: Shortcuts(
           shortcuts: WidgetsApp.defaultShortcuts,
           child: DefaultTextEditingShortcuts(

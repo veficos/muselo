@@ -6,7 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'http.dart';
 import 'models.dart';
 
-/// 阿里云 OSS 临时凭据（STS）。115 与 PikPak 上传时由网盘接口下发。
+/// 阿里云 OSS 临时凭据（STS），由 115 与 PikPak 的上传接口下发。
 class OssCredential {
   final String endpoint;
   final String accessKeyId;
@@ -15,9 +15,10 @@ class OssCredential {
   const OssCredential({required this.endpoint, required this.accessKeyId, required this.accessKeySecret, this.securityToken = ''});
 }
 
-/// 用 OSS V1 签名（HMAC-SHA1）PutObject 上传整个文件。
-/// [callback] 与 [callbackVar] 是网盘下发的 base64 回调参数，原样放进 x-oss-callback 头；
-/// 带回调时 OSS 会先调用网盘服务器，回调成功才返回 200。
+/// 使用 OSS V1 签名（HMAC-SHA1）以 PutObject 上传整个文件，超时 10 分钟。
+///
+/// [callback] 与 [callbackVar] 是网盘下发的 base64 回调参数，原样放进 x-oss-callback 系列请求头；
+/// 带回调时 OSS 会先调用网盘服务器，回调成功才返回 200。失败时抛出带 OSS 错误码的 [CloudException]。
 Future<CloudResponse> ossPutObject(
   OssCredential cred,
   String bucket,
@@ -27,6 +28,7 @@ Future<CloudResponse> ossPutObject(
   String callbackVar = '',
 }) async {
   final endpoint = Uri.parse(cred.endpoint.contains('://') ? cred.endpoint : 'https://${cred.endpoint}');
+  // 使用虚拟主机风格的地址（bucket.endpoint）；endpoint 已带 bucket 前缀时不重复添加。
   final host = endpoint.host.startsWith('$bucket.') ? endpoint.host : '$bucket.${endpoint.host}';
   const contentType = 'application/octet-stream';
   final date = HttpDate.format(DateTime.now().toUtc());

@@ -20,9 +20,13 @@ import 'components/list_item.dart';
 import 'components/main.dart';
 import '../../../theme/tokens/tokens.dart';
 
+// 进入子目录时记下「子路径 → 父路径」，用于「..」返回；SAF 等路径无法靠字符串推出父级。
 final _parentDirInfo = <String, String>{};
+// 目录列表缓存，键含路径、dirOnly 与过滤条件；刷新时绕过。
 final _caches = <String, List<PathItem>>{};
 
+/// 读取目录并转成 [PathItem]：按扩展名过滤文件，按名称稳定排序后目录在前、文件在后。
+/// [dirOnly] 时文件项置为 disabled。
 Future<List<PathItem>> _handleReadDir(String path, bool dirOnly, List<String>? filter, [bool isRefresh = false]) async {
   final filterRxp = filter != null && filter.isNotEmpty ? RegExp('\\.(${filter.join('|')})\$', caseSensitive: false) : null;
   final cacheKey = '${path}_${dirOnly}_${filter?.join(',') ?? 'null'}';
@@ -46,6 +50,8 @@ Future<List<PathItem>> _handleReadDir(String path, bool dirOnly, List<String>? f
   return list;
 }
 
+/// 应用内的目录浏览弹层（顶栏 + 列表 + 底栏），由 [ChoosePathListState.show] / [ChoosePathListState.hide] 控制显隐。
+/// 选择目录模式下点「确定」回调当前目录；选择文件模式下点中文件即回调该文件路径。
 class ChoosePathList extends StatefulWidget {
   final void Function(String path) onConfirm;
   final VoidCallback? onHide;
@@ -67,6 +73,7 @@ class ChoosePathListState extends State<ChoosePathList> {
   List<String>? _filter;
   late _ReadDirectory _readDir;
 
+  /// 打开弹层并读取 [dir]（为空时从外部存储根目录开始）。
   void show(String title, [String dir = '', bool dirOnly = false, List<String>? filter]) {
     _title = title;
     _dirOnly = dirOnly;
@@ -89,11 +96,13 @@ class ChoosePathListState extends State<ChoosePathList> {
 
     Future<List<PathItem>> readDirectory(String newPath, bool dirOnly,
         List<String>? filter, [bool isRefresh = false, bool isOpen = false]) async {
+      // 同一时间只允许一次读取，读取中的重复请求直接返回空列表。
       if (isReading) return [];
       if (mounted) setState(() => _isReading = true);
       try {
         final result = await _handleReadDir(newPath, dirOnly, filter, isRefresh);
         if (!mounted) return [];
+        // isOpen 表示切换到了新的根位置，不记录父级关系。
         if (!isOpen && newPath != path && newPath.startsWith(path)) {
           _parentDirInfo[newPath] = path;
         }
@@ -108,7 +117,7 @@ class ChoosePathListState extends State<ChoosePathList> {
             : err is FileSystemException
                 ? err.message
                 : legacyProperty(err, 'message');
-        // 系统给的错误信息写日志；警告框用平实的话说明打不开、可能的原因
+        // 系统错误信息写日志；警告框用平实的话说明打不开及可能原因。
         log.warn('read dir ($newPath) failed: ${legacyString(message)}');
         showFailureAlert(i18n.t('storage_read_dir_failed'), message: i18n.t('storage_read_dir_failed_tip'));
         return [];

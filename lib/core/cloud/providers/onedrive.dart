@@ -2,7 +2,7 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// OneDrive（Microsoft Graph）。需要在 Azure 注册的公共客户端 client id；不需要 secret（PKCE）。
+// OneDrive（Microsoft Graph）。需要在 Azure 注册的公共客户端 client id；走 PKCE，不需要 secret。
 const _envClientId = String.fromEnvironment('MUSELO_ONEDRIVE_CLIENT_ID');
 const _envRedirect = String.fromEnvironment('MUSELO_ONEDRIVE_REDIRECT_URI',
     defaultValue: 'https://login.microsoftonline.com/common/oauth2/nativeclient');
@@ -10,9 +10,10 @@ const _scope = 'offline_access User.Read Files.ReadWrite';
 const _api = 'https://graph.microsoft.com/v1.0';
 const _tokenUrl = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
 
-/// 开发者应用参数，只来自编译时 --dart-define
+/// 开发者应用参数，只来自编译时 `--dart-define`。
 const _config = <String, String>{clientIdField: _envClientId, redirectUriField: _envRedirect};
 
+/// OneDrive 的来源描述：OAuth + PKCE（每次都让用户选择账号），支持备份。
 final onedriveProvider = CloudProviderInfo(
   id: 'onedrive',
   supportsBackup: true,
@@ -52,6 +53,7 @@ String _error(CloudResponse r) {
   return str(m['error_description'] ?? e ?? 'HTTP ${r.status}');
 }
 
+/// 换取或刷新令牌；配置里有 secret 时才发送。刷新失败抛 [CloudAuthExpired]。
 Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String> form) async {
   final secret = cfg[clientSecretField] ?? '';
   final r = await cloudRequest('POST', _tokenUrl, form: {
@@ -72,6 +74,7 @@ Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String>
   };
 }
 
+/// OneDrive 的 [CloudDrive] 实现。根目录 id 为 `root`，上传按路径 PUT，同名文件直接覆盖。
 class OneDrive extends CloudDrive {
   OneDrive(super.account, super.config);
 
@@ -80,6 +83,7 @@ class OneDrive extends CloudDrive {
 
   Map<String, String> get _headers => {'Authorization': 'Bearer ${account.auth['accessToken']}'};
 
+  /// 发送 Graph 请求；[url] 可以是相对路径或分页返回的完整 nextLink。
   Future<CloudResponse> _req(String method, String url, {Object? json, List<int>? bytes, String? contentType}) async {
     final r = await cloudRequest(method, url.startsWith('http') ? url : '$_api$url',
         headers: _headers, json: json, bytes: bytes, contentType: contentType);
@@ -119,7 +123,7 @@ class OneDrive extends CloudDrive {
 
   @override
   Future<CloudLink> linkRaw(String fileId) async {
-    // 不用 $select：个人账号下 $select 有时会丢掉下载地址注解
+    // 这里故意不加 $select：个人账号下用了 $select 有时会丢失下载地址注解
     final r = await _req('GET', '/me/drive/items/${Uri.encodeComponent(fileId)}');
     if (!r.ok) throw CloudException(_error(r));
     final url = r.map['@microsoft.graph.downloadUrl'] ?? r.map['@content.downloadUrl'];

@@ -15,6 +15,8 @@ import '../../../../../components/glass/chrome_inset.dart';
 import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../utils/pixel_ratio.dart';
 
+/// 搜索页未输入关键词时的内容：最近搜索、搜索过的歌曲、热门搜索（前两项和最后一项受设置开关控制）；
+/// 三者都没有时显示欢迎语。
 class BlankView extends StatefulWidget {
   final void Function(dynamic keyword) onSearch;
   const BlankView({super.key, required this.onSearch});
@@ -39,6 +41,7 @@ class BlankViewState extends State<BlankView> with SettingWatcher<BlankView> {
     loadSearchMusicHistory();
   }
 
+  /// 显示空白页并加载平台 [source] 的热门搜索、搜索历史与搜索过的歌曲。首次调用时先挂载再加载。
   void show(dynamic source) {
     if (_visible) {
       _handleShow(source);

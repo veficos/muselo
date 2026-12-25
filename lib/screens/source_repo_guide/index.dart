@@ -25,17 +25,19 @@ import '../../utils/pixel_ratio.dart';
 import '../../components/ios/ios_prominent_button.dart';
 import '../source_manage/adapters.dart' show SourceKind;
 
+/// 引导的页面状态；downloading、failed、choose 同属第二步「源仓库」。
 enum _Step { welcome, downloading, failed, choose, done }
 
-/// 单个源的试用状态。
+/// 单个音乐源的试用状态。
 enum _Probe { idle, testing, ok, failed }
 
-/// 首次启动的源仓库引导，共三步：欢迎 → 源仓库（下载官方源仓库，看导入了哪些源，再挑一个能用的音乐源）→ 完成。
+/// 源仓库引导，共三步：欢迎 → 源仓库（下载官方源仓库、查看导入结果、挑选可用的音乐源）→ 完成。
 ///
-/// 官方源仓库一次带来平台源、音乐源、音频源、主题与均衡器：平台源与音频源全部自动运行，音乐源同一时间只用一个，
-/// 所以只有音乐源需要挑选。
-/// 首次启动只在还没有任何源和仓库时出现（见 [shouldShowSourceRepoGuide]）；完成、跳过或返回离开后
-/// 不再自动出现，可在「设置 › 源管理」里重新运行。重新运行时已下载过官方仓库则不再下载，直接进入挑选。
+/// 官方源仓库一次带来平台源、音乐源、音频源、主题与均衡器。平台源与音频源全部自动运行，
+/// 音乐源同一时间只能用一个，所以只有音乐源需要挑选。
+///
+/// 首次启动时仅在还没有任何源和仓库时自动出现（见 [shouldShowSourceRepoGuide]）；无论完成、跳过还是返回离开，
+/// 之后都不再自动出现，可在「设置 › 源管理」中重新运行。重新运行时若官方仓库已下载，则跳过下载直接进入挑选。
 class SourceRepoGuide extends StatefulWidget {
   final String componentId;
   const SourceRepoGuide({super.key, required this.componentId});
@@ -48,25 +50,27 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
   SourceRepoProgress _progress = const SourceRepoProgress(SourceRepoStage.connect);
   String _error = '';
 
-  /// 引导下载（或之前已下载）的仓库 id。
+  /// 本次下载（或之前已下载）的官方仓库 id。
   String? _repoId;
 
-  /// 仓库导入的音乐源（按目录名排序）。
+  /// 该仓库导入的音乐源。
   List<Map<String, dynamic>> _sources = const [];
   final Map<String, _Probe> _probe = {};
   final Map<String, String> _probeError = {};
   String? _activeId;
 
-  /// 正在试用或自动挑选时禁止其他操作。
+  /// 正在试用或自动挑选时为 true，期间禁止其他操作。
   bool _busy = false;
+
+  /// 是否处于「自动挑选」过程中（主按钮显示进行中）。
   bool _auto = false;
 
   late final RepoRef _ref = parseRepoUrl(officialSourceRepoUrl)!;
 
-  /// 已经走完或跳过；返回键等方式离开时在 dispose 里补记，之后不再自动出现。
+  /// 是否已通过完成或跳过记录过引导结束；以返回键等方式离开时由 dispose 补记。
   bool _finished = false;
 
-  /// 已下载过的官方仓库（重新运行引导时）。
+  /// 已订阅的官方仓库记录（重新运行引导时存在），没有则为 null。
   Map<String, dynamic>? get _existingRepo => sourceRepoList.value.where((r) => refOf(r).url == _ref.url).firstOrNull;
 
   @override
@@ -75,8 +79,8 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
     super.dispose();
   }
 
-  /// 进入挑选：列出仓库导入的音乐源；当前正在使用且已初始化成功的源直接标为选中。
-  /// 音频源与平台源不用挑选，全部在后台运行（还没运行的这里启动）。
+  /// 进入挑选页：列出仓库导入的音乐源，当前正在使用且已初始化成功的源直接标为选中。
+  /// 同时调用 [syncScriptSources] 启动尚未运行的平台源与音频源（它们无需挑选）。
   void _openChoose(String repoId) {
     final active = settingState.setting['common.apiSource']?.toString();
     syncScriptSources();
@@ -96,6 +100,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
 
   String _nameOf(String id) => _sources.where((a) => a['id'] == id).firstOrNull?['name']?.toString() ?? '';
 
+  /// 下载官方仓库（不自动启用音乐源，留给用户挑选）；已下载过则直接进入挑选。
   Future<void> _download() async {
     final existing = _existingRepo;
     if (existing != null) {
@@ -119,7 +124,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
     } catch (e, stack) {
       logger.log.error('source repo guide: $e\n$stack');
       if (!mounted) return;
-      // 已经添加过（例如上次引导中途退出）时直接进入挑选。
+      // 仓库其实已经添加过（例如上次引导中途退出）时，直接进入挑选而不报错。
       final repo = _existingRepo;
       if (repo != null) {
         _openChoose(repo['id'] as String);
@@ -132,6 +137,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
     }
   }
 
+  /// 试用（初始化并启用）单个音乐源，成功则设为选中，失败记录原因。
   Future<void> _try(String id) async {
     if (_busy) return;
     IosHaptics.selection();
@@ -155,7 +161,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
     if (r.ok) IosHaptics.medium();
   }
 
-  /// 从还没试过失败的源里依次尝试，停在第一个成功的上。
+  /// 在尚未试用失败的源中依次尝试，停在第一个成功的源上；全部失败时在页脚提示。
   Future<void> _autoPick() async {
     if (_busy) return;
     final ids = [for (final a in _sources) if (_probe[a['id']] != _Probe.failed) a['id'] as String];
@@ -192,6 +198,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
 
   void _showNoneWorked() => setState(() => _error = i18n.t('source_repo_guide_none_worked'));
 
+  /// 记录引导已完成并关闭页面。
   void _finish() {
     _finished = true;
     markSourceRepoGuideDone();
@@ -205,9 +212,9 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
 
   // ───────────────────────── 布局 ─────────────────────────
   //
-  // 按 iOS 引导页的惯例：内容区居中限宽，大标题 + 说明 + 功能列表；
-  // 底部固定：步骤圆点、圆角主按钮、纯文字的次要操作；步骤之间像导航推入一样横向切换。
-  // 下载、失败与挑选同属第二步「源仓库」，圆点不变。
+  // 遵循 iOS 引导页惯例：内容区居中限宽，大标题、说明和功能列表；
+  // 底部固定步骤圆点、圆角主按钮和纯文字的次要操作；步骤切换像导航推入一样横向滑动。
+  // 下载、失败与挑选同属第二步「源仓库」，圆点位置不变。
 
   @override
   Widget build(BuildContext context) {
@@ -229,7 +236,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
                     children: [...previous, ?current],
                   ),
                   transitionBuilder: (child, animation) {
-                    // 新页从右侧推入，旧页向左退出；两者同时淡入淡出。
+                    // 新页从右侧推入、旧页向左退出，同时交叉淡入淡出。
                     final incoming = child.key == ValueKey(_step);
                     final slide = Tween(begin: Offset(incoming ? 0.28 : -0.28, 0), end: Offset.zero).animate(animation);
                     return FadeTransition(opacity: animation, child: SlideTransition(position: slide, child: child));
@@ -259,7 +266,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
         builder: (context, c) {
           final v = MuseloSpace.lg;
           final fade = scaleSizeH(24);
-          // 底部渐隐：列表滚到按钮区下方时不会被生硬截断。
+          // 底部渐隐，内容滚到按钮区上沿时不会被生硬截断。
           return ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (rect) => LinearGradient(
@@ -340,7 +347,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
     ]);
   }
 
-  /// 仓库导入了哪些源：每类一行，平台源、音频源带上正在运行的数量。
+  /// 仓库导入结果：每类源一行显示数量，平台源和音频源额外显示正在运行的个数。
   Widget _buildImported(BuildContext context) {
     final repoId = _repoId!;
     final counts = repoKindCounts(repoId);
@@ -412,7 +419,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
           IosMetrics.groupInset + IosMetrics.rowInset,
           0,
         ),
-        // 提示会随状态变化，用 Flutter 文本避免原生文本视图异步测量带来的错位。
+        // 提示随状态变化，用 Flutter 文本（[_Label]），避免原生文本视图异步测量造成错位。
         child: _Label(footer, pt: IosType.ptFootnote, color: _error.isNotEmpty ? theme.tokens.destructive : IosColors.secondaryLabel(theme)),
       ),
     ]);
@@ -421,7 +428,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
   Widget _buildDone(BuildContext context) {
     final theme = context.theme;
     final name = _activeId == null ? null : _nameOf(_activeId!);
-    // 仓库里没有音乐源：不存在「稍后再选」，直接就绪。
+    // 仓库里没有音乐源时不存在「稍后再选」，直接显示就绪。
     if (name == null && _sources.isEmpty) {
       return _page(center: true, [
         Center(child: _PopIn(child: Icon(CupertinoIcons.checkmark_circle_fill, size: scaleSizeW(88), color: theme.tokens.success))),
@@ -448,11 +455,12 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
     ]);
   }
 
+  /// 底部操作区：（欢迎页的安全提示）、步骤圆点、主按钮与次要按钮，内容随步骤变化。
   Widget _buildActions(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final (String label, VoidCallback? onPress, bool loading) = switch (_step) {
       _Step.welcome => (context.t(_existingRepo == null ? 'source_repo_guide_download' : 'source_repo_guide_continue'), _download, false),
-      // 进度只由上方的进度环表示，按钮只显示当前阶段，不再叠一个菊花。
+      // 进度已由上方进度环表示，按钮只显示当前阶段文字，不再叠加加载指示。
       _Step.downloading => (_stageText(context), null, false),
       _Step.failed => (context.t('source_repo_guide_retry'), _download, false),
       _Step.choose => _sources.isEmpty
@@ -477,7 +485,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
             _SafetyNote(context.t('source_repo_guide_safety', {'repo': '${_ref.host}/${_ref.fullName}'})),
             SizedBox(height: MuseloSpace.lg),
           ],
-          // 圆点紧贴主按钮上方，按钮固定在底部，所以圆点在每一步的位置都一样。
+          // 圆点紧贴固定在底部的主按钮上方，因此每一步的位置都相同。
           _StepDots(
             current: switch (_step) {
               _Step.welcome => 0,
@@ -489,7 +497,7 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
           SizedBox(height: MuseloSpace.md),
           IosProminentButton(label, loading: loading, onPress: onPress),
           SizedBox(height: scaleSizeH(4)),
-          // 没有次要操作时也占住位置，主按钮不会随步骤上下跳动。
+          // 没有次要操作时也占位，主按钮不会随步骤上下跳动。
           _SecondaryButton(label: secondary, onPress: onSecondary),
         ]),
       ),
@@ -506,11 +514,11 @@ class _SourceRepoGuideState extends State<SourceRepoGuide> {
 
 // ───────────────────────── 组件 ─────────────────────────
 
-/// 正文左右留白：比分组列表更宽，长段落居中时行长更舒适。
+/// 正文左右留白，比分组列表更宽，使居中的长段落行长更舒适。
 double get _textInset => scaleSizeW(32);
 double get _buttonInset => scaleSizeW(24);
 
-/// 平板或横屏上限制内容宽度，避免一行过长。
+/// 在平板或横屏上限制内容最大宽度，避免单行过长。
 class _Readable extends StatelessWidget {
   final Widget child;
   const _Readable({required this.child});
@@ -521,7 +529,7 @@ class _Readable extends StatelessWidget {
       );
 }
 
-/// Flutter 文本：用于会随状态变化的文案（原生文本视图异步测量宽度，变化时会错位或截断）。
+/// 直接用 Flutter [Text] 渲染的文字，用于随状态变化的文案：原生文本视图异步测量宽度，内容变化时会错位或截断。
 class _Label extends StatelessWidget {
   final String text;
   final double pt;
@@ -541,6 +549,7 @@ class _Label extends StatelessWidget {
       );
 }
 
+/// 居中的页面大标题。
 class _Title extends StatelessWidget {
   final String text;
   final bool large;
@@ -561,6 +570,7 @@ class _Title extends StatelessWidget {
       );
 }
 
+/// 居中的说明正文。
 class _Body extends StatelessWidget {
   final String text;
   const _Body(this.text);
@@ -577,8 +587,8 @@ class _Body extends StatelessWidget {
       );
 }
 
-/// 欢迎页顶部的应用图标：用真实的 Muselo 图标（品牌只在这里出现一次）。
-/// 图标底色很浅，加一圈细描边和柔和阴影，浅色背景上也能看出轮廓。
+/// 欢迎页顶部的应用图标，使用真实的 Muselo 图标（品牌只在此处出现一次）。
+/// 图标底色很浅，所以加细描边和柔和阴影，在浅色背景上也能看清轮廓。
 class _AppIcon extends StatelessWidget {
   const _AppIcon();
   @override
@@ -604,7 +614,7 @@ class _AppIcon extends StatelessWidget {
   }
 }
 
-/// 步骤圆点：三步引导的当前位置。只表示进度，不可点按；颜色用系统标签色而不是强调色。
+/// 步骤圆点，表示引导当前所处的步骤。只表示进度、不可点按，颜色用系统标签色而非强调色。
 class _StepDots extends StatelessWidget {
   final int current;
   final int count;
@@ -634,7 +644,7 @@ class _StepDots extends StatelessWidget {
   }
 }
 
-/// 功能条目：左侧着色符号，右侧粗体标题与说明。
+/// 欢迎页的功能条目：左侧着色图标，右侧粗体标题与说明。
 class _Feature extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -666,7 +676,7 @@ class _Feature extends StatelessWidget {
   }
 }
 
-/// 安全提示：按 iOS 隐私说明的样式，小图标在上、文字居中在下。
+/// 安全提示，仿 iOS 隐私说明样式：小图标在上，文字居中在下。
 class _SafetyNote extends StatelessWidget {
   final String text;
   const _SafetyNote(this.text);
@@ -681,7 +691,7 @@ class _SafetyNote extends StatelessWidget {
   }
 }
 
-/// 下载进度环：导入阶段显示确定进度，之前的连接与下载阶段是旋转的弧。
+/// 下载进度环：[value] 为 null 时（连接、下载阶段）显示旋转的弧，导入阶段显示确定进度。
 class _ProgressRing extends StatefulWidget {
   final double? value;
   const _ProgressRing({required this.value});
@@ -729,6 +739,7 @@ class _ProgressRingState extends State<_ProgressRing> with SingleTickerProviderS
   }
 }
 
+/// 画进度环：底轨加进度弧；[value] 为 null 时画一段随 [rotation] 旋转的弧。
 class _RingPainter extends CustomPainter {
   final Color track;
   final Color color;
@@ -758,7 +769,7 @@ class _RingPainter extends CustomPainter {
       old.value != value || old.rotation != rotation || old.color != color || old.track != track || old.stroke != stroke;
 }
 
-/// 结果图标的弹出动画。
+/// 结果图标的弹出缩放动画（0.6 → 1，略带回弹）。
 class _PopIn extends StatelessWidget {
   final Widget child;
   const _PopIn({required this.child});
@@ -774,7 +785,7 @@ class _PopIn extends StatelessWidget {
 
 enum _StageState { pending, active, done, failed }
 
-/// 下载步骤清单：连接、下载、导入，每步一个状态符号。
+/// 下载步骤清单：连接、下载、导入，每步显示一个状态图标；导入阶段附带 done/total。
 class _Stages extends StatelessWidget {
   final SourceRepoProgress progress;
   final bool failed;
@@ -784,7 +795,7 @@ class _Stages extends StatelessWidget {
   Widget build(BuildContext context) {
     final stage = progress.stage;
     _StageState stateOf(SourceRepoStage s) {
-      // 导入完成后才会进入挑选，这里不会出现 init 阶段。
+      // 导入完成后就进入挑选页，所以这里不会遇到 init 阶段。
       if (failed && s == stage) return _StageState.failed;
       if (s.index < stage.index) return _StageState.done;
       if (s == stage) return _StageState.active;
@@ -805,6 +816,7 @@ class _Stages extends StatelessWidget {
   }
 }
 
+/// 步骤清单中的一行。
 class _StageRow extends StatelessWidget {
   final String label;
   final _StageState state;
@@ -839,7 +851,7 @@ class _StageRow extends StatelessWidget {
   }
 }
 
-/// 源行：像 iOS 的选择列表，点按即试用；选中项右侧打勾，失败项显示原因。
+/// 音乐源行，类似 iOS 选择列表：点按即试用，选中项右侧打勾，失败项显示原因。
 class _SourceRow extends StatelessWidget {
   final Map<String, dynamic> api;
   final _Probe probe;
@@ -895,6 +907,7 @@ class _SourceRow extends StatelessWidget {
   }
 }
 
+/// 主按钮下方的纯文字次要操作；[label] 为 null 时只占位。
 class _SecondaryButton extends StatelessWidget {
   final String? label;
   final VoidCallback? onPress;
@@ -902,7 +915,7 @@ class _SecondaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    // 与有/无次要操作时同高（44pt 最小点按区域），主按钮不随步骤跳动。
+    // 有无次要操作都保持同一高度（最小点按区域），主按钮才不会随步骤跳动。
     final height = IosMetrics.touchTarget;
     if (label == null) return SizedBox(height: height);
     final enabled = onPress != null;

@@ -20,8 +20,9 @@ class _SortForm extends StatefulWidget {
   State<_SortForm> createState() => _SortFormState();
 }
 
+  // getForm 返回最近一次 build 时的选择。
 class _SortFormState extends State<_SortForm> {
-  // 预先选好「歌曲名、升序」：打开就能直接排序，不必先点两下才能确认
+  // 默认选中「歌曲名、升序」：打开即可直接排序，不必先点两下才能确认
   String? _name = 'name', _type = 'up', _renderedName, _renderedType;
   (String?, String?) getForm() => (_renderedName, _renderedType);
 
@@ -82,6 +83,7 @@ class _SortFormState extends State<_SortForm> {
   }
 }
 
+/// 「排序歌曲」：选择字段（歌名/歌手/专辑/时长/来源）与方式（升序/降序/随机），永久改写列表顺序。
 class ListMusicSort extends StatefulWidget {
   const ListMusicSort({super.key});
   @override
@@ -96,6 +98,7 @@ class ListMusicSortState extends State<ListMusicSort> {
   bool _visible = false;
   bool _renderedVisible = false;
 
+  /// 打开排序表单，[listInfo] 为要排序的列表。首次调用时才挂载 sheet。
   void Function(Map<String, dynamic>) get show {
     final visible = _renderedVisible;
     return (listInfo) {
@@ -110,6 +113,7 @@ class ListMusicSortState extends State<ListMusicSort> {
     };
   }
 
+  // 按表单选择排序整份列表并写回位置；排序期间列表显示加载状态。随机排序时不需要字段。
   Future<void> _handleSort() async {
     final form = _formKey.currentState;
     if (form == null)
@@ -145,7 +149,7 @@ class ListMusicSortState extends State<ListMusicSort> {
   Widget build(BuildContext context) {
     _renderedVisible = _visible;
     if (!_visible) return const SizedBox.shrink();
-    // 两组单选是一个真正的表单：用标题栏带「取消 / 排序」的 sheet，不再用底部并排胶囊按钮
+    // 两组单选构成一个表单：用标题栏带「取消 / 排序」的 sheet，而不是底部并排的胶囊按钮
     return MuseloFormSheet(
       key: _alertKey,
       title: _title,

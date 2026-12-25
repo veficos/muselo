@@ -7,6 +7,7 @@ import '../constant.dart';
 import '../more_btn/btn.dart';
 import '../../components/ctrl_btn.dart';
 
+/// 横屏播放控制：上一首 / 播放暂停 / 下一首。按钮尺寸随可用空间与系统字号缩放，但不小于竖排按钮的 1.1 倍。
 class ControlBtn extends StatelessWidget {
   const ControlBtn({super.key});
 

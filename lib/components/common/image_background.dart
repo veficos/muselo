@@ -6,15 +6,16 @@ import 'package:flutter/material.dart';
 import '../../navigation/navigator_key.dart';
 import 'image.dart';
 
+/// 以图片为背景的容器：图片铺满并可高斯模糊，[child] 叠在上面。图片加载失败时只显示 [backgroundColor]。
 class MuseloImageBackground extends StatelessWidget {
-  /// 图片来源 url（同 MuseloImage），null 不显示图片
+  /// 图片来源 url，规则同 [imageProviderOf]；为 null 时不显示图片。
   final String? source;
   final BoxFit fit;
   final double? width;
   final double? height;
   final Color? backgroundColor;
 
-  /// 模糊半径（对应 blurRadius）
+  /// 模糊半径（对应原 blurRadius），换算为 sigma = 半径 / 2。
   final double blurRadius;
   final Widget? child;
   const MuseloImageBackground({super.key, this.source, this.fit = BoxFit.cover, this.width, this.height, this.backgroundColor, this.blurRadius = 0, this.child});
@@ -41,7 +42,7 @@ class MuseloImageBackground extends StatelessWidget {
   }
 }
 
-/// 预加载图片（对应 prefetch）
+/// 预加载图片到图片缓存（对应原 prefetch）。成功返回 true；url 不可识别或没有根 context 时返回 false；加载失败时抛错。
 Future<bool> prefetch(String url) async {
   final provider = imageProviderOf(url);
   final ctx = rootContext;

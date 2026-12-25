@@ -16,6 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * 桌面歌词的播放控制：在 [LyricPlayer] 计时的基础上，把当前行送给悬浮窗 [LyricView]，
+ * 和/或以 lyric-line-play 事件发给 Dart。
+ *
+ * 熄屏时若只有悬浮窗在用（不需要发文本事件），会临时暂停计时以省电；亮屏后补发当前行并恢复。
+ * 公开方法与广播回调都对实例加锁，[dispose] 之后的回调直接忽略。
+ */
 public class Lyric extends LyricPlayer {
   LyricView lyricView = null;
   LyricEvent lyricEvent = null;
@@ -48,7 +55,6 @@ public class Lyric extends LyricPlayer {
 
   private void registerScreenBroadcastReceiver() {
     final IntentFilter theFilter = new IntentFilter();
-    /** System Defined Broadcast */
     theFilter.addAction(Intent.ACTION_SCREEN_ON);
     theFilter.addAction(Intent.ACTION_SCREEN_OFF);
 
@@ -93,6 +99,7 @@ public class Lyric extends LyricPlayer {
     if (retired != null) retired.dispose();
   }
 
+  // 没在运行，或仍需向 Dart 发文本事件时，熄屏不暂停。
   private boolean isDisableAutoPause() {
     return !isRunPlayer || isSendLyricTextEvent;
   }
@@ -154,7 +161,7 @@ public class Lyric extends LyricPlayer {
     }
   }
 
-  /** Returns null on success, or the failure. */
+  /** 显示悬浮歌词窗；成功返回 null，失败返回异常（不抛出）。 */
   public Exception showDesktopLyric(Map<String, Object> options) {
     if (isShowLyricView) return null;
     isShowLyricView = true;
@@ -195,6 +202,7 @@ public class Lyric extends LyricPlayer {
   }
 
   @Override
+  // 新歌词载入后先清空当前行，等 onPlay 给出行号。
   public void onSetLyric(List lines) {
     this.lines = lines;
     handleGetCurrentLyric(-1);

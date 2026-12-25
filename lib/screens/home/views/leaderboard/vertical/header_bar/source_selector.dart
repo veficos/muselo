@@ -8,6 +8,7 @@ import '../../../../../../store/leaderboard/state.dart';
 import '../../../../../../theme/tokens/tokens.dart';
 import '../../../../../../utils/pixel_ratio.dart';
 
+/// 竖屏排行榜的平台选择条：横向滚动的平台胶囊，点选其他平台时回调 [onSourceChange]。
 class LeaderboardSourceSelector extends StatefulWidget {
   final void Function(String source) onSourceChange;
   const LeaderboardSourceSelector({super.key, required this.onSourceChange});
@@ -19,6 +20,7 @@ class LeaderboardSourceSelectorState extends State<LeaderboardSourceSelector> {
   List<String> _list = [];
   String _source = '';
 
+  /// 设置选中的平台，同时刷新可选平台列表。
   void setSource(String source) {
     if (mounted) {
       setState(() {

@@ -7,25 +7,25 @@ import '../../utils/pixel_ratio.dart';
 import '../common/text.dart';
 import 'ios_theme.dart';
 
-/// 行尾滑动露出的一个操作。
+/// 行尾滑动露出的单个操作。
 class IosSwipeAction {
   final String label;
   final VoidCallback onPress;
 
-  /// 破坏性操作（移除、删除）用红色底；否则用主色底。
+  /// 破坏性操作（移除、删除）用红底白字；否则用主色底。默认 true。
   final bool destructive;
   const IosSwipeAction({required this.label, required this.onPress, this.destructive = true});
 }
 
-/// 当前打开的行：同一时刻只保留一行处于打开状态（与 iOS 列表一致）。
+/// 当前处于打开状态的行；同一时刻只允许一行打开，与 iOS 列表一致。
 final ValueNotifier<Object?> _openRow = ValueNotifier<Object?>(null);
 
 /// iOS 列表行的尾部滑动操作（swipe actions）。
 ///
-/// 向阅读方向的反方向滑动露出操作按钮，松手按距离与速度吸附到打开 / 关闭；滑过行宽六成时
-/// 直接执行操作（full swipe），越过阈值给一次触感。行打开时轻点行内任意处收起。
-/// VoiceOver 下以自定义操作（custom action）暴露同一操作，不依赖手势。
-/// [enabled] 为 false 时完全不注册手势，不与外层横向分页抢手势。
+/// 向阅读方向的反方向滑动露出操作按钮，松手时按距离与速度吸附到打开 / 关闭；滑过行宽 60% 即进入 full swipe，
+/// 越过该阈值时给一次触感，松手直接执行操作。行打开时轻点行内任意处收起。
+/// VoiceOver 下以 custom action 暴露同一操作，不依赖手势。
+/// [enabled] 为 false 时完全不注册手势，避免与外层横向分页争抢。
 class IosSwipeActions extends StatefulWidget {
   final Widget child;
   final IosSwipeAction action;
@@ -43,7 +43,7 @@ class _IosSwipeActionsState extends State<IosSwipeActions> with SingleTickerProv
 
   double get _actionWidth => scaleSizeW(88);
 
-  /// 打开的距离（逻辑像素，≥0）。
+  /// 当前露出的宽度（逻辑像素，≥0）。
   double get _reveal => _c.value;
 
   @override
@@ -68,7 +68,7 @@ class _IosSwipeActionsState extends State<IosSwipeActions> with SingleTickerProv
     _c.animateTo(target, duration: MuseloMotion.of(context, MuseloMotion.control), curve: MuseloMotion.standardCurve);
   }
 
-  /// 拖动方向：从右往左（LTR）或从左往右（RTL）为打开。
+  /// 打开方向的符号：LTR 下向左拖为打开（1），RTL 下向右拖为打开（-1）。
   double get _dir => Directionality.of(context) == TextDirection.rtl ? -1 : 1;
 
   void _onUpdate(DragUpdateDetails d) {
@@ -88,6 +88,7 @@ class _IosSwipeActionsState extends State<IosSwipeActions> with SingleTickerProv
       _perform(full: true);
       return;
     }
+    // 速度阈值 300px/s：快速甩动直接决定开合，否则按是否露出过半判断。
     final open = v > 300 || (v > -300 && _reveal > _actionWidth / 2);
     if (open) {
       _openRow.value = this;
@@ -102,6 +103,7 @@ class _IosSwipeActionsState extends State<IosSwipeActions> with SingleTickerProv
     _animateTo(0);
   }
 
+  /// 执行操作；[full] 为 true 时先让按钮铺满整行再执行。执行后收起。
   Future<void> _perform({bool full = false}) async {
     if (full) {
       await _c.animateTo(_width, duration: MuseloMotion.of(context, MuseloMotion.fast), curve: MuseloMotion.standardCurve);
@@ -150,7 +152,7 @@ class _IosSwipeActionsState extends State<IosSwipeActions> with SingleTickerProv
                           child: ColoredBox(
                             color: bg,
                             child: Align(
-                              // 满滑时文字贴住行首一侧，跟着行走；否则居中在按钮里
+                              // full swipe 时文字贴住行首一侧跟着行走；否则在按钮里居中。
                               alignment: _armed
                                   ? (rtl ? Alignment.centerRight : Alignment.centerLeft)
                                   : Alignment.center,
@@ -166,7 +168,7 @@ class _IosSwipeActionsState extends State<IosSwipeActions> with SingleTickerProv
                   Transform.translate(
                     offset: Offset(-reveal * _dir, 0),
                     child: reveal > 0
-                        // 打开时轻点行内收起，不触发行本身的点按
+                        // 打开时轻点行内只负责收起，不触发行本身的点按。
                         ? GestureDetector(behavior: HitTestBehavior.opaque, onTap: _close, child: AbsorbPointer(child: child))
                         : child,
                   ),

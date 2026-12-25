@@ -9,6 +9,10 @@ import '../../../store/player/state.dart';
 import '../../../store/common/state.dart';
 import '../../../theme/tokens/tokens.dart';
 
+/// 播放详情页封面，与迷你播放器封面共享 Hero 动画。
+///
+/// 页面入场转场完成前不加阴影，也不跟随切歌更新图片，避免 Hero 飞行过程中图片或装饰突变；
+/// 页面出现（[navigations.onNavigationComponentDidAppear]）后再同步为当前歌曲封面。
 class PlayDetailPic extends StatefulWidget {
   final String componentId;
   final double imgWidth;
@@ -18,6 +22,7 @@ class PlayDetailPic extends StatefulWidget {
 }
 
 class _PlayDetailPicState extends State<PlayDetailPic> {
+  // 播放详情页已登记过组件 id 说明页面早已显示（例如重建），无需再等入场。
   late bool _animated = legacyTruthy(commonState.componentIds['playDetail']);
   late String? _pic = playerState.musicInfo['pic'] as String?;
   void Function()? _cancel;

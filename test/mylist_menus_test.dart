@@ -4,7 +4,7 @@ import 'package:muselo/components/common/modal_host.dart';
 import 'package:muselo/components/ios/ios_pull_down_menu.dart';
 import 'package:muselo/components/ios/ios_toast.dart';
 
-/// 收藏页用到的两个 iOS 组件：长按的上下文菜单（带预览），以及带「撤销」按钮的提示。
+// 收藏页用到的两个 iOS 组件：长按弹出的带预览上下文菜单，以及带「撤销」按钮的 toast。
 void main() {
   Future<BuildContext> pumpHost(WidgetTester tester) async {
     late BuildContext anchor;
@@ -47,7 +47,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Song Preview'), findsOneWidget);
-    // 菜单在预览下方展开
+    // 菜单应在预览下方展开。
     expect(tester.getTopLeft(find.text('Play Later')).dy, greaterThan(tester.getBottomLeft(find.text('Song Preview')).dy));
 
     await tester.tap(find.text('Remove'));
@@ -62,7 +62,7 @@ void main() {
     showIosContextMenu<String>(context: anchor, sections: sections, anchor: iosMenuAnchorOf(anchor), preview: const Text('Song Preview'))
         .then((r) => result = r);
     await tester.pumpAndSettle();
-    // 预览内容本身不接收点按（IgnorePointer），点按由外层的卡片接住
+    // 预览内容包在 IgnorePointer 里不接收点击，点击由外层卡片接住并关闭菜单。
     await tester.tap(find.text('Song Preview'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(result, isNull);

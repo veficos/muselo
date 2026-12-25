@@ -21,7 +21,7 @@ import '../theme/tokens/tokens.dart';
 import '../utils/tools.dart' show toast, showFailureAlert;
 import 'shell/controls.dart' show DesktopText;
 
-/// 拖入的路径分成文件夹、歌曲文件和不支持的文件。
+/// 把拖入的路径分为文件夹、支持的歌曲文件和被跳过的文件数；[isDir] 便于测试时替换文件系统判断。
 @visibleForTesting
 ({List<String> dirs, List<String> songs, int skipped}) classifyDroppedPaths(Iterable<String> paths, bool Function(String path) isDir) {
   final dirs = <String>[];
@@ -39,18 +39,20 @@ import 'shell/controls.dart' show DesktopText;
   return (dirs: dirs, songs: songs, skipped: skipped);
 }
 
-/// 拖入文件夹时新建的歌单名：文件夹名（盘符根目录等没有名字时用完整路径）。
+/// 拖入文件夹时新建的歌单名：取文件夹名；盘符根目录等取不到名字时用完整路径。
 @visibleForTesting
 String droppedFolderListName(String dir) {
   final name = p.basename(p.normalize(dir));
   return name.isEmpty || name == p.separator ? dir : name;
 }
 
+/// 同一毫秒内创建多个歌单时用来区分 id 的序号。
 var _seq = 0;
 
 /// 处理拖进窗口的文件：
-/// - 文件夹：新建与文件夹同名的歌单，导入其中（含子文件夹）的歌曲，并打开这个歌单；
-/// - 歌曲文件：加入「播放列表」（默认列表），播放第一首并在列表里定位到它。
+/// - 文件夹：各新建一个同名歌单，后台导入其中（含子文件夹）的歌曲，并打开第一个新歌单；空文件夹弹失败提示；
+/// - 歌曲文件：加入「播放列表」（默认列表），导入后播放第一首并在列表中定位到它。
+/// 同时拖入两者时以歌曲的处理为准，不再打开新歌单。全部都不支持时 toast 提示。
 Future<void> handleDesktopDrop(List<String> paths) async {
   final r = classifyDroppedPaths(paths, FileSystemEntity.isDirectorySync);
   if (r.dirs.isEmpty && r.songs.isEmpty) {
@@ -86,7 +88,7 @@ Future<void> handleDesktopDrop(List<String> paths) async {
   }
 }
 
-/// PC 窗口的拖放区：拖着文件经过时盖一层提示，松手后按 [handleDesktopDrop] 导入。
+/// PC 窗口的拖放区：拖着文件经过时盖一层提示，松手后交给 [handleDesktopDrop] 导入。
 class DesktopDropTarget extends StatefulWidget {
   final Widget child;
   const DesktopDropTarget({super.key, required this.child});
@@ -113,7 +115,7 @@ class _DesktopDropTargetState extends State<DesktopDropTarget> {
         final paths = [for (final f in details.files) if (f.path.isNotEmpty) f.path];
         if (paths.isNotEmpty) unawaited(handleDesktopDrop(paths));
       },
-      // 外壳里的 Stack 只有定位子组件，必须拿到撑满的约束，否则缩成 0×0。
+      // 外壳里的 Stack 只有定位子组件，必须给撑满的约束，否则会缩成 0×0。
       child: Stack(fit: StackFit.expand, children: [
         widget.child,
         Positioned.fill(

@@ -55,7 +55,7 @@ void main() {
   test('PC player bar: accent and secondary text stay readable on its raised surface', () {
     for (final t in themes) {
       final c = MuseloColors.of(MuseloTheme(_active(t)));
-      // 与 DesktopPlayerBar 相同的底色（surface 叠在 90% 的内容底色上），再落到窗口的纯黑 / 纯白上。
+      // 复现 DesktopPlayerBar 的底色：surface 叠在 90% 不透明的内容底色上，再合成到窗口的纯黑或纯白背景上。
       final bar = Color.alphaBlend(
         Color.alphaBlend(c.surface, c.background.withValues(alpha: 0.9)),
         c.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
@@ -69,7 +69,8 @@ void main() {
   test('a too-light accent darkens along the theme ramp, keeping its hue', () {
     final orange = MuseloTheme(_active(themes.firstWhere((t) => t['id'] == 'orange')));
     final c = MuseloColors.of(orange);
-    // 原色 #f5ab35 在白底上不够 4.5:1：取深色阶里第一个够的（不是混向正文灰的土色）。
+    // 原色 #f5ab35 在白底上对比度不足 4.5:1，accent 应取深色阶中第一个达标的色值，
+    // 而不是混向正文灰得到的土色。
     expect(orange.color('c-primary'), isNot(c.accent));
     expect([for (final s in [100, 200, 300, 400, 500, 600, 700, 800, 900]) orange.color('c-primary-dark-$s')], contains(c.accent));
     expect(c.accentSolid, orange.color('c-primary'));

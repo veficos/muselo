@@ -24,11 +24,15 @@ import 'list_search_bar.dart';
 import 'multiple_mode_bar.dart';
 import 'music_position_modal.dart';
 
+/// 收藏页的歌曲列表页：头部、歌曲列表，以及多选、列表内搜索和各种歌曲操作弹窗。
+///
+/// 手机上多选时用 [homeBottomToolbar] 把底部标签栏换成批量操作工具栏；PC 用 ⌘/Ctrl、Shift 单击高亮多选，
+/// 右键弹出批量操作菜单。
 class MusicList extends StatefulWidget {
-  /// 从收藏网格进入时的返回
+  /// 返回收藏网格。
   final VoidCallback? onBack;
 
-  /// 右上角「⋯」：打开当前列表的菜单（[onSelectSongs] 为其中「选择」一项的回调）。
+  /// 点右上角「⋯」时打开当前列表的菜单；[onSelectSongs] 是其中「选择」一项的回调，PC 上为 null。
   final void Function(Rect? anchor, VoidCallback? onSelectSongs) onShowListMenu;
   const MusicList({super.key, required this.onShowListMenu, this.onBack});
   @override
@@ -66,14 +70,14 @@ class MusicListState extends State<MusicList> {
     super.dispose();
   }
 
-  /// 返回键 / 返回手势：多选中先退出多选。返回 true 表示已处理。
+  /// 处理返回键或返回手势：多选中先退出多选。返回 true 表示已处理。
   bool handleBack() {
     if (!_isShowMultipleModeBar) return false;
     _handleExitSelect();
     return true;
   }
 
-  /// 离开歌曲列表（回到收藏网格）时退出多选与搜索。
+  /// 离开歌曲列表（回到收藏网格）时调用，退出多选。
   void reset() {
     if (_isShowMultipleModeBar) _handleExitSelect();
   }
@@ -85,7 +89,8 @@ class MusicListState extends State<MusicList> {
     return MusicSelectInfo(musicInfo: list.first, index: -1, listId: listState.activeListId, selectedList: list);
   }
 
-  /// 多选时替换标签栏的底部工具栏：稍后播放、添加到、移动到、移除，以及「⋯」（调整位置、区间选择）。
+  // 多选时替换标签栏的底部工具栏：稍后播放、添加到、移动到、移除，以及「⋯」（区间选择、调整位置、上传）。
+  // 没有选中歌曲时除「⋯」外都不可用。
   Widget _selectionToolbar() => ValueListenableBuilder<int>(
         valueListenable: _selectedCount,
         builder: (context, n, _) {
@@ -177,8 +182,8 @@ class MusicListState extends State<MusicList> {
     );
   }
 
-  /// 桌面：右键多行高亮选中时的菜单，只列能批量执行的操作（PC 上取代多选工具栏）：
-  /// 稍后播放、添加到、移动到、调整位置、下载（跳过本地歌曲）、上传到网盘、移除。
+  // 桌面端右键多行高亮选中时的菜单，在 PC 上取代多选工具栏，只列能批量执行的操作：
+  // 稍后播放、添加到、移动到、调整位置、下载（全是本地歌曲时不显示）、上传到网盘、移除。
   Future<void> _showSelectionMenu(List<MusicInfo> selection, Rect anchor) async {
     if (selection.isEmpty) return;
     final id = await showIosPullDownMenu<String>(
@@ -276,11 +281,11 @@ class MusicListState extends State<MusicList> {
             key: _activeListKey,
             onShowSearchBar: _handleShowSearch,
             onScrollToTop: () => _listKey.currentState?.scrollToTop(),
-            // PC 用 ⌘/Ctrl、Shift 单击高亮多选，右键批量操作；不再提供勾选式的「选择」模式
+            // PC 用 ⌘/Ctrl、Shift 单击高亮多选，右键批量操作，不提供勾选式的「选择」模式。
             onShowMenu: (anchor) => widget.onShowListMenu(anchor, isDesktopPlatform ? null : () => _listKey.currentState?.enterSelectMode()),
             onBack: widget.onBack,
           )),
-          // 桌面：多选栏与列表内搜索栏只盖住头部底部的按钮行。
+          // 桌面端的多选栏和列表内搜索栏只盖住头部底部的按钮行。
           if (isDesktopPlatform)
             Positioned(
               left: desktopActiveListToolbarInsets.left,

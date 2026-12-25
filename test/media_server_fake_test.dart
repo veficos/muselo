@@ -7,7 +7,7 @@ import 'package:muselo/core/cloud/providers/emby.dart';
 import 'package:muselo/core/cloud/providers/plex.dart';
 import 'package:muselo/core/cloud/drive.dart';
 
-/// 用本机假服务器模拟 Jellyfin / Emby / Plex 的接口，检查驱动发出的请求（路径、参数、请求头）与结果解析。
+// 用本机假服务器模拟 Jellyfin / Emby / Plex 接口，检查驱动发出的请求（路径、参数、请求头）以及对响应的解析。
 void main() {
   late HttpServer server;
   late String base;
@@ -33,7 +33,7 @@ void main() {
       seenHeaders.add(h);
       final p = r.uri.path;
       final q = r.uri.queryParameters;
-      // ---------------- Jellyfin / Emby（Emby 部署在 /emby 下）
+      // ---------------- Jellyfin / Emby（假 Emby 部署在 /emby 路径下）
       if (p.endsWith('/Users/AuthenticateByName')) {
         if (p == '/Users/AuthenticateByName' && (h['x-emby-authorization'] ?? '').isNotEmpty && h['authorization'] == null) {
           return reply(r, {}, status: 404);
@@ -126,7 +126,7 @@ void main() {
     final result = await login({'url': '$base/', 'username': 'me', 'password': 'pw'});
     expect(result.name, 'Home · me');
     expect(result.userId, 'u1@srv');
-    // Jellyfin 用 Authorization: MediaBrowser ... 登录，令牌不在地址里
+    // Jellyfin 通过 Authorization: MediaBrowser ... 头登录，令牌不出现在 URL 里。
     final authReq = seenHeaders.last;
     expect(authReq['authorization'], allOf(startsWith('MediaBrowser '), contains('Client="Muselo"')));
 
@@ -160,7 +160,7 @@ void main() {
     expect(seen.last.uri.path, '/emby/Users/u1/Views');
     expect(seenHeaders.last['x-emby-token'], 'tok');
     final tracks = await drive.list('album:al1');
-    // Emby 没有歌词接口
+    // Emby 没有歌词接口，lyricsId 应为空。
     expect(tracks.first.track!.lyricsId, isNull);
   });
 
@@ -169,7 +169,8 @@ void main() {
     final result = await login({'url': base, 'username': 'me', 'password': 'pw'});
     final account = CloudAccount(id: 'acc2', provider: 'jellyfin', name: 'J', auth: {...result.auth, 'token': 'old'});
     final drive = EmbyDrive(account, jellyfin: true);
-    // 旧令牌：列目录得到 401（CloudDrive.run 会据此调用 refreshRaw 再重试，那一步还会写本机存储，这里直接调用）
+    // 旧令牌列目录得到 401。正常流程由 CloudDrive.run 捕获后调 refreshRaw 再重试，但那一步会写本机存储，
+    // 所以这里直接调用 refreshRaw。
     await expectLater(drive.listRaw(''), throwsA(isA<CloudAuthExpired>()));
     await drive.refreshRaw();
     expect(account.auth['token'], 'tok');

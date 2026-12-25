@@ -12,17 +12,28 @@ import '../../utils/music.dart';
 import '../list.dart';
 import 'utils.dart';
 
+// 本地歌曲的播放地址、封面与歌词：优先用文件本身（及内嵌标签），取不到时按歌名歌手到在线音源换源查找。
+
+/// 歌曲文件的当前路径；会修正 iOS 容器路径变化后的旧路径。
 dynamic _filePath(MusicInfo m) {
   final path = legacyProperty(legacyProperty(m, 'meta'), 'filePath');
   return path is String ? currentLocalPath(path) : path;
 }
 
+/// 模拟 JS 的 `name.includes('-')`，非字符串/数组时抛与 JS 相同的错误。
 bool _includesHyphen(dynamic name) {
   if (name is String) return name.contains('-');
   if (name is List) return name.contains('-');
   throw ArgumentError('name.includes is not a function');
 }
 
+/// 依次尝试多种关键词到在线音源换源，交给 [handler] 处理，第一个成功的结果即返回：
+///
+/// 1. 原歌名 + 歌手；
+/// 2. 歌名含 `-` 时拆成「歌名-歌手」，再反过来「歌手-歌名」；
+/// 3. 文件名（去扩展名）与歌名不同时，按同样规则拆分文件名，或整个文件名当歌名。
+///
+/// 全部失败时抛 `source not found`。
 Future<T> _getOtherSourceByLocal<T>(MusicInfo musicInfo, Future<T> Function(List<MusicInfo> infos) handler) async {
   var result = await getOtherSource(musicInfo);
   if (result.isNotEmpty) {
@@ -87,6 +98,8 @@ Future<T> _getOtherSourceByLocal<T>(MusicInfo musicInfo, Future<T> Function(List
   throw Exception('source not found');
 }
 
+/// 返回播放地址：非刷新时直接用本地文件；文件不可用时用缓存/在线换源得到的地址
+/// （[allowToggleSource] 为 false 时不进一步按关键词换源）。
 Future<dynamic> getMusicUrl({
   required MusicInfo musicInfo,
   required bool isRefresh,
@@ -114,6 +127,8 @@ Future<dynamic> getMusicUrl({
   });
 }
 
+/// 返回封面：非刷新时依次用文件内嵌封面、已保存的封面地址，再到在线音源换源查找。
+/// [skipFilePic] 为 true 时跳过前两步。
 Future<dynamic> getPicUrl({
   required MusicInfo musicInfo,
   dynamic listId,
@@ -130,6 +145,7 @@ Future<dynamic> getPicUrl({
       pic = null;
     }
     if (pic != null && pic.isNotEmpty) {
+      // 内嵌封面被提取成本地文件时返回绝对路径，补上 file:// 才能当作图片地址
       if (pic.startsWith('/')) pic = 'file://$pic';
       return pic;
     }
@@ -154,7 +170,10 @@ Future<dynamic> getPicUrl({
   });
 }
 
-/// 解析内嵌 [awlrc:...] 标签的歌词文件，返回 Muselo.Music.LyricInfo
+/// 解析歌词文本，返回 `{lyric, tlyric?, rlyric?, muselolyric?}`。
+///
+/// 文本里可内嵌一个 `[awlrc:lrc:<base64>,tlrc:<base64>,...]` 标签携带逐字/翻译/罗马音歌词；
+/// 标签被移除后的其余部分作为普通歌词。格式校验不通过的条目会被丢弃。
 Map<String, dynamic> parseLyric(String lrc) {
   bool verifyAwlrc(String lrc) => RegExp(r'(?:^|\s*)\[\d+:\d+(?:\.\d+)]<\d+,\d+>.+$', multiLine: true).hasMatch(lrc);
   bool verifylrc(String lrc) => RegExp(r'(?:^|\s*)\[\d+:\d+(?:\.\d+)].+$', multiLine: true).hasMatch(lrc);
@@ -187,6 +206,7 @@ Map<String, dynamic> parseLyric(String lrc) {
   return {'lyric': lyric, ...parsedInfo};
 }
 
+/// 读取文件内嵌的歌词并解析，没有时返回 null。
 Future<Map<String, dynamic>?> _getMusicFileLyric(dynamic filePath) async {
   String? lyric;
   try {
@@ -198,6 +218,8 @@ Future<Map<String, dynamic>?> _getMusicFileLyric(dynamic filePath) async {
   return parseLyric(lyric);
 }
 
+/// 返回歌词信息：非刷新时依次用文件内嵌歌词、本地歌词缓存，再到在线音源换源查找。
+/// [skipFileLyric] 为 true 时跳过前两步。
 Future<Map<String, dynamic>> getLyricInfo({
   required MusicInfo musicInfo,
   bool skipFileLyric = false,
@@ -228,7 +250,7 @@ Future<Map<String, dynamic>> getLyricInfo({
   });
 }
 
-/// 标签里的 base64 文本：容忍 URL 安全字符、缺失补位和夹杂的空白；坏数据得到空串。
+/// 解码标签里的 base64 文本：容忍 URL 安全字符、缺失的补位和夹杂的空白；无法解码时返回空串。
 String _base64Text(String text) {
   var clean = text.split('=').first.replaceAll(RegExp(r'[^+/0-9A-Za-z_-]'), '').replaceAll('-', '+').replaceAll('_', '/');
   if (clean.length % 4 == 1) clean = clean.substring(0, clean.length - 1);

@@ -4,6 +4,7 @@ import 'dart:io';
 import '../message2call.dart';
 import 'utils.dart';
 
+/// 各同步模块是否已完成初次同步；完成后才处理和推送实时变更。
 class ModuleReadys {
   bool list = false;
   bool dislike = false;
@@ -17,6 +18,10 @@ class SocketData {
 
 typedef CloseHandler = FutureOr<void> Function(Object err);
 
+/// 同步服务的 WebSocket 封装，事件模型仿照浏览器 WebSocket（open/message/close/error 监听）。
+///
+/// 构造后在下一个事件循环自动连接。异常断开（无 close frame）先发 error 再以 1006 发 close；close 只发一次，
+/// 之后不再派发任何事件。
 class SyncSocket {
   final String url;
   late SocketData data;
@@ -25,7 +30,7 @@ class SyncSocket {
   late Msg2CallRemote remoteQueueList;
   late Msg2CallRemote remoteQueueDislike;
 
-  /// 注册关闭回调，返回取消函数
+  /// 注册关闭回调，返回取消函数；由 client.dart 在连接时赋值。
   late void Function() Function(CloseHandler handler) onClose;
 
   WebSocket? _ws;
@@ -129,6 +134,7 @@ class SyncSocket {
     _dispatch(_errorListeners, (l) => l(message));
   }
 
+  /// 发送消息；仍在连接中时抛出 INVALID_STATE_ERR，已关闭时静默丢弃，发送失败异步触发 error/close。
   void send(String data) {
     if (_readyState == WebSocket.connecting) {
       throw Msg2CallError('INVALID_STATE_ERR');
@@ -149,6 +155,7 @@ class SyncSocket {
     }
   }
 
+  /// 以 [code]（默认 1000）关闭连接，重复调用无效。
   void close([int? code]) {
     if (_readyState == WebSocket.closing || _readyState == WebSocket.closed) {
       return;

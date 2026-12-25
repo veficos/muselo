@@ -26,10 +26,12 @@ import 'components/sync_mode_modal.dart';
 import 'components/version_modal.dart';
 import 'screen_names.dart';
 
-/// componentId：每个页面实例的唯一 id（对应 RN Navigation 的 componentId），由 navigation.dart 生成
+/// 页面构建函数。[componentId] 是每个页面实例的唯一 id（沿用 RN Navigation 的 componentId 概念），由 navigation.dart 生成；
+/// [props] 是推入页面时传入的参数。
 typedef ScreenBuilder =
     Widget Function(String componentId, Map<String, dynamic> props);
 
+/// 页面名（见 screen_names.dart）→ 构建函数。
 final Map<String, ScreenBuilder> screens = {
   homeScreen: (id, props) => Home(componentId: id),
   playDetailScreen: (id, props) => PlayDetail(componentId: id),
@@ -70,6 +72,7 @@ final Map<String, ScreenBuilder> screens = {
 };
 
 bool _registered = false;
+/// 页面表是静态的，这里只做一次性的启动日志。
 void registerScreens() {
   if (_registered) return;
   _registered = true;

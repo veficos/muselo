@@ -3,17 +3,18 @@ import 'package:flutter/foundation.dart';
 import '../../config/global_data.dart' show muselo;
 import '../../utils/music_sdk/index.dart' as music;
 
-/// Muselo.OnlineSource
+/// 在线平台 id。
 typedef Source = String;
 
-/// BoardItem: {id, name, bangid}
+/// 一个榜单：`{id, name, bangid}`。
 typedef BoardItem = Map<String, dynamic>;
 
-/// Board: {list: BoardItem[], source}
+/// 一个平台的榜单集合：`{list: BoardItem[], source}`。
 typedef Board = Map<String, dynamic>;
 
+/// 当前打开的榜单详情及分页信息。
 class ListDetailInfo {
-  /// Muselo.Music.MusicInfoOnline[]
+  /// 已加载的在线歌曲信息列表。
   List<Map<String, dynamic>> list;
   int total;
   int maxPage;
@@ -26,6 +27,8 @@ class ListDetailInfo {
       : list = list ?? [];
 }
 
+/// 排行榜状态：支持排行榜的平台、各平台榜单缓存与当前榜单详情。
+/// 平台源变化时刷新平台列表并清空榜单缓存。
 class LeaderboardStoreState extends ChangeNotifier {
   final List<Source> sources = [];
   final Map<Source, Board> boards = {};
@@ -40,7 +43,7 @@ class LeaderboardStoreState extends ChangeNotifier {
     });
   }
 
-  /// 可用平台随平台源变化。
+  /// 按当前平台源重建支持排行榜的平台列表。
   void _refreshSources() {
     sources
       ..clear()

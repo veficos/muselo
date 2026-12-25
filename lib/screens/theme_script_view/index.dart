@@ -4,7 +4,7 @@ import '../../core/theme_engine/registry.dart';
 import '../../lang/i18n.dart';
 import 'script_source_page.dart';
 
-/// 主题脚本代码查看页：内置或导入主题的 QuickJS 脚本源码。
+/// 主题脚本源码查看页，适用于内置与导入的主题；具体展示交给 [ScriptSourcePage]。
 class ThemeScriptView extends StatelessWidget {
   final String componentId;
   final String themeId;

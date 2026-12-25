@@ -9,9 +9,10 @@ import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import 'history_search.dart' show SearchSectionHeader, keywordDisplayText;
 
-/// 最多显示的热门词数量（两列各 10 条）。
+/// 最多显示的热门词数（两列各 10 条）。
 const _maxHot = 20;
 
+/// 「热门搜索」分区：两列排行。
 class HotSearch extends StatefulWidget {
   final void Function(dynamic keyword) onSearch;
   const HotSearch({super.key, required this.onSearch});
@@ -22,6 +23,7 @@ class HotSearch extends StatefulWidget {
 class HotSearchState extends State<HotSearch> {
   List<dynamic> _list = [];
 
+  /// 拉取平台 [source] 的热门搜索；失败时保持原样不提示。
   void show(String source) {
     getList(source).then((list) {
       if (mounted) setState(() => _list = list);
@@ -49,6 +51,7 @@ class HotSearchState extends State<HotSearch> {
   }
 }
 
+// 一条热门词：排名（前三名强调色加粗）+ 关键词。
 class _HotItem extends StatelessWidget {
   final int rank;
   final dynamic keyword;

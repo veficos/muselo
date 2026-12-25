@@ -1,4 +1,5 @@
 // Generated from the complete original src/store/theme/state.ts.
+/// 主题加载完成前使用的默认扁平主题表（与 buildActiveThemeColors 的输出同构）。
 const initialTheme = <String, dynamic>{
   "id": "",
   "name": "",

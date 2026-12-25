@@ -16,10 +16,11 @@ import '../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../../utils/plugin_folders.dart';
 import '../../../../../utils/tools.dart' show clipboardWriteText, toast;
 
-/// 「脚本文件夹」分组：显示某类脚本所在的 `Plugins/<种类>-source` 文件夹，另有「重新载入脚本」。
-/// - PC：路径单行中间省略（悬停看全路径、可复制），点按在文件管理器里打开；
-/// - 手机：按文件管理器里的层级显示位置（iOS「我的 iPhone › Muselo › Plugins › …」，Android「内部存储 › Android › …」），
+/// 「脚本文件夹」分组：显示某类脚本所在的 `Plugins/<种类>-source` 文件夹，并提供「重新载入脚本」。
+/// - PC：路径单行中间省略（悬停看全路径、可复制），点按在文件管理器中打开；
+/// - 手机：按文件管理器中的层级显示位置（iOS「我的 iPhone › Muselo › Plugins › …」，Android「内部存储 › Android › …」），
 ///   点按复制完整路径；iOS 另有「在『文件』中打开」直接跳到该文件夹。
+/// 插件文件夹尚未就绪时不显示。
 class PluginFolderSection extends StatefulWidget {
   final PluginKind kind;
   const PluginFolderSection({super.key, required this.kind});
@@ -36,6 +37,7 @@ class _PluginFolderSectionState extends State<PluginFolderSection> {
     toast(i18n.t('plugin_folder_copied'));
   }
 
+  // 桌面：确保文件夹存在后用文件管理器打开，失败时退回复制路径。
   Future<void> _openOnDesktop(String path) async {
     try {
       await Directory(path).create(recursive: true);
@@ -44,7 +46,8 @@ class _PluginFolderSectionState extends State<PluginFolderSection> {
     _copy(path);
   }
 
-  /// iOS「文件」App 的 shareddocuments:// 链接直接打开 App 自己 Documents 下的文件夹（需 UIFileSharingEnabled）。
+  /// iOS：用「文件」App 的 shareddocuments:// 链接直接打开 App 自己 Documents 下的文件夹（需开启 UIFileSharingEnabled）。
+  /// 打不开时退回复制路径。
   Future<void> _openInFiles(String path) async {
     try {
       await Directory(path).create(recursive: true);
@@ -53,6 +56,7 @@ class _PluginFolderSectionState extends State<PluginFolderSection> {
     _copy(path);
   }
 
+  // 重新扫描插件脚本；进行中时禁用按钮并忽略重复点击。
   Future<void> _rescan() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -140,7 +144,7 @@ class _PluginFolderSectionState extends State<PluginFolderSection> {
   }
 }
 
-/// 文件夹位置：最后一级（文件夹名）粗体单独一行，上一行是它所在的位置（用 › 连接，可折行）。
+/// 文件夹位置：最后一级（文件夹名）粗体单独一行，下一行是它所在的位置（用 › 连接，可折行）。
 class _Breadcrumb extends StatelessWidget {
   final List<String> segments;
   const _Breadcrumb({required this.segments});

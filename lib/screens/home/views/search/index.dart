@@ -17,7 +17,7 @@ import 'header_bar/index.dart';
 import 'list.dart';
 import 'tip_list.dart';
 
-/// 搜索页。在线搜索由平台源提供，没有平台源时显示「还没有平台源」的空状态（标签照常保留）。
+/// 搜索页。在线搜索由平台源提供；没有平台源时显示「还没有平台源」的空状态（导航标签照常保留）。
 class Search extends StatelessWidget {
   const Search({super.key});
   @override
@@ -40,8 +40,8 @@ class _SearchState extends State<_SearchView> {
   dynamic _searchType = 'music';
   Timer? _timeout;
 
-  /// 最近一次提交搜索的关键词。切换平台、类型时按它重新搜索：[searchState.searchText] 会随输入联想
-  /// （延迟 500 毫秒）变成正在输入、还没提交的文字。
+  /// 最近一次提交搜索的关键词，切换平台或类型时按它重新搜索。
+  /// 不能用 [searchState.searchText]：它会随输入联想（延迟 500ms）变成正在输入、尚未提交的文字。
   dynamic _keyword = '';
 
   void _handleTypeChange(String type) {
@@ -52,7 +52,7 @@ class _SearchState extends State<_SearchView> {
     _listKey.currentState?.loadList(_keyword, _source, type);
   }
 
-  /// 按当前搜索类型刷新来源下拉列表；当前来源不在列表里时退回聚合搜索。
+  /// 按当前搜索类型刷新平台下拉列表；当前平台不在列表中时退回聚合搜索（all）。
   void _syncSourceList() {
     if (_searchType != 'music' && _searchType != 'songlist') return;
     final sources = [...(_searchType == 'songlist' ? searchSonglistState.sources : searchMusicState.sources)];
@@ -60,7 +60,7 @@ class _SearchState extends State<_SearchView> {
     _headerBarKey.currentState?.setSourceList(sources, _source);
   }
 
-  /// 平台源增删后可搜的平台随之变化。
+  /// 平台源增删后，可搜索的平台随之变化。
   void _handlePlatformRevision() {
     if (mounted) _syncSourceList();
   }
@@ -68,7 +68,7 @@ class _SearchState extends State<_SearchView> {
   @override
   void initState() {
     super.initState();
-    // 可搜索的平台来自平台源，先等脚本初始化完
+    // 可搜索的平台来自平台源，先等脚本初始化完再恢复上次的平台、类型与关键词
     waitPlatformSources().then((_) => getSearchSetting()).then((info) {
       if (!mounted) return;
       _source = legacyProperty(info, 'source');
@@ -104,16 +104,18 @@ class _SearchState extends State<_SearchView> {
     );
   }
 
+  // 联想列表延迟 500ms 显示，期间失焦则取消。
   void _handleHideTipList() {
     _timeout?.cancel();
     _timeout = null;
     _tipListKey.currentState?.hide();
   }
 
+  // 提交搜索：记录关键词和历史，收起联想与键盘，按当前平台和类型加载结果。
   void _handleSearch(dynamic text) {
     _keyword = text;
-    // 桌面顶栏在搜索页挂载前提交的搜索会在这里先到（列表还没建好）：先记下关键词，
-    // 页面初始化完按它搜索，不会变成「请输入关键词」
+    // 桌面顶栏可能在搜索页挂载前就提交搜索，此时列表还没建好：先记下关键词，
+    // 页面初始化完成后按它搜索，而不会显示「请输入关键词」
     setSearchText(text);
     _handleHideTipList();
     _tipListKey.currentState?.search(text, _layoutHeight);

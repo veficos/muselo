@@ -9,6 +9,7 @@ import '../../../store/setting/hook.dart';
 import '../../../theme/tokens/tokens.dart';
 import '../../../utils/tools.dart' as tools;
 
+/// 首页顶部：默认只占出状态栏高度；开启「显示返回按钮」设置时，在右侧放一个退出应用的按钮。
 class HomeHeader extends StatelessWidget {
   const HomeHeader({super.key});
 

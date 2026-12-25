@@ -23,7 +23,7 @@ class XdrWriter {
 
   void int32(int v) => uint32(v);
 
-  /// 64 位 hyper；用两个 32 位字写出，避免依赖 [ByteData.setUint64]。
+  /// 64 位 hyper，拆成高低两个 32 位字写出，以免依赖 [ByteData.setUint64]（并非所有平台都支持）。
   void uint64(int v) {
     uint32((v >> 32) & 0xffffffff);
     uint32(v & 0xffffffff);
@@ -44,15 +44,16 @@ class XdrWriter {
     fixedOpaque(bytes);
   }
 
+  /// XDR string：UTF-8 编码后按变长 opaque 写出。
   void string(String s) => opaque(utf8.encode(s));
 
-  /// 直接追加已编码好的 XDR 片段（长度必须是 4 的倍数）。
+  /// 直接追加已编码好的 XDR 片段；调用方需保证其长度是 4 的倍数。
   void raw(List<int> bytes) => _out.add(Uint8List.fromList(bytes));
 
   Uint8List takeBytes() => _out.takeBytes();
 }
 
-/// XDR 解码器。越界读取抛 [XdrException]。
+/// XDR 解码器，从 [offset] 开始顺序读取；越界读取抛 [XdrException]。
 class XdrReader {
   final Uint8List _buf;
   final ByteData _data;
@@ -96,7 +97,7 @@ class XdrReader {
     return v == 1;
   }
 
-  /// 定长 opaque，同时跳过补齐字节。
+  /// 定长 opaque，同时跳过补齐字节。返回的是原缓冲区的视图，不复制数据。
   Uint8List fixedOpaque(int n) {
     final padded = n + (4 - n % 4) % 4;
     _need(padded);
@@ -105,7 +106,7 @@ class XdrReader {
     return v;
   }
 
-  /// 变长 opaque；[max] 为协议规定的上限（超出视为格式错误）。
+  /// 变长 opaque；[max] 为协议规定的长度上限，超出视为格式错误。
   Uint8List opaque([int? max]) {
     final n = uint32();
     if (max != null && n > max) throw XdrException('opaque too long ($n > $max)');

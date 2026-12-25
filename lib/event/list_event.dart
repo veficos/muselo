@@ -11,24 +11,27 @@ import '../utils/legacy_undefined.dart';
 import 'app_event.dart';
 import 'event.dart';
 
+/// 持久化自建列表并刷新内存状态。
 Future<void> _updateUserList(List<Map<String, dynamic>> userLists) async {
   await data.saveUserList(userLists);
   core_list.setUserList([...userLists]);
 }
 
+/// 当前选中的列表若在 [changedIds] 中且已不存在，切回默认列表。
 void _checkListExist(List<dynamic> changedIds) {
   final index = changedIds.indexOf(listState.activeListId);
   if (index < 0 || listState.allList.any((l) => l['id'] == listState.activeListId)) return;
   core_list.setActiveList(ListIds.defaultList);
 }
 
+/// 持久化 [changedIds] 这些列表的歌曲并发出 `myListMusicUpdate`。
 Future<void> checkUpdateList(List<dynamic> changedIds) async {
   if (changedIds.isEmpty) return;
   await data.saveListMusics(changedIds.map((id) => (id: id, musics: lm.allMusicList[id] ?? <MusicInfo>[])).toList());
   appEvent.myListMusicUpdate(changedIds);
 }
 
-/// 兼容v2.3.0之前版本插入数字类型的ID导致其意外在末尾追加 .0 的问题，确保所有ID都是字符串类型
+/// 兼容 v2.3.0 之前的版本：当时插入了数字类型的 ID，导致其意外在末尾带上 `.0`；这里把这类 ID 统一转为字符串。
 void _fixListIdType(dynamic lists) {
   for (final list in legacyIterable(lists)) {
     final sourceListId = legacyProperty(list, 'sourceListId');
@@ -40,8 +43,10 @@ void _fixListIdType(dynamic lists) {
   }
 }
 
+/// 「我的列表」的变更入口与事件：每个操作先修改内存数据并持久化，再发出同名事件（带 isRemote，供同步区分来源）。
+/// 方法名保持 snake_case，与同步协议中的事件名一致。
 class ListEvent extends Event {
-  /// 覆盖整个列表数据
+  /// 用 [listData] 覆盖全部列表数据，删除已不存在列表的歌曲存储。
   Future<void> list_data_overwrite(Map<String, dynamic> listData, [bool isRemote = false]) async {
     final userList = legacyProperty(listData, 'userList');
     _fixListIdType(userList);
@@ -59,7 +64,7 @@ class ListEvent extends Event {
     _checkListExist(changedIds);
   }
 
-  /// 批量创建列表
+  /// 在 [position] 处批量创建列表。
   Future<void> list_create(int position, List<Map<String, dynamic>> lists, [bool isRemote = false]) async {
     _fixListIdType(lists);
     for (final list in lists) {
@@ -69,7 +74,7 @@ class ListEvent extends Event {
     emit('list_create', [position, lists, isRemote]);
   }
 
-  /// 批量删除列表及列表内歌曲
+  /// 批量删除列表及其中的歌曲。
   Future<void> list_remove(List<dynamic> ids, [bool isRemote = false]) async {
     final changedIds = lm.userListsRemove(ids);
     await _updateUserList(lm.userLists);
@@ -79,63 +84,63 @@ class ListEvent extends Event {
     _checkListExist(changedIds);
   }
 
-  /// 批量更新列表信息
+  /// 批量更新列表信息。
   Future<void> list_update(List<Map<String, dynamic>> lists, [bool isRemote = false]) async {
     lm.userListsUpdate(lists);
     await _updateUserList(lm.userLists);
     emit('list_update', [lists, isRemote]);
   }
 
-  /// 批量更新列表位置
+  /// 把 [ids] 这些列表移到 [position]。
   Future<void> list_update_position(int position, List<String> ids, [bool isRemote = false]) async {
     lm.userListsUpdatePosition(position, ids);
     await _updateUserList(lm.userLists);
     emit('list_update_position', [position, ids, isRemote]);
   }
 
-  /// 覆盖列表内歌曲
+  /// 覆盖列表中的歌曲。
   Future<void> list_music_overwrite(dynamic listId, List<MusicInfo> musicInfos, [bool isRemote = false]) async {
     final changedIds = await lm.listMusicOverwrite(listId, musicInfos);
     await checkUpdateList(changedIds);
     emit('list_music_overwrite', [listId, musicInfos, isRemote]);
   }
 
-  /// 批量添加歌曲到列表
+  /// 批量向列表添加歌曲，[addMusicLocationType] 决定加在开头还是末尾。
   Future<void> list_music_add(dynamic listId, List<MusicInfo> musicInfos, dynamic addMusicLocationType, [bool isRemote = false]) async {
     final changedIds = await lm.listMusicAdd(listId, musicInfos, addMusicLocationType);
     await checkUpdateList(changedIds);
     emit('list_music_add', [listId, musicInfos, addMusicLocationType, isRemote]);
   }
 
-  /// 批量移动歌曲
+  /// 在列表之间批量移动歌曲。
   Future<void> list_music_move(dynamic fromId, dynamic toId, List<MusicInfo> musicInfos, dynamic addMusicLocationType, [bool isRemote = false]) async {
     final changedIds = await lm.listMusicMove(fromId, toId, musicInfos, addMusicLocationType);
     await checkUpdateList(changedIds);
     emit('list_music_move', [fromId, toId, musicInfos, addMusicLocationType, isRemote]);
   }
 
-  /// 批量移除歌曲
+  /// 从列表中批量移除歌曲。
   Future<void> list_music_remove(dynamic listId, List<dynamic> ids, [bool isRemote = false]) async {
     final changedIds = await lm.listMusicRemove(listId, ids);
     await checkUpdateList(changedIds);
     emit('list_music_remove', [listId, ids, isRemote]);
   }
 
-  /// 批量更新歌曲信息  musicInfos: [{id: listId, musicInfo}]
+  /// 批量更新歌曲信息，[musicInfos] 元素形如 `{id: 列表 id, musicInfo}`。
   Future<void> list_music_update(List<Map<String, dynamic>> musicInfos, [bool isRemote = false]) async {
     final changedIds = await lm.listMusicUpdateInfo(musicInfos);
     await checkUpdateList(changedIds);
     emit('list_music_update', [musicInfos, isRemote]);
   }
 
-  /// 清空列表内的歌曲
+  /// 清空 [ids] 这些列表中的歌曲。
   Future<void> list_music_clear(List<String> ids, [bool isRemote = false]) async {
     final changedIds = await lm.listMusicClear(ids);
     await checkUpdateList(changedIds);
     emit('list_music_clear', [ids, isRemote]);
   }
 
-  /// 批量更新歌曲位置
+  /// 把列表中 [ids] 这些歌曲移到 [position]。
   Future<void> list_music_update_position(dynamic listId, num position, List<dynamic> ids, [bool isRemote = false]) async {
     final changedIds = await lm.listMusicUpdatePosition(listId, position, ids);
     await checkUpdateList(changedIds);

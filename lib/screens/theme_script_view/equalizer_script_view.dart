@@ -4,7 +4,7 @@ import '../../core/equalizer/index.dart';
 import '../../lang/i18n.dart';
 import 'script_source_page.dart';
 
-/// 均衡器脚本代码查看页：内置或导入（含仓库）均衡器的 QuickJS 脚本源码。
+/// 均衡器脚本源码查看页，适用于内置与导入（含仓库）的均衡器；具体展示交给 [ScriptSourcePage]。
 class EqualizerScriptView extends StatelessWidget {
   final String componentId;
   final String equalizerId;

@@ -4,6 +4,7 @@ import '../../../../components/common/text.dart';
 import '../../../../store/player/hook.dart';
 import '../../../../theme/tokens/tokens.dart';
 
+/// 单行显示播放器的状态文字。
 class Status extends StatelessWidget {
   const Status({super.key});
   @override

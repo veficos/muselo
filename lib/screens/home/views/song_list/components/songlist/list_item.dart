@@ -11,6 +11,8 @@ import '../../../../../../utils/legacy_undefined.dart' show legacyNullish;
 import '../../../../../../theme/tokens/tokens.dart';
 import '../../../../../../utils/source_name.dart';
 
+/// 一个歌单卡片：方形封面（播放量叠在底部渐变上，聚合时右上角显示来源）、名称与作者。
+/// [item] 没有 source 时渲染为同尺寸的空占位。
 class SonglistListItem extends StatelessWidget {
   final Map<String, dynamic> item;
   final int index;
@@ -43,7 +45,7 @@ class SonglistListItem extends StatelessWidget {
             DecoratedBox(
               decoration: ShapeDecoration(
                 shape: RoundedSuperellipseBorder(borderRadius: radius),
-                // 极淡的投影只把封面从背景上托起一点，保持清爽。
+                // 极淡的投影只把封面从背景上托起一点，保持清爽
                 shadows: [BoxShadow(color: theme.tokens.artworkShadow.withValues(alpha: 0.08), blurRadius: scaleSizeW(8), offset: Offset(0, scaleSizeH(2)))],
               ),
               child: ClipRSuperellipse(

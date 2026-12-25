@@ -7,14 +7,15 @@ import 'list_item.dart';
 
 export 'list_item.dart' show BoardsListStyle;
 
+/// 榜单列表视图。sheet 样式为 iOS 分组列表（带勾选），sidebar 样式为侧栏列表，底部为浮动底栏留出空间。
 class BoardsListView extends StatefulWidget {
   final BoardsListStyle style;
   final void Function(String listId) onBoundChange;
 
-  /// 长按某个榜单：[rowRect] 为该行的屏幕矩形。
+  /// 长按（桌面为右键）某个榜单时调用，[rowRect] 为该行的屏幕矩形。
   final void Function(String listId, String name, Rect? rowRect) onShowMenu;
 
-  /// 初始数据：sheet 里的列表是懒挂载的，挂载前 setList 无处可去，由父级通过构造参数传入。
+  /// 初始数据。弹层里的列表是懒挂载的，挂载前调用 setList 无处可去，所以由父组件通过构造参数传入。
   final List<Map<String, dynamic>>? initialList;
   final String? initialActiveId;
   const BoardsListView({
@@ -29,6 +30,7 @@ class BoardsListView extends StatefulWidget {
   State<BoardsListView> createState() => BoardsListViewState();
 }
 
+/// [BoardsListView] 的状态；点选榜单时先本地更新选中项再回调。
 class BoardsListViewState extends State<BoardsListView> {
   String _activeId = '';
   List<Map<String, dynamic>> _list = [];

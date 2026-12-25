@@ -14,6 +14,8 @@ import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart';
 import 'image.dart';
 
+// 封面解析缓存（键见 _keyOf，'' 表示没有封面）、进行中的解析，以及限并发（最多 3 个）的任务队列。
+// 列表快速滚动时，尚未开始就被移出屏幕的任务会被标记取消，不再真正去读取。
 final _resolved = <String, String>{};
 final _pending = <String, Future<String>>{};
 final _queue = Queue<_Job>();
@@ -46,6 +48,7 @@ void _pump() {
       continue;
     }
     _running++;
+    // 解析失败一律视为没有封面（''），不向上抛。
     job.run().then((v) => v, onError: (Object _) => '').then((url) {
       _running--;
       job.completer.complete(url);
@@ -69,9 +72,10 @@ Future<String> _readOnline(MusicInfo info) async {
   return url is String ? url : '';
 }
 
-/// 立即可用的封面地址：歌曲自带或已解析过的；null 表示还需要异步解析。
+/// 立即可用的封面地址：歌曲自带的或已解析过的；返回 null 表示还需要异步解析。
 String? songArtworkCached(MusicInfo info) => _directUrl(info) ?? _resolved[_keyOf(info)];
 
+// 排队解析一首歌的封面：本地歌读文件内嵌图片，在线歌调对应平台的 getPic；不支持的来源直接记为无封面。
 _Job? _enqueue(MusicInfo info) {
   final key = _keyOf(info);
   if (_resolved.containsKey(key)) return null;
@@ -91,19 +95,21 @@ _Job? _enqueue(MusicInfo info) {
   return job;
 }
 
+/// 列表里的歌曲封面：先显示占位音符，异步解析到封面后淡入。本地歌读取内嵌图片，在线歌向平台查询，结果全局缓存。
+/// 图片按实际显示像素解码，节省内存。
 class SongArtwork extends StatefulWidget {
   final MusicInfo musicInfo;
 
-  /// 边长（pt，按屏幕缩放）。
+  /// 边长，单位 pt，会按屏幕缩放。
   final double size;
 
-  /// 正在播放：封面上叠一层播放标记。
+  /// 是否正在播放：为 true 时封面上叠一层播放标记。
   final bool active;
 
   /// 直接指定边长（逻辑像素，不再缩放），优先于 [size]。
   final double? dimension;
 
-  /// false 时不裁圆角（拼贴封面里的小格由外层统一裁切）。
+  /// 为 false 时不裁圆角（拼贴封面里的小格由外层统一裁切）。
   final bool rounded;
   const SongArtwork({super.key, required this.musicInfo, this.size = 40, this.active = false, this.dimension, this.rounded = true});
 
@@ -151,6 +157,7 @@ class _SongArtworkState extends State<SongArtwork> {
   void _cancel() {
     final job = _job;
     _job = null;
+    // 只取消还在排队的任务；已经在跑的让它跑完，结果仍可写入缓存给别的行用。
     if (job != null && !job.completer.isCompleted && _queue.contains(job)) job.cancelled = true;
   }
 

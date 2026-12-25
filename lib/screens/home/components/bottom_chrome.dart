@@ -38,6 +38,7 @@ import '../../../utils/pixel_ratio.dart';
 import '../../../utils/tools.dart';
 import '../../../theme/tokens/tokens.dart';
 
+/// 首页底部浮动玻璃区（迷你播放器胶囊、导航胶囊）的尺寸，均已按框架缩放比例换算。
 class HomeChromeMetrics {
   HomeChromeMetrics._();
   static double get player => scaleChromeH(64);
@@ -46,29 +47,30 @@ class HomeChromeMetrics {
   static double get margin => scaleChromeW(12);
   static double get bottom => scaleChromeH(10);
 
-  /// 胶囊到屏幕底边的实际距离。iOS 全面屏底部 34pt 的 home indicator 区不需要整段让开再加
-  /// [bottom]（会在胶囊下留出一大块空白）：与系统浮动标签栏一样只让出约六成，胶囊下沿贴近指示条。
-  /// Android 的三键导航栏会被遮挡，仍完整避让。
+  /// 胶囊下沿到屏幕底边的实际距离。
+  ///
+  /// iOS 全面屏底部有约 34pt 的 home indicator 区，整段让开再加 [bottom] 会在胶囊下留出一大块空白，
+  /// 所以与系统浮动标签栏一样只让出约六成，胶囊下沿贴近指示条。Android 的三键导航栏会遮挡内容，仍完整避让。
   static double bottomOf(BuildContext context) {
     final system = MediaQuery.paddingOf(context).bottom;
     if (defaultTargetPlatform == TargetPlatform.iOS && system > 0) return math.max(system * 0.6, bottom);
     return bottom + system;
   }
 
-  /// 竖屏：两层胶囊的总遮挡高度。
+  /// 竖屏时两层胶囊的总遮挡高度（不含系统底部区域）。
   static double get vertical => player + gap + nav + bottom;
 
-  /// 竖屏且没有歌曲时：只剩导航胶囊。
+  /// 竖屏且没有歌曲时只剩导航胶囊的遮挡高度。
   static double get verticalNavOnly => nav + bottom;
 
-  /// 横屏：胶囊并排为一行。
+  /// 横屏时胶囊并排为一行的遮挡高度。
   static double get horizontal => nav + bottom;
 }
 
-/// 是否已有歌曲（迷你播放器只在有歌曲时显示）。
+// 是否已有歌曲；迷你播放器只在有歌曲时显示。
 bool _hasMusic(dynamic info) => info is Map && legacyTruthy(info['id']);
 
-/// 监听当前歌曲信息并给出 hasMusic。始终存在于组件树中，切换时只改数值。
+// 监听当前歌曲并把 hasMusic 交给 builder。它始终留在组件树中，有无歌曲切换时只改变传入的值。
 class _HasMusicBuilder extends StatelessWidget {
   final Widget Function(BuildContext context, bool hasMusic) builder;
   const _HasMusicBuilder({required this.builder});
@@ -81,9 +83,10 @@ class _HasMusicBuilder extends StatelessWidget {
       );
 }
 
-/// 给内容区注入底部遮挡高度。首页路由是 edge-to-edge 的（不套底部 SafeArea），
-/// 遮挡高度 = 胶囊 + 系统导航栏；没有歌曲时竖屏只算导航胶囊；键盘弹出时胶囊隐藏，
-/// 按原 SafeArea 行为留出底部 padding，遮挡为 0。
+/// 通过 [ChromeInset] 告诉内容区底部被浮动胶囊遮挡的高度。
+///
+/// 首页路由是 edge-to-edge 的（不套底部 SafeArea），遮挡高度为胶囊加上到屏幕底边的距离；竖屏没有歌曲时只算导航胶囊。
+/// 键盘弹出时胶囊隐藏，遮挡为 0，改为按 SafeArea 的行为留出系统底部 padding。
 class HomeChromeInset extends StatelessWidget {
   final Widget child;
   final bool horizontal;
@@ -109,12 +112,14 @@ class HomeChromeInset extends StatelessWidget {
       );
 }
 
-/// 临时替换首页底部玻璃区（迷你播放器 + 标签栏）的工具栏，例如收藏列表多选时的操作栏。
-/// 设为 null 恢复。iOS 编辑模式下标签栏让位给工具栏，操作放在拇指够得到的底部。
+/// 临时替换首页底部玻璃区（迷你播放器和标签栏）的工具栏，例如收藏列表多选时的操作栏；设为 null 恢复。
+///
+/// 与 iOS 编辑模式一致：标签栏让位给工具栏，操作放在拇指够得到的底部。
 final homeBottomToolbar = ValueNotifier<Widget?>(null);
 
-/// 首页底部浮动玻璃区。没有歌曲时不显示迷你播放器，只保留导航胶囊；
-/// [homeBottomToolbar] 有值时整块换成该工具栏。
+/// 首页底部浮动玻璃区。竖屏时迷你播放器叠在导航胶囊上方，横屏时两者并排。
+///
+/// 没有歌曲时不显示迷你播放器，只保留导航胶囊；[homeBottomToolbar] 有值时整块换成该工具栏；键盘弹出时隐藏。
 class HomeBottomChrome extends StatelessWidget {
   final bool horizontal;
   const HomeBottomChrome({super.key, this.horizontal = false});
@@ -196,15 +201,16 @@ class HomeBottomChrome extends StatelessWidget {
   }
 }
 
-/// 首页之外的页面（歌单详情）底部的浮动迷你播放器：与首页同一个玻璃胶囊，
-/// 有歌曲时才显示，底部避让系统导航栏。
+/// 首页之外的页面（如歌单详情）底部的浮动迷你播放器，与首页是同一个玻璃胶囊。
+///
+/// 有歌曲时才显示，底部避让系统导航栏；键盘弹出时和桌面端不显示。
 class FloatingMiniPlayer extends StatelessWidget {
   final String visibleName;
   const FloatingMiniPlayer({super.key, required this.visibleName});
 
   @override
   Widget build(BuildContext context) => KeyboardBuilder(builder: (context, keyboard) {
-        // 桌面版的播放控制常驻在窗口底部播放条（desktop/shell/player_bar.dart），页面里不再叠迷你播放器。
+        // 桌面版的播放控制常驻在窗口底部的播放条（desktop/shell/player_bar.dart），页面里不再叠迷你播放器。
         if (keyboard.keyboardShown || isDesktopPlatform) return const SizedBox.shrink();
         return _HasMusicBuilder(builder: (context, hasMusic) {
           if (!hasMusic) return const SizedBox.shrink();
@@ -217,9 +223,11 @@ class FloatingMiniPlayer extends StatelessWidget {
       });
 }
 
-/// 首页之外、不登记 componentId 的二级页面（网盘浏览、本地音乐、下载）：内容铺满整屏，底部叠一个
-/// [FloatingMiniPlayer]。页面栈键集合此时仍只有首页，所以沿用首页的可见性名，进入播放详情时暂停进度刷新。
-/// 外层 PageContent 需设 `bottomSafeArea: false`；滚动内容底部用 [floatingMiniPlayerInset] 为胶囊让出空间。
+/// 用于首页之外、不登记 componentId 的二级页面（网盘浏览、本地音乐、下载）：内容铺满整屏，底部叠一个
+/// [FloatingMiniPlayer]。
+///
+/// 这些页面不登记 componentId，页面栈中可见的仍是首页，所以沿用首页的可见性名，进入播放详情时同样会暂停进度刷新。
+/// 外层 PageContent 需设 `bottomSafeArea: false`，滚动内容底部用 [floatingMiniPlayerInset] 为胶囊留出空间。
 class FloatingMiniPlayerOverlay extends StatelessWidget {
   final Widget child;
   const FloatingMiniPlayerOverlay({super.key, required this.child});
@@ -231,17 +239,21 @@ class FloatingMiniPlayerOverlay extends StatelessWidget {
       ]);
 }
 
-/// 叠了 [FloatingMiniPlayerOverlay] 的页面，滚动内容底部需要额外留出的高度（胶囊 + 到屏幕底边的距离）
+/// 叠了 [FloatingMiniPlayerOverlay] 的页面中，滚动内容底部需要额外留出的高度（胶囊加到屏幕底边的距离）。
+/// 桌面端不显示胶囊，只留 16。
 double floatingMiniPlayerInset(BuildContext context) => isDesktopPlatform
     ? 16
     : HomeChromeMetrics.player + HomeChromeMetrics.bottomOf(context) + scaleChromeH(8);
 
-/// 迷你播放器胶囊：封面、歌名/歌手、细进度条、播放/下一首。
+/// 迷你播放器胶囊：封面、歌名/歌手、细进度条、播放/暂停和下一首。
+///
+/// 轻点封面或文字进入播放详情（歌词页），长按在列表中定位正在播放的歌曲；
+/// 允许时左右拖动胶囊可预览并调整播放进度，松手才跳转。
 class GlassMiniPlayer extends StatefulWidget {
-  /// null 时使用导航胶囊的高度（横屏并排）。
+  /// 为 null 时使用导航胶囊的高度（横屏并排时）；其他值时使用播放器胶囊高度。
   final double? height;
 
-  /// 所在页面的 componentId 名：页面不可见时暂停进度刷新。首页之外的页面（歌单详情）传自己的。
+  /// 所在页面的 componentId 名，页面不可见时暂停进度刷新。首页之外的页面（如歌单详情）传自己的名字。
   final String visibleName;
   const GlassMiniPlayer({super.key, this.height = -1, this.visibleName = ComponentIds.home});
   @override
@@ -251,7 +263,7 @@ class GlassMiniPlayer extends StatefulWidget {
 class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListener {
   bool _autoUpdate = true;
 
-  /// 横向拖动迷你播放器时的预览进度（0~1）；null 表示未在拖动。松手时才真正跳转。
+  // 横向拖动时的预览进度（0~1），null 表示未在拖动；松手时才真正跳转。
   double? _dragProgress;
   double _trackWidth = 1;
 
@@ -297,13 +309,13 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
     pushPlayDetailScreen(commonState.componentIds['home']);
   }
 
-  /// 长按：在列表中查看（播放详情页歌名、播放队列面板里也有同样的入口）。
+  // 长按：在列表中查看（播放详情页的歌名、播放队列面板里也有同样的入口）。
   void _jumpToList() => showPlayingInList();
 
-  /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
+  // ChromeTextScaling：系统文字大小与用户字号叠加后封顶到 kChromeScaleCap。
   @override
   Widget build(BuildContext context) => ChromeTextScaling(
-        // 设置 › 基本 ›「允许通过底栏进度条调整播放进度」：关掉后左右拖动迷你播放器不再调进度（防误触）
+        // 对应设置 › 基本 ›「允许通过底栏进度条调整播放进度」；关掉后左右拖动不再调进度，防止误触。
         child: SettingValueBuilder<dynamic>(
           settingKey: 'common.allowProgressBarSeek',
           builder: (context, seek) => _build(context, seek != false),
@@ -377,7 +389,7 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
                                 numberOfLines: 1,
                               ),
                               SizedBox(height: (MuseloSpace.hair * chromeFactor) / 2),
-                              // 取链 / 加载 / 缓冲时副标题换成状态文字（强调色），结束后回到歌手名。
+                              // 缓冲时副标题换成状态文字（强调色），结束后恢复为歌手名；拖动进度时优先显示时间。
                               _StatusBuilder(
                                 builder: (context, status) {
                                   final busy = drag == null && hasMusic && status != null;
@@ -403,7 +415,7 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
                           onPress: () {
                             togglePlay();
                           },
-                          // 取链 / 加载 / 缓冲时播放键换成转圈（仍可点按暂停或继续）。
+                          // 缓冲时播放键换成转圈，仍可点按暂停或继续。
                           child: _StatusBuilder(
                             builder: (context, status) {
                               final busy = hasMusic && status != null;
@@ -457,7 +469,7 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
   }
 }
 
-/// 播放状态文字为「缓冲中」时把它传给 [builder]（迷你播放器据此转圈）；其余（空、出错、播完、歌词提示）传 null。
+// 播放状态文字为「缓冲中」时把它传给 builder（迷你播放器据此转圈）；其他状态文字（空、出错、播完、歌词提示）传 null。
 class _StatusBuilder extends StatelessWidget {
   final Widget Function(BuildContext context, String? busyStatus) builder;
   const _StatusBuilder({required this.builder});
@@ -473,6 +485,7 @@ class _StatusBuilder extends StatelessWidget {
       );
 }
 
+// 迷你播放器上的控制按钮，点击区域为标准触控尺寸。
 class _CtrlBtn extends StatelessWidget {
   final Widget child;
   final String label;
@@ -497,6 +510,7 @@ class _CtrlBtn extends StatelessWidget {
       );
 }
 
+// 胶囊底部的细进度条；拖动时显示预览进度，页面不可见时停止刷新。
 class _MiniProgress extends StatelessWidget {
   final bool autoUpdate;
   final double? dragProgress;
@@ -527,13 +541,14 @@ class _MiniProgress extends StatelessWidget {
   }
 }
 
-/// 导航区（手机标签栏）：首页、排行榜、收藏、设置四个标签的胶囊 + 滑动的选中指示器。搜索不在这里，入口在首页右上角。
-/// 标签固定不变：没有平台源时首页、排行榜也照常显示，页面里是空状态（HIG tab-bars：不隐藏、不禁用标签）。
-/// 在搜索页时没有标签处于选中状态。
+/// 手机端的导航胶囊（标签栏）：[navMenus] 中的各标签加一个滑动的选中指示器。
+///
+/// 搜索不在这里，入口在首页右上角。标签固定不变：没有平台源时首页、排行榜照常显示，页面里是空状态
+/// （遵循 HIG 标签栏规范，不隐藏、不禁用标签）。在搜索页时没有标签处于选中状态。
 class GlassNavCapsule extends StatelessWidget {
   const GlassNavCapsule({super.key});
 
-  /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
+  // ChromeTextScaling：系统文字大小与用户字号叠加后封顶到 kChromeScaleCap。
   @override
   Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
 
@@ -578,11 +593,12 @@ class GlassNavCapsule extends StatelessWidget {
   }
 }
 
-/// 导航图标（SF Symbols 风格）：默认未选中为线框、选中为实心，与 iOS 标签栏一致；主题图标风格可统一为线框或实心。
+// 导航图标（SF Symbols 风格），每项为（线框, 实心）。默认未选中用线框、选中用实心，与 iOS 标签栏一致；
+// 主题的图标风格可以把它们统一为线框或实心（见 styledIcon）。
 const _navIcons = <String, (IconData, IconData)>{
   'nav_songlist': (CupertinoIcons.house, CupertinoIcons.house_fill),
   'nav_top': (CupertinoIcons.chart_bar, CupertinoIcons.chart_bar_fill),
-  // 收藏是「列表库」，与里面红心的「我的收藏」列表区分开（同 PC 侧边栏）
+  // 收藏标签代表「列表库」，用叠层图标而不是红心，与其中的「我的收藏」列表区分开（同 PC 侧边栏）。
   'nav_love': (CupertinoIcons.square_stack, CupertinoIcons.square_stack_fill),
   'nav_setting': (CupertinoIcons.gear_alt, CupertinoIcons.gear_alt_fill),
 };
@@ -606,7 +622,7 @@ class _NavItem extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        // 点已选中的标签：退回该标签的首屏，已在首屏则滚回顶部（iOS 标签栏行为，见 AppEvent.navTabReselected）
+        // 再点已选中的标签：退回该标签的首屏，已在首屏则滚回顶部（iOS 标签栏行为，见 AppEvent.navTabReselected）。
         onTap: () {
           if (active) {
             appEvent.navTabReselected(id);
@@ -633,24 +649,24 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// 底部工具栏的一项：图标在上、文字在下，与标签栏同一版式。
+/// [HomeToolbar] 的一项：图标在上、文字在下，与标签栏同一版式。[onPress] 为空时显示为不可用。
 class HomeToolbarAction {
   final IconData icon;
   final String label;
   final VoidCallback? onPress;
   final bool destructive;
 
-  /// 给了 [anchorKey] 时挂在按钮上，供弹出菜单定位。
+  /// 挂在按钮上的 key，供弹出菜单定位。
   final GlobalKey? anchorKey;
   const HomeToolbarAction(this.icon, this.label, this.onPress, {this.destructive = false, this.anchorKey});
 }
 
-/// 底部玻璃工具栏：与标签栏同高的胶囊，等分放几个操作；[HomeToolbarAction.onPress] 为空的项显示为不可用。
+/// 底部玻璃工具栏：与标签栏同高的胶囊，等分放置各操作，通常经 [homeBottomToolbar] 显示。
 class HomeToolbar extends StatelessWidget {
   final List<HomeToolbarAction> actions;
   const HomeToolbar({super.key, required this.actions});
 
-  /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
+  // ChromeTextScaling：系统文字大小与用户字号叠加后封顶到 kChromeScaleCap。
   @override
   Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
 
@@ -688,7 +704,7 @@ class HomeToolbar extends StatelessWidget {
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         Icon(a.icon, size: iconSize, color: color),
                         SizedBox(height: MuseloSpace.hair * chromeFactor),
-                        // 工具栏标签不带省略号（「添加到…」显示为「添加到」），读屏仍读完整文字
+                        // 工具栏标签去掉省略号（「添加到…」显示为「添加到」），读屏仍读完整文字。
                         MuseloText(a.label.replaceAll('…', '').trim(), size: MuseloType.ptCaption2 * chromeFactor, color: color, numberOfLines: 1, fontWeight: MuseloType.medium),
                       ]),
                     ),

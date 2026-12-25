@@ -3,6 +3,8 @@ import 'package:muselo/config/constant.dart' show navMenus, pagerNavIds;
 import 'package:muselo/core/platform_availability.dart';
 import 'package:muselo/utils/music_sdk/platform.dart' show platformDetailUrl;
 
+// 平台源相关测试：歌曲详情链接模板的展开规则，以及未安装平台源时底部导航的显示与门控。
+
 void main() {
   group('platformDetailUrl', () {
     test('template string fills placeholders', () {

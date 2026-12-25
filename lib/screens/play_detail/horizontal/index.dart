@@ -16,6 +16,10 @@ import 'desktop.dart';
 import '../../../utils/platform_features.dart' show isDesktopPlatform;
 import 'player/index.dart';
 
+/// 横屏播放详情页：左侧页头、封面（带竖排功能按钮）与播放控制，右侧歌词；PC 上改用 [DesktopNowPlaying]。
+///
+/// 页面存在期间保持屏幕常亮；应用退到后台或打开了评论页时取消常亮，回到前台且评论页已关闭时恢复。
+/// Android 用原生 app state 监听前后台，其他平台用 Flutter 的生命周期回调。
 class Horizontal extends StatefulWidget {
   final String componentId;
   const Horizontal({super.key, required this.componentId});

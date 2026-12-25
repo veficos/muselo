@@ -11,11 +11,13 @@ import '../../../utils/tools.dart';
 import '../../player/player.dart';
 import '../../player/temp_play_list.dart';
 
+/// 打开备份/列表文件（.json/.muselomc）：确认后导入列表。
 Future<void> handleFileMuseloMcAction(FileType file) async {
   if (!await confirmDialog(message: i18n.t('deep_link_file_muselomc_confirm_tip', {'name': file.name}))) return;
   handleImportList(file.path);
 }
 
+/// 打开音频文件：读取元数据生成本地歌曲，加入「稍后播放」队首；正在播放时立即切到它。
 Future<void> handleFileMusicAction(FileType file) async {
   final info = await readMetadata(file.path);
   final isPlaying = legacyTruthy(playerState.playMusicInfo['musicInfo']);
@@ -26,6 +28,7 @@ Future<void> handleFileMusicAction(FileType file) async {
   if (isPlaying) playNext();
 }
 
+/// 打开 .js 文件：确认后按音源脚本导入。
 Future<void> handleFileJSAction(FileType file) async {
   if (!await confirmDialog(message: i18n.t('deep_link_file_js_confirm_tip', {'name': file.name}))) return;
   userApiImportKind = 'music';

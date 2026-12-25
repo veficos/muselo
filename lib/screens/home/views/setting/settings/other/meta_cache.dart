@@ -8,6 +8,7 @@ import '../../../../../../utils/tools.dart';
 import '../../components/button.dart' as setting;
 import '_rows.dart';
 
+/// 「其他缓存」分组：清理换源缓存与歌词原始数据缓存。
 class MetaCache extends StatefulWidget {
   const MetaCache({super.key});
   @override
@@ -20,7 +21,7 @@ class _MetaCacheState extends State<MetaCache> {
   List<String>? _otherSourceKeys;
   List<String>? _lyricKeys;
 
-  /// 操作行跟随主题色（iOS 设置里「清除历史记录」的做法），确认框里的按钮用红色写明具体动作。
+  /// 清理前确认：标题与确认按钮都写明具体动作，按钮为红色。
   Future<bool> _confirm(String action) => confirmDialog(
         title: action,
         message: i18n.t('confirm_tip'),
@@ -77,7 +78,7 @@ class _MetaCacheState extends State<MetaCache> {
   @override
   Widget build(BuildContext context) {
     final getting = settingLabel(context.t('setting_other_cache_getting'));
-    // 每种缓存一行：红色的清理操作，行尾是可清理的条目数
+    // 每种缓存一行：红色的清理操作，行尾是可清理的条目数（读取中显示「获取中」）
     return IosSection(
       header: context.t('setting__other_meta_cache'),
       children: [

@@ -5,6 +5,9 @@ import '../../../../../components/ios/ios_list.dart';
 /// 自带组标题的设置项（内部渲染 SubTitle）。放进 [Section] 时单独成组，不并入相邻卡片。
 mixin SettingSubSection on Widget {}
 
+/// 设置页的分组：把连续的普通行合并成 iOS 卡片，遇到 [SettingSubSection] / [SubSectionBreak] 时断开。
+///
+/// 组标题 [title] 只加在第一张卡片上（与页面标题相同时省略），[footer] 只加在最后一张卡片上。
 class Section extends StatelessWidget {
   final String title;
   final String? footer;
@@ -47,7 +50,7 @@ class SubSectionBreak extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// 竖屏设置二级页提供的页面标题。与页面标题相同的分组标题会被省略。
+/// 竖屏设置二级页提供的页面标题；与页面标题相同的分组标题会被省略。
 class SettingPageTitleScope extends InheritedWidget {
   final String title;
   const SettingPageTitleScope({super.key, required this.title, required super.child});

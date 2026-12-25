@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'modal_host.dart';
 import '../../utils/system_bar_insets.dart';
 
-/// 阻止点击冒泡到模态背景。
+/// 吞掉点击，避免点在内容上时冒泡到模态背景触发关闭。
 class MuseloStopTap extends StatelessWidget {
   final Widget child;
   const MuseloStopTap({super.key, required this.child});
@@ -17,6 +17,11 @@ class MuseloStopTap extends StatelessWidget {
   );
 }
 
+/// 全屏模态层：内容通过 OverlayPortal 显示在根 Overlay 上，但组件本身仍留在原 widget 子树里（可读取所在页面的
+/// 依赖）。显隐由 [MuseloModalState.setVisible] 控制，打开时淡入。
+///
+/// [keyHide] 控制返回键 / Esc 能否关闭，[bgHide] 控制点背景能否关闭；关闭时回调 [onHide]。
+/// 所在页面被新页面完全盖住后会暂时脱离显示，App 回到前台时由 [MuseloModalHost] 恢复。
 class MuseloModal extends StatefulWidget {
   final Widget child;
   final VoidCallback? onHide;
@@ -41,6 +46,7 @@ class MuseloModal extends StatefulWidget {
 
 class MuseloModalState extends State<MuseloModal> implements MuseloModalWindow {
   bool _visible = false;
+  // 可见性变化先记为请求，在 build 时生效；_committedVisible 在本轮微任务结束时才更新。
   bool _requestedVisible = false;
   bool _committedVisible = false;
   bool _commitScheduled = false;
@@ -64,8 +70,7 @@ class MuseloModalState extends State<MuseloModal> implements MuseloModalWindow {
   @override
   bool get windowVisible => _visible && _attached;
 
-  /// Compares against the visibility committed at the end of the last
-  /// microtask batch, so multiple calls in one batch see the same value.
+  /// 与上一轮微任务结束时提交的可见性比较，因此同一轮里的多次调用看到的是同一个值，不会重复触发 [onHide]。
   void setVisible(bool visible) {
     if (!mounted || _committedVisible == visible) return;
     _request(visible);
@@ -86,6 +91,7 @@ class MuseloModalState extends State<MuseloModal> implements MuseloModalWindow {
   }
 
   void _handleNextPage(AnimationStatus status) {
+    // 有新页面压到所在路由之上且转场完成：让模态暂时离屏，不再挡住新页面。
     if (status == AnimationStatus.completed &&
         _owner?.isCurrent == false &&
         _attached &&
@@ -150,6 +156,7 @@ class MuseloModalState extends State<MuseloModal> implements MuseloModalWindow {
             child: _ModalContent(
               duration: widget.duration,
               child: PopScope(
+                // 挂在宿主下时返回键由 MuseloModalHost 统一处理；没有宿主时才自己拦截。
                 canPop: _host != null,
                 onPopInvokedWithResult: (didPop, _) {
                   if (_host == null && !didPop) requestWindowClose();

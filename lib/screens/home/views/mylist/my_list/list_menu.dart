@@ -9,6 +9,7 @@ import '../../../../../lang/i18n.dart';
 import '../../../../../store/list/state.dart';
 import '../../../../../utils/music_sdk/index.dart';
 
+/// 列表菜单的上下文：列表信息与它在全部列表中的下标。
 class MyListSelectInfo {
   final Map<String, dynamic> listInfo;
   final int index;
@@ -16,8 +17,9 @@ class MyListSelectInfo {
 }
 
 /// 列表的「⋯」菜单（iOS 下拉菜单 / 长按时的上下文菜单）。
-/// 分组：〔选择〕（仅歌曲列表页）〔编辑：重命名、封面、排序、查找重复〕〔歌曲来源：本地、扫描、更新、导入导出〕〔删除列表〕。
-/// 当前列表做不了的操作直接隐藏，不显示为灰色。
+///
+/// 分组：〔选择〕（仅歌曲列表页）〔编辑：重命名、封面、排序、查找重复〕〔歌曲来源：本地、扫描、同步、导入导出〕〔删除列表〕。
+/// 当前列表不适用的操作直接隐藏，不显示为灰色；默认列表与「我喜欢」不能重命名、同步或删除。
 class MyListMenu extends StatefulWidget {
   final void Function(Map<String, dynamic> listInfo) onRename;
   final void Function(Map<String, dynamic> listInfo) onSort;
@@ -51,8 +53,8 @@ class MyListMenu extends StatefulWidget {
 class MyListMenuState extends State<MyListMenu> {
   bool _showing = false;
 
-  /// 打开列表菜单。[anchor] 是触发控件的屏幕矩形；给了 [preview] 时按上下文菜单（长按）展示。
-  /// [onSelectSongs] 不为空时最上面多一组「选择」（歌曲列表页进入多选）。
+  /// 打开列表菜单；菜单正在显示时忽略。[anchor] 为触发控件的屏幕矩形，同时给了 [preview] 时以上下文菜单（长按）展示。
+  /// [onSelectSongs] 非空时顶部多一组「选择」（歌曲列表页进入多选）。
   Future<void> show(MyListSelectInfo selectInfo, {Rect? anchor, Widget? preview, VoidCallback? onSelectSongs}) async {
     if (_showing || !mounted) return;
     _showing = true;

@@ -6,6 +6,7 @@ import 'list.dart';
 
 export 'list.dart' show SonglistStatus;
 
+/// 歌单网格：包装 [SonglistListView]，点击歌单推入歌单详情页。对外通过 State 的 setList / setStatus 更新。
 class Songlist extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onLoadMore;

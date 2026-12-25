@@ -39,8 +39,8 @@ import '../../components/common/singer_link.dart';
 
 bool get _hasMusic => legacyTruthy(playerState.musicInfo['id']);
 
-/// 打开歌曲详情页（「正在播放」：封面、歌名、功能按钮与歌词同屏）；已经打开时收起。
-/// 播放条封面与歌名、详情按钮、⌘L / Ctrl+L、菜单共用。
+/// 打开歌曲详情页（「正在播放」：封面、歌名、功能按钮与歌词同屏）；已打开时收起。没有歌曲时不打开。
+/// 播放条封面与歌名、详情按钮、⌘L / Ctrl+L 及菜单共用。
 void openDesktopNowPlaying() {
   if (desktopNowPlayingOpen.value) {
     unawaitedBack();
@@ -50,7 +50,7 @@ void openDesktopNowPlaying() {
   pushPlayDetailScreen(commonState.componentIds['home']);
 }
 
-/// 打开 / 关闭桌面歌词窗（播放条桌面歌词按钮、⇧⌘L / Ctrl+Shift+L、菜单共用）。
+/// 打开 / 关闭桌面歌词窗，成功后保存开关设置；播放条按钮、⇧⌘L / Ctrl+Shift+L 及菜单共用。
 Future<void> toggleDesktopFloatingLyric() async {
   final enable = !legacyTruthy(settingState.setting['desktopLyric.enable']);
   try {
@@ -66,17 +66,20 @@ Future<void> toggleDesktopFloatingLyric() async {
 }
 
 double get _volume => legacyNumber(settingState.setting['player.volume']).toDouble().clamp(0.0, 1.0);
+/// 静音前的音量，取消静音时恢复。
 double _volumeBeforeMute = 1;
 
-/// 设置音量（0–1），同时保存设置。
+/// 设置音量（0–1，取两位小数）并保存设置。
 void setDesktopVolume(double value) {
   final v = (value.clamp(0.0, 1.0) * 100).round() / 100;
   unawaited(setVolume(v));
   updateSetting({'player.volume': v});
 }
 
+/// 按 [delta] 增减音量。
 void changeDesktopVolume(double delta) => setDesktopVolume(_volume + delta);
 
+/// 切换静音；取消静音时恢复静音前的音量（没有记录时用 0.5）。
 void toggleDesktopMute() {
   if (_volume > 0) {
     _volumeBeforeMute = _volume;
@@ -86,7 +89,7 @@ void toggleDesktopMute() {
   }
 }
 
-/// 桌面底部通栏播放条，按 PC 音乐播放器（网易云音乐、Spotify）的习惯分三段：
+/// 桌面底部通栏播放条，按 PC 音乐播放器（网易云音乐、Spotify）的习惯分为三段：
 ///
 /// ```
 /// ┌───────────────────────┬──────────────────────────────┬──────────────────────┐
@@ -95,10 +98,9 @@ void toggleDesktopMute() {
 /// └───────────────────────┴──────────────────────────────┴──────────────────────┘
 /// ```
 ///
-/// 左右两段等宽，播放控制始终在窗口正中。点封面、歌名或 ♫（歌曲详情）打开「正在播放」；
-/// 🖵 是桌面歌词开关。
-/// HIG 提醒窗口底边可能被移出屏幕（windows.md › macOS window anatomy）；播放控制另有空格、
-/// ⌘← / ⌘→、媒体键与菜单栏「控制」菜单，底栏被遮住时也能操作。
+/// 左右两段等宽，播放控制始终位于窗口正中。点封面、歌名或 ♫（歌曲详情）打开「正在播放」；🖵 是桌面歌词开关。
+/// HIG 提醒窗口底边可能被移出屏幕（windows.md › macOS window anatomy），所以播放控制另有空格、⌘← / ⌘→、
+/// 媒体键和菜单栏「控制」菜单，底栏被遮住时也能操作。窗口较窄时隐藏音量条。
 class DesktopPlayerBar extends StatelessWidget {
   const DesktopPlayerBar({super.key});
 
@@ -123,6 +125,7 @@ class DesktopPlayerBar extends StatelessWidget {
   }
 }
 
+/// 监听当前歌曲变化并重建；[builder] 收到歌曲信息和是否有歌曲。
 Widget _musicInfoBuilder(Widget Function(BuildContext context, Map info, bool hasMusic) builder) => EventArgBuilder<dynamic>(
       event: stateEvent,
       eventName: 'playerMusicInfoChanged',
@@ -130,6 +133,7 @@ Widget _musicInfoBuilder(Widget Function(BuildContext context, Map info, bool ha
       builder: (context, info) => builder(context, info as Map, legacyTruthy(info['id'])),
     );
 
+/// 左段：封面、歌名、收藏按钮与状态行；没有歌曲时显示空闲提示。
 class _TrackInfo extends StatelessWidget {
   const _TrackInfo();
 
@@ -221,7 +225,7 @@ class _Cover extends StatelessWidget {
   }
 }
 
-/// 歌名下面一行：加载状态（强调色）或歌手。
+/// 歌名下方一行：有播放状态文字（如缓冲中）时用强调色显示，否则显示可点的歌手名。
 class _StatusLine extends StatelessWidget {
   final Map info;
   final String singer;
@@ -250,7 +254,7 @@ class _StatusLine extends StatelessWidget {
   }
 }
 
-/// 「我的收藏」心形：当前歌曲在收藏列表里时为实心。
+/// 「我的收藏」心形按钮：当前歌曲在收藏列表中时为实心，随列表变化更新。
 class _LoveButton extends StatefulWidget {
   final dynamic musicId;
   const _LoveButton({required this.musicId});
@@ -306,6 +310,7 @@ class _LoveButtonState extends State<_LoveButton> {
   }
 }
 
+/// 中段：播放控制与进度条，最宽 560。
 class _Center extends StatelessWidget {
   const _Center();
 
@@ -322,6 +327,7 @@ class _Center extends StatelessWidget {
       );
 }
 
+/// 播放模式、上一首、播放 / 暂停、下一首与歌曲详情按钮。
 class _Transport extends StatelessWidget {
   final bool hasMusic;
   const _Transport({required this.hasMusic});
@@ -359,19 +365,19 @@ class _Transport extends StatelessWidget {
           initialValue: () => playerState.statusText,
           builder: (context, status) {
             final playing = isPlay == true;
-            // 只有「缓冲中」才转圈；歌词加载失败等其他提示不算。
+            // 只有「缓冲中」才转圈；歌词加载失败等其他状态文字不算。
             final loading = hasMusic && playing && status?.toString() == i18n.t('player__buffering');
             return DesktopIconButton(
               label: context.t(playing ? 'pause' : 'play'),
               shortcut: context.t('desktop_key_space'),
               size: 44,
               circle: true,
-              // 实底用主题原色（accentSolid），前景 onAccent 按它选；accent 是为文字加深过的，填充会发灰。
+              // 实底用主题原色 accentSolid（前景 onAccent 是按它挑选的）；accent 为文字加深过，用作填充会发灰。
               background: theme.tokens.accentSolid,
               onTap: hasMusic ? togglePlay : null,
               child: loading
                   ? CupertinoActivityIndicator(radius: 9, color: theme.tokens.onAccent)
-                  // 播放三角形自绘、按重心居中：字形按包围盒居中会偏左，手调偏移在不同 DPI 下又对不准。
+                  // 播放三角自绘并按重心居中：字形按包围盒居中会偏左，手调偏移在不同 DPI 下又对不准。
                   : playing
                       ? MuseloIcon('pause', rawSize: 18, color: theme.tokens.onAccent)
                       : PlayTriangleGlyph(size: 16, color: theme.tokens.onAccent),
@@ -404,6 +410,7 @@ class _Transport extends StatelessWidget {
   }
 }
 
+/// 进度条与两侧时间；拖动时只更新显示，松开才跳转。方向键每次跳 5 秒。
 class _Progress extends StatefulWidget {
   final bool enabled;
   const _Progress({required this.enabled});
@@ -457,6 +464,7 @@ class _ProgressState extends State<_Progress> {
   }
 }
 
+/// 右段：静音按钮、音量条、桌面歌词开关与播放队列按钮。
 class _Extras extends StatelessWidget {
   final bool showSlider;
   const _Extras({required this.showSlider});
@@ -476,7 +484,7 @@ class _Extras extends StatelessWidget {
                   ? CupertinoIcons.speaker_1_fill
                   : CupertinoIcons.speaker_3_fill;
           return Listener(
-            // 在音量图标上滚动滚轮也能调音量（窄窗口里没有音量条时尤其有用）。
+            // 在音量图标上滚动滚轮也能调音量，窄窗口里没有音量条时尤其有用。
             onPointerSignal: (e) {
               if (e is PointerScrollEvent) changeDesktopVolume(e.scrollDelta.dy > 0 ? -0.05 : 0.05);
             },
@@ -526,6 +534,7 @@ class _Extras extends StatelessWidget {
   }
 }
 
+/// 音量条：拖动时实时调整播放器音量，松开才保存设置。
 class _Volume extends StatefulWidget {
   const _Volume();
   @override

@@ -4,6 +4,7 @@ import '../constant.dart';
 import 'control_btn.dart';
 import 'play_info.dart';
 
+/// 横屏左栏下部：播放控制按钮与进度信息。
 class Player extends StatelessWidget {
   const Player({super.key});
   @override

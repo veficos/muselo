@@ -24,6 +24,10 @@ import '../../user_api.dart' show log, scriptSettled, reclassifyAsAudioSource, s
 import 'request.dart';
 import 'script_fetch.dart' show ScriptFetchError;
 
+// 宿主一侧的脚本通道桥接：把 QuickJS 里运行的音乐源/音频源/平台源脚本接成 SourceApi / PlatformDef，
+// 并代脚本发出网络请求。
+
+/// 一个等待脚本响应的请求及其超时定时器。
 class _PendingRequest {
   final Completer<dynamic> completer;
   final Timer timeout;
@@ -31,18 +35,23 @@ class _PendingRequest {
 }
 
 final _random = Random();
+
+/// 生成请求键：沿用原版 JS 的写法（`Math.random()` 去掉开头的 `0.`）。
 String _createRequestKey() {
   final text = legacyNumberString(_random.nextDouble());
   return 'request__${text.substring(text.length < 2 ? text.length : 2)}';
 }
 
+/// 启动时接好音乐源通道并载入已导入的脚本列表。
 Future<void> initUserApi(Map<String, dynamic> setting) async {
   wireUserApiChannel(musicUserApiChannel, 'music');
   setUserApiList(await getUserApiList());
 }
 
 /// 接好一个脚本通道的请求、响应与初始化事件，返回解除监听的函数。
-/// 音乐源通道只认当前选中的源（`common.apiSource`）；音频源、平台源通道固定运行脚本 [scriptId]。
+///
+/// [kind] 为 music、audio 或 platform。音乐源通道只认当前选中的源（`common.apiSource`）；
+/// 音频源、平台源通道各自固定运行脚本 [scriptId]。
 void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String? scriptId}) {
   final sendAction = channel.sendAction;
   dynamic currentId() => scriptId ?? legacyProperty(settingState.setting, 'common.apiSource');
@@ -55,12 +64,13 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
     target.abort();
   }
 
-  /// iOS 无法连调试器：音源脚本发出的网络请求写入错误日志（只记主机与路径，不记参数），
-  /// 「歌曲链接获取中」卡住时能看出停在哪个请求。
+  // iOS 上无法连调试器，所以把音源脚本发出的网络请求写进错误日志（只记主机与路径，不记参数），
+  // 「歌曲链接获取中」卡住时能看出停在哪个请求
   void iosLog(String msg) {
     if (Platform.isIOS) app_log.log.warn('[取链] $msg');
   }
 
+  /// 代脚本发起网络请求，结果（或错误信息）以 `response` 动作回传给脚本。
   void sendScriptRequest(dynamic requestKey, dynamic url, dynamic options) {
     final req = fetchData(url, options);
     final target = Uri.tryParse(legacyString(url));
@@ -87,11 +97,12 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
     scriptRequestMap[requestKey] = req;
   }
 
+  /// 向脚本发送 `request` 并等待响应；[timeout] 内无响应或本类源被切换时以错误结束。
   Future<dynamic> sendUserApiRequest(Map<String, dynamic> data, {Duration timeout = const Duration(seconds: 20)}) {
     final requestKey = data['requestKey'] as String;
     late final Function handleApiUpdate;
     handleApiUpdate = ([dynamic apiId]) {
-      // 只有本类源被切换时才作废请求：音频源切换不影响正在进行的音乐源请求，反之亦然。
+      // 只有本类源被切换时才作废请求：切换音频源不影响进行中的音乐源请求，反之亦然
       if (apiId != null && !legacyStrictEqual(apiId, currentId())) return;
       final target = userApiRequestMap.remove(requestKey);
       if (target == null) return;
@@ -144,23 +155,25 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
     });
   }
 
+  /// 失败时打印错误后原样抛出。
   Future<T> reportFailure<T>(Future<T> promise) => promise.catchError((Object error) {
     // ignore: avoid_print
     print(_errMsg(error));
     throw error;
   });
 
-  /// 平台源接口失败写入错误日志（发布版看不到 print）：搜索、歌单等界面只显示「加载失败」。
+  /// 平台源接口失败时写错误日志后原样抛出。发布版看不到 print，而搜索、歌单等界面只显示「加载失败」。
   Future<T> reportPlatformFailure<T>(String source, String action, Future<T> promise) => promise.catchError((Object error) {
     app_log.log.warn('[平台源] $source $action 失败: ${_errMsg(error) ?? error}');
     throw error;
   });
 
+  /// 处理脚本初始化结果：成功时按脚本声明的 sources 注册接口，失败时提示错误，最后通知等待方初始化已结束。
   void handleStateChange(dynamic params) {
     final status = legacyProperty(params, 'status');
     final errorMessage = legacyProperty(params, 'errorMessage');
     final info = legacyProperty(params, 'info');
-    // 切换后旧脚本迟到的初始化结果不影响当前源的状态。
+    // 切换源之后，旧脚本迟到的初始化结果不能影响当前源的状态
     if (legacyTruthy(info) && !legacyStrictEqual(legacyProperty(info, 'id'), currentId())) return;
     setUserApiStatus(status, errorMessage, kind, scriptId);
     if (!legacyTruthy(info)) return;
@@ -172,14 +185,14 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
             if (legacyJsonEqual(legacyProperty(entry.value, 'type'), 'music')) legacyString(entry.key),
         ];
         if (declared.isNotEmpty && declared.every((s) => userApiKindOfSource(s) == 'audio')) {
-          // 旧版音频源脚本（没有 @type audio）被选成了音乐源：自动改为音频源
+          // 旧版音频源脚本（没有 @type audio）被当成了音乐源，自动改归为音频源
           muselo.resolveApiInit(kind, false);
           reclassifyAsAudioSource(legacyString(legacyProperty(info, 'id')));
           return;
         }
       }
       if (kind == 'platform') {
-        // 平台源：每个平台的接口由脚本提供，请求可能翻多页或重试，放宽超时
+        // 平台源的每个平台接口都由脚本实现，一次请求可能翻多页或重试，所以超时放宽到 90 秒
         final defs = <String, dynamic>{};
         if (legacyTruthy(sources)) {
           for (final entry in legacyObjectEntries(sources)) {
@@ -209,7 +222,7 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
           final sourceType = legacyProperty(sourceInfo, 'type');
           final sourceQualitys = legacyProperty(sourceInfo, 'qualitys');
           if (!legacyJsonEqual(sourceType, 'music')) continue;
-          // 每类源只接管自己负责的平台：音乐源不覆盖 Bilibili/听友FM，音频源只提供它们。
+          // 每类源只接管自己负责的平台：音乐源不覆盖 Bilibili/听友FM，音频源只提供这些平台
           if (userApiKindOfSource(legacyString(source)) != kind) continue;
           final api = SourceApi();
           apis[source] = api;
@@ -256,6 +269,7 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
     }
   }
 
+  /// 脚本声明有新版本时提示用户，带更新地址时可跳转打开。
   void showUpdateAlert(dynamic params) {
     final name = legacyProperty(params, 'name');
     final updateLog = legacyProperty(params, 'log');
@@ -267,6 +281,7 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
         cancelButtonText: i18n.t('close'),
       ).then((confirm) {
         if (!confirm) return;
+        // 等对话框关闭动画结束再打开链接
         Timer(const Duration(milliseconds: 300), () {
           openUrl(updateUrl);
         });
@@ -318,6 +333,7 @@ void Function() wireUserApiChannel(UserApiChannel channel, String kind, {String?
   });
 }
 
+/// 提取错误的 message，对应 JS 里的 `err.message`。
 dynamic _errMsg(Object err) {
   if (err is PlatformException) return err.message;
   if (err is ScriptFetchError) return err.message;
@@ -327,6 +343,7 @@ dynamic _errMsg(Object err) {
   return legacyProperty(err, 'message');
 }
 
+/// 按 JS 语义读取响应属性：值为 null/undefined 时抛与 JS 相同文案的 TypeError。
 dynamic _responseProperty(dynamic value, String key) {
   if (legacyNullish(value)) {
     throw LegacyError("Cannot read property '$key' of ${legacyString(value)}", name: 'TypeError');

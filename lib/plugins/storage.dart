@@ -10,18 +10,30 @@ import '../utils/log.dart';
 import '../utils/legacy_json.dart';
 import 'storage_error.dart';
 
+// 键值存储，沿用原 RN AsyncStorage 的 SQLite 库（表 `Storage`）和数据格式，旧数据可直接读取。
+//
+// 值以 JSON 文本保存。超过 [limit] 个字符的值拆成多段存放：主键里存 [partKeyArrPrefix] + 分段 key 的 JSON 数组；
+// 旧版本写入的 [partKeyPrefix] + 逗号分隔 key 的格式仍可读取和删除。
+
+/// 旧版分段格式的前缀（分段 key 以 [keySplit] 连接），只读不写。
 const partKeyPrefix = '@___PART___';
+
+/// 当前分段格式的前缀，后接分段 key 的 JSON 数组。
 const partKeyArrPrefix = '@___PART_A___';
 const keySplit = ',';
+
+/// 单个存储值的最大字符数，超过则分段保存。
 const limit = 500000;
 
 Database? _db;
 Future<Database>? _opening;
 
+// 打开数据库，并发调用共享同一次打开；失败后允许下次重试。
 Future<Database> _getDb() async {
   if (_db != null) return _db!;
   _opening ??= () async {
-    // 桌面端没有原生 sqflite：改用 FFI 实现，数据库放在应用支持目录（Linux ~/.local/share/<id>；Windows 绿色版为程序目录下的 UserData，见 utils/portable_storage.dart）。
+    // 桌面端没有原生 sqflite，改用 FFI 实现。数据库放在应用支持目录：Linux 为 ~/.local/share/<id>，
+    // Windows 绿色版为程序目录下的 UserData（见 utils/portable_storage.dart）。
     final String path;
     if (isDesktopPlatform) {
       sqfliteFfiInit();
@@ -61,6 +73,7 @@ Future<String?> _getItem(String key) => legacyStorageOperation(() async {
   return rows.first['value'] as String?;
 });
 
+// 每 500 个 key 查一次，避免超出 SQLite 的参数个数上限；结果按 keys 顺序返回，缺失的值为 null。
 Future<List<MapEntry<String, String?>>> _multiGet(List<String> keys) => legacyStorageOperation(() async {
   final db = await _getDb();
   final result = <String, String?>{};
@@ -96,6 +109,7 @@ Future<void> _multiRemove(List<String> keys, {bool errorArray = true}) => legacy
   });
 }, errorArray: errorArray);
 
+// 把 key/value 编码成待写入的行追加到 datas，超长时拆成分段行加一条索引行。
 void _buildData(String key, dynamic value, List<MapEntry<String, String>> datas) {
   final valueStr = legacyJsonEncode(value);
   if (valueStr.length <= limit) {
@@ -127,6 +141,7 @@ Future<dynamic> _handleGetData(String partKeys) async {
 
 bool _isPart(String? v) => v != null && (v.startsWith(partKeyPrefix) || v.startsWith(partKeyArrPrefix));
 
+/// 以 JSON 保存 [value]。先删除旧值（含旧分段）再写入，避免残留分段。
 Future<void> saveData(String key, dynamic value) async {
   final datas = <MapEntry<String, String>>[];
   _buildData(key, value, datas);
@@ -139,6 +154,7 @@ Future<void> saveData(String key, dynamic value) async {
   }
 }
 
+/// 读取并解码 [key] 的值，自动拼接分段；不存在时返回 null。
 Future<T?> getData<T>(String key) async {
   String? value;
   try {
@@ -157,6 +173,7 @@ Future<T?> getData<T>(String key) async {
   return result as T?;
 }
 
+/// 删除 [key] 及其全部分段。
 Future<void> removeData(String key) async {
   String? value;
   try {
@@ -187,6 +204,7 @@ Future<List<String>> getAllKeys() => legacyStorageOperation(() async {
   return rows.map((r) => r['key'] as String).toList();
 });
 
+/// 批量读取，按 [keys] 顺序返回解码后的值（不存在为 null）。
 Future<List<MapEntry<String, dynamic>>> getDataMultiple(List<String> keys) async {
   final datas = await _multiGet(keys);
   final result = <MapEntry<String, dynamic>>[];
@@ -201,6 +219,7 @@ Future<List<MapEntry<String, dynamic>>> getDataMultiple(List<String> keys) async
   return result;
 }
 
+/// 批量保存，语义同 [saveData]。
 Future<void> saveDataMultiple(List<MapEntry<String, dynamic>> datas) async {
   final allData = <MapEntry<String, String>>[];
   for (final d in datas) {
@@ -215,6 +234,7 @@ Future<void> saveDataMultiple(List<MapEntry<String, dynamic>> datas) async {
   }
 }
 
+/// 批量删除，连同各自的分段。
 Future<void> removeDataMultiple(List<String> keys) async {
   if (keys.isEmpty) return;
   final datas = await _multiGet(keys);

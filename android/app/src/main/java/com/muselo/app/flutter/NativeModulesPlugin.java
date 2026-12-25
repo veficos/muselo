@@ -16,7 +16,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.PluginRegistry;
 
-/** Owns the native channel modules for the lifetime of one Flutter engine. */
+/** 在一个 Flutter 引擎的生命周期内持有并管理全部原生通道模块。 */
 public final class NativeModulesPlugin implements FlutterPlugin, ActivityAware {
   private final List<ChannelModule> modules = new ArrayList<>();
   private ModuleHost host;
@@ -43,7 +43,7 @@ public final class NativeModulesPlugin implements FlutterPlugin, ActivityAware {
     modules.add(new ScopedFileSystemModule(messenger, host));
 
     final ModuleHost engineHost = host;
-    // Task ids are only handed to Dart; Dart timers need no background bookkeeping.
+    // 任务 id 只用于回传给 Dart；Dart 侧的定时器不需要原生做后台登记，onFinish 直接放行。
     playbackTaskListener = new AudioServiceHeadlessTasks.Listener() {
       private int lastTaskId;
       @Override public int onStart(Object serviceIdentity) { return ++lastTaskId; }
@@ -71,6 +71,7 @@ public final class NativeModulesPlugin implements FlutterPlugin, ActivityAware {
     detachActivity();
     host.setActivity(binding.getActivity());
     activityBinding = binding;
+    // 只转发当前绑定 Activity 的事件；返回 false 让其它监听者也能收到新意图。
     intentListener = intent -> {
       if (activityBinding == binding && intents != null) intents.onNewIntent(intent);
       return false;

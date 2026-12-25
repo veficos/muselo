@@ -12,6 +12,7 @@ import '../../components/sub_title.dart';
 // ignore: constant_identifier_names
 const Y_LIST = ['top', 'center', 'bottom'];
 
+/// 歌词竖直对齐：上 / 中 / 下（仅 Android 悬浮窗）。先通知原生，成功后再写入设置。
 class TextPositionY extends StatelessWidget with SettingSubSection {
   const TextPositionY({super.key});
 

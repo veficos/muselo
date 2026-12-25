@@ -14,15 +14,18 @@ import '../glass/glass.dart';
 import 'ios_theme.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// iOS 风格的页面导航栏：标题居中、左侧可选返回按钮、右侧可选操作区，顶部自动让出状态栏高度。
+///
+/// 桌面平台改走 [_buildDesktop]，渲染成与其它 PC 页面一致的左对齐大标题页头。
 class IosNavBar extends StatelessWidget {
   final String title;
   final VoidCallback? onBack;
   final Widget? trailing;
 
-  /// 两侧预留宽度。标题居中后左右各留这么多，保证长标题不会压到按钮上。
+/// 左右两侧各预留的宽度；标题在中间区域居中，长标题不会压到两侧按钮。默认按 96pt 缩放。
   final double? sideWidth;
 
-  /// 忙碌中：右侧显示活动指示器（替代 [trailing]）
+/// 为 true 时右侧显示活动指示器，取代 [trailing]。
   final bool busy;
 
   const IosNavBar({
@@ -34,7 +37,7 @@ class IosNavBar extends StatelessWidget {
     this.busy = false,
   });
 
-  /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
+// 包一层 ChromeTextScaling：系统字号与用户字号叠加后封顶在 kChromeScaleCap，避免导航栏被放大撑破。
   @override
   Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
 
@@ -111,8 +114,9 @@ class IosNavBar extends StatelessWidget {
 }
 
 extension on IosNavBar {
-  /// PC：和其它桌面页面（本地音乐、排行榜、歌单详情）一样的页头——标题靠左、大号粗体，操作在右。
-  /// 不画返回按钮：PC 只有顶栏左上角那一个返回（还有 Alt+← / ⌘[、鼠标侧键），页面里不再重复一个。
+  /// PC 页头：与本地音乐、排行榜、歌单详情等桌面页面一致——大号粗体标题靠左，操作在右。
+  ///
+  /// 故意不画返回按钮：PC 只保留顶栏左上角那一个返回入口（另有 Alt+← / ⌘[ 与鼠标侧键），页面内不再重复。
   Widget _buildDesktop(BuildContext context) {
     final theme = context.theme;
     return Padding(
@@ -136,7 +140,7 @@ extension on IosNavBar {
   }
 }
 
-/// 导航栏上的纯图标按钮（iOS bar button item）：只有主色图标，没有底板，触控区 44pt。
+/// 导航栏上的纯图标按钮（iOS bar button item）：主色图标、无底板，触控区 44pt（随框架缩放）。
 class IosBarIconButton extends StatelessWidget {
   final IconData icon;
   final String semanticLabel;
@@ -165,12 +169,14 @@ class IosBarIconButton extends StatelessWidget {
   }
 }
 
-/// 导航栏上的文字按钮（iOS bar button item）：主色文字，主要操作（保存、完成）加粗，触控区至少 44pt。
+/// 导航栏上的文字按钮（iOS bar button item）：主色文字，触控区至少 44pt。
+///
+/// [onPress] 为 null 时显示禁用色且不可点；[destructive] 使用破坏性操作的红色。
 class IosBarTextButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPress;
 
-  /// 主要操作：加粗
+  /// 主要操作（保存、完成等）用 semibold 加粗。
   final bool primary;
   final bool destructive;
   const IosBarTextButton(this.label, {super.key, this.onPress, this.primary = false, this.destructive = false});

@@ -7,6 +7,7 @@ import 'leaderboard.dart' as leaderboard;
 import 'list.dart' show overwriteListMusics, setFetchingListStatus;
 import 'songlist.dart' as songlist;
 
+/// 拉取在线来源的全部歌曲；`board__` 前缀的 id 是排行榜，否则是歌单。拉取期间标记列表为 fetching。
 Future<List<MusicInfo>> _fetchList(
   String id,
   String source,
@@ -28,7 +29,8 @@ Future<List<MusicInfo>> _fetchList(
   });
 }
 
-/// 重新拉取在线来源（歌单或排行榜 `board__` 前缀）的全部歌曲，覆盖到该列表并记录更新时间
+/// 重新拉取列表关联的在线来源（歌单或 `board__` 前缀的排行榜）的全部歌曲，覆盖该列表并记录更新时间。
+/// 列表没有 source / sourceListId 时什么也不做；覆盖与写更新时间不等待完成。
 Future<void> syncSourceList(Map<String, dynamic> targetListInfo) async {
   final source = targetListInfo['source'];
   final sourceListId = targetListInfo['sourceListId'];

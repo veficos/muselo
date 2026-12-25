@@ -2,9 +2,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show Hmac, sha256;
 
-/// secp256k1 上的最小实现：由私钥求公钥、确定性 ECDSA 签名（RFC 6979，HMAC-SHA256，低 S）。
-/// 只给阿里云盘网页版的设备密钥用；不引入完整的加密库（pointycastle 的曲线实现会经算法注册表
-/// 把全部算法都编进二进制，约 900 KB）。签名不是常数时间实现：私钥只是本机生成的设备会话密钥。
+/// secp256k1 的最小实现：由私钥求公钥、确定性 ECDSA 签名（RFC 6979，HMAC-SHA256，低 S）。
+/// 只用于阿里云盘网页版的设备密钥；刻意不引入完整加密库（pointycastle 的曲线实现会经算法注册表
+/// 把全部算法编进二进制，约 900 KB）。签名不是常数时间实现——可以接受，因为私钥只是本机生成的设备会话密钥。
 class Secp256k1 {
   Secp256k1._();
 
@@ -13,13 +13,13 @@ class Secp256k1 {
   static final _gx = BigInt.parse('79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798', radix: 16);
   static final _gy = BigInt.parse('483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8', radix: 16);
 
-  /// 未压缩公钥 04‖x‖y（65 字节）。
+  /// 未压缩格式的公钥 04‖x‖y（65 字节）。
   static Uint8List publicKey(BigInt d) {
     final (x, y) = _mul(d, _gx, _gy);
     return Uint8List.fromList([4, ..._bytes32(x), ..._bytes32(y)]);
   }
 
-  /// 对 32 字节摘要签名，返回 (r, s)，s 已规范为低 S。
+  /// 对 32 字节摘要签名，返回 (r, s)；s 已规范为低 S。
   static (BigInt, BigInt) sign(BigInt d, Uint8List digest) {
     final e = _int(digest) % n;
     final x = _bytes32(d), h = _bytes32(e);
@@ -49,7 +49,7 @@ class Secp256k1 {
     }
   }
 
-  // ---- 雅可比坐标下的点运算（a = 0）；无穷远点用 z == 0 表示 ----
+  // ---- 雅可比坐标下的点运算（曲线参数 a = 0），无穷远点用 z == 0 表示 ----
 
   static (BigInt, BigInt) _mul(BigInt k, BigInt x, BigInt y) {
     var rx = BigInt.zero, ry = BigInt.one, rz = BigInt.zero;

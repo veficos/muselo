@@ -10,15 +10,18 @@ import '../common/text.dart';
 import '../glass/glass.dart';
 import 'ios_theme.dart';
 
-/// iOS sheet 的标题栏：标题居中（headline），右侧圆形关闭按钮（xmark）。
-/// 整个标题栏连同上方的 grabber 都是 [IosSheetDrag] 的拖动区域。
+/// iOS sheet 标题栏：headline 标题居中，右侧可选圆形关闭按钮（xmark）。
+///
+/// 标题栏连同上方的 grabber 应放进 [IosSheetDrag.handle]，作为 sheet 的拖动区域。
+/// 标题为空且无关闭按钮时只占 10pt 高度。
 class IosSheetHeader extends StatelessWidget {
   final String title;
 
-  /// 为 null 时不显示关闭按钮
+  /// 关闭回调；为 null 时不显示关闭按钮。
   final VoidCallback? onClose;
   const IosSheetHeader({super.key, required this.title, this.onClose});
 
+  /// 标题栏标准高度（48pt，已缩放）。
   static double get height => scaleSizeH(48);
 
   @override
@@ -78,27 +81,28 @@ class IosSheetHeader extends StatelessWidget {
   }
 }
 
-/// 下拉关闭：包住整个 sheet 面板，[IosSheetDrag.handle] 包住 grabber 与标题栏作为拖动区域
-/// （不拦截内容区的滚动）。拖过阈值或快速下滑时滑出并调用 [onDismiss]，否则回弹。
+/// sheet 的下拉关闭容器：包住整个面板，由 [IosSheetDrag.handle] 标出拖动区域（grabber 与标题栏），
+/// 从而不拦截内容区的滚动手势。拖过面板高度的 30% 或快速下滑时滑出并调用 [onDismiss]，否则回弹。
 ///
-/// 面板内含 [IosSheetDetents] 时还支持 iOS 的中 / 大两档：中档向上拖展开到大档，
-/// 大档向下拖收回中档，中档再向下拖才关闭。
+/// 面板内含 [IosSheetDetents] 时同时支持 iOS 中 / 大两档：中档向上拖展开到大档，大档向下拖收回中档，
+/// 中档再向下拖才关闭。[onDismiss] 为 null 时不可下拉关闭（仍可调档位）。
 class IosSheetDrag extends StatefulWidget {
   final Widget child;
   final VoidCallback? onDismiss;
   const IosSheetDrag({super.key, required this.child, this.onDismiss});
 
-  /// 拖动区域。没有外层 [IosSheetDrag] 或不可拖动时原样返回。
+  /// 把 [child] 标为拖动区域；没有外层 [IosSheetDrag] 或 sheet 不可拖动时原样返回。
   static Widget handle({required Widget child}) => _IosSheetDragHandle(child: child);
 
-  /// sheet 顶部的 grabber：只有 sheet 真能拖动（可下拉关闭或有档位）时才画，
-  /// 否则一根拖不动的拖动条只会误导用户（HIG）。读屏下可轻点它关闭 sheet。
+  /// sheet 顶部的 grabber。只有 sheet 真能拖动（可下拉关闭或有档位）时才绘制——拖不动的拖动条只会误导用户（HIG）。
+  /// 可关闭时，读屏用户可轻点它关闭 sheet。
   static Widget grabber() => const _IosSheetGrabber();
 
   @override
   State<IosSheetDrag> createState() => _IosSheetDragState();
 }
 
+/// 一次拖动手势的用途：下拉关闭，或在 [IosSheetDetents] 的两档间调整高度。
 enum _DragMode { dismiss, resize }
 
 class _IosSheetDragState extends State<IosSheetDrag> with SingleTickerProviderStateMixin {
@@ -106,7 +110,7 @@ class _IosSheetDragState extends State<IosSheetDrag> with SingleTickerProviderSt
   bool _closing = false;
   _IosSheetDetentsState? _detents;
 
-  /// 本次拖动是在调档位还是在下拉关闭；由拖动的第一帧决定，整次手势不变。
+  /// 本次拖动的用途；由手势第一帧决定，整次手势内不再改变。
   _DragMode? _mode;
 
   bool get dismissible => widget.onDismiss != null;
@@ -124,7 +128,7 @@ class _IosSheetDragState extends State<IosSheetDrag> with SingleTickerProviderSt
   void _attachDetents(_IosSheetDetentsState? d) {
     if (_detents == d) return;
     _detents = d;
-    // 档位在子树里注册：等这一帧建完再刷新 grabber / 拖动区域
+    // 档位是在子树中注册的：等这一帧构建完再刷新 grabber / 拖动区域，避免构建期间 setState。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
     });
@@ -141,7 +145,7 @@ class _IosSheetDragState extends State<IosSheetDrag> with SingleTickerProviderSt
       return;
     }
     if (!enabled) return;
-    // 向上拖不超过原位（clamp 到 0）
+    // 向上拖最多回到原位，不允许越过。
     final next = _c.value + d.delta.dy;
     _c.value = next < 0 ? 0 : next;
   }
@@ -162,7 +166,8 @@ class _IosSheetDragState extends State<IosSheetDrag> with SingleTickerProviderSt
     }
   }
 
-  /// 滑出并关闭；[velocity] 为松手时向下的速度。
+  /// 滑出并在动画结束后调用 [IosSheetDrag.onDismiss]；[velocity] 为松手时向下的速度（px/s），
+  /// 越快动画越短（80–260ms）。减弱动态效果时立即完成。
   void _dismiss([double velocity = 0]) {
     if (!enabled) return;
     _closing = true;
@@ -183,6 +188,7 @@ class _IosSheetDragState extends State<IosSheetDrag> with SingleTickerProviderSt
       );
 }
 
+/// 向拖动区域和 grabber 公开当前的拖动状态。
 class _IosSheetDragScope extends InheritedWidget {
   final _IosSheetDragState state;
   final bool draggable;
@@ -231,10 +237,9 @@ class _IosSheetGrabber extends StatelessWidget {
 
 /// sheet 的中 / 大两档（iOS medium / large detent），用于很长的列表 sheet。
 ///
-/// 放在 [IosSheetDrag] 面板里、grabber 与标题栏下方的内容位置：打开时停在中档
-/// （约半屏，[medium] 为屏幕高度比例），拖动 grabber / 标题栏向上展开到大档（用满
-/// 父级给的最大高度），大档向下拖回中档；中档向下拖则交给 [IosSheetDrag] 关闭。
-/// 内容自己负责滚动（中档时只是可视区域变矮）。
+/// 放在 [IosSheetDrag] 面板内、grabber 与标题栏下方的内容位置。打开时停在中档（[medium] 为屏幕高度比例，默认半屏）；
+/// 拖动 grabber / 标题栏向上展开到大档（用满父级给的最大高度），大档向下拖回中档；中档向下拖则交给 [IosSheetDrag] 关闭。
+/// 内容需自行滚动，中档时只是可视区域变矮。
 class IosSheetDetents extends StatefulWidget {
   final Widget child;
   final double medium;
@@ -247,8 +252,9 @@ class IosSheetDetents extends StatefulWidget {
 class _IosSheetDetentsState extends State<IosSheetDetents> with SingleTickerProviderStateMixin {
   _IosSheetDragState? _drag;
 
-  /// 0 = 中档，1 = 大档；拖动时跟手取中间值。
+  /// 档位进度：0 为中档，1 为大档，拖动时跟手取中间值。
   late final AnimationController _t = AnimationController(vsync: this, value: 0);
+  /// 中档到大档的高度差（逻辑像素），用于把拖动位移换算成进度。
   double _range = 1;
 
   bool get expanded => _t.value > 0.001;
@@ -270,7 +276,7 @@ class _IosSheetDetentsState extends State<IosSheetDetents> with SingleTickerProv
     super.dispose();
   }
 
-  /// 本次拖动开始时是否在大档：松手时据此判断是否换了档位（换档才给触感）。
+  /// 本次拖动开始时是否处于大档；松手时据此判断是否换档（只有换档才给触感）。
   bool? _dragStartLarge;
 
   void _dragBy(double dy) {
@@ -280,12 +286,12 @@ class _IosSheetDetentsState extends State<IosSheetDetents> with SingleTickerProv
     _t.value = (_t.value + dy / _range).clamp(0.0, 1.0);
   }
 
-  /// 松手吸附到最近的档位；快速上甩 / 下甩直接到对应档位。[velocity] 向下为正。
+  /// 松手后吸附到最近的档位；速度超过 700px/s 的上甩 / 下甩直接去对应档位。[velocity] 向下为正。
   void _settle(double velocity) {
     final startLarge = _dragStartLarge ?? _t.value >= 0.5;
     _dragStartLarge = null;
     final large = velocity < -700 ? true : velocity > 700 ? false : _t.value >= 0.5;
-    // 档位吸附是有意义的状态变化：给一次选择触感（与系统 sheet 一致）
+    // 换档是有意义的状态变化，给一次选择触感，与系统 sheet 一致。
     if (large != startLarge) IosHaptics.selection();
     _t.animateTo(large ? 1.0 : 0.0, duration: MuseloMotion.of(context, MuseloMotion.control), curve: IosMotion.sheetCurve);
   }

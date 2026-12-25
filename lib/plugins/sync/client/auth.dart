@@ -13,6 +13,9 @@ import '../message2call.dart' show errorMessage;
 import '../utils.dart' show aesDecrypt, aesEncrypt, rsaDecrypt;
 import 'utils.dart';
 
+// 同步服务的认证流程（与 PC 端同步服务的协议对应）。
+
+// 校验服务是否为同步服务且协议版本一致；版本不一致时抛出高/低版本错误码，其余失败返回 false。
 Future<bool> _hello(UrlInfo urlInfo) async {
   try {
     final r = await request('${urlInfo.httpProtocol}//${urlInfo.hostPath}/hello');
@@ -49,7 +52,9 @@ Future<String> _getServerId(UrlInfo urlInfo) async {
   }
 }
 
-/// 生成 codeAuth 请求头 m（AES 加密后的认证消息）及所用密钥
+/// 生成连接码认证请求头 `m` 的内容及加密所用密钥。
+///
+/// 密钥取连接码 md5 的前 16 位再 base64；消息含认证标识、去掉 PEM 头尾的公钥和设备名，以 AES 加密。
 ({String key, String msg}) buildCodeAuthMsg(String authCode, String publicKeyPem, String deviceName) {
   var key = toMD5(authCode).substring(0, 16);
   key = base64.encode(utf8.encode(key));
@@ -58,7 +63,7 @@ Future<String> _getServerId(UrlInfo urlInfo) async {
   return (key: key, msg: msg);
 }
 
-/// 解密 codeAuth 响应（base64 的 RSA-OAEP 密文）
+/// 用 [privateKey] 解密连接码认证的响应（base64 编码的 RSA-OAEP 密文）并解析 JSON；失败抛出 authFailed。
 dynamic decodeCodeAuthResponse(String text, String privateKey) {
   String msg;
   try {
@@ -71,6 +76,7 @@ dynamic decodeCodeAuthResponse(String text, String privateKey) {
   return legacyJsonDecode(msg);
 }
 
+// 首次连接：用连接码换取客户端 id 与通信密钥，成功后按服务 id 保存。
 Future<KeyInfo> _codeAuth(UrlInfo urlInfo, String serverId, String authCode) async {
   final keys = await generateRsaKey();
   final m = buildCodeAuthMsg(authCode, keys.publicKey, await getDeviceName());
@@ -88,6 +94,7 @@ Future<KeyInfo> _codeAuth(UrlInfo urlInfo, String serverId, String authCode) asy
   return KeyInfo.fromJson(info);
 }
 
+// 用已保存的密钥认证：服务端须以同一密钥加密回 hello 消息。
 Future<void> _keyAuth(UrlInfo urlInfo, KeyInfo keyInfo) async {
   final msg = aesEncrypt(SyncCode.authMsg + await getDeviceName(), keyInfo.key);
   final r = await request('${urlInfo.httpProtocol}//${urlInfo.hostPath}/ah', headers: {'i': legacyString(keyInfo.clientId), 'm': msg});
@@ -112,7 +119,8 @@ Future<KeyInfo> _auth(UrlInfo urlInfo, String serverId, [String? authCode]) asyn
   return info;
 }
 
-/// 认证入口：hello 校验服务端版本 → 取服务 id → 有连接码时走连接码认证，否则用已保存的密钥认证
+/// 认证入口：hello 校验服务版本，取服务 id，有连接码时走连接码认证，否则用已保存的密钥认证。
+/// 失败时抛出以 SyncCode 错误码为消息的异常。
 Future<KeyInfo> handleAuth(UrlInfo urlInfo, [String? authCode]) async {
   if (!await _hello(urlInfo)) throw Exception(SyncCode.connectServiceFailed);
   final serverId = await _getServerId(urlInfo);

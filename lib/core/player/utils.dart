@@ -7,6 +7,7 @@ import '../../utils/legacy_string.dart' show legacyJsonEqual;
 import '../../utils/legacy_undefined.dart';
 import 'played_list.dart';
 
+/// 规范化歌名/歌手名用于不喜欢规则匹配；非字符串时抛与 JS 相同的错误。
 String _fixName(dynamic s) {
   if (legacyNullish(s)) return '';
   if (s is! String) throw ArgumentError('Name has no replaceAll method');
@@ -19,7 +20,13 @@ typedef FilterMusicListResult = ({
   int playerIndex,
 });
 
-/// 过滤列表中已播放的歌曲
+/// 计算切歌候选列表（同步、纯函数）。
+///
+/// - canPlayList：可播放的歌曲（排除未下载完成的下载项与命中不喜欢规则的歌曲；当前播放的那首即使被不喜欢
+///   也暂时保留，用于定位）；
+/// - filteredList：canPlayList 再去掉本列表已播放过的歌曲；
+/// - playerIndex：当前歌曲在结果列表中的位置，计算下一首/上一首以它为基准；当前歌曲被不喜欢时，会从列表里移除
+///   并把 playerIndex 调整到它前面的位置。
 FilterMusicListResult filterMusicList({
   required List<Map<String, dynamic>> playedList,
   required dynamic listId,
@@ -138,7 +145,9 @@ typedef FilterListResult = ({
   int playerIndex,
 });
 
-/// 过滤列表中已播放的歌曲
+/// 计算切歌候选列表（见 [filterMusicList]），不喜欢规则取自当前 store。
+///
+/// 未播放的歌曲已全部播完时清空已播放列表，改用全部可播放歌曲，开始新一轮。
 Future<FilterListResult> filterList({
   required List<Map<String, dynamic>> playedList,
   required dynamic listId,

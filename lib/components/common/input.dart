@@ -11,6 +11,9 @@ import '../../utils/pixel_ratio.dart';
 import 'button.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 通用文本输入框。可受控（传 [value]，外部变化时同步并把光标移到末尾）或传入外部 [controller]；
+/// 都不传时内部自建控制器。可选尾部清除按钮（[clearBtn]）。
+/// 通过 [MuseloInputState] 的 blur / focus / isFocused 控制焦点。
 class MuseloInput extends StatefulWidget {
   final dynamic value;
   final TextEditingController? controller;
@@ -22,7 +25,7 @@ class MuseloInput extends StatefulWidget {
   final bool clearBtn;
   final Iterable<String>? autofillHints;
 
-  /// 字体设计尺寸（setSpText），默认 14
+  /// 字号的设计尺寸（经 setSpText 缩放），默认 14。
   final double size;
   final String? placeholder;
   final bool multiline;
@@ -36,7 +39,7 @@ class MuseloInput extends StatefulWidget {
   final TextAlignVertical? textAlignVertical;
   final int? maxLength;
 
-  /// 样式：背景、圆角、高度（逻辑像素，null=默认 scaleSizeH(32)；multiline 时默认自适应）、内边距
+  /// 外观：背景、圆角、高度、内边距。高度为逻辑像素，单行默认 scaleSizeH(32)，多行默认随内容自适应。
   final Color? backgroundColor;
   final BorderRadius? borderRadius;
   final double? height;
@@ -44,7 +47,7 @@ class MuseloInput extends StatefulWidget {
   final double? minWidth;
   final Color? color;
 
-  /// 占位文字颜色；默认用主题的三级文字色（labelTertiary）。
+  /// 占位文字颜色，默认用主题的三级文字色（labelTertiary）。
   final Color? placeholderColor;
   final bool expand;
 
@@ -145,9 +148,9 @@ class MuseloInputState extends State<MuseloInput> {
     super.dispose();
   }
 
-  /// iOS 清除按钮：放在输入框内尾部，只在有文字且可编辑时出现；圆形叉号
-  /// （text-fields.md › Best practices：提供清除按钮）。手机端命中区宽 44pt、高 44pt
-  /// （输入框本身更矮时由父级约束收到输入框高度，命中区无法超出输入框），叉号仍是 17pt；桌面保持 30pt。
+  /// iOS 清除按钮：位于输入框内尾部，仅在有文字且可编辑时出现，图标为圆形叉号（HIG text fields：提供清除按钮）。
+  /// 手机端命中区 44×44pt（输入框更矮时会被父级约束压到输入框高度，命中区无法超出输入框），叉号保持 17pt；
+  /// 桌面端命中区 30pt。
   Widget _clearButton(MuseloTheme theme) {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: _controller,
@@ -207,15 +210,15 @@ class MuseloInputState extends State<MuseloInput> {
       minLines: widget.multiline && h == null ? widget.numberOfLines : null,
       expands: widget.multiline && h != null,
       maxLength: widget.maxLength,
-      // Windows 默认 enforced：输入法组字过程中也按长度截断，中文输入法在有长度限制的框里会打不进字；
-      // 改为组字结束后再截断（与 macOS / Linux 的默认一致）。
+      // Windows 默认 enforced：输入法组字过程中也按长度截断，导致中文输入法在有长度限制的框里打不进字；
+      // 改为组字结束后再截断（与 macOS / Linux 默认一致）。
       maxLengthEnforcement: defaultTargetPlatform == TargetPlatform.windows
           ? MaxLengthEnforcement.truncateAfterCompositionEnds
           : null,
       textAlign: widget.textAlign,
-      // 单行框本身按内容收缩、由外层 Container 上下居中。桌面上弹窗在 MaterialApp 之外，
-      // 拿到的是桌面默认的紧凑 VisualDensity，收起式 InputDecorator 用 center 会把文字往下挤约 4pt，
-      // 改用 top 才真正居中（手机端两者结果相同，保持原样）。
+      // 单行框按内容收缩，由外层 Container 上下居中。桌面上弹窗位于 MaterialApp 之外，拿到的是桌面默认的紧凑
+      // VisualDensity，收起式 InputDecorator 用 center 会把文字往下挤约 4pt，改用 top 才真正居中
+      // （手机端两者结果相同，保持 center）。
       textAlignVertical:
           widget.textAlignVertical ??
           (widget.multiline || isDesktopPlatform ? TextAlignVertical.top : TextAlignVertical.center),
@@ -226,7 +229,7 @@ class MuseloInputState extends State<MuseloInput> {
         color: widget.color ?? theme.tokens.label,
         fontSize: fs,
         fontFamily: museloTypography.family,
-        // 桌面：用随包字体自带的行度量（已让文字在行框里上下居中），不另设行高。
+        // 桌面端使用随包字体自带的行度量（已让文字在行框里上下居中），不另设行高。
         height: widget.multiline || isDesktopPlatform ? null : 1.2,
       ),
       decoration: InputDecoration(

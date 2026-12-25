@@ -5,11 +5,15 @@ import 'audio_tags.dart';
 import 'fs.dart';
 import 'native_modules/file_system.dart' as native;
 
+// 本地歌曲元数据（标签、歌词、封面）的读写入口，基于纯 Dart 的 audio_tags / audio_tag_writer。
+
+/// 要写入的元数据：{name, singer, albumName}。
 typedef MusicMetadata = Map<String, dynamic>;
 
-/// MusicMetadataFull {type, bitrate, interval, size, ext, albumName, singer, name}
+/// 读出的完整元数据：{type, bitrate, interval, size, ext, albumName, singer, name}。
 typedef MusicMetadataFull = Map<String, dynamic>;
 
+// 按文件串行化写入，避免并发写同一文件时互相覆盖。
 final Map<String, Future<void>> _writeQueue = {};
 Future<void> _waitQueuePromise(String key, Future<void> Function() run) {
   final prev = _writeQueue[key] ?? Future<void>.value();
@@ -29,8 +33,8 @@ String _baseName(String filePath) {
 
 int _tempId = 0;
 
-/// Android 的 content:// 文件先由原生流式复制到缓存目录，再用 Dart 读写标签；
-/// 写入后复制回原文档。普通路径直接操作。
+// Android 的 content:// 文件先由原生流式复制到缓存目录，再用 Dart 读写标签，[writeBack] 时写完复制回原文档；
+// 普通路径直接操作。
 Future<T> _withLocalFile<T>(String filePath, Future<T> Function(String path) run,
     {bool writeBack = false}) async {
   if (!isContentUri(filePath)) return run(filePath);
@@ -46,11 +50,12 @@ Future<T> _withLocalFile<T>(String filePath, Future<T> Function(String path) run
     try {
       await File(temp).delete();
     } on FileSystemException {
-      // 临时文件已不存在
+      // 临时文件已不存在，忽略。
     }
   }
 }
 
+/// 读取元数据；没有标题时用不带扩展名的文件名。
 Future<MusicMetadataFull?> readMetadata(String filePath) async {
   final size = (await statInfo(filePath))['size'];
   final tags = await _withLocalFile(filePath, readAudioTags);
@@ -69,7 +74,7 @@ Future<MusicMetadataFull?> readMetadata(String filePath) async {
 Future<void> _write(String filePath, Future<void> Function(String path) run) =>
     _waitQueuePromise(filePath, () => _withLocalFile(filePath, run, writeBack: true));
 
-/// isOverwrite 时丢弃原有的歌词与封面，只保留新的标题、歌手、专辑。
+/// 写入标题、歌手、专辑；[isOverwrite] 为 true 时同时删除原有的歌词与封面。
 Future<void> writeMetadata(
   String filePath,
   MusicMetadata metadata, [
@@ -83,7 +88,7 @@ Future<void> writeMetadata(
       removePicture: isOverwrite));
 }
 
-/// picPath 为空时删除封面。
+/// 用 [picPath] 的图片替换文件中的全部内嵌图片；[picPath] 为空时删除封面。
 Future<void> writePic(String filePath, String picPath) {
   return _write(filePath, (path) async {
     if (picPath.isEmpty) return writeAudioTags(path, removePicture: true);
@@ -92,6 +97,7 @@ Future<void> writePic(String filePath, String picPath) {
   });
 }
 
+/// 读取歌词：[isReadLrcFile] 为 true 时优先读同名 .lrc 文件，读不到或为空再用内嵌歌词。
 Future<String> readLyric(String filePath, [bool isReadLrcFile = true]) async {
   if (isReadLrcFile) {
     final dot = filePath.lastIndexOf('.');
@@ -102,12 +108,13 @@ Future<String> readLyric(String filePath, [bool isReadLrcFile = true]) async {
         if (text.isNotEmpty) return text;
       }
     } catch (_) {
-      // 读不到歌词文件时回退内嵌歌词
+      // 读不到歌词文件时回退到内嵌歌词。
     }
   }
   return (await _withLocalFile(filePath, readAudioTags)).lyrics;
 }
 
+/// 写入内嵌歌词；传空串删除。
 Future<void> writeLyric(String filePath, String lyric) {
   return _write(filePath, (path) => writeAudioTags(path, lyrics: lyric));
 }
@@ -115,6 +122,7 @@ Future<void> writeLyric(String filePath, String lyric) {
 bool _cleared = false;
 String get _picCachePath => '$temporaryDirectoryPath/local-media-metadata';
 
+/// 列出目录中的音频文件（按 MIME 判断，另外放行 .ogg）。不递归。
 Future<List<FileType>> scanAudioFiles(String dirPath) async {
   final files = await readDir(dirPath);
   return files.where((file) {
@@ -129,6 +137,8 @@ Future<void> _clearPicCache() async {
   _cleared = true;
 }
 
+/// 把内嵌封面导出到临时缓存目录并返回路径；没有封面返回空串。
+/// 每次运行首次调用时清空旧的封面缓存。
 Future<String> readPic(String filePath) async {
   if (!_cleared) await _clearPicCache();
   final tags = await _withLocalFile(filePath, readAudioTags);

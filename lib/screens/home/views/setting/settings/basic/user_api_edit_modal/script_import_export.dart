@@ -6,8 +6,9 @@ import '../../../../../../../lang/i18n.dart';
 import 'action.dart';
 import '../../../../../../../utils/frame.dart';
 
+/// 从本地文件导入源脚本时的文件选择器。
 class ScriptImportExport extends StatefulWidget {
-  /// 导入开始（已选好文件）与结束时回调；结束时带上是否成功。
+  /// 导入开始（已选好文件）与结束时的回调；结束回调带上是否成功。
   final VoidCallback? onImportStart;
   final void Function(bool success)? onImportEnd;
   const ScriptImportExport({super.key, this.onImportStart, this.onImportEnd});
@@ -15,12 +16,13 @@ class ScriptImportExport extends StatefulWidget {
   State<ScriptImportExport> createState() => ScriptImportExportState();
 }
 
+  // 路径选择器懒挂载：首次使用时才创建 [MuseloChoosePath]。
 class ScriptImportExportState extends State<ScriptImportExport> {
   bool _visible = false;
   bool _renderedVisible = false;
   final _choosePathKey = GlobalKey<MuseloChoosePathState>();
 
-  /// 'import'
+  /// 当前操作，目前只有 'import'。
   String _action = 'import';
 
   void Function() get import {

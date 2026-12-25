@@ -1,19 +1,27 @@
+// 全局常量：列表 id、组件 id、本地存储键前缀、导航顺序、播放模式与各页面的默认状态。
+
+/// 旧版页头高度（pt）。
 const headerHeight = 42.0;
+/// 歌曲列表行的设计高度（pt，使用时经 scaleSizeH 缩放）。
 const listItemHeight = 60.0;
 
+/// 「不喜欢」规则中的分隔符：`歌名@歌手`，`#` 为别名写法。
 class SplitChar {
   static const dislikeName = '@';
   static const dislikeNameAlias = '#';
 }
 
+/// 内置列表的 id。
 class ListIds {
   static const defaultList = 'default';
   static const love = 'love';
   static const temp = 'temp';
   static const download = 'download';
+  /// 「稍后播放」临时队列没有真正的列表，以 null 作为 listId。
   static const String? playLater = null;
 }
 
+/// 需要按页面区分状态的组件 id。
 class ComponentIds {
   static const home = 'home';
   static const playDetail = 'playDetail';
@@ -21,6 +29,9 @@ class ComponentIds {
   static const comment = 'comment';
 }
 
+/// 本地持久化存储的键或键前缀（以 `__` 结尾的会再拼上具体 id）。
+///
+/// 这些字符串是磁盘上的数据格式，改名会丢失用户已有数据；其中 `@songist_setting` 的拼写错误也是历史遗留，不能修正。
 class StorageDataPrefix {
   static const setting = '@setting_v1';
   static const userList = '@user_list';
@@ -52,7 +63,7 @@ class StorageDataPrefix {
   static const remoteLyricTip = '@remote_lyric_tip';
   static const dislikeList = '@dislike_list';
   static const userApi = '@user_api__';
-  // 存储键沿用旧名，已订阅的仓库与引导状态不受影响。
+  // 下面两个键沿用旧名（music_repo），保证已订阅的仓库与引导状态在改名后不受影响。
   static const sourceRepo = '@music_repo';
   static const sourceRepoGuideDone = '@music_repo_default';
   static const appearanceThemes = '@appearance_themes';
@@ -63,15 +74,17 @@ class StorageDataPrefix {
   static const equalizerCache = '@equalizer_cache';
 }
 
+/// Android FileProvider 的 authority，须与原生清单中的声明一致。
 const appProviderName = 'com.muselo.app.provider';
 
+/// 导航菜单项，[id] 同时是 i18n key。
 class NavMenu {
   final String id;
   const NavMenu(this.id);
 }
 
-/// 一级页面：首页（歌单）、排行榜、收藏（我的列表）、设置。桌面侧边栏与快捷键用这份；
-/// 桌面的搜索在窗口顶栏的搜索框里，不占侧边栏。
+/// 一级页面：首页（歌单）、排行榜、收藏（我的列表）、设置，供桌面侧边栏与快捷键使用。
+/// 桌面的搜索在窗口顶栏的搜索框中，不占侧边栏位置。
 const navMenus = [
   NavMenu('nav_songlist'),
   NavMenu('nav_top'),
@@ -79,8 +92,8 @@ const navMenus = [
   NavMenu('nav_setting'),
 ];
 
-/// 手机竖屏分页的顺序：搜索在首页左边（从首页右上角的搜索按钮进入，向右滑也能回到首页），
-/// 后面是底部导航胶囊里的四个标签 [navMenus]。搜索不在标签栏里。
+/// 手机竖屏分页的顺序：搜索位于首页左侧（从首页右上角的搜索按钮进入，向右滑也能回到首页），
+/// 其后是底部导航胶囊中的四个标签 [navMenus]。搜索不在标签栏里。
 const pagerNavIds = [
   'nav_search',
   'nav_songlist',
@@ -89,20 +102,24 @@ const pagerNavIds = [
   'nav_setting',
 ];
 
+/// 可导入的备份 / 列表文件扩展名。
 const museloFileExtRxp = ['json', 'muselomc', 'bin'];
+/// 可导入的自定义源脚本扩展名。
 const userApiSourceFileExtRxp = ['js'];
 
+/// 播放顺序模式，值即设置项 `player.togglePlayMethod` 的取值。
 class MusicToggleMode {
   static const listLoop = 'listLoop';
   static const random = 'random';
 
-  /// 假随机：列表中的歌曲都播放过一次后才会重复（见 core/player/shuffle_rounds.dart）
+  /// 假随机：列表中所有歌曲都播放过一次后才会重复（见 core/player/shuffle_rounds.dart）。
   static const shuffle = 'shuffle';
   static const list = 'list';
   static const singleLoop = 'singleLoop';
   static const none = 'none';
 }
 
+/// 播放模式按钮的切换顺序。
 const musicToggleModeList = [
   MusicToggleMode.listLoop,
   MusicToggleMode.random,
@@ -112,6 +129,7 @@ const musicToggleModeList = [
   MusicToggleMode.none,
 ];
 
+/// 首页歌单、排行榜、搜索等页面首次使用时的默认状态；每次访问返回新的 Map，可放心修改。
 class DefaultSetting {
   static Map<String, dynamic> get leaderboard => {'source': 'kw', 'boardId': 'kw__16'};
   static Map<String, dynamic> get songList => {'source': 'kw', 'sortId': 'new', 'tagName': '', 'tagId': ''};

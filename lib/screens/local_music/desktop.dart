@@ -21,18 +21,19 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import 'desktop_downloads.dart';
 
-/// 本地音乐（PC）：页面标题、歌曲数与工具栏（播放全部、重新扫描、管理文件夹），下面是与列表页同样的歌曲表格。
-/// 双击 / 回车播放（整个列表作为临时播放列表），右键或「…」打开歌曲菜单；
-/// 「管理文件夹」直接打开设置窗口的「本地音乐」分页（音乐文件夹与下载目录）。
+/// PC 本地音乐页：标题、歌曲数、分页切换（全部 / 下载 / 上传）与工具栏，下方是与歌单页相同的歌曲表格。
+///
+/// 双击或回车把整个（排序后的）列表作为临时播放列表播放；右键或「…」打开歌曲菜单。
+/// 「管理文件夹」打开设置窗口的「本地音乐」分页。
 class DesktopLocalMusicView extends StatefulWidget {
   final String title;
   final List<MusicInfo> songs;
   final bool missing;
   final Future<void> Function(List<MusicInfo> songs, int index) onPlay;
-  /// [downloaded] 为 true 时是「下载」分页里的已下载歌曲（菜单多出在文件夹中显示、删除文件）。
+  /// 打开单曲菜单；[downloaded] 为 true 表示来自「下载」分页，菜单需额外提供「在文件夹中显示」和「删除文件」。
   final Future<void> Function(List<MusicInfo> songs, int index, Rect? anchor, bool downloaded) onMenu;
 
-  /// 右键的行属于多行高亮选中时的菜单：[selection] 为按显示顺序排列的整组选中，[downloaded] 同 [onMenu]。
+  /// 右键点在多选高亮行上时的批量菜单；[selection] 按显示顺序排列，[downloaded] 含义同 [onMenu]。
   final Future<void> Function(List<MusicInfo> selection, Rect anchor, bool downloaded)? onSelectionMenu;
   const DesktopLocalMusicView({
     super.key,
@@ -48,21 +49,21 @@ class DesktopLocalMusicView extends StatefulWidget {
   State<DesktopLocalMusicView> createState() => _DesktopLocalMusicViewState();
 }
 
-/// 本地音乐页（全部歌曲）是否打开：侧边栏据此高亮「本地音乐」，再点时不重复推入。
+/// 本地音乐页是否在路由栈顶附近打开；侧边栏据此高亮「本地音乐」并避免重复推入。
 final ValueNotifier<bool> desktopLocalMusicOpen = ValueNotifier(false);
 
-/// 本地音乐页的分页：全部歌曲 / 下载（管理下载任务与已下载的歌曲）/ 上传（上传到网盘的任务）。
+/// 本地音乐页的分页：全部歌曲、下载（任务与已下载歌曲）、上传（网盘上传任务）。
 enum DesktopLocalTab { songs, downloads, uploads }
 
-/// 本地音乐页当前分页；关闭页面后保留，下次打开回到同一分页。
+/// 当前分页；页面关闭后仍保留，下次打开回到同一分页。
 final ValueNotifier<DesktopLocalTab> desktopLocalTab = ValueNotifier(DesktopLocalTab.songs);
 
-/// 打开（或回到）本地音乐页；[tab] 不为空时切到该分页。侧边栏「本地音乐」与收藏页的「下载/上传」入口共用，
-/// PC 上下载与上传只在这一个页面里管理。
+/// 打开（或回到）本地音乐页，[tab] 非空时同时切到该分页；页面出栈后返回。
+/// 侧边栏「本地音乐」和收藏页的「下载 / 上传」入口共用此函数——PC 上下载与上传只在这一页管理。
 Future<void> openDesktopLocalMusic([DesktopLocalTab? tab]) async {
   if (tab != null) desktopLocalTab.value = tab;
-  // 高亮跟随路由：页面出栈（返回、切到其它分区或歌单）时就取消，不等页面 dispose——
-  // 页面在退出转场后才释放，期间侧边栏会误显示「本地音乐」仍被选中。
+  // 高亮随路由出栈立即取消，而不是等页面 dispose：dispose 要等退出转场结束，
+  // 那段时间侧边栏会错误地显示「本地音乐」仍被选中。
   desktopLocalMusicOpen.value = true;
   try {
     await showLocalMusicScreen(commonState.componentIds[ComponentIds.home]);
@@ -86,7 +87,7 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
   @override
   void didUpdateWidget(DesktopLocalMusicView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 歌曲列表变化（重新扫描，可能换了下载目录）时重新取下载目录
+    // 列表变化通常意味着重新扫描过，下载目录可能已改，需重新读取。
     if (!identical(oldWidget.songs, widget.songs)) unawaited(_loadRoots());
   }
 
@@ -219,8 +220,8 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
   }
 }
 
-/// 歌曲菜单（PC 用下拉菜单）：播放、稍后播放、添加到、上传到网盘、复制歌名。返回选中项的序号，与手机的操作表一致。
-/// [downloaded] 为 true 时（「下载」分页）多出「在文件夹中显示」(5) 与「删除文件」(6)。
+/// PC 单曲下拉菜单，返回所选项序号（未选为 null）；序号与手机端操作表一致：
+/// 0 播放、1 稍后播放、2 添加到、3 上传到网盘、4 复制歌名；[downloaded] 时追加 5 在文件夹中显示、6 删除文件。
 Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor, {bool downloaded = false}) => showIosPullDownMenu<int>(
   context: context,
   anchor: anchor,
@@ -242,8 +243,8 @@ Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor, {bool 
   ],
 );
 
-/// 多行高亮选中时的歌曲菜单（PC）：只列能批量执行的操作——稍后播放 (1)、添加到 (2)、上传到网盘 (3)；
-/// [downloaded] 为 true 时（「下载」分页）多出「删除文件」(6)。序号与 [showDesktopLocalSongMenu] 一致。
+/// PC 多选批量菜单，只列可批量执行的操作，序号与 [showDesktopLocalSongMenu] 相同：
+/// 1 稍后播放、2 添加到、3 上传到网盘；[downloaded] 时追加 6 删除文件。
 Future<int?> showDesktopLocalSelectionMenu(BuildContext context, Rect? anchor, {bool downloaded = false}) => showIosPullDownMenu<int>(
   context: context,
   anchor: anchor,

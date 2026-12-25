@@ -22,6 +22,10 @@ import 'play_line.dart';
 import '../../../utils/frame.dart';
 import '../../../theme/tokens/tokens.dart';
 
+// 播放详情页的滚动歌词：所有行一次性排版并记录每行实际高度，据此把当前行滚到视口约 42% 的位置。
+// 用户拖动后暂停自动滚动并显示 PlayLine（可点按跳转进度），松手 3 秒后恢复。
+
+/// 行切换为当前行 / 非当前行时颜色与透明度的过渡时长。
 const _animDuration = Duration(milliseconds: 800);
 
 TextAlign _toTextAlign(String? align) => switch (align) {
@@ -30,7 +34,7 @@ TextAlign _toTextAlign(String? align) => switch (align) {
   _ => TextAlign.left,
 };
 
-/// 在每次布局后回报自身尺寸（对应 onLayout）
+/// 每次布局完成后通过 [onLayout] 回报自身尺寸，用于收集歌词行高。
 class _SizeReporter extends SingleChildRenderObjectWidget {
   final void Function(Size size) onLayout;
   const _SizeReporter({required this.onLayout, required super.child});
@@ -115,6 +119,7 @@ class _LrcText extends StatelessWidget {
   }
 }
 
+/// 一行歌词：原文加若干扩展歌词（翻译、罗马音等，字号缩小到 0.8 倍），布局后回报整行高度。
 class _LrcLine extends StatelessWidget {
   final LyricLine line;
   final bool active;
@@ -137,7 +142,7 @@ class _LrcLine extends StatelessWidget {
     final Color c0;
     final Color c1;
     final double opacity;
-    // 当前行与其余行的颜色、其余行的透明度由主题决定（colors.lyricActive / lyricInactive、player.lyricDim）。
+    // 颜色与非当前行的透明度都来自主题：tokens.lyricActive / lyricInactive 与 controls.lyricDim。
     final t = theme.tokens;
     if (active) {
       c0 = t.lyricActive;
@@ -183,8 +188,9 @@ class _LrcLine extends StatelessWidget {
   }
 }
 
+/// 播放详情页的滚动歌词列表，横屏与竖屏共用，跟随 [lrcTools] 的歌词与当前行变化。
 class LyricList extends StatefulWidget {
-  /// 'playDetail.vertical.style.lrcFontSize' | 'playDetail.horizontal.style.lrcFontSize'
+  /// 字号设置键：'playDetail.vertical.style.lrcFontSize' 或 'playDetail.horizontal.style.lrcFontSize'。
   final String fontSizeSettingKey;
   const LyricList({super.key, required this.fontSizeSettingKey});
   @override
@@ -198,7 +204,7 @@ class _LyricListState extends State<LyricList> {
   Lines _lyricLines = lrcTools.currentLines;
   int _line = lrcTools.currentLineData.line;
 
-  /// 用于在歌词切换时重建所有行（保证重新测量行高）
+  /// 每次换歌词时递增并写入行 key，强制重建全部行以重新测量行高。
   int _lyricId = 0;
   bool _isPauseScroll = true;
   Timer? _scrollTimout;
@@ -217,6 +223,7 @@ class _LyricListState extends State<LyricList> {
   bool _layoutUpdateScheduled = false;
   bool _disposed = false;
 
+  /// 第 [index] 行顶部在滚动内容中的偏移（含顶部留白）；尚未测量的行按 0 计。
   double _lineOffset(int index) {
     var offset = _listLayoutInfo.spaceHeight;
     for (var i = 0; i < index && i < _listLayoutInfo.lineHeights.length; i++) {
@@ -230,6 +237,8 @@ class _LyricListState extends State<LyricList> {
       ? _listLayoutInfo.lineHeights[index]
       : null;
 
+  /// 把第 [index] 行（默认当前行）滚到视口约 42% 处。
+  /// 顺序前进一行时用较慢的 [scrollTo] 平滑滚动；跳行（拖动进度、切歌）时用短动画直接到位。
   void _handleScrollToActive([int? index]) {
     index ??= _lineRefLine;
     if (index < 0 || _disposed) return;
@@ -240,6 +249,7 @@ class _LyricListState extends State<LyricList> {
         _listLayoutInfo.lineHeights
             .take(index + 1)
             .any((height) => height == null)) {
+      // 目标行之前还有行没测量完，偏移算不准：稍后重试。
       final i = index;
       Timer(const Duration(milliseconds: 100), () {
         scheduleMicrotask(() => _handleScrollToActive(i));
@@ -290,6 +300,7 @@ class _LyricListState extends State<LyricList> {
     _scrollCancel = null;
   }
 
+  // 拖动结束 3 秒后隐藏 PlayLine 并恢复自动滚动；暂停播放时不立即滚回。
   void _onScrollEndDrag() {
     if (!_isPauseScroll) return;
     _scrollTimout?.cancel();
@@ -308,6 +319,8 @@ class _LyricListState extends State<LyricList> {
     _onScrollEndDrag();
   }
 
+  // 只处理带 dragDetails 的滚动（用户手势），程序触发的滚动不会暂停自动滚动。
+  // 松手也由 Listener 的指针事件兜底，防止某些情况下收不到 ScrollEnd。
   bool _handleScrollNotification(ScrollNotification n) {
     if (n.depth != 0) return false;
     if (n is ScrollStartNotification && n.dragDetails != null) {
@@ -383,6 +396,9 @@ class _LyricListState extends State<LyricList> {
     scheduleMicrotask(_flushLineEffect);
   }
 
+  /// 执行当前行变化后的滚动副作用。放在 microtask 里，让 setState 的重建先完成；
+  /// 新事件或 dispose 前会先同步冲刷，保证不丢失也不在释放后执行。
+  /// 顺序前进一行时延迟 600ms 再滚动，跳行则立即滚动。
   void _flushLineEffect() {
     final line = _pendingLineEffect;
     _pendingLineEffect = null;
@@ -499,8 +515,9 @@ class _LyricListState extends State<LyricList> {
               Positioned.fill(
                 child: LayoutBuilder(
                   builder: (context, c) {
+                    // 首尾留白取内容宽度，使首行和末行也能滚到视口中部。
                     final spaceHeight = c.maxWidth - padH * 2;
-                    // 歌词行数有限，全部排版：滚动定位需要每一行的实际高度。
+                    // 歌词行数有限，直接全部排版而不用懒加载列表：滚动定位需要每一行的实际高度。
                     final committedChild = Padding(
                       padding: EdgeInsets.symmetric(horizontal: padH),
                       child: Column(
@@ -528,6 +545,7 @@ class _LyricListState extends State<LyricList> {
                         minWidth: spaceHeight + padH * 2,
                         maxWidth: spaceHeight + padH * 2,
                         child: ShaderMask(
+                          // 上下边缘各约 100px 渐隐（最多各占一半高度）。
                           shaderCallback: (rect) {
                             final f = rect.height > 0
                                 ? (100 / rect.height)
@@ -574,7 +592,7 @@ class _LyricListState extends State<LyricList> {
               ),
               if (_isShowLyricProgressSetting)
                 PlayLine(key: _playLineKey, onPlayLine: _handlePlayLine),
-              // 取不到歌词（获取失败或歌曲本身没有歌词）：歌词区中间写明「此歌没有歌词」，不留一片空白。
+              // 获取失败或歌曲本身无歌词时，在歌词区中央显示提示，而不是留一片空白。
               if (_lyricLines.isEmpty)
                 Positioned.fill(
                   child: IgnorePointer(

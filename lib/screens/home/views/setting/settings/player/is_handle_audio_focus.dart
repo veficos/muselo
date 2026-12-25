@@ -3,7 +3,7 @@ import '../../../../../../lang/i18n.dart';
 import '../../../../../../utils/tools.dart';
 import '../../components/setting_switch.dart';
 
-/// 音频焦点（仅 Android）：切换后提示需要重启应用。
+/// 音频焦点处理（仅 Android）：切换后提示需要重启应用才生效。
 class IsHandleAudioFocus extends SettingSwitch {
   const IsHandleAudioFocus({super.key}) : super('player.isHandleAudioFocus', 'setting_play_handle_audio_focus', onChange: _change);
 

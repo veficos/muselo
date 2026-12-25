@@ -27,10 +27,10 @@ import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
 import '../../utils/native_modules/file_system.dart' as native_fs;
 
-/// 日志文件里条目之间的分隔行（见 utils/log.dart 的 _writeLog）。
+/// 日志文件中条目之间的分隔行，必须与 utils/log.dart 写日志时使用的分隔符一致。
 final _logSplitRxp = RegExp(r'^----muselo log----\n|\n----muselo log----\n|\n----muselo log----$');
 
-/// 一条日志：`<时间> <LOG|WARN|ERROR> <内容>`。时间格式因平台而异，按第一个级别关键字切分。
+/// 单条日志格式为 `<时间> <LOG|WARN|ERROR> <内容>`。时间格式随平台不同，所以以第一个级别关键字为界切分。
 final _entryRxp = RegExp(r'^([\s\S]*?) (LOG|WARN|ERROR) ([\s\S]*)$');
 
 enum _Level { error, warn, info }
@@ -44,11 +44,11 @@ class _Entry {
   final String message;
   final String raw;
 
-  /// 正文行数（按换行计）；超过 [_collapsedLines] 的条目默认折叠。
+  /// 正文行数（按换行符计）；超过 [_collapsedLines] 时默认折叠。
   final int lines;
 }
 
-/// 折叠时最多显示的行数：长堆栈整段排版既慢又占满屏幕，点按展开。
+/// 折叠状态下显示的最大行数。长堆栈完整排版既慢又会占满屏幕，所以默认折叠、点按展开。
 const _collapsedLines = 8;
 
 int _lineCount(String text) => '\n'.allMatches(text).length + 1;
@@ -59,7 +59,7 @@ class _Parsed {
   final int bytes;
 }
 
-/// 切分日志并计算字节数；大日志放到后台 isolate 跑，避免卡住进场动画。
+/// 解析日志全文并统计 UTF-8 字节数。顶层函数，以便大日志时交给 [compute] 在后台 isolate 执行，避免卡住进场动画。
 _Parsed _parseLogs(String text) => _Parsed(_parse(text), utf8.encode(text).length);
 
 List<_Entry> _parse(String text) {
@@ -76,7 +76,7 @@ List<_Entry> _parse(String text) {
     final message = m[3]!.trim();
     entries.add(_Entry(m[1]!.trim(), level, message, raw, _lineCount(message)));
   }
-  // 最新的在最上面。
+  // 文件按时间追加，倒序后最新条目在最上面。
   return entries.reversed.toList();
 }
 
@@ -88,8 +88,8 @@ String _formatSize(int bytes) {
 
 String _two(int v) => v.toString().padLeft(2, '0');
 
-/// 「查看日志」页：按 iOS 分组列表样式逐条展示错误日志，可按级别筛选；
-/// 底部工具栏复制全部内容、把日志保存为文件，导航栏右侧清空日志。
+/// 「查看日志」页：逐条以卡片展示日志，支持按级别筛选、长按复制单条、展开折叠长条目。
+/// 底部工具栏可复制全部或保存为文件，导航栏右侧清空日志。
 class LogViewer extends StatefulWidget {
   final String componentId;
   const LogViewer({super.key, required this.componentId});
@@ -104,10 +104,10 @@ class _LogViewerState extends State<LogViewer> {
   bool _saving = false;
   _Filter _filter = _Filter.all;
 
-  /// 当前筛选结果：只在日志或筛选变化时重算，不在每次 build 里过滤。
+  /// 缓存的筛选结果，只在日志重新加载或筛选切换时重算，避免每次 build 都过滤。
   List<_Entry> _visible = const [];
 
-  /// 已展开的长条目（按对象身份）。
+  /// 已展开的长条目，按对象身份比较（不同条目内容可能相同）。
   final Set<_Entry> _expanded = Set.identity();
 
   @override
@@ -119,7 +119,7 @@ class _LogViewerState extends State<LogViewer> {
   Future<void> _load() async {
     try {
       final text = await getLogs();
-      // 小日志直接解析，省掉 isolate 启动与跨 isolate 拷贝。
+      // 64K 字符以下直接在主 isolate 解析，省掉 isolate 启动和跨 isolate 拷贝的开销。
       final parsed = text.length < 64 * 1024 ? _parseLogs(text) : await compute(_parseLogs, text);
       if (!mounted) return;
       setState(() {
@@ -143,7 +143,7 @@ class _LogViewerState extends State<LogViewer> {
         _Filter.info => _entries.where((e) => e.level == _Level.info).toList(),
       };
 
-  /// 导出/复制的全文：最新在前，与页面顺序一致，条目之间空一行。
+  /// 复制或导出用的全文：顺序与页面一致（最新在前），条目之间空一行。
   String get _fullText => _entries.map((e) => e.raw).join('\n\n');
 
   Future<void> _copyAll() async {
@@ -163,7 +163,7 @@ class _LogViewerState extends State<LogViewer> {
     final d = DateTime.now();
     final name = 'muselo-log-${d.year}${_two(d.month)}${_two(d.day)}-${_two(d.hour)}${_two(d.minute)}${_two(d.second)}.log';
     try {
-      // iOS 弹出「存储到文件」，Android 弹出系统的保存位置选择。
+      // Android 走原生 createDocument（系统保存位置选择器）；其他平台用 file_picker，iOS 上即「存储到文件」。
       final bytes = Uint8List.fromList(utf8.encode(_fullText));
       final path = Platform.isAndroid
           ? await native_fs.createDocument(name, 'text/plain', bytes)
@@ -174,7 +174,7 @@ class _LogViewerState extends State<LogViewer> {
             );
       if (path != null) toast(i18n.t('log_viewer_saved', {'name': name}));
     } catch (e) {
-      // 原始异常写日志；用户看到的是说明「没保存成功、可以再试」的警告框，重试只需再点一次
+      // 原始异常只写日志；界面弹出可重试的失败提示。重试前先复位 _saving，否则 _download 会直接返回。
       log.error('save log file failed: $e');
       if (mounted) setState(() => _saving = false);
       await showFailureAlert(i18n.t('log_viewer_save_failed'), message: i18n.t('log_viewer_save_failed_tip'), onRetry: _download);
@@ -196,7 +196,7 @@ class _LogViewerState extends State<LogViewer> {
     );
     if (r != 1) return;
     await clearLogs();
-    // 清空后列表就地变成空状态，不再额外弹提示
+    // 重新加载后列表就地变为空状态，无需额外提示。
     await _load();
   }
 
@@ -251,7 +251,7 @@ class _LogViewerState extends State<LogViewer> {
                         title: _entries.isEmpty ? i18n.t('setting_other_log_tip_null') : i18n.t('log_viewer_filter_empty'),
                       )
                     : ListView.builder(
-                        // 条目高矮不一，适度预建屏外内容，快速滑动时少出现空白帧。
+                        // 条目高度差异大，多预建一些屏外内容，减少快速滑动时的空白帧。
                         scrollCacheExtent: ScrollCacheExtent.pixels(scaleSizeH(600)),
                         padding: EdgeInsets.only(top: scaleSizeH(4), bottom: toolbarH + bottomInset + scaleSizeH(28)),
                         itemCount: visible.length + 1,
@@ -301,8 +301,9 @@ class _LogViewerState extends State<LogViewer> {
   }
 }
 
-/// 一条日志卡片。正文用 Flutter 文本同步排版：原生文本视图要逐条异步测量与栅格化，
-/// 长日志在列表里滑动会掉帧；也不做逐条可选中（长按复制整条）。
+/// 单条日志卡片：级别、时间与等宽正文，可折叠的条目底部显示展开 / 收起提示。
+/// 正文用普通 [Text] 同步排版且不可选中（改为长按复制整条）：原生文本视图要逐条异步测量和栅格化，
+/// 长日志列表滑动时会掉帧。
 class _EntryCard extends StatelessWidget {
   const _EntryCard({super.key, required this.entry, required this.monoStyle, required this.expanded, required this.onLongPress, this.onTap});
   final _Entry entry;
@@ -310,7 +311,7 @@ class _EntryCard extends StatelessWidget {
   final bool expanded;
   final VoidCallback onLongPress;
 
-  /// 非 null 表示可折叠：点按展开 / 收起。
+  /// 非 null 表示该条目可折叠，点按切换展开 / 收起。
   final VoidCallback? onTap;
 
   @override
@@ -328,9 +329,9 @@ class _EntryCard extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         onLongPress: onLongPress,
-        onSecondaryTap: onLongPress, // PC：右键复制（与长按相同）
-        // 不用 IosCard：它的超椭圆裁剪、渐变描边和裁剪后的模糊投影在又高又多的日志卡片上逐帧重绘，
-        // 是滑动掉帧的主因。这里只画同色圆角底与细描边，外观接近、绘制成本低得多。
+        onSecondaryTap: onLongPress, // PC 上右键等同长按：复制整条。
+        // 刻意不用 IosCard：它的超椭圆裁剪、渐变描边和模糊投影在大量高卡片上逐帧重绘，是滑动掉帧的主因。
+        // 这里只画同色圆角底和细描边，外观接近而绘制成本低得多。
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: MuseloGlass.fill(theme, IosCard.tintAmount),
@@ -380,7 +381,7 @@ class _EntryCard extends StatelessWidget {
   }
 }
 
-/// 底部浮动工具栏（iOS 工具栏放常用操作）：复制全部、下载为文件。
+/// 底部浮动玻璃工具栏：复制全部、保存为文件（保存中显示菊花并禁止重复点击）。
 class _Toolbar extends StatelessWidget {
   const _Toolbar({required this.enabled, required this.saving, required this.onCopy, required this.onDownload});
   final bool enabled;

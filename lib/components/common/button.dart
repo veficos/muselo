@@ -4,20 +4,21 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
-// 按钮分工（iOS HIG）：
+// 按钮分工（遵循 iOS HIG）：
 //   - prominent（主色实底，页面主操作）：IosProminentButton
 //   - bordered / glass（次要操作，可带主色着色）：GlassPillButton
 //   - plain（导航栏纯文字按钮）：IosBarTextButton
 //   - icon：GlassIconButton（浮动玻璃圆钮）、IosBarIconButton（导航栏图标）
-// MuseloButton 不是独立按钮，而是整行 / 整格的按压高亮容器（列表行、搜索建议等），
-// 外观由调用方决定；需要一个独立的次要按钮时用 GlassPillButton。
+// MuseloButton 不是独立按钮，而是整行 / 整格的按压高亮容器（列表行、搜索建议等），外观由调用方决定；
+// 需要独立的次要按钮时用 GlassPillButton。
 
-/// 按钮最小点按尺寸：移动端 44pt（HIG），桌面端鼠标精确，28pt 即可。
+/// 按钮最小点按尺寸：移动端取 HIG 的 44pt，桌面端鼠标指向精确，28pt 即可。
 double get minButtonHitExtent => isDesktopPlatform ? 28 : MuseloSize.touchTarget;
 
-/// 把小于最小点按尺寸的按钮视觉放进一个透明的点按区：视觉不变，只把可点范围撑到
-/// [minButtonHitExtent]，并居中视觉。[expand] 为 true 时横向撑满，否则按内容宽度。
-/// 需放在手势检测（HitTestBehavior.opaque）之内，撑出来的空白才算点中。
+/// 透明点按区：视觉不变，只把可点范围撑到 [minButtonHitExtent] 并让视觉居中。
+/// [expand] 为 true 时横向撑满，否则宽度随内容。
+///
+/// 必须放在 `HitTestBehavior.opaque` 的手势检测器之内，撑出来的空白区域才算点中。
 class ButtonHitBox extends StatelessWidget {
   final Widget child;
   final bool expand;
@@ -38,13 +39,15 @@ Widget _touchableSemantics(Widget child, {bool enabled = true}) =>
       child: Semantics(button: true, enabled: enabled, child: child),
     );
 
+/// 整行 / 整格的按压高亮容器：按下时在背景之上叠一层主题高亮色（iOS 风格，不用 Material 水波纹）。
+/// [disabled] 时半透明且不响应手势。
 class MuseloButton extends StatefulWidget {
   final Widget child;
   final VoidCallback? onPress;
   final VoidCallback? onLongPress;
   final bool disabled;
 
-  /// 以下为布局与外观属性（逻辑像素，调用方已用 scaleSizeW/H 缩放）
+  /// 以下为布局与外观属性，单位是逻辑像素（调用方已用 scaleSizeW/H 缩放过）。
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
   final double? width;
@@ -96,7 +99,6 @@ class MuseloButtonState extends State<MuseloButton> {
         child: content,
       );
     }
-    // iOS 的按压反馈：整块背景加一层高亮，不用 Material 水波纹
     Widget btn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: widget.disabled ? null : (_) => _set(true),
@@ -138,8 +140,8 @@ class MuseloButtonState extends State<MuseloButton> {
   }
 }
 
-/// 对应 TouchableOpacity：按下时降低不透明度
 class MuseloTouchableOpacity extends StatefulWidget {
+  /// 仿 React Native TouchableOpacity：按下时把子组件不透明度降到 [activeOpacity]，松手 150ms 渐回。
   final Widget child;
   final VoidCallback? onPress;
   final VoidCallback? onLongPress;
@@ -200,8 +202,8 @@ class MuseloTouchableOpacityState extends State<MuseloTouchableOpacity> {
   }
 }
 
-/// 对应 TouchableHighlight：按下时显示 underlayColor 背景
 class MuseloTouchableHighlight extends StatefulWidget {
+  /// 仿 React Native TouchableHighlight：按下时显示 [underlayColor] 背景。
   final Widget child;
   final VoidCallback? onPress;
   final Color underlayColor;

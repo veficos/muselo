@@ -9,7 +9,7 @@ import 'is_show_album_name.dart';
 import 'is_show_file_name.dart';
 import 'is_show_interval.dart';
 
-/// 「搜索与列表」：列表显示与添加位置、搜索、不喜欢的歌曲规则。
+/// 设置 › 搜索与列表：列表显示与添加位置、搜索、不喜欢的歌曲规则。
 class List extends StatelessWidget {
   const List({super.key});
 

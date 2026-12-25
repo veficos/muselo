@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../../../../components/source_selector.dart' as common;
 import '../../../../../store/songlist/state.dart';
 
+/// 歌单顶栏的平台选择器（作为大标题显示），可选平台跟随 songlistState 更新。
 class SonglistSourceSelector extends StatefulWidget {
   final void Function(String source) onSourceChange;
   const SonglistSourceSelector({super.key, required this.onSourceChange});
@@ -19,7 +20,7 @@ class SonglistSourceSelectorState extends State<SonglistSourceSelector> {
     _apply();
   }
 
-  /// 可选平台随平台源变化。
+  /// 可选平台随平台源变化；尚未设置当前平台时不更新。
   void _apply() {
     if (_source != null) _key.currentState?.setSourceList([...songlistState.sources], _source);
   }

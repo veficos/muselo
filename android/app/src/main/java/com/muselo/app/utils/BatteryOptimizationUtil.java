@@ -22,10 +22,6 @@ public class BatteryOptimizationUtil {
     return false;
   }
 
-  /**
-   * 请求忽略电池优化
-   * @return true: 已忽略或成功打开系统页面；false: 无可处理的 Activity 或启动失败
-   */
   public static boolean requestIgnoreBatteryOptimization(Context context, String packageName) {
     PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
     if (pm != null && pm.isIgnoringBatteryOptimizations(packageName)) {

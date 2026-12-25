@@ -2,10 +2,11 @@ import AVKit
 import Flutter
 import UIKit
 
-/// 播放详情里的音频输出选择按钮（AirPlay、蓝牙、扬声器）：系统的 AVRoutePickerView。
-/// Dart 侧见 lib/components/player/route_picker.dart（viewType: muselo/routePicker）。
-/// 创建参数：tint / activeTint 为 ARGB32 整数。
-/// 放在插件里而不是 AppDelegate：xcross 构建生成自己的 Runner，不编译 AppDelegate.swift。
+/// 播放详情页的音频输出选择按钮（AirPlay、蓝牙、扬声器），以 platform view 嵌入系统 AVRoutePickerView。
+///
+/// Dart 端见 lib/components/player/route_picker.dart，viewType 为 muselo/routePicker；
+/// 创建参数 tint / activeTint 是 ARGB32 整数。
+/// 之所以放在插件而非 AppDelegate：xcross 构建会生成自己的 Runner，不编译 AppDelegate.swift。
 final class RoutePickerViewFactory: NSObject, FlutterPlatformViewFactory {
     static let viewType = "muselo/routePicker"
 
@@ -24,7 +25,7 @@ final class RoutePickerPlatformView: NSObject, FlutterPlatformView {
     init(frame: CGRect, arguments args: Any?) {
         picker = AVRoutePickerView(frame: frame)
         picker.backgroundColor = .clear
-        // 音乐播放器：路由列表以音频设备为主
+        // 音乐播放器只关心音频设备，路由列表不优先显示视频设备。
         picker.prioritizesVideoDevices = false
         if let params = args as? [String: Any] {
             if let tint = (params["tint"] as? NSNumber)?.uint32Value {

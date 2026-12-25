@@ -11,8 +11,9 @@ import '../../utils/tools.dart';
 import 'actions.dart';
 import 'provider_icon.dart';
 
-/// 添加网盘：选择网盘类型后进入登录页，登录成功即返回。
-/// 本次构建缺开发者应用参数的开放平台网盘标「未内置」，点按只弹出说明。
+/// 「添加网盘」页：选择网盘类型后进入登录页，登录成功（账号数增加）即自动返回。
+///
+/// 本次构建没有提供开发者应用参数的开放平台网盘标为「未内置」，点按只弹出说明。
 class CloudAdd extends StatelessWidget {
   final String componentId;
   const CloudAdd({super.key, required this.componentId});

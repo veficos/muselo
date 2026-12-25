@@ -4,29 +4,34 @@ import 'dart:typed_data';
 
 import 'gbk.dart';
 
-/// 纯 Dart 音频标签读取：供没有原生元数据通道的平台（iOS）读取本地歌曲的
-/// 标题、歌手、专辑、时长、内嵌封面与歌词。
-/// 支持 ID3v1/ID3v2(MP3/WAV)、FLAC、MP4/M4A、OGG Vorbis/Opus 与 WAV；
-/// 无法识别的格式只返回空标签，由调用方以文件名兜底。
+/// 纯 Dart 读取的音频标签：供没有原生元数据通道的平台（iOS）获取本地歌曲的
+/// 标题、歌手、专辑、时长、码率、内嵌封面与歌词。
+/// 支持 ID3v1 / ID3v2（MP3、WAV）、FLAC、MP4/M4A、OGG Vorbis / Opus 与 WAV；
+/// 无法识别的格式得到空标签，由调用方用文件名兜底。多值字段（多位歌手）以「、」连接。
 class AudioTags {
   String title = '';
   String artist = '';
   String album = '';
   String lyrics = '';
 
-  /// 秒
+  /// 时长，单位秒。
   double duration = 0;
 
-  /// kbps
+  /// 码率，单位 kbps。
   int bitrate = 0;
+
+  /// 编码格式描述，如 'FLAC'、'MPEG-1 Layer 3'、'ALAC'。
   String type = '';
   Uint8List? picture;
   String pictureMime = '';
 }
 
+// 单个标签块 / 盒子读入内存的上限，防止损坏的长度字段导致超大分配。
 const _maxBlock = 32 * 1024 * 1024;
 
-/// 读取标签；文件不可读时抛出异常。
+/// 读取 [path] 的标签，按文件头魔数识别格式。
+/// 文件不可读时抛 [FileSystemException]；标签损坏只会得到部分结果。
+/// 没有标题和歌手时再尝试 ID3v1；没有码率时按文件大小 / 时长估算。
 Future<AudioTags> readAudioTags(String path) async {
   final file = await File(path).open();
   try {
@@ -56,7 +61,7 @@ Future<AudioTags> readAudioTags(String path) async {
     } on FileSystemException {
       rethrow;
     } catch (_) {
-      // 标签损坏：保留已经解析出的部分
+      // 标签损坏：保留已解析出的部分。
     }
     if (tags.title.isEmpty && tags.artist.isEmpty && length > 128) {
       await _readId3v1(file, length, tags);
@@ -99,7 +104,8 @@ int _syncsafe(List<int> b, int o) => (b[o] & 0x7f) << 21 | (b[o + 1] & 0x7f) << 
 
 String _clean(String s) => s.replaceAll('﻿', '').replaceAll(RegExp(r'\u0000+$'), '').trim();
 
-/// 无编码声明的字节：先按严格 UTF-8，再按 GBK（常见于中文 MP3 的 Latin-1 帧与歌词文件），最后 Latin-1。
+/// 解码没有编码声明的文本字节：识别 BOM 后，先按严格 UTF-8，再按 GBK（中文 MP3 的 Latin-1 帧与歌词文件常见），
+/// 最后退回 Latin-1。
 String decodeUnknownText(List<int> bytes) {
   var b = bytes;
   if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) b = b.sublist(3);
@@ -140,7 +146,7 @@ String _id3Text(int encoding, List<int> b) => switch (encoding) {
   _ => decodeUnknownText(b),
 };
 
-/// 返回 encoding 下第一个终止符之后的位置
+// 返回 ID3 文本编码 [encoding] 下第一个终止符之后的位置；UTF-16 的终止符是两个 0 字节。
 int _skipTerminated(List<int> b, int start, int encoding) {
   if (encoding == 1 || encoding == 2) {
     for (var i = start; i + 1 < b.length; i += 2) {
@@ -166,7 +172,7 @@ Uint8List _unsync(List<int> b) {
 String _joinValues(String text) =>
     text.split('\u0000').map(_clean).where((s) => s.isNotEmpty).join('、');
 
-/// 解析 offset 处的 ID3v2 标签，返回标签结束位置
+// 解析 [offset] 处的 ID3v2 标签，返回标签结束位置（含可选的 10 字节 footer）。
 Future<int> _readId3v2(RandomAccessFile file, int offset, AudioTags tags) async {
   final header = await _readAt(file, offset, 10);
   if (header.length < 10) return offset;
@@ -179,7 +185,8 @@ Future<int> _readId3v2(RandomAccessFile file, int offset, AudioTags tags) async 
   return end;
 }
 
-/// ID3v2 标签体（不含 10 字节头）
+/// 解析 ID3v2 标签体（不含 10 字节头）写入 [tags]；[major] 为版本号（2/3/4），[flags] 为头部标志位。
+/// 已有值的字段不覆盖；封面优先保留类型 3（封面正面）的图片。
 void parseId3v2Body(Uint8List data, int major, int flags, AudioTags tags) {
   var body = data;
   if (major < 4 && flags & 0x80 != 0) body = _unsync(body);
@@ -204,7 +211,7 @@ void parseId3v2Body(Uint8List data, int major, int flags, AudioTags tags) {
     List<int> f = body.sublist(pos, pos + frameSize);
     pos += frameSize;
     if (major >= 4) {
-      if (frameFlags & 0x0C != 0) continue; // 压缩或加密
+      if (frameFlags & 0x0C != 0) continue; // 压缩或加密的帧无法解析，跳过。
       if (frameFlags & 0x01 != 0 && f.length >= 4) f = f.sublist(4);
       if (frameFlags & 0x02 != 0) f = _unsync(f);
     } else if (major == 3 && frameFlags & 0xC0 != 0) {
@@ -275,7 +282,7 @@ Future<void> _readId3v1(RandomAccessFile file, int length, AudioTags tags) async
 }
 
 const _mpegBitrates = [
-  // V1 L1, V1 L2, V1 L3, V2 L1, V2 L2/L3
+  // 每行依次为 V1 L1、V1 L2、V1 L3、V2 L1、V2 L2/L3，单位 kbps。
   [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
   [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
   [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
@@ -283,6 +290,7 @@ const _mpegBitrates = [
   [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
 ];
 
+// 在前 64KB 内找第一个有效帧头，并要求下一帧也对得上，避免把数据里的随机 0xFFE 误认成帧同步。
 Future<void> _readMpeg(RandomAccessFile file, int start, int length, AudioTags tags) async {
   tags.type = 'MPEG';
   final buf = await _readAt(file, start, 64 * 1024);
@@ -299,8 +307,8 @@ Future<void> _readMpeg(RandomAccessFile file, int start, int length, AudioTags t
   }
 }
 
-/// 解析 offset 处的 MPEG 音频帧头：返回 (类型, 时长秒, 码率kbps, 帧长)。
-/// audioBytes 为从该帧到文件末尾的音频字节数（用于 CBR 估算）。
+/// 解析 [o] 处的 MPEG 音频帧头，返回 (类型, 时长秒, 码率 kbps, 帧长字节)；不是合法帧头时返回 null。
+/// 有 Xing/Info 或 VBRI 头时按其帧数计算 VBR 时长，否则用 [audioBytes]（该帧到文件末尾的字节数）按 CBR 估算。
 (String, double, int, int)? parseMpegFrame(List<int> b, int o, int audioBytes) {
   final h = _be(b, o, 4);
   final versionBits = h >> 19 & 3;
@@ -320,7 +328,7 @@ Future<void> _readMpeg(RandomAccessFile file, int start, int length, AudioTags t
   final frameLen = layer == 1
       ? (12 * bitrate * 1000 ~/ sampleRate + padding) * 4
       : (samples ~/ 8) * bitrate * 1000 ~/ sampleRate + padding;
-  // Xing/Info
+  // Xing/Info 头位于帧头之后的 side info 之后，偏移取决于版本和声道。
   final xing = o + 4 + (v1 ? (mono ? 17 : 32) : (mono ? 9 : 17));
   final tag = _ascii(b, xing, 4);
   if ((tag == 'Xing' || tag == 'Info') && b.length >= xing + 12) {
@@ -387,7 +395,8 @@ void _parseFlacPicture(List<int> d, AudioTags tags) {
   tags.pictureMime = mime;
 }
 
-/// Vorbis Comment（FLAC 与 OGG 共用，小端长度）
+/// 解析从 [offset] 开始的 Vorbis Comment（FLAC 与 OGG 共用，长度字段为小端）写入 [tags]。
+/// 多个 ARTIST 以「、」合并；METADATA_BLOCK_PICTURE 按 FLAC 图片块解析。
 void parseVorbisComment(List<int> d, int offset, AudioTags tags) {
   var p = offset;
   if (p + 8 > d.length) return;
@@ -420,7 +429,7 @@ void parseVorbisComment(List<int> d, int offset, AudioTags tags) {
           try {
             _parseFlacPicture(base64.decode(s.substring(eq + 1).trim()), tags);
           } on FormatException {
-            // 损坏的封面数据直接忽略
+            // 封面数据损坏，忽略。
           }
         }
     }
@@ -429,7 +438,8 @@ void parseVorbisComment(List<int> d, int offset, AudioTags tags) {
 }
 
 Future<void> _readOgg(RandomAccessFile file, int length, AudioTags tags) async {
-  // 依次拼接分页中的数据包，直到拿到标识头与注释头
+  // 按分段表拼接各页数据，取前两个包：标识头与注释头。长度 <255 的分段表示包结束。
+  // 时长取文件末尾最后一页的 granule position。
   var pos = 0;
   final packets = <Uint8List>[];
   final current = BytesBuilder(copy: false);
@@ -556,7 +566,7 @@ Future<void> _readMp4(RandomAccessFile file, int length, AudioTags tags) async {
   }
 }
 
-/// moov 盒子内容（不含 8 字节头）
+/// 解析 moov 盒子内容（不含盒子头）：mvhd 时长、trak 里是否为 ALAC、udta/meta/ilst 中的 iTunes 标签。
 void parseMp4Moov(Uint8List d, AudioTags tags) {
   for (final (type, start, end) in _boxes(d, 0, d.length)) {
     if (type == 'mvhd' && end - start >= 20) {

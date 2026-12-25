@@ -1,14 +1,15 @@
 import Cocoa
 import FlutterMacOS
 
+/// 应用主窗口：挂载 Flutter 视图、配置自绘标题栏，并注册本窗口用到的原生通道。
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
 
-    // 标题栏由应用绘制（lib/desktop/shell/title_bar.dart）：透明标题栏 + 全尺寸内容，
-    // 再挂一个空的统一样式工具栏，把标题栏撑到 52pt 高，系统红绿灯按钮在其中垂直居中
-    // （与 Apple Music、Finder 的侧边栏窗口一致）。窗口阴影、圆角、全屏与边缘调整大小仍由系统提供。
+    // 标题栏由 Flutter 自绘（lib/desktop/shell/title_bar.dart）：透明标题栏加全尺寸内容区，
+    // 再挂一个空的 unified 工具栏把标题栏撑到 52pt，使红绿灯按钮垂直居中（同 Apple Music、Finder 的侧边栏窗口）。
+    // 阴影、圆角、全屏和边缘缩放仍由系统负责。
     self.title = "Muselo"
     self.titleVisibility = .hidden
     self.titlebarAppearsTransparent = true
@@ -19,11 +20,12 @@ class MainFlutterWindow: NSWindow {
     self.toolbarStyle = .unified
     self.isMovableByWindowBackground = false
 
-    // 与 lib/desktop/window.dart 的 minimumSize 一致；首次启动 1280×800 居中，之后由应用恢复上次的位置与大小。
+    // 最小尺寸须与 lib/desktop/window.dart 的 minimumSize 一致。这里只决定首次启动的 1280×800 居中，
+    // 之后由 Dart 端恢复上次的位置和大小。
     self.minSize = NSSize(width: 760, height: 540)
     self.setContentSize(NSSize(width: 1280, height: 800))
     self.center()
-    // 关闭窗口不退出、也不释放窗口：音乐继续播放，点 Dock 图标再打开（Apple Music 的行为）。
+    // 关闭时不释放窗口，配合 AppDelegate 的不退出策略：音乐继续播放，点 Dock 图标可再打开（同 Apple Music）。
     self.isReleasedWhenClosed = false
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -36,10 +38,13 @@ class MainFlutterWindow: NSWindow {
 
 // MARK: - 无障碍偏好
 
-/// 「降低透明度」（系统设置 › 辅助功能 › 显示）：Flutter 的 MediaQuery 不暴露这个开关，由这里上报给
+/// 向 Dart 上报系统的「降低透明度」开关（系统设置 › 辅助功能 › 显示）。
+///
+/// Flutter 的 MediaQuery 不提供这一项，所以由这里上报给
 /// Dart（lib/utils/native_modules/accessibility_prefs.dart），玻璃材质据此退回不透明面板。
-/// 通道 com.muselo.app/accessibility，与 iOS 插件同一协议：Dart 调 getReduceTransparency → Bool；
-/// 系统辅助显示选项变化时原生调 reduceTransparencyChanged(Bool)。
+/// 通道 com.muselo.app/accessibility，协议与 iOS 插件相同：
+/// - Dart 调用 getReduceTransparency，返回 Bool；
+/// - 辅助显示选项变化时，原生调用 reduceTransparencyChanged(Bool)。
 final class AccessibilityPrefs: NSObject {
   static let shared = AccessibilityPrefs()
 
@@ -58,8 +63,8 @@ final class AccessibilityPrefs: NSObject {
       }
     }
     self.channel = channel
-    // 这个通知按文档发在 NSWorkspace 自己的通知中心上；部分系统版本也会发到默认中心，
-    // 两边都听（上报的是当前值，重复触发无副作用）。
+    // 文档说该通知发在 NSWorkspace 的通知中心，但部分系统版本也发到默认中心，所以两边都监听；
+    // 上报的总是当前值，重复触发无害。
     for center in [NSWorkspace.shared.notificationCenter, NotificationCenter.default] {
       center.addObserver(
         self, selector: #selector(displayOptionsChanged),
@@ -76,11 +81,13 @@ final class AccessibilityPrefs: NSObject {
 
 // MARK: - 桌面歌词窗
 
-/// 桌面歌词窗（lib/desktop/lyric/desktop_lyric_overlay.dart 的原生端）：置顶、透明、不抢焦点、
-/// 所有桌面空间都显示的无边框面板，显示 Dart 画好的歌词位图，处理拖动、悬停、按钮点击与锁定后的
-/// 鼠标穿透。通道 muselo/desktop_lyric_window，协议见 Dart 端注释。
-/// 坐标：Dart 用左上角为原点的逻辑坐标（与 window_manager / screen_retriever 一致），这里换成
-/// AppKit 以主屏左下角为原点的坐标。
+/// 桌面歌词浮窗的 AppKit 实现，对应 Dart 端 lib/desktop/lyric/desktop_lyric_overlay.dart。
+///
+/// 浮窗是无边框、置顶、透明、不抢焦点、在所有桌面空间都显示的 NSPanel，只显示 Dart 渲染好的歌词位图，
+/// 并处理拖动、悬停、按钮点击和锁定后的鼠标穿透。通道名 muselo/desktop_lyric_window，协议以 Dart 端为准。
+///
+/// 坐标换算：Dart 使用以左上角为原点的逻辑坐标（与 window_manager / screen_retriever 一致），
+/// AppKit 以主屏左下角为原点，进出通道时都要按主屏高度翻转 y。
 final class DesktopLyricController: NSObject, NSWindowDelegate {
   static let shared = DesktopLyricController()
 
@@ -187,7 +194,7 @@ final class DesktopLyricController: NSObject, NSWindowDelegate {
     return panel
   }
 
-  /// 锁定：整窗鼠标穿透；光标停在解锁按钮上时暂时接收鼠标，让按钮能点。
+  /// 锁定时整窗鼠标穿透；只有光标停在按钮（解锁按钮）上时暂时接收鼠标，让按钮可点。
   private func applyLocked() {
     guard let panel = panel, let view = lyricView else { return }
     if !locked {
@@ -198,7 +205,7 @@ final class DesktopLyricController: NSObject, NSWindowDelegate {
     panel.ignoresMouseEvents = !(hovered && view.button(at: point) != nil)
   }
 
-  /// 轮询光标是否在窗内：锁定后收不到鼠标事件，仍要知道（显示解锁按钮）。
+  /// 轮询光标是否在浮窗内。锁定后收不到鼠标事件，但仍要据此显示解锁按钮，所以不能依赖 tracking area。
   private func pollHover() {
     guard let panel = panel, panel.isVisible else { return }
     let inside = NSPointInRect(NSEvent.mouseLocation, panel.frame)
@@ -209,6 +216,7 @@ final class DesktopLyricController: NSObject, NSWindowDelegate {
     applyLocked()
   }
 
+  /// 拖动时连续触发，防抖 400ms 后再把左上角坐标上报给 Dart。
   func windowDidMove(_ notification: Notification) {
     moveTimer?.invalidate()
     moveTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
@@ -221,11 +229,13 @@ final class DesktopLyricController: NSObject, NSWindowDelegate {
   }
 }
 
+/// 绘制歌词位图的视图：先画整幅 base，再把 played 按 progress 裁剪到 clip 区域叠加；
+/// 按下按钮区域在松开时触发 onAction，其他位置按下则拖动窗口。
 final class DesktopLyricView: NSView {
   var base: CGImage?
   var played: CGImage?
   var pixelSize = CGSize(width: 1, height: 1)
-  var clip = CGRect.zero  // 位图像素，左上角原点
+  var clip = CGRect.zero  // 单位是位图像素，原点在左上角
   var progress: CGFloat = 0
   var buttons: [(String, CGRect)] = []
   var onAction: ((String) -> Void)?
@@ -238,7 +248,7 @@ final class DesktopLyricView: NSView {
     CGSize(width: bounds.width / max(1, pixelSize.width), height: bounds.height / max(1, pixelSize.height))
   }
 
-  /// 视图坐标（左下角原点）→ 按钮 id。
+  /// 把视图坐标（左下角原点）映射到位图像素，返回命中的按钮 id。
   func button(at point: NSPoint) -> String? {
     let s = scale
     let px = point.x / s.width, py = (bounds.height - point.y) / s.height

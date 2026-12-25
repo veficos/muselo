@@ -2,7 +2,7 @@ package com.muselo.app.utils;
 
 import java.util.Date;
 
-/** Default Date.toLocaleString behavior used by the original RN 0.73.11 Hermes logger. */
+/** 日志时间格式：用 ICU 复现旧版日志里 Date.toLocaleString 的默认输出，保持新旧日志格式一致。 */
 public final class LogTimeFormatter {
   private LogTimeFormatter() {}
 

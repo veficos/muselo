@@ -6,10 +6,10 @@ import '../../songlist/state.dart' show ListInfoItem;
 
 export '../../songlist/state.dart' show ListInfoItem;
 
-/// Muselo.OnlineSource | 'all'
+/// 平台 id，或表示聚合搜索的 'all'。
 typedef Source = String;
 
-/// 对应 `Omit<ListInfo, 'source' | 'maxPage'>`
+/// 某个来源的歌单搜索结果与分页信息（歌单列表信息去掉 source 与 maxPage 字段）。
 class SearchListInfo {
   List<ListInfoItem> list;
   dynamic total;
@@ -29,6 +29,8 @@ class SearchListInfo {
   }) : list = list ?? [];
 }
 
+/// 歌单搜索状态：当前来源、支持歌单的平台列表（末尾固定为 'all'）、各来源结果，
+/// 以及「全部」聚合时每个平台的总页数 [maxPages]。平台源变化时刷新平台列表。
 class SearchSonglistStoreState extends ChangeNotifier {
   String searchText = '';
   Source source = 'kw';
@@ -54,7 +56,7 @@ class SearchSonglistStoreState extends ChangeNotifier {
     });
   }
 
-  /// 可用平台随平台源变化。
+  /// 按当前平台源重建支持歌单的平台列表；已有结果保留。
   void _refreshSources() {
     sources.clear();
     for (final source in music.sources) {

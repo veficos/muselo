@@ -7,9 +7,10 @@ import '../network/nfs.dart';
 import '../network/share_client.dart';
 import '../network/smb.dart';
 
-/// 网络共享（SMB、NFS、FTP）：在设置 › 网络存储中填写服务器地址与账号，直接用 Socket 连接，
-/// 不经 HTTP。文件 id 为共享内的相对路径（SMB 不含共享名，NFS 相对于导出目录，FTP 相对于登录目录）。
-/// 播放、下载与读歌词都经本机中转（[CloudStreamDrive]）按字节区间读取。凭据只存本机。
+// 网络共享（SMB、NFS、FTP）。
+// 在 设置 › 网络存储 中填写服务器地址和账号，直接用 Socket 连接，不经 HTTP。凭据只存本机。
+// 文件 id 是共享内的相对路径：SMB 不含共享名，NFS 相对导出目录，FTP 相对登录后的目录。
+// 播放、下载、读歌词都经本机中转（CloudStreamDrive）按字节区间读取。
 
 const _host = 'host';
 const _path = 'path';
@@ -21,7 +22,9 @@ const _hostField = ServerField(_host, 'network_field_host', hint: 'network_hint_
 const _userField = ServerField(_user, 'network_field_username', hint: 'network_hint_username');
 const _passField = ServerField(_pass, 'network_field_password', secure: true);
 
-/// 解析「主机[:端口][/路径]」，允许带协议头与 IPv6 方括号。返回 (主机, 端口, 地址里带的路径)。
+/// 解析「主机[:端口][/路径]」，允许带协议头、反斜杠和 IPv6 方括号写法。
+///
+/// 返回（主机, 端口, 地址里附带的路径）；带 `@` 用户信息、端口非法或主机含非法字符时抛 [CloudException]。
 (String, int, String) parseServerAddress(String input, int defaultPort) {
   var s = input.trim();
   final scheme = s.indexOf('://');
@@ -44,7 +47,7 @@ const _passField = ServerField(_pass, 'network_field_password', secure: true);
     if (rest.startsWith(':')) port = int.tryParse(rest.substring(1)) ?? -1;
   } else {
     final colon = hostPort.lastIndexOf(':');
-    // 多个冒号且无方括号：当作 IPv6 地址本身
+    // 只有一个冒号才是「主机:端口」；多个冒号又没有方括号时，整体当作 IPv6 地址
     if (colon > 0 && hostPort.indexOf(':') == colon) {
       host = hostPort.substring(0, colon);
       port = int.tryParse(hostPort.substring(colon + 1)) ?? -1;
@@ -61,13 +64,13 @@ String _hostLabel(String host, int port, int defaultPort) {
   return port == defaultPort ? h : '$h:$port';
 }
 
-/// 由表单生成的连接参数（保存在账号凭据里）。
+/// 一个网络共享的连接参数，由登录表单生成并以 [toAuth] 的形式保存在账号凭据里。
 class _Conn {
   final String scheme;
   final String host;
   final int port;
 
-  /// SMB：共享名/子目录；NFS：导出目录；FTP：起始目录
+  /// SMB 为 `共享名/子目录`；NFS 为导出目录（不带开头 `/`）；FTP 为起始目录。
   final String path;
   final String username;
   final String password;
@@ -93,19 +96,20 @@ class _Conn {
     if (mountPort != null) _mountPort: mountPort,
   };
 
-  /// SMB 的共享名与共享内目录
+  /// 把 SMB 的 [path] 拆成（共享名, 共享内目录）。
   (String, String) get smbShare {
     final i = path.indexOf('/');
     return i < 0 ? (path, '') : (path.substring(0, i), path.substring(i + 1));
   }
 
-  /// 文件 id 的起点：SMB 为共享内子目录，NFS 为导出根，FTP 为填写的目录
+  /// 浏览的起点：SMB 为共享内子目录，NFS 为导出根，FTP 为填写的目录。
   String get rootId => switch (scheme) {
     'smb' => smbShare.$2,
     'nfs' => '',
     _ => path,
   };
 
+  /// 按协议建立一个新连接。SMB 用户名可写成 `域\用户`，会拆出 domain。
   Future<ShareClient> connect() {
     switch (scheme) {
       case 'smb':
@@ -124,8 +128,10 @@ class _Conn {
     }
   }
 
+  /// 账号唯一标识，形如 `scheme://user@host:port/path`。
   String get userId => '$scheme://${username.isEmpty ? '' : '$username@'}${_hostLabel(host, port, 0)}/$path';
 
+  /// 显示名：主机（默认端口时省略端口）加路径。
   String get displayName {
     final def = switch (scheme) {
       'smb' => 445,
@@ -136,12 +142,13 @@ class _Conn {
   }
 }
 
+/// 校验表单并实际连接列一次起始目录，成功后返回要保存的凭据。地址里带的路径与单独填写的路径会拼接。
 Future<CloudLoginResult> _login(String scheme, int defaultPort, Map<String, String> v) async {
   final (host, port, addrPath) = parseServerAddress(v[_host] ?? '', defaultPort);
   final typed = normalizeSharePath(v[_path] ?? '');
   final path = [addrPath, typed].where((p) => p.isNotEmpty).join('/');
   if (scheme == 'smb' && path.isEmpty) throw const CloudException('share name required');
-  // NFS 的导出目录可以就是「/」：只要填了就行
+  // NFS 导出目录可以就是「/」（规范化后为空），所以只检查用户是否填过
   if (scheme == 'nfs' && path.isEmpty && (v[_path] ?? '').trim().isEmpty) throw const CloudException('export path required');
   final mount = (v[_mountPort] ?? '').trim();
   final mountPort = mount.isEmpty ? null : int.tryParse(mount);
@@ -156,6 +163,7 @@ Future<CloudLoginResult> _login(String scheme, int defaultPort, Map<String, Stri
   return CloudLoginResult(conn.toAuth(), userId: conn.userId, name: conn.displayName);
 }
 
+/// SMB 共享，默认端口 445。
 final smbProvider = CloudProviderInfo(
   id: 'smb',
   network: true,
@@ -171,6 +179,7 @@ final smbProvider = CloudProviderInfo(
   create: (account) => ShareDrive(account, 'smb'),
 );
 
+/// NFS 导出，默认端口 2049，可单独指定 mount 端口。
 final nfsProvider = CloudProviderInfo(
   id: 'nfs',
   network: true,
@@ -185,6 +194,7 @@ final nfsProvider = CloudProviderInfo(
   create: (account) => ShareDrive(account, 'nfs'),
 );
 
+/// FTP 服务器，默认端口 21。
 final ftpProvider = CloudProviderInfo(
   id: 'ftp',
   network: true,
@@ -200,7 +210,9 @@ final ftpProvider = CloudProviderInfo(
   create: (account) => ShareDrive(account, 'ftp'),
 );
 
-/// SMB、NFS、FTP 共用的只读网盘实现。浏览目录复用一个空闲 20 秒后断开的会话；每次打开文件单独连接。
+/// SMB、NFS、FTP 共用的只读 [CloudDrive]。
+///
+/// 浏览目录复用同一个会话，空闲 20 秒后断开；每次打开文件读取都单独建连接，互不干扰。
 class ShareDrive extends CloudDrive with CloudStreamDrive {
   ShareDrive(super.account, this.scheme);
   final String scheme;
@@ -223,7 +235,7 @@ class ShareDrive extends CloudDrive with CloudStreamDrive {
     try {
       return await action(c);
     } catch (_) {
-      // 会话可能已断开：丢弃，下次重连
+      // 出错时会话可能已断开：丢弃它，下次重新连接
       if (identical(_browse, c)) _browse = null;
       unawaited(c.close().catchError((Object _) {}));
       rethrow;
@@ -245,6 +257,7 @@ class ShareDrive extends CloudDrive with CloudStreamDrive {
     ];
   });
 
+  /// 新建连接读取文件；返回的 [CloudStream] 关闭时一并关闭连接。
   @override
   Future<CloudStream> openRaw(String fileId) async {
     final c = await _conn.connect();

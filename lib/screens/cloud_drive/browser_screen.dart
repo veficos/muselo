@@ -32,8 +32,10 @@ import '../../models/types.dart';
 import '../home/views/setting/settings/backup/actions.dart' show buildListBackupData, importListBackupData;
 import 'actions.dart';
 
-/// 浏览网盘文件夹：进入子文件夹、播放或下载歌曲、把文件夹导入为歌单。
-/// 根目录页还提供账号操作：歌单备份与恢复、重新登录、重命名与退出登录。
+/// 网盘文件夹浏览页：进入子文件夹、播放或下载歌曲、把文件夹导入为歌单。
+///
+/// [folderId] 为空时是账号根目录页，额外提供账号操作：歌单备份与恢复、重新登录、重命名和退出登录。
+/// 账号被移除时自动返回；登录失效恢复后自动重新加载。桌面端歌曲用多列表格显示。
 class CloudBrowser extends StatefulWidget {
   final String componentId;
   final String accountId;
@@ -101,7 +103,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
     try {
       var files = await drive.list(_folderId);
       if (cloudProviderById(account!.provider)?.media ?? false) {
-        // 媒体服务器已按专辑曲目号、歌单顺序或名称排好：只把文件夹放到前面，保持原有顺序
+        // 媒体服务器已按专辑曲目号、歌单顺序或名称排好，只把文件夹提到前面，保持原有顺序。
         files = [...files.where((f) => f.isDir), ...files.where((f) => !f.isDir)];
       } else {
         files.sort((a, b) {
@@ -116,13 +118,14 @@ class _CloudBrowserState extends State<CloudBrowser> {
     }
   }
 
+  // 执行需要用户在本页等待结果的操作，期间显示忙碌状态并阻止重复触发。
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       await action();
     } catch (error) {
-      // 导入、备份、恢复是用户在本页等待结果的操作：失败用警告框说明并可重试；原始错误写日志
+      // 导入、备份、恢复是用户在本页等结果的操作，失败用警告框说明并提供重试；原始错误写日志。
       log.warn('[网盘] 操作失败：$error');
       if (mounted) setState(() => _busy = false);
       await showFailureAlert(i18n.t('cloud_action_failed'), message: cloudFailureReason(error), onRetry: mounted ? () => _run(action) : null);
@@ -133,7 +136,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
 
   String get _title => _isRoot ? (_account?.name ?? '') : (widget.folderName ?? '');
 
-  /// 媒体服务器的歌曲显示「歌手 · 专辑 · 时长」，普通网盘文件显示大小
+  // 媒体服务器的歌曲显示「歌手 · 专辑 · 时长」，普通网盘文件显示大小。
   String _songSubtitle(CloudFile f) {
     final t = f.track;
     if (t == null) return _formatSize(f.size);
@@ -146,7 +149,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
 
   List<CloudFile> get _songs => (_files ?? const []).where(isCloudAudioFile).toList();
 
-  /// 播放 [songs]（默认整个文件夹，按 [cloudFolderSongs] 的顺序）里的第 [index] 首。
+  // 以整列表模式播放 [songs] 中的第 [index] 首；[songs] 默认为整个文件夹，顺序同 [cloudFolderSongs]。
   Future<void> _play(int index, [List<MusicInfo>? songs]) async {
     final account = _account;
     if (account == null) return;
@@ -155,7 +158,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
     await playWholeList(songs, index, key: 'cloud__${account.id}__$_folderId');
   }
 
-  /// 按文件播放：歌曲行的顺序与 [cloudFolderSongs]（普通网盘按文件名排过序）不一定相同，按 id 找位置。
+  // 歌曲行的顺序与 [cloudFolderSongs] 的顺序（普通网盘按文件名排过序）不一定相同，所以按文件 id 找位置再播放。
   Future<void> _playFile(CloudFile file) async {
     final account = _account;
     if (account == null) return;
@@ -164,10 +167,10 @@ class _CloudBrowserState extends State<CloudBrowser> {
     if (idx >= 0) await _play(idx, songs);
   }
 
-  /// 桌面表格的排序（点表头切换）。
+  /// 桌面表格的排序，点表头切换；null 为原始顺序。
   DesktopTrackSort? _sort;
 
-  /// 桌面表格的歌曲：文件列表不变时复用同一批对象——高亮选中按对象身份比较，每次重建都新建会丢掉选中。
+  // 桌面表格的歌曲对象。文件列表不变时必须复用同一批对象：高亮选中按对象身份比较，每次重建都新建会丢失选中状态。
   List<MusicInfo> _tableSongs = const [];
   (CloudAccount, List<CloudFile>?)? _tableSource;
 
@@ -180,7 +183,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
     return _tableSongs;
   }
 
-  /// 桌面：文件夹里的歌曲用与歌单相同的多列表格（可排序、可选列，含文件名列）。
+  // 桌面端用与歌单相同的多列表格显示歌曲（可排序、可选列，含文件名列）。
   Widget _desktopSongTable(CloudAccount account) {
     final all = _desktopSongs(account);
     final sort = _sort;
@@ -216,14 +219,14 @@ class _CloudBrowserState extends State<CloudBrowser> {
       ]),
     ]);
     if (r == 0) {
-      // 菜单里的「播放」是单曲播放：只把这首加进播放列表。
+      // 菜单里的「播放」是单曲播放，只把这一首加进播放列表；激活行（onActivate）才是整列表播放。
       await playSingle(songs[index]);
     } else if (r == 1) {
       handleSongDownload(songs[index]);
     }
   }
 
-  /// 多行高亮选中时的菜单：播放选中的歌曲（按显示顺序替换播放列表）、全部下载。
+  // 多选时的菜单：按显示顺序播放选中的歌曲（替换播放列表），或全部下载。
   Future<void> _desktopSelectionMenu(List<MusicInfo> selection, Rect anchor) async {
     if (selection.isEmpty) return;
     final r = await showIosPullDownMenu<int>(context: context, anchor: anchor, sections: [
@@ -239,6 +242,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
     }
   }
 
+  // 把当前文件夹导入为歌单；已导入过则同步增删。
   Future<void> _import() => _run(() async {
     final account = _account!;
     final name = _isRoot ? account.name : (widget.folderName ?? account.name);
@@ -278,7 +282,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
   Future<void> _restore() => _run(() async {
     final bytes = await readCloudBackup(_account!);
     if (bytes == null) {
-      // 没有可恢复的备份：是对用户操作的结果说明，用警告框（iOS 没有 toast）
+      // 没有可恢复的备份是对用户操作的结果说明，用警告框而不是 toast（iOS 上没有 toast）。
       if (mounted) await showFailureAlert(i18n.t('cloud_backup_none'), context: context);
       return;
     }
@@ -415,7 +419,7 @@ class _CloudBrowserState extends State<CloudBrowser> {
               ]),
             ],
           ),
-        // 退出登录单独成组放在最底部，避免与常用操作挨在一起被误点。
+        // 退出登录单独成组放在最底部，避免和常用操作挨在一起被误点。
         if (_isRoot && account != null)
           IosSection(children: [
             IosRow(title: i18n.t('cloud_logout'), destructive: true, centerTitle: true, onTap: _logout),

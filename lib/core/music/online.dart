@@ -6,6 +6,10 @@ import '../list.dart';
 import 'url_cache.dart';
 import 'utils.dart';
 
+// 在线（平台）歌曲的播放地址、封面与歌词，带本地缓存。
+
+/// 返回播放地址。非刷新时优先用仍然有效的缓存地址；新取到的地址按实际音质保存，换源得到的地址
+/// 同时也保存到换源后的歌曲名下。
 Future<dynamic> getMusicUrl({
   required MusicInfo musicInfo,
   required bool isRefresh,
@@ -14,7 +18,7 @@ Future<dynamic> getMusicUrl({
 }) async {
   final targetQuality = getPlayQuality(settingState.setting['player.playQuality'].toString(), musicInfo);
   if (!isRefresh) {
-    // 过期的地址不再拿去播放（以前要等播放出错、再刷新地址，常卡住好几秒甚至跳过）
+    // 只用未过期的缓存地址：以前会先拿过期地址去播，等出错再刷新，常卡住好几秒甚至直接跳过
     final cachedUrl = await getUsableCachedMusicUrl(musicInfo, targetQuality);
     if (cachedUrl.isNotEmpty) return cachedUrl;
   }
@@ -22,11 +26,12 @@ Future<dynamic> getMusicUrl({
   final r = await handleGetOnlineMusicUrl(
       musicInfo: musicInfo, onToggleSource: onToggleSource, isRefresh: isRefresh, allowToggleSource: allowToggleSource);
   if (r.musicInfo['id'] != musicInfo['id'] && !r.isFromCache) data.saveMusicUrl(r.musicInfo, r.quality, r.url);
-  // 从缓存取到的地址不重存：重存会刷新保存时间，让快过期的地址看起来是新的
+  // 从缓存取到的地址不重新保存：重存会刷新保存时间，让快过期的地址看起来像是新的
   if (!r.isFromCache) data.saveMusicUrl(musicInfo, r.quality, r.url);
   return r.url;
 }
 
+/// 返回封面地址；非刷新时优先用已保存的封面，新取到的封面在给了 [listId] 时写回列表。
 Future<dynamic> getPicUrl({
   required MusicInfo musicInfo,
   dynamic listId,
@@ -46,6 +51,7 @@ Future<dynamic> getPicUrl({
   return r.url;
 }
 
+/// 返回歌词信息；非刷新时优先用本地缓存，新取到的歌词按实际来源歌曲缓存。
 Future<Map<String, dynamic>> getLyricInfo({
   required MusicInfo musicInfo,
   required bool isRefresh,

@@ -5,7 +5,9 @@ import 'list_menu.dart';
 
 export 'list.dart' show BoardsListStyle;
 
-/// 横屏左栏里的榜单列表：长按榜单弹出带预览的上下文菜单（播放、收藏为列表）。
+/// 榜单列表（横屏左栏或竖屏底部弹层），长按榜单弹出带预览的上下文菜单（播放、收藏为列表）。
+///
+/// 数据由父组件通过 [BoardsListState.setList] 推入。
 class BoardsList extends StatefulWidget {
   final BoardsListStyle style;
   final void Function(String listId) onBoundChange;
@@ -22,6 +24,7 @@ class BoardsList extends StatefulWidget {
   State<BoardsList> createState() => BoardsListState();
 }
 
+/// [BoardsList] 的状态，父组件通过 GlobalKey 调用 [setList]。
 class BoardsListState extends State<BoardsList> {
   final _listKey = GlobalKey<BoardsListViewState>();
 

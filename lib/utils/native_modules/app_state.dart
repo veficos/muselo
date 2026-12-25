@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// The change-event portion of RN AppState, including initial-state refresh.
-/// Android Activity resume/pause is independent of Flutter's window focus.
+/// 复刻原版 RN AppState 的状态变化事件（含启动时的初始状态刷新），并跟踪 Android Activity 的生命周期。
+/// 状态来自 Android Activity 的 resume / pause，与 Flutter 的窗口焦点无关。
+///
+/// 每个 Activity 有递增的 generation：新 Activity 就绪会让旧的「退役」，销毁事件只接受不早于当前所有者的 generation，
+/// 以免旧 Activity 的迟到事件影响新 Activity。
 class NativeAppState {
   NativeAppState({MethodChannel channel = const MethodChannel('com.muselo.app/appState')})
       : _channel = channel;
@@ -12,6 +15,7 @@ class NativeAppState {
   final MethodChannel _channel;
   final _listeners = <void Function(String)>[];
   Future<void>? _initializing;
+  /// 当前状态，如 'active'、'background'；初始化完成前为 null。
   String? currentState;
   bool _eventUpdated = false;
   int _readyActivityGeneration = 0;
@@ -22,10 +26,11 @@ class NativeAppState {
   int _retiredGeneration = 0;
   final _retiredListeners = <void Function(int)>[];
 
+  /// 注册通道回调并读取初始状态；只执行一次。
   Future<void> initialize() => _initializing ??= _initialize();
 
-  /// UI ownership ends on actual destruction or when a new Activity takes over.
-  /// Retirement is internal; it does not synthesize a native destroy event.
+  /// 监听 Activity 退役：Activity 真正销毁，或被新 Activity 接管时，它对界面的所有权结束，回调收到其 generation。
+  /// 退役只是内部概念，不会伪造原生的销毁事件。返回取消监听的函数。
   void Function() addActivityRetiredListener(void Function(int) callback) {
     _retiredListeners.add(callback);
     return () => _retiredListeners.remove(callback);
@@ -50,8 +55,8 @@ class NativeAppState {
     return true;
   }
 
-  /// RN emits AppLaunched when each new Activity becomes ready for UI.
-  /// Same-Activity resumes and Fragment reattachments do not create a launch.
+  /// 每个新 Activity 就绪且应用处于 active 时回调一次（对应原版 RN 的 AppLaunched）。
+  /// 同一个 Activity 的 resume、Fragment 重新挂载都不算新的启动。返回取消监听的函数。
   void Function() onActivityLaunch(void Function() callback) {
     var cancelled = false;
     var deliveredGeneration = 0;
@@ -93,6 +98,7 @@ class NativeAppState {
         _emit((call.arguments as Map)['app_state'] as String);
       }
     });
+    // 初始化期间若已收到事件，以事件为准，不再用初始常量覆盖。
     final constants = (await _channel.invokeMapMethod<String, Object?>('getConstants'))!;
     if (!_eventUpdated) currentState = constants['initialAppState'] as String;
     if (!_readyEventUpdated) {
@@ -123,6 +129,7 @@ class NativeAppState {
     }
   }
 
+  /// 监听状态变化，返回取消监听的函数；首次调用会触发初始化。
   void Function() addChangeListener(void Function(String) listener) {
     unawaited(initialize());
     void registration(String state) => listener(state);
@@ -131,4 +138,5 @@ class NativeAppState {
   }
 }
 
+/// 全局实例。
 final nativeAppState = NativeAppState();

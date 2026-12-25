@@ -13,9 +13,11 @@ import '../../utils/native_text.dart';
 import 'mpv_engine.dart';
 import '../../utils/portable_storage.dart' show portableLayout;
 
-/// 对应 RN TrackPlayer 的 State
+/// 播放状态，与原 RN TrackPlayer 的 State 一一对应。
 enum TPState { none, ready, playing, paused, stopped, buffering, connecting }
 
+/// [TrackPlayerImpl.addEventListener] 可订阅的事件名，沿用 RN TrackPlayer 的命名。
+/// remote-* 来自系统媒体控制（通知栏、锁屏、耳机按键）。
 class TPEvent {
   static const playbackState = 'playback-state';
   static const playbackTrackChanged = 'playback-track-changed';
@@ -28,16 +30,19 @@ class TPEvent {
   static const remoteSeek = 'remote-seek';
 }
 
+/// 系统媒体控制中可启用的操作。
 enum Capability { play, pause, stop, seekTo, skipToNext, skipToPrevious }
 
-/// 静音占位音频：每首歌之后追加一条（id 以 `//default` 结尾），切到它即表示上一首已播完。
+/// 静音占位音频的地址。每首歌后面都会追加一条占位轨（id 以 `//default` 结尾），切到它就表示上一首已播完。
 const defaultUrl = 'asset:///assets/medias/Silence02s.mp3';
 
-/// Muselo.Player.Track：{id, url, title, artist, album?, artwork?, userAgent?, musicId, lyric?, duration?}
+/// 队列中的一项：{id, url, title, artist, album?, artwork?, userAgent?, headers?, musicId, lyric?, duration?}。
 typedef Track = Map<String, dynamic>;
 
+/// 完整歌词写入媒体元数据时使用的 key（供蓝牙/车机显示）。
 const _fullLyricMetadataKey = 'android.media.metadata.LYRICS';
 
+// audio_service 的回调全部转成 remote-* 事件，由上层统一处理，不在这里直接操作播放器。
 class _MuseloAudioHandler extends BaseAudioHandler {
   final TrackPlayerImpl tp;
   _MuseloAudioHandler(this.tp) {
@@ -60,8 +65,12 @@ class _MuseloAudioHandler extends BaseAudioHandler {
   Future<void> seek(Duration position) async => tp._emit(TPEvent.remoteSeek, {'position': position.inMilliseconds / 1000});
 }
 
-/// RN TrackPlayer 接口的 Flutter 实现。播放由 [MpvPlaybackEngine]（mpv_audio_kit）完成，两端共用；
-/// 系统媒体控制（通知栏、锁屏、耳机按键）由 audio_service 负责，音频焦点与打断由 audio_session 负责。
+/// 原 RN TrackPlayer 接口的 Flutter 实现，全局单例见 [trackPlayer]。
+///
+/// 播放由 [MpvPlaybackEngine]（mpv_audio_kit）完成，Android 与 iOS 共用；系统媒体控制（通知栏、锁屏、耳机按键）
+/// 由 audio_service 负责，音频焦点与打断由 audio_session 负责。还负责播放缓存目录的位置、大小统计与清理。
+///
+/// 创建/销毁播放器（[setupPlayer]、[destroy]）按顺序排队执行；其他操作会先等待进行中的 setup 完成。
 class TrackPlayerImpl {
   MpvPlaybackEngine? _engine;
   bool _setupRequested = false;
@@ -75,14 +84,21 @@ class TrackPlayerImpl {
   final List<Track> _queue = [];
   int? _currentIndex;
   TPState _state = TPState.none;
+
+  /// 传给本仓库定制版 audio_service 的通知生命周期：0 收起通知和媒体会话，1 重新激活两者，
+  /// 2 只激活媒体会话；null 为 audio_service 默认行为。
   int? _androidNotificationMode;
+
+  /// 每次有通知相关的操作就加一；[stop] 据此判断停止期间是否有新操作，有则不收起通知。
   int _notificationRevision = 0;
   bool _resumeAfterInterruption = false;
   bool _isDucking = false;
   double _volume = 1;
 
-  /// 当前的音效滤波器链（均衡器）；播放器重建后重新写入。
+  /// 当前的音效滤波器链（均衡器）；播放器重建后会重新写入。
   List<AudioEffect> _audioEffects = const [];
+
+  /// 缓存上限，单位字节；0 表示不缓存。
   int _maxCacheSize = 0;
   List<Capability> _notificationCapabilities = const [
     Capability.play,
@@ -94,21 +110,25 @@ class TrackPlayerImpl {
   List<Capability> _compactCapabilities = const [Capability.play, Capability.pause, Capability.stop, Capability.skipToNext];
   List<Capability> _capabilities = Capability.values;
 
-  /// 当前缓冲进度 0~1，随 mpv 的 duration / buffer 流更新。
+  /// 当前缓冲进度 0~1，随 mpv 的 duration、buffer 流更新。
   double bufferProgress = 0;
 
-  /// 默认的歌曲缓存目录（应用私有目录下；Windows 绿色版为程序目录下的 Cache\Songs）。
+  /// 默认歌曲缓存目录：应用私有目录下；Windows 绿色版为程序目录下的 Cache\Songs。
   String get defaultCacheDir => portableLayout?.songCache ?? '$privateStorageDirectoryPath/TrackPlayerCache';
 
-  /// 自定义缓存位置（设置 player.cacheDir）；为 null 时用默认目录。
+  /// 用户自定义的缓存位置（设置项 player.cacheDir）；null 表示用默认目录。
   String? _cacheRoot;
 
-  /// 当前歌曲缓存目录：自定义位置下的 [customCacheFolder] 子文件夹（清理缓存只动这个子文件夹，
-  /// 不会删到用户选的文件夹里原有的文件），未设置时为 [defaultCacheDir]。
+  /// 当前歌曲缓存目录。
+  ///
+  /// 自定义位置时为其下的 [customCacheFolder] 子文件夹：清理缓存只动这个子文件夹，不会删到用户所选文件夹里原有的文件。
+  /// 未自定义时为 [defaultCacheDir]。
   String get cacheDir => cacheDirFor(_cacheRoot);
 
+  /// 自定义缓存位置下实际存放缓存的子文件夹名。
   static const customCacheFolder = 'MuseloCache';
 
+  /// 给定自定义位置 [root] 对应的缓存目录；[root] 为空时返回 [defaultCacheDir]。
   String cacheDirFor(String? root) {
     final r = root?.trim() ?? '';
     if (r.isEmpty) return defaultCacheDir;
@@ -116,14 +136,14 @@ class TrackPlayerImpl {
     return r.endsWith(sep) || r.endsWith('/') ? '$r$customCacheFolder' : '$r$sep$customCacheFolder';
   }
 
-  /// 启动时按设置恢复缓存位置（不搬移文件）。
+  /// 设置缓存位置但不搬移文件，用于启动时按设置恢复。
   void setCacheRoot(String? root) {
     final r = root?.trim() ?? '';
     _cacheRoot = r.isEmpty ? null : r;
   }
 
-  /// 更改缓存位置：建好新目录，把已缓存的歌曲搬过去（下载中的 .part 不搬），再切换。
-  /// 新目录无法写入时抛 [FileSystemException]，位置不变。
+  /// 更改缓存位置：先建好新目录并试写，再把已缓存的歌曲搬过去（下载中的 .part 不搬）。
+  /// 新目录无法写入时抛出 [FileSystemException]，缓存位置保持不变。
   Future<void> changeCacheRoot(String? root) async {
     final from = Directory(cacheDir);
     final to = Directory(cacheDirFor(root));
@@ -142,7 +162,7 @@ class TrackPlayerImpl {
       try {
         await f.rename(target);
       } on FileSystemException {
-        // 跨磁盘不能 rename：复制后删除；失败的文件留在原处，不影响播放（只是不再算作缓存）。
+        // 跨磁盘无法 rename，改为复制后删除。仍失败的文件留在原处，不影响播放，只是不再算作缓存。
         try {
           await f.copy(target);
           await f.delete();
@@ -151,6 +171,7 @@ class TrackPlayerImpl {
     }
   }
 
+  /// 订阅 [TPEvent] 中的事件，返回取消订阅的函数。单个监听器抛错只打印，不影响其他监听器。
   void Function() addEventListener(String event, void Function(Map<String, dynamic> data) listener) {
     (_listeners[event] ??= []).add(listener);
     return () => _listeners[event]?.remove(listener);
@@ -169,6 +190,7 @@ class TrackPlayerImpl {
     }
   }
 
+  // 有新的播放活动：作废进行中的「停止后收起通知」，并让已收起的通知重新出现。
   void _retainNotification() {
     _notificationRevision++;
     if (_androidNotificationMode != null) _androidNotificationMode = 1;
@@ -182,7 +204,10 @@ class TrackPlayerImpl {
     _updateNotificationState();
   }
 
-  /// [audioOffload] 为 ExoPlayer 的音频卸载开关；mpv 引擎没有对应能力，参数保留以兼容设置项。
+  /// 创建（或重建）播放器。会先销毁已有的播放器，失败时清理干净后重新抛出。
+  ///
+  /// [maxCacheSize] 为缓存上限（字节，0 不缓存）。[audioOffload] 是原 ExoPlayer 的音频卸载开关，
+  /// mpv 引擎没有对应能力，只为兼容设置项而保留。
   Future<void> setupPlayer({
     int maxCacheSize = 0,
     bool handleAudioFocus = true,
@@ -206,6 +231,7 @@ class TrackPlayerImpl {
     return setup;
   }
 
+  // 等上一个 setup/destroy 结束（忽略其错误）再执行，保证播放器的创建与销毁不交错。
   Future<void> _enqueueLifecycle(Future<void> Function() action) async {
     final previous = _lifecycleFuture;
     if (previous != null) {
@@ -243,6 +269,7 @@ class TrackPlayerImpl {
     _engine = engine;
     if (_audioEffects.isNotEmpty) await _writeAudioEffects(engine, _audioEffects);
 
+    // AudioService.init 整个进程只能成功调用一次，重建播放器时复用；失败时清空以便下次重试。
     _handlerInit ??= AudioService.init<_MuseloAudioHandler>(
       builder: () => _MuseloAudioHandler(this),
       config: const AudioServiceConfig(
@@ -263,12 +290,13 @@ class TrackPlayerImpl {
     _setState(TPState.stopped);
 
     final player = engine.player;
-    // 通知栏进度：位置按秒刷新即可（audio_service 会按速度自行推算）。
+    // 通知栏进度按秒刷新即可，audio_service 会按播放速度自行推算中间位置。
     _subs.add(player.stream.position.map((p) => p.inSeconds).distinct().listen((_) => _updateNotificationState()));
     _subs.add(player.stream.rate.listen((_) => _updateNotificationState()));
     _subs.add(player.stream.duration.listen((_) => _updateBuffer()));
     _subs.add(player.stream.buffer.listen((_) => _updateBuffer()));
     if (handleAudioFocus) {
+      // 音频打断：duck 时降到 20% 音量；pause 类打断暂停，若打断前在播放则结束后自动恢复。
       _subs.add(session.interruptionEventStream.listen((event) {
         final e = _engine;
         if (e == null) return;
@@ -299,7 +327,7 @@ class TrackPlayerImpl {
         }
       }));
     }
-    // 拔出耳机、断开蓝牙：按远程暂停处理。
+    // 拔出耳机或断开蓝牙时按远程暂停处理。
     _subs.add(session.becomingNoisyEventStream.listen((_) => _emit(TPEvent.remotePause, {})));
     unawaited(_trimCache());
   }
@@ -313,6 +341,7 @@ class TrackPlayerImpl {
     bufferProgress = p;
   }
 
+  /// 销毁播放器并清空通知栏的媒体信息。
   Future<void> destroy() {
     _setupRequested = false;
     final teardown = _enqueueLifecycle(() => _disposePlayer(clearMetadata: true));
@@ -348,6 +377,7 @@ class TrackPlayerImpl {
     }
   }
 
+  // 等待进行中的 setup，返回当前引擎；播放器未创建时为 null，调用方据此静默忽略操作。
   Future<MpvPlaybackEngine?> _ready() async {
     final setup = _setupFuture;
     if (setup != null) await setup;
@@ -364,7 +394,7 @@ class TrackPlayerImpl {
     return List.of(_queue);
   }
 
-  /// 返回当前 track 在队列中的位置（RN: getCurrentTrack()）
+  /// 当前曲目在队列中的下标（对应 RN 的 getCurrentTrack()）；播放器未创建时为 null。
   Future<int?> getCurrentTrack() async {
     final e = await _ready();
     if (e == null) return null;
@@ -385,7 +415,8 @@ class TrackPlayerImpl {
     _currentIndex = e.current;
   }
 
-  /// 选中并装载队列中的 [index]；文件打开成功返回 true。可选参数不影响行为。
+  /// 选中并装载队列第 [index] 项，不自动播放；文件打开成功返回 true。
+  /// [automatic]、[waitForPreparation] 只为兼容旧调用方保留，不影响行为。
   Future<bool> skip(int index, {bool automatic = false, bool waitForPreparation = false}) async {
     final e = await _ready();
     if (e == null) return false;
@@ -409,6 +440,7 @@ class TrackPlayerImpl {
     await e?.pause();
   }
 
+  /// 停止播放。停止前确实在播放、且停止期间没有新的通知操作时，收起 Android 通知。
   Future<void> stop() async {
     final e = await _ready();
     _resumeAfterInterruption = false;
@@ -428,7 +460,7 @@ class TrackPlayerImpl {
     }
   }
 
-  /// [seconds] 单位秒
+  /// 跳转到 [seconds] 秒；非数字参数抛出 [ArgumentError]，非有限值按 0 处理。
   Future<void> seekTo(dynamic seconds) async {
     if (!_setupRequested) return;
     if (seconds is! num) {
@@ -439,7 +471,7 @@ class TrackPlayerImpl {
     await e.seek(Duration(milliseconds: seconds.isFinite ? (seconds * 1000).truncate() : 0));
   }
 
-  /// 设置音效滤波器链（空列表为关闭）。播放器尚未创建时先记下，创建后写入。
+  /// 设置音效滤波器链，空列表表示关闭。播放器尚未创建时先记下，创建后写入。
   Future<void> setAudioEffects(List<AudioEffect> effects) async {
     _audioEffects = List.unmodifiable(effects);
     final engine = _engine;
@@ -454,6 +486,7 @@ class TrackPlayerImpl {
     }
   }
 
+  /// 设置线性音量 0~1；处于 duck 状态时实际输出为其 20%。
   Future<void> setVolume(dynamic volume) async {
     if (!_setupRequested) return;
     if (volume is! num) {
@@ -473,6 +506,7 @@ class TrackPlayerImpl {
     await e?.setRate(rate.toDouble());
   }
 
+  // 与 MpvPlaybackEngine.snapshot 的整数状态编码对应。
   static TPState _stateOf(Object? code) => switch (code) {
         1 => TPState.stopped, 2 => TPState.ready, 3 => TPState.playing,
         6 => TPState.buffering, 8 => TPState.connecting, _ => TPState.none,
@@ -482,6 +516,7 @@ class TrackPlayerImpl {
 
   Future<double> getPosition() async => (((await _ready())?.snapshot()['position'] as num?) ?? 0) / 1000;
 
+  /// 当前曲目时长（秒）。优先用曲目自带的 duration，没有时取播放器解析出的时长。
   Future<double> getDuration() async {
     final native = (await _ready())?.snapshot();
     final index = native?['current'] as int?;
@@ -494,6 +529,8 @@ class TrackPlayerImpl {
 
   Future<double> getBufferedPosition() async => (((await _ready())?.snapshot()['buffered'] as num?) ?? 0) / 1000;
 
+  /// 更新可用操作：[capabilities] 控制系统可触发的操作，[notificationCapabilities] 控制通知栏按钮，
+  /// [compactCapabilities] 控制紧凑视图按钮（最多 3 个）。传 null 的项保持不变。
   Future<void> updateOptions({
     List<Capability>? capabilities,
     List<Capability>? notificationCapabilities,
@@ -550,7 +587,8 @@ class TrackPlayerImpl {
     return uri;
   }
 
-  /// metadata: {title, artist, album, artwork, duration, lyric}
+  /// 更新通知栏/锁屏的媒体信息。[metadata] 为 {title, artist, album, artwork, duration（秒）, lyric}。
+  /// artwork 可以是 URL 字符串或 `{uri}`，空白 URL 会抛出 [ArgumentError]。
   Future<void> updateNowPlayingMetadata(Map<String, dynamic> metadata, [bool? isPlaying]) async {
     await _ready();
     final h = _handler;
@@ -570,7 +608,9 @@ class TrackPlayerImpl {
     _updateNotificationState();
   }
 
-  /// titles: {title?, artist?, album?, lyric?}（只更新传入的字段）
+  /// 只更新媒体信息中的文字字段；[titles] 为 {title?, artist?, album?, lyric?}，只改传入的 key。
+  ///
+  /// 通知已收起（模式 0）时切到模式 2，只激活媒体会话而不重新显示通知，使歌词等信息仍能送到蓝牙设备。
   Future<void> updateNowPlayingTitles(Map<String, dynamic> titles) async {
     await _ready();
     final h = _handler;
@@ -597,6 +637,7 @@ class TrackPlayerImpl {
     if (_androidNotificationMode == 2) _updateNotificationState();
   }
 
+  // 把 [_capabilities] 转成 Android PlaybackState 的 action 位掩码。
   int _androidPlaybackActions() {
     var actions = 0;
     for (final capability in _capabilities) {
@@ -613,6 +654,7 @@ class TrackPlayerImpl {
     return actions;
   }
 
+  // 把当前状态、进度与按钮推送给 audio_service。nativeState 是 Android PlaybackStateCompat 的状态码。
   void _updateNotificationState() {
     final h = _handler;
     final e = _engine;
@@ -667,6 +709,7 @@ class TrackPlayerImpl {
 
   File _cacheFile(String url) => File('$cacheDir/${MpvPlaybackEngine.cacheName(url)}');
 
+  /// [url] 是否已有完整的缓存文件。
   Future<bool> isCached(String url) async {
     await _ready();
     return _cacheFile(url).existsSync();
@@ -678,7 +721,7 @@ class TrackPlayerImpl {
     return dir.listSync().whereType<File>().toList();
   }
 
-  /// 返回缓存大小（字节）
+  /// 缓存目录的总大小，单位字节（含下载中的 .part 文件）。
   Future<int> getCacheSize() async {
     await _ready();
     var size = 0;
@@ -690,6 +733,7 @@ class TrackPlayerImpl {
     return size;
   }
 
+  /// 删除所有缓存文件；下载中的 .part 文件保留。
   Future<void> clearCache() async {
     await _ready();
     for (final f in await _cacheFiles()) {
@@ -700,10 +744,11 @@ class TrackPlayerImpl {
     }
   }
 
+  // 把缓存控制在 [_maxCacheSize] 以内，按修改时间从旧到新删除（命中缓存时会刷新修改时间，近似 LRU）。
   Future<void> _trimCache() async {
     if (_maxCacheSize <= 0) return;
     final all = await _cacheFiles();
-    // 中途退出留下的下载临时文件：一天前的直接清掉（正在下载的会话文件很新，不受影响）。
+    // 中途退出遗留的下载临时文件，超过一天的直接删掉；正在下载的文件修改时间很新，不受影响。
     final stale = DateTime.now().subtract(const Duration(days: 1));
     for (final f in all.where((f) => f.path.endsWith('.part'))) {
       try {
@@ -723,7 +768,7 @@ class TrackPlayerImpl {
   }
 }
 
-/// 播放链路的关键步骤写入日志（iOS 上无法连调试器，靠它定位卡在哪一步）。
+/// 记录播放链路的关键步骤。iOS 上无法连调试器，靠这些日志定位卡在哪一步。
 void playLog(String msg) {
   // ignore: avoid_print
   print('[播放] $msg');
@@ -735,4 +780,6 @@ const _defaultUserAgent =
 
 
 TrackPlayerImpl _trackPlayer = TrackPlayerImpl();
+
+/// 全局播放器单例。
 TrackPlayerImpl get trackPlayer => _trackPlayer;

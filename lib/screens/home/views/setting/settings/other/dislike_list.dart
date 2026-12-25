@@ -9,6 +9,7 @@ import '../../../../../../utils/dislike_manage.dart' show trimDislikeRules;
 import '_rows.dart';
 import 'dislike_edit_modal.dart';
 
+/// 「不喜欢的歌曲」分组：规则条数与编辑入口。
 class DislikeList extends StatefulWidget {
   const DislikeList({super.key});
   @override
@@ -22,6 +23,7 @@ class _DislikeListState extends State<DislikeList> {
     _modalKey.currentState?.show(state.dislikeInfo.rules);
   }
 
+  // 规则整理后没有变化时不写入。
   Future<void> _handleSave(String rules) async {
     if (trimDislikeRules(state.dislikeInfo.rules) == trimDislikeRules(rules)) {
       return;

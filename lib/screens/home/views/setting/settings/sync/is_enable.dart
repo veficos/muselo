@@ -22,6 +22,7 @@ import '../../../../../../utils/frame.dart';
 
 final _addressRxp = RegExp(r'^https?://\S+', caseSensitive: false);
 
+// 同步服务器地址输入：只接受 http(s):// 开头的地址，空值视为清除；不合法的已存值显示为空。
 class _HostInput extends StatefulWidget {
   final void Function(String host) setHost;
   final dynamic host;
@@ -36,7 +37,7 @@ class _HostInput extends StatefulWidget {
 }
 
 class _HostInputState extends State<_HostInput> {
-  /// 地址不合法时的说明；保留用户输入、不保存（原先会清空输入并只弹一个 toast）。
+  /// 地址不合法时的说明：保留用户输入且不保存（以前会清空输入并只弹一个 toast）。
   String? _error;
 
   void _setHostAddress(String value, void Function(String host) callback) {
@@ -67,6 +68,7 @@ class _HostInputState extends State<_HostInput> {
   }
 }
 
+/// 同步开关行组：启用开关（没有服务器地址时禁用）、本机 IP、同步状态、服务器地址输入（启用后不可编辑）。
 class IsEnable extends StatefulWidget {
   final dynamic host;
   final void Function(dynamic host) setHost;
@@ -101,6 +103,7 @@ class _IsEnableState extends State<IsEnable> {
     super.dispose();
   }
 
+  // 同步状态变化时按消息码处理：需要连接码时弹输入框。同一消息只处理一次。
   void _handleSyncStatusUpdated([dynamic status]) {
     final message =
         (status is SyncStatus ? status : sync_store.state.status).message;
@@ -125,6 +128,7 @@ class _IsEnableState extends State<IsEnable> {
     updateSetting({'sync.enable': enable});
   }
 
+  // 开启时记入历史地址并连接，关闭时断开。
   void _handleSetEnableSync(bool enable) {
     _setIsEnableSync(enable);
     if (enable) addSyncHostHistory(widget.host).ignore();
@@ -137,6 +141,7 @@ class _IsEnableState extends State<IsEnable> {
     widget.setHost(h);
   }
 
+  // 同步状态行文字：封禁、认证失败用专门文案，其余显示服务端消息或启用 / 未启用。
   String _getStatus(BuildContext context, SyncStatus syncStatus) {
     switch (syncStatus.message) {
       case SyncCode.msgBlockedIp:
@@ -152,8 +157,8 @@ class _IsEnableState extends State<IsEnable> {
     }
   }
 
-  /// 连接码：iOS 文本输入提示框（取消则清掉同步消息，确认则带码重连）。
-  /// [error]：上一次输入的连接码被拒绝时的说明，显示在弹框正文里。
+  /// 用 iOS 文本输入弹框输入连接码：取消则清空同步消息，确认则带码重连。同一时间只弹一个。
+  /// [error] 为上一次输入的连接码被拒绝时的说明，显示在弹框正文里。
   Future<void> _promptCode([String error = '']) async {
     if (_prompting) return;
     _prompting = true;

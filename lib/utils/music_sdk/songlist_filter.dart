@@ -1,12 +1,12 @@
-/// 多条件筛选的歌单分类。
+/// 多条件筛选的歌单分类工具。
 ///
-/// 支持筛选的歌单源（[SongListApi.multiSelectTagGroups] 不为 null）的标签 id 为 `<组>:<值>`，
-/// 例如听友FM 的 `t:11`（类型）、`s:popular`（排序）、`st:1`（状态）。选中的多个标签用 `|`
-/// 连成一个分类 id（例如 `t:11|t:46|s:popular`），保存与缓存都按这个字符串处理。
-/// 可多选的组里同时选中的标签取并集，其余组同一时刻只选一个。
+/// 支持筛选的平台（SongListApi.multiSelectTagGroups 非 null）的标签 id 形如 `<组>:<值>`，
+/// 例如 `t:11`（类型）、`s:popular`（排序）、`st:1`（状态）。选中的多个标签用 `|` 连成一个分类 id
+/// （如 `t:11|t:46|s:popular`），保存与缓存都以这个字符串为单位。
+/// 可多选的组内同时选中的标签取并集；其他组同一时刻只能选一个。
 library;
 
-/// 分类 id 里选中的标签 id。
+/// 分类 id 中选中的标签 id（忽略不含 `:` 的片段）。
 List<String> filterTagParts(String tagId) => [
       for (final p in tagId.split('|'))
         if (p.contains(':')) p,
@@ -24,9 +24,10 @@ List<String> filterValuesOf(String tagId, String group) => [
         if (filterGroupOf(p) == group) p.substring(group.length + 1),
     ];
 
+/// 标签 [chipId] 是否在分类 id 中被选中。
 bool filterTagActive(String tagId, String chipId) => filterTagParts(tagId).contains(chipId);
 
-/// 选中或取消 [chipId]：已选中则取消；[multiGroups] 以外的组先清掉同组的其他标签。
+/// 切换 [chipId] 的选中状态并返回新的分类 id：已选中则取消；否则选中，且不在 [multiGroups] 中的组会先清掉同组的其他标签。
 String toggleFilterTag(String tagId, String chipId, Set<String> multiGroups) {
   final parts = filterTagParts(tagId);
   if (parts.remove(chipId)) return parts.join('|');
@@ -36,7 +37,8 @@ String toggleFilterTag(String tagId, String chipId, Set<String> multiGroups) {
   return parts.join('|');
 }
 
-/// 分类 id 的显示名称：按标签信息（`{tags: [{list: [{id, name}]}]}`）查名称，用「、」连接。
+/// 分类 id 的显示名称：在标签信息（`{tags: [{list: [{id, name}]}]}`）中查各标签名称并用「、」连接；
+/// 一个都查不到时返回 [fallback]。
 String filterTagName(Map<String, dynamic>? tagInfo, String tagId, [String fallback = '']) {
   final parts = filterTagParts(tagId);
   if (parts.isEmpty) return fallback;

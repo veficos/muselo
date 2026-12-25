@@ -8,6 +8,7 @@ import '../../models/types.dart';
 import '../../utils/legacy_string.dart' show legacyString;
 import 'state.dart';
 
+// 播放列表、我的收藏的名称跟随当前语言，每次交给界面前重新填入。
 List<Map<String, dynamic>> _withNames(List<Map<String, dynamic>> lists) {
   if (lists.length > 1) {
     lists[0]['name'] = i18n.t('list_name_default');
@@ -16,7 +17,7 @@ List<Map<String, dynamic>> _withNames(List<Map<String, dynamic>> lists) {
   return lists;
 }
 
-/// useMyList
+/// 「我的列表」全部列表；列表变化或切换语言时重建。
 class MyListsBuilder extends StatefulWidget {
   final Widget Function(BuildContext context, List<Map<String, dynamic>> lists) builder;
   const MyListsBuilder({super.key, required this.builder});
@@ -54,7 +55,7 @@ class _MyListsBuilderState extends State<MyListsBuilder> {
   Widget build(BuildContext context) => widget.builder(context, _lists);
 }
 
-/// useActiveListId
+/// 收藏页当前打开的列表 id；切换列表时重建。
 class ActiveListIdBuilder extends StatefulWidget {
   final Widget Function(BuildContext context, dynamic id) builder;
   const ActiveListIdBuilder({super.key, required this.builder});
@@ -84,7 +85,7 @@ class _ActiveListIdBuilderState extends State<ActiveListIdBuilder> {
   Widget build(BuildContext context) => widget.builder(context, _id);
 }
 
-/// useListFetching
+/// 指定列表是否正在加载内容；状态变化时重建。
 class ListFetchingBuilder extends StatefulWidget {
   final dynamic listId;
   final Widget Function(BuildContext context, bool fetching) builder;
@@ -117,7 +118,7 @@ class _ListFetchingBuilderState extends State<ListFetchingBuilder> {
   Widget build(BuildContext context) => widget.builder(context, _fetching);
 }
 
-/// 指定列表的歌曲（列表内歌曲变化时刷新）。
+/// 异步读取指定列表的歌曲，并在该列表歌曲变化（myListMusicUpdate）时重新读取；初始为空列表。
 class ListMusicsBuilder extends StatefulWidget {
   final dynamic listId;
   final Widget Function(BuildContext context, List<MusicInfo> list) builder;
@@ -129,6 +130,7 @@ class ListMusicsBuilder extends StatefulWidget {
 class _ListMusicsBuilderState extends State<ListMusicsBuilder> {
   List<MusicInfo> _list = const [];
 
+  // 读取期间 listId 可能已改变，回来时核对，避免旧列表的结果覆盖新列表。
   void _load() {
     final id = widget.listId;
     core_list.getListMusics(id).then((list) {

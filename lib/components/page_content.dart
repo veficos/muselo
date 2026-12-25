@@ -10,18 +10,21 @@ import 'common/image_background.dart';
 import 'common/status_bar.dart';
 import 'size_view.dart';
 
+/// 普通页面的根容器：铺设页面背景（自定义背景图模糊 + 半透明遮罩，或主题背景图 + 主背景色），再放入页面内容。
+///
+/// 在桌面外壳中按窗口坐标铺背景（见 [DesktopContentFrame]），使其与侧边栏、标题栏下方的背景无缝衔接。
 class PageContent extends StatelessWidget {
   final Widget child;
 
-  /// Muselo：路由根不再套底部 SafeArea，背景铺到导航栏下方；内容默认在这里避让导航栏。
-  /// 首页传 false，由 HomeChromeInset 处理。
+  /// 是否在内容底部避让系统导航栏。路由根不再套底部 SafeArea（背景要铺到导航栏下方），
+  /// 因此默认由这里避让；首页传 false，改由 HomeChromeInset 处理。
   final bool bottomSafeArea;
   const PageContent({super.key, required this.child, this.bottomSafeArea = true});
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    // 桌面外壳里按窗口坐标铺背景，与侧边栏、标题栏下的背景无缝衔接。
+    // 背景按整个窗口大小绘制，并按内容区在窗口中的位置反向偏移，再裁剪到内容区。
     final frame = DesktopContentFrame.maybeOf(context);
     final windowSize = frame?.windowSize ?? MediaQuery.sizeOf(context);
     final left = -(frame?.origin.dx ?? 0);

@@ -4,10 +4,17 @@ import '../utils/legacy_string.dart';
 import '../utils/legacy_undefined.dart';
 import '../utils/legacy_type_error.dart';
 
+// LRC 歌词解析与按时间推进的播放器，行为移植自 JS 库 lrc-file-parser（含其异常文案与边界行为，
+// 例如传入非字符串时抛出与 JS 一致的 TypeError 文案）。时间单位均为毫秒。
+
+/// 行首的一个或多个时间标签，如 `[00:12.34][01:02.03]`。
 final RegExp timeFieldExp = RegExp(r'^(?:\[[\d:.]+\])+');
+/// 时间标签中的时间值，如 `00:12.34`。
 final RegExp timeExp = RegExp(r'\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})');
+/// 存在三位小数的时间标签时，小数部分按毫秒解析；否则按百分秒（补零到三位）解析。
 final RegExp _msTimeRxp = RegExp(r'\[\d{1,3}(:\d{1,3}){0,2}\.\d{3}]');
 
+/// 标签名 → LRC 中的标签关键字（如 `[ti:...]`）。
 const Map<String, String> tagRegMap = {
   'title': 'ti',
   'artist': 'ar',
@@ -18,10 +25,10 @@ const Map<String, String> tagRegMap = {
 
 final _clock = Stopwatch()..start();
 
-/// Monotonic milliseconds, like performance.now().
+/// 单调递增的毫秒时间，相当于 JS 的 performance.now()。
 num _defaultGetNow() => _clock.elapsedMicroseconds / 1000.0;
 
-/// 对应 lrc-file-parser 的 `Lines[number]`
+/// 一行歌词（对应 lrc-file-parser 的 `Lines[number]`）：时间（ms）、正文，以及翻译 / 罗马音等扩展歌词。
 class LyricLine {
   int time;
   String text;
@@ -44,6 +51,7 @@ typedef OnSetLyric = void Function(Lines lines);
 void _noopPlay(int line, String text) {}
 void _noopSetLyric(Lines lines) {}
 
+/// 规范化时间标签：去掉各段的前导零，使 `01:02.03` 与 `1:2.3` 视为同一时间，用作行合并的键。
 String formatTimeLabel(String label) {
   return label
       .replaceFirstMapped(RegExp(r'^0+(\d+)'), (m) => m[1]!)
@@ -52,6 +60,7 @@ String formatTimeLabel(String label) {
 }
 
 
+/// 模拟 JS 对非字符串调用字符串方法时的报错；是字符串则原样返回。
 String _requireStringMethod(dynamic value, String method) {
   if (value is String) return value;
   if (legacyNullish(value)) {
@@ -66,12 +75,14 @@ String _requireStringMethod(dynamic value, String method) {
   throw LegacyTypeError('$text is not a function');
 }
 
+/// 模拟 JS 对扩展歌词做迭代：列表逐项，字符串逐字符，其他抛错。
 Iterable<dynamic> _extendedValues(dynamic value) {
   if (value is List) return value;
   if (value is String) return value.runes.map(String.fromCharCode);
   throw LegacyTypeError('iterator method is not callable');
 }
 
+/// 把一份扩展歌词（翻译 / 罗马音）按时间标签挂到对应主歌词行上；没有对应主歌词行的忽略。
 void _parseExtendedLyric(
   Map<String, LyricLine> lrcLinesMap,
   dynamic extendedLyric,
@@ -97,7 +108,7 @@ void _parseExtendedLyric(
   }
 }
 
-/// Line timer. Long waits are split into chunks that fit a Dart [Timer].
+/// 行切换计时器。等待时长按微秒计算，超过 Dart [Timer] 上限的长等待拆成多段，每段结束后按实际流逝时间重算剩余量。
 class _TimeoutTools {
   Timer? _timer;
   static final _maximumChunk = BigInt.from(2147483647) * BigInt.from(1000);
@@ -136,6 +147,7 @@ class _TimeoutTools {
   }
 }
 
+/// 歌词头部标签：标题、艺术家、专辑、偏移（原始值）、制作者。
 class LyricTags {
   String title = '';
   String artist = '';
@@ -144,6 +156,8 @@ class LyricTags {
   String by = '';
 }
 
+/// 歌词播放器：解析歌词后，按播放时间与速率定时推进当前行，并通过 [onPlay] 回调行号与正文；
+/// 设置歌词后通过 [onSetLyric] 回调全部行。
 class Lyric {
   dynamic lyric;
   dynamic extendedLyrics;
@@ -155,10 +169,10 @@ class Lyric {
   int curLineNum = 0;
   int maxLine = 0;
 
-  /// 全局偏移时间（ms），默认 0
+  /// 全局偏移时间（ms），默认 0。
   num globalOffset;
 
-  /// 歌词 offset 标签提供的偏移时间（ms）
+  /// 歌词 offset 标签提供的偏移时间（ms）。
   num offset = 0;
   bool isRemoveBlankLine;
   dynamic _playbackRate;
@@ -184,6 +198,7 @@ class Lyric {
     _init();
   }
 
+  /// 解析标签与行，并通知新歌词。
   void _init() {
     if (legacyNullish(lyric)) lyric = '';
     if (legacyNullish(extendedLyrics)) extendedLyrics = <dynamic>[];
@@ -213,6 +228,8 @@ class Lyric {
     }
   }
 
+  /// 解析全部歌词行：一行可带多个时间标签；同一时间的后续行作为扩展歌词并入先出现的行。
+  /// 随后合并 [extendedLyrics]，并按时间稳定排序。
   void _initLines() {
     lines = [];
     final text = _requireStringMethod(lyric, 'split');
@@ -270,7 +287,7 @@ class Lyric {
     maxLine = lines.length - 1;
   }
 
-  /// 稳定排序（与 JS Array.prototype.sort 一致）
+  /// 按时间稳定排序（与 JS Array.prototype.sort 的稳定性一致）。
   static void mergeSort(List<LyricLine> list) {
     final indexed = list.asMap().entries.toList()
       ..sort((a, b) {
@@ -282,14 +299,18 @@ class Lyric {
     }
   }
 
+  /// 总偏移：全局偏移 + 歌词 offset 标签。
   num getOffsetTime() => globalOffset + offset;
 
+  /// 未加偏移的当前播放时间：起点时间 + 流逝时间 × 播放速率。
   num rawCurrentTime() =>
       (getNow() - _performanceTime) * legacyJsonNumber(_playbackRate) +
       _startTime;
 
+  /// 加上偏移后的当前歌词时间。
   num currentTime() => rawCurrentTime() + getOffsetTime();
 
+  /// 从 [startIndex] 开始找 [curTime] 所在的行号。
   int _findCurLineNum(num curTime, [int startIndex = 0]) {
     if (curTime <= 0) return 0;
     final length = lines.length;
@@ -304,6 +325,8 @@ class Lyric {
     pause();
   }
 
+  /// 前进到下一行：时间已到则回调该行并为下一行定时；落后太多时跳行追赶；超前时回退重找。
+  /// 到达最后一行时回调并暂停。
   void _refresh() {
     curLineNum++;
     if (curLineNum >= maxLine) {
@@ -341,7 +364,7 @@ class Lyric {
     _refresh();
   }
 
-  /// 播放歌词，[curTime] 单位 ms
+  /// 从 [curTime]（ms）开始播放歌词。
   void play([num curTime = 0]) {
     if (lines.isEmpty) return;
     pause();
@@ -352,7 +375,7 @@ class Lyric {
     _refresh();
   }
 
-  /// 暂停歌词
+  /// 暂停歌词；当前行与实际时间不一致时补发一次 [onPlay]。
   void pause() {
     if (!isPlay) return;
     isPlay = false;
@@ -365,7 +388,7 @@ class Lyric {
     }
   }
 
-  /// 设置播放速率
+  /// 设置播放速率；播放中会从当前时间重新开始计时。
   void setPlaybackRate(dynamic playbackRate) {
     final curTime = rawCurrentTime();
     _playbackRate = playbackRate;
@@ -375,7 +398,7 @@ class Lyric {
   }
 
 
-  /// 设置歌词
+  /// 设置歌词与扩展歌词（不间断空格替换为普通空格），并重新解析。
   void setLyric(dynamic lyric, [dynamic extendedLyrics]) {
     if (isPlay) pause();
     this.lyric = _requireStringMethod(

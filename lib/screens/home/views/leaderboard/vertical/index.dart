@@ -16,6 +16,9 @@ import '../list_action.dart';
 import '../music_list.dart';
 import 'header_bar/index.dart';
 
+/// 竖屏排行榜：顶部榜单名与平台选择，下面是歌曲列表；「全部榜单」以弹层显示。
+///
+/// 打开时恢复上次的平台与榜单；切换榜单后保存为新的设置。弹层在首次打开时才挂载。
 class LeaderboardVertical extends StatefulWidget {
   const LeaderboardVertical({super.key});
   @override
@@ -71,7 +74,7 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
     requestAnimationFrame(() => _loadBoard(_source, id));
   }
 
-  /// 切换平台：立刻清掉旧平台的歌曲、换上新平台的标签，再取榜单列表并打开第一个榜单。
+  // 切换平台：立刻清掉旧平台的歌曲、换上新平台的标签，再取榜单列表并打开第一个榜单。
   void _onSourceChange(String source) {
     _source = source;
     setState(() {
@@ -83,8 +86,8 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
     _loadBoards(source, '');
   }
 
-  /// 取 [source] 的榜单列表。[activeId] 为空或已不在列表里时打开第一个榜单；
-  /// 取榜单失败时（网络等）还没有榜单可显示就把列表置为加载失败，轻点重试会再取一次。
+  // 取 [source] 的榜单列表。[activeId] 为空或已不在列表里时打开第一个榜单。
+  // 取榜单失败（网络等原因）且还没有榜单可显示时，把歌曲列表置为加载失败，轻点重试会再取一次。
   void _loadBoards(String source, String activeId) {
     getBoardsList(source).then((list) {
       if (!mounted || _source != source) return;
@@ -107,7 +110,7 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
     _loadBoards(_source, _boardId);
   }
 
-  /// 长按全部榜单里的某个榜单：带预览的上下文菜单（播放、收藏为列表）。
+  // 长按「全部榜单」里的某个榜单：弹出带预览的上下文菜单（播放、收藏为列表）。
   void _showBoardMenu(String id, String name, Rect? rect) => showBoardMenu(
         context,
         BoardSelectInfo(id, name),
@@ -117,7 +120,7 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
         onCollect: (info) => handleCollect(info.listId, info.name, _source),
       );
 
-  /// 顶栏「⋯」：〔全部榜单〕〔选择歌曲〕。播放、收藏为列表已经是旁边的 ▶ 与 ♡ 按钮，不在这里重复。
+  // 顶栏「⋯」菜单：「全部榜单」「选择歌曲」。播放和收藏为列表已经是旁边的 ▶ 与 ♡ 按钮，不在这里重复。
   Future<void> _showHeaderMenu(Rect? anchor) async {
     final id = await showIosPullDownMenu<String>(
       context: context,
@@ -146,7 +149,7 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
       final (:source, :boardId) = setting;
       _source = source;
       _boardId = boardId;
-      // 平台标签先显示出来：榜单列表取不到时也能换别的平台
+      // 先把平台标签显示出来，这样榜单列表取不到时也能换别的平台。
       _headerBarKey.currentState?.setBound(source, boardId, '');
       if (boardId.isNotEmpty) _musicListKey.currentState?.loadList(source, boardId);
       _loadBoards(source, boardId);
@@ -174,7 +177,7 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
         ]),
       ),
       if (_sheetMounted)
-        // 标题带上来源：来源胶囊在面板外面，被面板挡住后看不出是哪个平台的榜单
+        // 标题带上平台名：平台胶囊在面板外，被面板挡住后看不出是哪个平台的榜单。
         SourceNameTypeBuilder(builder: (context, nameType) => MuseloPopup(
           key: _popupKey,
           title: '${context.t('source_${nameType}_$_source')} · ${context.t('leaderboard_all_boards')}',

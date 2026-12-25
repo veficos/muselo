@@ -1,3 +1,5 @@
+// 各页面与全屏弹窗的注册名，用作路由名以及 register_screens.dart 中 screens 表的键。
+
 const homeScreen = 'muselo.HomeScreen';
 const playDetailScreen = 'muselo.PlayDetailScreen';
 const songlistDetailScreen = 'muselo.SonglistDetailScreen';

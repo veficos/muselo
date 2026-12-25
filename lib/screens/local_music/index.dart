@@ -28,15 +28,17 @@ import 'desktop.dart';
 import 'desktop_downloads.dart' show revealDesktopFile;
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
 
-/// 每张分组卡片里的歌曲数：列表按卡片懒加载，几千首歌也只构建屏幕上的几张卡片
+/// 手机端每张分组卡片的歌曲数。列表按卡片懒加载，几千首歌也只会构建屏幕内的几张卡片。
 const _chunk = 40;
 
-/// 本地音乐歌曲列表：全部歌曲（按歌名排序）或某个文件夹中的歌曲（按文件名）。
-/// 轻点播放（整个列表作为临时播放列表），PC 上为歌曲表格（desktop.dart），更多菜单可稍后播放、添加到歌单或上传到已登录的网盘。
+/// 本地音乐歌曲列表页：[folderPath] 为 null 时列出全部歌曲，否则只列该文件夹中的歌曲。
+///
+/// 手机端是分组卡片列表，轻点把整个列表作为临时播放列表播放，「…」打开操作表；
+/// PC 端交给 [DesktopLocalMusicView] 渲染歌曲表格。菜单支持稍后播放、添加到歌单、上传到网盘等。
 class LocalMusicScreen extends StatefulWidget {
   final String componentId;
 
-  /// 文件夹绝对路径；为 null 时列出全部歌曲
+  /// 文件夹绝对路径；null 表示全部歌曲。文件夹已不在曲库中时显示为空列表。
   final String? folderPath;
   const LocalMusicScreen({super.key, required this.componentId, this.folderPath});
   @override
@@ -57,7 +59,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
 
   @override
   void dispose() {
-    // 页面在退出转场结束后才释放：这时可能已经又打开了新的本地音乐页，以路由为准
+    // dispose 发生在退出转场之后，此时可能已打开了新的本地音乐页，因此以路由状态为准而不是直接置 false。
     if (isDesktopPlatform && widget.folderPath == null) desktopLocalMusicOpen.value = navigations.localMusicScreenActive;
     super.dispose();
   }
@@ -90,7 +92,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     ]);
     switch (r) {
       case 0:
-        // 菜单里的「播放」是单曲播放：只把这首加进播放列表。
+        // 菜单「播放」只播这一首，不像轻点行那样替换为整个列表。
         await playSingle(song);
       case 1:
         await playLater([song]);
@@ -108,8 +110,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     }
   }
 
-  /// PC：右键多行高亮选中时的菜单，作用于整组选中：稍后播放、添加到、上传到网盘；
-  /// 「下载」分页（[downloaded]）还可以一起删除文件。
+  /// PC 多选批量菜单的处理：稍后播放、添加到、上传到网盘；在「下载」分页（[downloaded]）还可批量删除文件。
   Future<void> _selectionMenu(List<MusicInfo> selection, Rect anchor, bool downloaded) async {
     if (selection.isEmpty) return;
     final r = await showDesktopLocalSelectionMenu(context, anchor, downloaded: downloaded);
@@ -125,7 +126,8 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     }
   }
 
-  /// 删除已下载的歌曲文件（连同同名 .lrc 歌词），然后重新扫描。多首时确认一次，删不掉的汇总提示一次。
+  /// 删除歌曲文件及同名 .lrc 歌词，完成后触发重新扫描。
+  /// 无论几首都只确认一次；删除失败的文件写日志，最后汇总弹一次失败提示。
   Future<void> _deleteFiles(List<MusicInfo> songs) async {
     final paths = [
       for (final song in songs)
@@ -152,7 +154,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
         final lrc = File('${dot > 0 ? path.substring(0, dot) : path}.lrc');
         if (await lrc.exists()) await lrc.delete();
       } on FileSystemException catch (e) {
-        // 系统给的错误信息用户看不懂：写日志，警告框说明没删掉、可能的原因
+        // 系统错误信息对用户没有意义：原文只写日志，界面上给出通用的失败原因说明。
         log.error('delete local file ($path) failed: ${e.message}');
         failed = true;
       }
@@ -170,7 +172,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    // 与网盘浏览页一样 edge-to-edge：列表滚到屏幕底边，底部叠浮动迷你播放器
+    // 与网盘浏览页一致的 edge-to-edge 布局：列表延伸到屏幕底边，上面叠浮动迷你播放器。
     return PageContent(
       bottomSafeArea: false,
       child: Stack(children: [

@@ -6,6 +6,7 @@ import '../../../../../models/types.dart';
 import '../../../../../utils/common.dart';
 import '../../../../../utils/native_modules/locale.dart';
 
+// 把「mm:ss」或「hh:mm:ss」形式的时长换算为秒。
 num _getIntv(MusicInfo musicInfo) {
   final interval = musicInfo.interval;
   if (interval == null || interval.isEmpty) return 0;
@@ -19,7 +20,10 @@ num _getIntv(MusicInfo musicInfo) {
   return intv;
 }
 
-/// 排序歌曲  sortType: up|down|random  fieldName: name|singer|album|time|source
+/// 排序歌曲。[sortType] 取 up / down / random；[fieldName] 取 name / singer / album / time / source（随机时忽略）。
+///
+/// 原地修改 [list] 并返回它。按时长排序同步完成，没有时长的歌排在升序最前、降序最后；
+/// 按文本字段排序需按 [localeId] 做本地化比较，异步返回。
 FutureOr<List<MusicInfo>> sortListMusicInfo(
   List<MusicInfo> list,
   String sortType,
@@ -66,11 +70,13 @@ FutureOr<List<MusicInfo>> sortListMusicInfo(
   return list;
 }
 
+// 判重时剔除的括号内容与空白/标点。
 final _variantRxp = RegExp(r'(\(|（).+(\)|）)');
 final _variantRxp2 = RegExp(
   r'''\s|'|\.|,|，|&|"|、|\(|\)|（|）|`|~|-|<|>|\||/|\]|\[''',
 );
 
+/// 重复歌曲条目：[group] 为判重用的规范化歌名，同组的条目视为重复。
 class DuplicateMusicItem {
   final String id;
   final String group;
@@ -78,7 +84,10 @@ class DuplicateMusicItem {
   DuplicateMusicItem(this.id, this.group, this.musicInfo);
 }
 
-/// 过滤列表内重复的歌曲
+/// 找出列表中的重复歌曲，按组（规范化后的歌名）相邻排列返回；组按名称排序，只包含出现两次及以上的组。
+///
+/// [isFilterVariant] 为 true 时忽略括号内容（如「(Live)」）与空白、标点后再比较；
+/// 若这样处理后为空，则只去掉空白。
 Future<List<DuplicateMusicItem>> filterDuplicateMusic(
   List<MusicInfo> list, [
   bool isFilterVariant = true,

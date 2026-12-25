@@ -7,38 +7,32 @@
 
 namespace {
 
-/// Window attribute that enables dark mode window decorations.
-///
-/// Redefined in case the developer's machine has a Windows SDK older than
-/// version 10.0.22000.0.
-/// See: https://docs.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
+// 启用深色窗口边框的 DWM 属性。Windows SDK 10.0.22000.0 之前没有这个定义，这里补上。
+// 参见 https://docs.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
+// 窗口类名沿用 Flutter 模板的默认值；main.cpp 的单实例查找依赖它。
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
-/// Registry key for app theme preference.
-///
-/// A value of 0 indicates apps should use dark mode. A non-zero or missing
-/// value indicates apps should use light mode.
+// 系统「应用模式」偏好所在的注册表项：AppsUseLightTheme 为 0 表示深色，非 0 或不存在表示浅色。
 constexpr const wchar_t kGetPreferredBrightnessRegKey[] =
   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme";
 
-// The number of Win32Window objects that currently exist.
+// 当前存在的 Win32Window 实例数，归零时注销窗口类。
 static int g_active_window_count = 0;
 
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 
-// Scale helper to convert logical scaler values to physical using passed in
-// scale factor
+// 逻辑像素按缩放系数换算为物理像素。
 int Scale(int source, double scale_factor) {
   return static_cast<int>(source * scale_factor);
 }
 
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
-// This API is only needed for PerMonitor V1 awareness mode.
+// 旧系统没有这个 API，所以动态加载；只有 PerMonitor V1 DPI 感知模式需要它。
 void EnableFullDpiSupportIfAvailable(HWND hwnd) {
   HMODULE user32_module = LoadLibraryA("User32.dll");
   if (!user32_module) {
@@ -55,12 +49,11 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
 
 }  // namespace
 
-// Manages the Win32Window's window class registration.
+// 管理 Win32Window 窗口类的注册与注销（单例）。
 class WindowClassRegistrar {
  public:
   ~WindowClassRegistrar() = default;
 
-  // Returns the singleton registrar instance.
   static WindowClassRegistrar* GetInstance() {
     if (!instance_) {
       instance_ = new WindowClassRegistrar();
@@ -68,12 +61,10 @@ class WindowClassRegistrar {
     return instance_;
   }
 
-  // Returns the name of the window class, registering the class if it hasn't
-  // previously been registered.
+  // 返回窗口类名，首次调用时注册窗口类。
   const wchar_t* GetWindowClass();
 
-  // Unregisters the window class. Should only be called if there are no
-  // instances of the window.
+  // 注销窗口类；只能在没有任何窗口实例时调用。
   void UnregisterWindowClass();
 
  private:
@@ -187,7 +178,8 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
-    // 最小窗口：侧边栏收成图标栏后内容区仍放得下双栏页面（与 desktop/window.dart 的 minimumSize 一致）。
+    // 最小尺寸（逻辑像素）：侧边栏收成图标栏后，内容区仍能放下双栏页面。须与 lib/desktop/window.dart 的
+    // minimumSize 保持一致。
     case WM_GETMINMAXINFO: {
       auto info = reinterpret_cast<MINMAXINFO*>(lparam);
       double scale = FlutterDesktopGetDpiForHWND(hwnd) / 96.0;
@@ -196,6 +188,7 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
 
+    // 移到不同 DPI 的显示器时，按系统建议的矩形调整窗口。
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
@@ -209,7 +202,7 @@ Win32Window::MessageHandler(HWND hwnd,
     case WM_SIZE: {
       RECT rect = GetClientArea();
       if (child_content_ != nullptr) {
-        // Size and position the child window.
+        // 子窗口始终铺满客户区。
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
       }
@@ -273,12 +266,10 @@ void Win32Window::SetQuitOnClose(bool quit_on_close) {
 }
 
 bool Win32Window::OnCreate() {
-  // No-op; provided for subclasses.
   return true;
 }
 
 void Win32Window::OnDestroy() {
-  // No-op; provided for subclasses.
 }
 
 void Win32Window::UpdateTheme(HWND const window) {

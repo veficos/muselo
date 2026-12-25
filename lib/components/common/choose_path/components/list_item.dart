@@ -8,6 +8,7 @@ import '../../icon.dart';
 import '../../text.dart';
 import '../../../../theme/tokens/tokens.dart';
 
+/// 路径选择器里的一项（文件或目录）。[desc] 在没有 [mtime] 时作为副标题显示；[disabled] 项置灰不可点。
 class PathItem {
   final String name;
   final String path;
@@ -19,11 +20,12 @@ class PathItem {
   const PathItem({required this.name, required this.path, required this.isDir, this.mtime, this.desc, this.sizeText, this.disabled = false});
 }
 
+/// 路径选择器的一行：名称 + 修改时间（或描述），目录显示右箭头，文件显示大小。
 class ChoosePathListItem extends StatelessWidget {
   final PathItem item;
   final void Function(PathItem item) onPress;
 
-  /// 0..1
+  /// 行宽占父级宽度的比例，取值 0..1。
   final double rowWidth;
   const ChoosePathListItem({super.key, required this.item, required this.onPress, this.rowWidth = 1});
 

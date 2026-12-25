@@ -7,16 +7,16 @@ import 'base.dart';
 import 'platform_def.dart';
 import 'songlist_filter.dart' show filterTagParts;
 
-/// 平台源脚本最多等多久初始化（启动时脚本还在加载，首页等请求先等它）。
+// 等待平台源脚本初始化的上限：启动时脚本还在加载，首页等请求要先等它。
 const _platformInitWait = Duration(seconds: 30);
 
-/// 等平台源脚本初始化完（启动时首页、排行榜要先知道有哪些平台）；最多等 30 秒。
+/// 等平台源脚本初始化完成（启动时首页、排行榜要先知道有哪些平台），最多等 30 秒；超时不抛错。
 Future<void> waitPlatformSources() async {
   if (muselo.apiInitResolved('platform')) return;
   await muselo.apiInitFuture('platform').timeout(_platformInitWait, onTimeout: () => false);
 }
 
-/// 由平台源脚本提供接口的平台：各项功能在有平台源声明对应接口时才可用（否则为 null，界面不显示）。
+/// 由平台源脚本提供接口的平台：某项能力只有在平台源声明了对应 action 时才可用，否则为 null，界面不显示。
 /// 播放地址不经平台源，仍由音乐源 / 音频源提供（见 [MusicSource.getMusicUrl]）。
 class ScriptMusicSource extends MusicSource {
   ScriptMusicSource(this.id);
@@ -24,10 +24,11 @@ class ScriptMusicSource extends MusicSource {
   @override
   final String id;
 
+  /// 当前为该平台提供接口的平台源定义；没有时为 null。
   PlatformDef? get def => muselo.platformApis[id] as PlatformDef?;
   bool has(String action) => def?.has(action) ?? false;
 
-  /// 调用平台源接口；脚本还在初始化时先等它完成。
+  /// 调用平台源的 [action]；脚本还在初始化时先等待。没有平台源提供该 action 时抛 [LegacyError]。
   Future<dynamic> call(String action, Map<String, dynamic> info) async {
     if (!muselo.apiInitResolved('platform')) {
       await muselo.apiInitFuture('platform').timeout(_platformInitWait, onTimeout: () => false);
@@ -37,6 +38,7 @@ class ScriptMusicSource extends MusicSource {
     return d.call(action, info);
   }
 
+  /// 同 [call]，但要求结果是 Map，否则抛 [LegacyError]。
   Future<Map<String, dynamic>> callMap(String action, Map<String, dynamic> info) async {
     final res = await call(action, info);
     if (res is! Map) throw LegacyError('failed');
@@ -64,7 +66,7 @@ class ScriptMusicSource extends MusicSource {
   @override
   CancelableResult<Map<String, dynamic>> getLyric(Map<String, dynamic> songInfo) => CancelableResult(_lyric(songInfo));
 
-  /// 平台源在、但不提供歌词（如哔哩哔哩、听友FM）时给空歌词，与原内置实现一致，不当作失败。
+  // 平台源存在但不提供歌词（如音频类平台）时返回空歌词，与原内置实现一致，不视为失败。
   Future<Map<String, dynamic>> _lyric(Map<String, dynamic> songInfo) async {
     await waitPlatformSources();
     if (def != null && !has('music.lyric')) return {'lyric': '', 'tlyric': '', 'rlyric': '', 'lxlyric': ''};
@@ -78,8 +80,9 @@ class ScriptMusicSource extends MusicSource {
   String getMusicDetailPageUrl(Map<String, dynamic> songInfo) => platformDetailUrl(def?.meta['detailUrl'], songInfo) ?? '';
 }
 
-/// 按平台源声明的 `detailUrl` 生成歌曲详情页地址：模板字符串，或 `[{when, url}]` 规则（`when` 为对 songmid 的正则）。
-/// 占位符 `{字段}` 或 `{字段|before:分隔符}`。
+/// 按平台源声明的 `detailUrl` 生成歌曲详情页地址。[rule] 可以是模板字符串，或 `[{when, url}]` 规则列表
+/// （`when` 是匹配 songmid 的正则，取第一条命中的）。占位符为 `{字段}`，或 `{字段|before:分隔符}` 只取分隔符之前的部分。
+/// 没有可用模板时返回 null。
 String? platformDetailUrl(dynamic rule, Map<String, dynamic> songInfo) {
   String? template;
   if (rule is String) {
@@ -157,7 +160,7 @@ class _SongList extends SongListApi {
     return groups is List ? {for (final g in groups) g.toString()} : null;
   }
 
-  /// 最近一次取到的分类：标签 id → 所属分组的 sortId（分组只在该排序下显示时）。
+  // 最近一次取到的分类：标签 id → 所属分组的 sortId（仅记录只在某个排序下显示的分组）。
   final Map<String, String> _tagSort = {};
 
   @override

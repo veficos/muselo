@@ -15,6 +15,7 @@ import 'source_selector.dart';
 import 'tag/index.dart';
 import '../../../../../theme/tokens/tokens.dart';
 
+/// 首页歌单的顶栏：平台选择、搜索与「⋯」菜单、分类行。
 class HeaderBar extends StatefulWidget {
   final void Function(String id) onSortChange;
   final void Function(String name, String id) onTagChange;
@@ -24,7 +25,7 @@ class HeaderBar extends StatefulWidget {
   State<HeaderBar> createState() => HeaderBarState();
 }
 
-/// 「更多」菜单里排序以外的两项。
+/// 「更多」菜单中排序以外的两项；以 \u0000 开头，避免与排序 id 冲突。
 const _openListAction = '\u0000open';
 const _editTagsAction = '\u0000edit_tags';
 
@@ -37,6 +38,7 @@ class HeaderBarState extends State<HeaderBar> {
   String _source = '';
   String _sortId = '';
 
+  /// 同步当前平台、排序与分类到顶栏各部件。
   void setSource(String source, String sortId, String tagName, String tagId) {
     if (mounted) {
       setState(() {
@@ -50,7 +52,7 @@ class HeaderBarState extends State<HeaderBar> {
   }
 
   /// 排序项文案：常见排序（hot、new…）用本地化的 songlist_<tid>；平台源脚本自定义的排序（例如哔哩哔哩的
-  /// click、pubdate）没有对应词条，显示脚本给的 name。
+  /// click、pubdate）没有对应词条，显示脚本给的 name（再没有就显示 id）。
   static String _sortLabel(BuildContext context, Map<String, dynamic> sort) {
     final label = context.t('songlist_${sort['tid']}');
     if (label.isNotEmpty) return label;

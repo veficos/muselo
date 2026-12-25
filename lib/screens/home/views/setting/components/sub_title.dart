@@ -6,6 +6,7 @@ import '../../../../../components/ios/ios_theme.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../utils/pixel_ratio.dart';
 
+/// 带小标题的一组设置项：不在卡片内时渲染为独立的 iOS 分组；已在卡片内时只画一行小标题，再接各子项。
 class SubTitle extends StatelessWidget {
   final String title;
   final String? footer;

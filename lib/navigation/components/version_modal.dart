@@ -19,6 +19,7 @@ import '../../theme/tokens/tokens.dart';
 
 const _currentVer = appVersionName;
 
+/// 弹窗正文：当前版本、新版本、更新说明，以及当前版本之后的历史更新记录。
 class _Content extends StatelessWidget {
   final String title;
   final VersionInfo? newVersionInfo;
@@ -76,6 +77,7 @@ class _Content extends StatelessWidget {
   }
 }
 
+/// 版本更新弹窗：按检查 / 下载状态切换标题、提示与按钮。不支持应用内更新的平台改为引导打开发布页。
 class VersionModal extends StatelessWidget {
   final String componentId;
   const VersionModal({super.key, required this.componentId});
@@ -161,7 +163,7 @@ class VersionModal extends StatelessWidget {
             }
           }
 
-          // iOS 提醒框的按钮组：等宽胶囊，主要操作在最右并高亮
+          // iOS 提醒框的按钮组：等宽胶囊按钮，主要操作放在最右侧并高亮。
           Widget btn(String text, VoidCallback onPress, {bool disabled = false, bool primary = false}) => Expanded(
                 child: GlassPillButton(
                   text,

@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 
-/// RN ToastAndroid's Android constants and void methods.
-/// Offsets are pixels; Android owns display duration, placement and queuing.
+/// 对应原版 RN ToastAndroid 的常量与方法（仅 Android）。
+/// 偏移量单位为像素；显示时长、位置和排队都由 Android 系统负责。gravity 常量即 Android Gravity 的取值。
 abstract final class NativeToast {
   static const short = 0;
   static const long = 1;

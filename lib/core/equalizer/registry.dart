@@ -16,19 +16,26 @@ import '../source_repo.dart'
 import '../theme_engine/engine.dart';
 import '../theme_engine/registry.dart' show ThemeMeta, parseThemeMeta, localizedText;
 
-/// 均衡器注册表：内置均衡器脚本（assets/equalizers）、源仓库与单独导入的脚本、各脚本的选项取值与缓存。
-///
-/// 均衡器脚本只描述「由选项算出哪些滤波器」（见 assets/script/equalizer-runtime.js）；本文件负责运行脚本、
-/// 缓存 describe（按脚本哈希）与 render（按脚本与选项）结果。
-/// 仓库里的均衡器来自源仓库分类布局的 `equalizer/<目录>/latest.js`（由 source_repo 同步，脚本的 repo 是源仓库 id）。
+// 均衡器注册表：管理内置脚本（assets/equalizers）、源仓库脚本和单独导入的脚本，以及各脚本的选项取值与缓存。
+//
+// 均衡器脚本只描述「由选项算出哪些滤波器」（运行环境见 assets/script/equalizer-runtime.js）。本文件负责
+// 运行脚本，并缓存 describe（按脚本哈希）和 render（按脚本 + 选项）的结果。
+// 仓库里的均衡器来自源仓库分类布局下的 `equalizer/<目录>/latest.js`，由 source_repo 同步，脚本的 repo
+// 字段即源仓库 id。
 
+/// 内置均衡器 id 列表的资源路径。
 const builtinEqualizerIndexAsset = 'assets/equalizers/index.json';
+/// 默认（回退）均衡器：内置的 10 段图示均衡器。
 const defaultEqualizerId = 'graphic10';
 const equalizerRuntimeAsset = 'assets/script/equalizer-runtime.js';
+/// 运行时脚本里宿主对象的全局名。
 const equalizerHost = '__museloEqualizerHost';
+/// 单个脚本最大字符数。
 const maxEqualizerScriptLength = 500000;
+/// 单独导入脚本的数量上限。
 const maxImportedEqualizers = 100;
 
+/// 均衡器脚本校验、导入或渲染失败；[message] 可直接展示给用户。
 class EqualizerException implements Exception {
   final String message;
   const EqualizerException(this.message);
@@ -36,8 +43,9 @@ class EqualizerException implements Exception {
   String toString() => message;
 }
 
-// ------------------------------------------------------------------ models
+// ---- 模型 ----
 
+/// 一个均衡器脚本及其元数据。[hash] 是脚本正文的 SHA-1，用作 describe 缓存键。
 class EqualizerScript {
   final String id;
   final bool builtin;
@@ -45,22 +53,22 @@ class EqualizerScript {
   final String hash;
   final ThemeMeta meta;
 
-  /// 单独导入时的下载地址（可检查更新）。
+  /// 从网址单独导入时的来源地址，用于检查更新。
   final String? sourceUrl;
 
-  /// 来自订阅仓库时：仓库 id 与目录名。
+  /// 来自源仓库时的仓库 id 与目录名。
   final String? repo;
   final String? repoDir;
   final int? addedAt;
   final int? updatedAt;
 
-  /// 脚本文件（相对插件根目录，如 `equalizer-source/ext_foo.js`）；内置脚本为 null。
+  /// 脚本文件路径（相对插件根目录，如 `equalizer-source/ext_foo.js`）；内置脚本为 null。
   final String? file;
 
-  /// 文件里现有内容的哈希；与 [hash] 不同（或 [file] 为 null）时保存会重写文件。
+  /// 文件中现有内容的哈希；与 [hash] 不同或 [file] 为 null 时，保存会重写文件。
   final String? fileHash;
 
-  /// 文件大小与修改时间，扫描时据此判断文件是否被改过。
+  /// `大小:修改时间` 戳，扫描文件夹时据此判断文件是否被外部改过。
   final String? stamp;
   EqualizerScript({
     required this.id,
@@ -77,8 +85,10 @@ class EqualizerScript {
   }) : hash = sha1.convert(utf8.encode(script)).toString(),
        meta = parseThemeMeta(script);
 
+  /// 显示名：脚本 @name，缺失时用仓库目录名或 id。
   String get name => meta.name.isEmpty ? (repoDir ?? id) : meta.name;
 
+  /// 返回绑定到文件 [file] 的副本；可同时替换正文和更新时间，[fileHash] 按新正文重算。
   EqualizerScript withFile(String file, String? stamp, {String? script, int? updatedAt}) => EqualizerScript(
     id: id,
     builtin: builtin,
@@ -93,7 +103,7 @@ class EqualizerScript {
     stamp: stamp,
   );
 
-  /// 只存元数据；脚本正文在 [file] 里。
+  /// 序列化元数据；脚本正文保存在 [file] 里，不进 JSON。
   Map<String, dynamic> toJson() => {
     'id': id,
     if (file != null) 'file': file,
@@ -106,7 +116,8 @@ class EqualizerScript {
     if (updatedAt != null) 'updatedAt': updatedAt,
   };
 
-  /// 旧版记录把脚本存在 `script` 字段里；新版由 [file] 读出后经 [script] 传入。
+  /// 从元数据还原。新版记录的正文由调用方从 [file] 读出后经 [script] 传入；旧版记录正文在 `script` 字段里，
+  /// 此时不绑定文件。缺少 id 或正文时返回 null。
   static EqualizerScript? fromJson(Map<String, dynamic> j, {String? script, String? stamp}) {
     final text = script ?? j['script'];
     if (j['id'] is! String || text is! String) return null;
@@ -126,11 +137,11 @@ class EqualizerScript {
   }
 }
 
-/// describe 的结果：选项定义与预设。
+/// 脚本 describe 的结果：选项定义与预设。
 class EqualizerDescriptor {
   final List<Map<String, dynamic>> options;
 
-  /// [{name, values}]。
+  /// 预设列表，每项为 `{name, values}`。
   final List<Map<String, dynamic>> presets;
   const EqualizerDescriptor(this.options, this.presets);
 
@@ -139,9 +150,10 @@ class EqualizerDescriptor {
     [for (final p in (json['presets'] as List? ?? const [])) (p as Map).cast<String, dynamic>()],
   );
 
+  /// 各选项的默认值。
   Map<String, dynamic> get defaults => {for (final o in options) o['key'] as String: o['default']};
 
-  /// 与 [values] 完全一致的预设名称（补上默认值后比较）；没有时为 null。
+  /// 与 [values] 完全一致的预设的本地化名称（两边都先补上默认值再比较）；没有匹配时为 null。
   String? presetNameOf(Map<String, dynamic> values) {
     final current = {...defaults, ...values};
     for (final p in presets) {
@@ -152,12 +164,13 @@ class EqualizerDescriptor {
   }
 }
 
-/// render 的结果：前级增益（dB）与滤波器链（见 equalizer-runtime.js 的 normalizeStage）。
+/// 脚本 render 的结果：前级增益（dB）与滤波器级列表（每级格式见 equalizer-runtime.js 的 normalizeStage）。
 class EqualizerChain {
   final double preamp;
   final List<Map<String, dynamic>> stages;
   const EqualizerChain(this.preamp, this.stages);
 
+  /// 无任何处理的直通链。
   static const flat = EqualizerChain(0, []);
 
   factory EqualizerChain.fromJson(Map<String, dynamic> json) => EqualizerChain(
@@ -168,22 +181,23 @@ class EqualizerChain {
   Map<String, dynamic> toJson() => {'preamp': preamp, 'stages': stages};
 }
 
-// ------------------------------------------------------------------ state
+// ---- 状态 ----
 
-/// 脚本、选项或仓库发生变化时递增，界面据此刷新。
+/// 脚本、选项或仓库变化时递增，界面监听它刷新。
 final equalizerRegistryRevision = ValueNotifier<int>(0);
 
 List<EqualizerScript> _builtin = const [];
 List<EqualizerScript> _imported = const [];
+/// 脚本 id → 已保存的选项取值。
 Map<String, Map<String, dynamic>> _options = {};
 
-/// sha → describe 结果（持久化）。
+/// 脚本哈希 → describe 结果，持久化保存。
 final Map<String, Map<String, dynamic>> _describeCache = {};
 
-/// sha → describe 失败原因（仅本次运行）。
+/// 脚本哈希 → describe 失败原因，只在本次运行内有效。
 final Map<String, String> _describeErrors = {};
 
-/// render 结果：内存里按完整键缓存；当前生效的一份持久化以便冷启动直接套用。
+/// render 结果按完整键缓存在内存里；当前生效的那一份另外持久化，冷启动时不用跑脚本即可套用。
 final Map<String, EqualizerChain> _renderMemo = {};
 Map<String, dynamic>? _persistedRender;
 
@@ -191,6 +205,7 @@ Future<void>? _initFuture;
 
 void _bump() => equalizerRegistryRevision.value++;
 
+/// 加载注册表（内置脚本、已导入脚本、选项与缓存），只执行一次，可重复调用。
 Future<void> initEqualizerRegistry() => _initFuture ??= _init();
 
 Future<void> _init() async {
@@ -204,7 +219,7 @@ Future<void> _init() async {
     final rel = j['file'];
     if (rel is String && pluginFoldersReady) {
       final text = await readPluginFile(rel);
-      // 文件被删掉：脚本随之移除。
+      // 脚本文件已被删除，记录也随之移除
       if (text == null) {
         dirty = true;
         continue;
@@ -215,7 +230,7 @@ Future<void> _init() async {
       final s = EqualizerScript.fromJson(j);
       if (s == null) continue;
       imported.add(s);
-      // 旧版存在数据库里的脚本：保存时搬进文件夹。
+      // 旧版把脚本存在数据库里，标记脏以便保存时搬进插件文件夹
       if (pluginFoldersReady) dirty = true;
     }
   }
@@ -236,6 +251,7 @@ Future<void> _init() async {
   if (dirty) await _saveImported();
 }
 
+/// 保存缓存，顺带剔除已不存在的脚本的 describe 结果。
 Future<void> _saveCache() {
   final live = {for (final s in allEqualizerScripts) s.hash};
   _describeCache.removeWhere((k, _) => !live.contains(k));
@@ -251,10 +267,13 @@ Future<String?> _stampOf(String rel) async {
   }
 }
 
-/// 上次保存时记录的脚本文件，用来删掉已移除脚本的文件。
+/// 上次保存时的脚本文件集合，用来找出并删除已移除脚本的文件。
 Set<String> _savedFiles = {};
 
-/// 把内容有变化的脚本写进 `Plugins/equalizer-source`，删掉已移除脚本的文件，再保存元数据。
+/// 把内容有变化的脚本写进 `Plugins/equalizer-source`，删除已移除脚本的文件，再保存元数据。
+///
+/// 写入期间把文件登记到 `pendingPluginWrites`，防止文件夹同步把正在写的文件当成外部新增。
+/// 插件文件夹不可用时只保存元数据。
 Future<void> _saveImported() async {
   if (pluginFoldersReady) {
     final taken = {for (final s in _imported) ?s.file};
@@ -288,7 +307,7 @@ Future<void> _saveImported() async {
   await data.saveEqualizerScripts([for (final s in _imported) s.toJson()]);
 }
 
-/// 均衡器脚本文件夹同步的结果。
+/// [syncEqualizerFiles] 的结果：新增、内容变化、移除的脚本 id。
 class EqualizerFileSync {
   final added = <String>[];
   final changed = <String>[];
@@ -296,11 +315,13 @@ class EqualizerFileSync {
   bool get isEmpty => added.isEmpty && changed.isEmpty && removed.isEmpty;
 }
 
-/// 校验失败、已经记过日志的文件（路径+内容哈希），同一内容不再重试。
+/// 已校验失败并记过日志的文件（`路径#内容哈希`），内容不变就不再重试。
 final _rejectedFiles = <String>{};
 
-/// 让均衡器脚本与 `Plugins/equalizer-source` 文件夹一致：文件被删的脚本移除（仓库里的目录记为不再导入），
-/// 被改过的重新载入，新放入的 .js 经 describe 与试渲染校验后加入（id 为 ext_ 加脚本 @id，重复时跳过）。
+/// 让均衡器脚本与 `Plugins/equalizer-source` 文件夹保持一致：
+/// - 文件被删的脚本移除；来自源仓库的还会把目录记入仓库的 excluded，之后同步不再导入；
+/// - 被外部改过的文件重新载入；
+/// - 新放入的 .js 经 describe 与试渲染校验后加入，id 为 `ext_` 加脚本 @id，重复或超出上限时跳过。
 Future<EqualizerFileSync> syncEqualizerFiles() async {
   final result = EqualizerFileSync();
   if (!pluginFoldersReady) return result;
@@ -369,7 +390,7 @@ Future<EqualizerFileSync> syncEqualizerFiles() async {
     await data.saveEqualizerOptions(_options);
     await _saveCache();
   }
-  // 删掉了源仓库里的均衡器文件：记到仓库的 excluded 里，之后同步不再导入。
+  // 用户删掉了来自源仓库的均衡器文件：记入该仓库的 excluded，之后同步不再导入
   for (final e in excluded.entries) {
     for (final dir in e.value) {
       await excludeRepoScript(e.key, 'equalizer/$dir');
@@ -379,10 +400,13 @@ Future<EqualizerFileSync> syncEqualizerFiles() async {
   return result;
 }
 
+/// 内置脚本。
 List<EqualizerScript> get builtinEqualizerScripts => _builtin;
+/// 单独导入与源仓库导入的脚本。
 List<EqualizerScript> get importedEqualizerScripts => _imported;
 List<EqualizerScript> get allEqualizerScripts => [..._builtin, ..._imported];
 
+/// 按 id 查找脚本，空 id 或找不到时返回 null。
 EqualizerScript? findEqualizerScript(String? id) {
   if (id == null || id.isEmpty) return null;
   for (final s in allEqualizerScripts) {
@@ -391,7 +415,7 @@ EqualizerScript? findEqualizerScript(String? id) {
   return null;
 }
 
-// ------------------------------------------------------------------ run
+// ---- 运行脚本 ----
 
 String get _platform => Platform.isIOS
     ? 'ios'
@@ -405,20 +429,23 @@ String get _platform => Platform.isIOS
 
 String get _localeKey => i18n.locale.replaceAll('_', '-');
 
+/// render 时传给脚本的上下文：选项、平台与界面语言。
 Map<String, dynamic> _renderContext(Map<String, dynamic> options) => {'options': options, 'platform': _platform, 'locale': _localeKey};
 
 Future<List<ThemeJobResult>> _run(List<ThemeJob> jobs) => runHostedScriptJobs(equalizerRuntimeAsset, equalizerHost, jobs);
 
-// ------------------------------------------------------------------ describe
+// ---- describe ----
 
+/// 已缓存的 describe 结果，未描述过时返回 null。
 EqualizerDescriptor? cachedEqualizerDescriptor(EqualizerScript s) {
   final json = _describeCache[s.hash];
   return json == null ? null : EqualizerDescriptor.fromJson(json);
 }
 
+/// 本次运行中该脚本 describe 失败的原因。
 String? equalizerDescribeError(EqualizerScript s) => _describeErrors[s.hash];
 
-/// 为尚未描述过的脚本批量执行 describe。
+/// 为尚未描述过（也未失败过）的脚本批量执行 describe，结果写入缓存。
 Future<void> describeEqualizers(Iterable<EqualizerScript> scripts) async {
   final pending = [
     for (final s in scripts)
@@ -439,15 +466,18 @@ Future<void> describeEqualizers(Iterable<EqualizerScript> scripts) async {
   _bump();
 }
 
+/// describe 单个脚本并返回结果，失败时返回 null。
 Future<EqualizerDescriptor?> describeEqualizer(EqualizerScript s) async {
   await describeEqualizers([s]);
   return cachedEqualizerDescriptor(s);
 }
 
-// ------------------------------------------------------------------ options
+// ---- 选项 ----
 
+/// 脚本 [id] 已保存的选项取值（副本），未设置过时为空。
 Map<String, dynamic> equalizerOptionValues(String id) => Map.of(_options[id] ?? const {});
 
+/// 保存脚本 [id] 的选项取值；传空 Map 表示恢复默认。
 Future<void> setEqualizerOptionValues(String id, Map<String, dynamic> values) async {
   if (values.isEmpty) {
     _options.remove(id);
@@ -458,24 +488,28 @@ Future<void> setEqualizerOptionValues(String id, Map<String, dynamic> values) as
   _bump();
 }
 
-// ------------------------------------------------------------------ render
+// ---- render ----
 
-/// 渲染规则（equalizer-runtime.js，如自动前级增益的算法）变了就加一，让冷启动缓存里的旧结果失效。
+/// 渲染规则版本。equalizer-runtime.js 的渲染规则（如自动前级增益算法）变化时加一，使冷启动缓存的旧结果失效。
 const _renderRevision = 2;
 
+/// render 缓存键：规则版本、脚本哈希、按键排序后的选项、平台、语言。
 String _renderKey(EqualizerScript s, Map<String, dynamic> options) {
   final sorted = Map.fromEntries(options.entries.toList()..sort((a, b) => a.key.compareTo(b.key)));
   return '$_renderRevision|${s.hash}|${jsonEncode(sorted)}|$_platform|$_localeKey';
 }
 
-/// 冷启动缓存里 [s] 在 [options] 下的结果（与上次生效的一致时），不用跑脚本。
+/// 若 [s] 在 [options] 下正好是上次生效的组合，直接返回持久化的结果，无需跑脚本；否则返回 null。
 EqualizerChain? persistedEqualizerChain(EqualizerScript s, Map<String, dynamic> options) {
   final p = _persistedRender;
   if (p == null || p['key'] != _renderKey(s, options) || p['chain'] is! Map) return null;
   return EqualizerChain.fromJson((p['chain'] as Map).cast<String, dynamic>());
 }
 
-/// 渲染均衡器；[options] 为空时用保存的选项。[persist] 为 true 时写入冷启动缓存。失败抛出 [EqualizerException]。
+/// 渲染均衡器得到滤波器链；[options] 为 null 时用已保存的选项。
+///
+/// 优先命中内存缓存（最多约 120 条）或冷启动缓存。[persist] 为 true 时把结果写入冷启动缓存。
+/// 脚本出错时抛 [EqualizerException]。
 Future<EqualizerChain> renderEqualizer(EqualizerScript s, {Map<String, dynamic>? options, bool persist = false}) async {
   final values = options ?? equalizerOptionValues(s.id);
   final key = _renderKey(s, values);
@@ -494,11 +528,12 @@ Future<EqualizerChain> renderEqualizer(EqualizerScript s, {Map<String, dynamic>?
   return chain;
 }
 
-// ------------------------------------------------------------------ import
+// ---- 导入 ----
 
+/// 把任意字符串变成可用作 id 的形式（非 `[A-Za-z0-9_.-]` 字符替换为 `_`）。
 String _cleanId(String raw) => raw.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
 
-/// 校验脚本：有 @name、能 describe、默认选项下能 render。返回 describe 结果。
+/// 校验脚本：非空、不超长、有 @name、能 describe、默认选项下能 render。返回 describe 结果。
 Future<Map<String, dynamic>> _validate(String text) async {
   if (text.trim().isEmpty) throw EqualizerException(i18n.t('equalizer_import_err_empty'));
   if (text.length > maxEqualizerScriptLength) throw EqualizerException(i18n.t('equalizer_import_err_too_large'));
@@ -510,13 +545,13 @@ Future<Map<String, dynamic>> _validate(String text) async {
   return results.first.data!;
 }
 
-/// 单独导入或放进文件夹的脚本 id：ext_ 加脚本 @id（没有 @id 时取名称与作者的哈希）。
+/// 单独导入或放进文件夹的脚本 id：`ext_` 加脚本 @id；没有 @id 时取名称与作者哈希的前 12 位。
 String _importedId(ThemeMeta meta) {
   final raw = (meta.id ?? '').trim();
   return 'ext_${raw.isNotEmpty ? _cleanId(raw) : sha1.convert(utf8.encode('${meta.names['']}|${meta.author}')).toString().substring(0, 12)}';
 }
 
-/// 校验并导入单个均衡器脚本；同 id 的已导入脚本会被原地更新（保留选项）。
+/// 校验并导入单个均衡器脚本（会去掉 BOM）。同 id 的已导入脚本原地更新，保留其选项与文件位置。
 Future<EqualizerScript> importEqualizerScript(String script, {String? sourceUrl}) async {
   await initEqualizerRegistry();
   final text = script.replaceFirst('﻿', '');
@@ -544,6 +579,7 @@ Future<EqualizerScript> importEqualizerScript(String script, {String? sourceUrl}
   return next;
 }
 
+/// 下载脚本文本（30 秒超时），去掉 BOM。
 Future<String> _download(String url) async {
   final resp = await httpFetch(url, RequestOptions(timeout: 30000)).promise;
   if (!resp.ok) throw EqualizerException('HTTP ${resp.statusCode}');
@@ -551,14 +587,14 @@ Future<String> _download(String url) async {
   return (body is String ? body : resp.rawBody).replaceFirst('﻿', '');
 }
 
-/// 下载并导入单个均衡器脚本。
+/// 从 http(s) 地址下载并导入单个均衡器脚本，记录来源以便日后更新。
 Future<EqualizerScript> importEqualizerFromUrl(String url) async {
   final u = url.trim();
   if (!RegExp(r'^https?://\S+$').hasMatch(u)) throw EqualizerException(i18n.t('equalizer_import_err_url'));
   return importEqualizerScript(await _download(u), sourceUrl: u);
 }
 
-/// 单独导入的脚本从来源重新下载；没变时返回 null。
+/// 从来源地址重新下载单独导入的脚本；内容没变或没有来源时返回 null。
 Future<EqualizerScript?> updateEqualizerFromSource(String id) async {
   final s = _imported.where((t) => t.id == id).firstOrNull;
   final url = s?.sourceUrl;
@@ -568,6 +604,7 @@ Future<EqualizerScript?> updateEqualizerFromSource(String id) async {
   return importEqualizerScript(text, sourceUrl: url);
 }
 
+/// 删除导入的脚本及其选项（内置脚本不受影响）。
 Future<void> removeEqualizerScripts(Iterable<String> ids) async {
   final set = ids.toSet();
   if (set.isEmpty) return;
@@ -579,8 +616,9 @@ Future<void> removeEqualizerScripts(Iterable<String> ids) async {
   _bump();
 }
 
-// ------------------------------------------------------------------ source repo
+// ---- 源仓库 ----
 
+/// 一次源仓库同步的结果：新增、更新、移除的脚本 id，以及校验失败的目录名。
 class EqualizerRepoSyncResult {
   final List<String> added = [];
   final List<String> updated = [];
@@ -589,10 +627,11 @@ class EqualizerRepoSyncResult {
   bool get changed => added.isNotEmpty || updated.isNotEmpty || removed.isNotEmpty;
 }
 
-/// 仓库导入的脚本 id：`<仓库 id>.<目录名>`，更新时不变，选中的均衡器与选项都保留。
+/// 仓库脚本的 id：`<仓库 id>.<目录名>`。更新时 id 不变，所以选中状态与选项都能保留。
 String _repoScriptId(String repoId, String dir) => '$repoId.${_cleanId(dir)}';
 
-/// 让仓库的脚本与 [sources] 一致：校验并新增、原地更新、移除上游已删除的目录。校验不过的目录跳过。
+/// 让该仓库的脚本与 [sources] 一致：校验后新增或原地更新，移除上游已删除的目录；[excluded] 中的目录不导入。
+/// 校验失败的目录记入 failed 并保留旧版本（如有）。
 Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sources, {Set<String> excluded = const {}}) async {
   final result = EqualizerRepoSyncResult();
   final existing = {for (final s in _imported) if (s.repo == repoId) s.repoDir!: s};
@@ -624,7 +663,7 @@ Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sou
     } catch (e) {
       logger.log.warn('equalizer repo: skip $dir: $e');
       result.failed.add(dir);
-      // 新版本校验不过时保留旧版本。
+      // 新版本校验不过时继续使用旧版本
       if (prev != null) next[dir] = prev;
     }
   }
@@ -643,14 +682,14 @@ Future<EqualizerRepoSyncResult> _syncRepo(String repoId, Map<String, String> sou
   return result;
 }
 
-/// 源仓库（分类布局）的 `equalizer/` 脚本同步；[sources] 为目录名 → 脚本。
+/// 同步源仓库（分类布局）的 `equalizer/` 脚本；[sources] 为 目录名 → 脚本正文。
 Future<EqualizerRepoSyncResult> syncEqualizerRepoScripts(String repoId, Map<String, String> sources, Set<String> excluded) async {
   await initEqualizerRegistry();
   if (sources.isEmpty && !_imported.any((s) => s.repo == repoId)) return EqualizerRepoSyncResult();
   return _syncRepo(repoId, sources, excluded: excluded);
 }
 
-/// 删除源仓库导入的均衡器脚本；返回被删的 id。
+/// 删除某个源仓库导入的全部均衡器脚本，返回被删除的 id。
 Future<List<String>> removeRepoEqualizerScripts(String repoId) async {
   await initEqualizerRegistry();
   final ids = [for (final s in _imported) if (s.repo == repoId) s.id];
@@ -658,6 +697,7 @@ Future<List<String>> removeRepoEqualizerScripts(String repoId) async {
   return ids;
 }
 
+/// 某个源仓库导入的均衡器数量。
 int equalizerRepoScriptCount(String repoId) => _imported.where((s) => s.repo == repoId).length;
 
 @visibleForTesting

@@ -9,25 +9,31 @@ import '../../../../../store/setting/state.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../utils/pixel_ratio.dart';
 
-/// iOS 分组卡片里的一行滑块：上方标题与当前值（可附带操作，如「重置」），下方两端带图标的滑块。
+/// 绑定某个设置键的滑块行：上方标题与当前值（可附带操作，如「重置」），下方两端带图标的滑块。
+///
+/// 拖动中显示滑块值，否则显示设置值；设置在别处被修改时（configUpdated 事件）自动同步，拖动中不打断。
+/// 写入设置由调用方在 [onSlidingComplete] 中完成。
 class SettingSliderRow extends StatefulWidget {
   final String settingKey;
   final String title;
 
-  /// 设置值 → 滑块值
+  /// 把设置中存储的值换算为滑块值。
   final double Function(dynamic settingValue) toSliderValue;
   final String Function(double value) formatLabel;
   final double min;
   final double max;
   final double step;
 
-  /// 滑块两端的图标（最小值一侧、最大值一侧）。
+  /// 滑块最小值一侧与最大值一侧的图标。
   final Widget minIcon;
   final Widget maxIcon;
 
-  /// 标题行右侧、数值之前的附加操作；参数为当前显示的值。
+  /// 标题行中位于数值左侧的附加操作；参数为当前显示的值。
   final Widget Function(double value)? accessory;
+  /// 拖动过程中每次值变化时调用，用于实时预览（如音量）。
   final void Function(double value)? onValueChange;
+
+  /// 松手时调用，参数为最终滑块值与当前设置对应的滑块值，调用方据此决定是否写入设置。
   final void Function(double value, double settingSliderValue) onSlidingComplete;
   const SettingSliderRow({
     super.key,
@@ -61,7 +67,7 @@ class SettingSliderRowState extends State<SettingSliderRow> {
     });
   }
 
-  /// 外部直接改滑块位置（例如「重置」）。
+  /// 由外部直接设置滑块位置，例如「重置」。
   void setSliderValue(double value) {
     if (mounted) setState(() => sliderValue = value);
   }
@@ -88,7 +94,7 @@ class SettingSliderRowState extends State<SettingSliderRow> {
         Row(children: [
           Expanded(child: MuseloText(widget.title, size: IosType.ptBody, color: IosColors.label(theme), numberOfLines: 1)),
           if (widget.accessory != null) widget.accessory!(shown),
-          // 拖动时数值逐帧变化，用 Flutter 文本：原生文本视图异步测量宽度，内容变化时会被截断。
+          // 拖动时数值逐帧变化，必须用 Flutter 的 Text：原生文本视图异步测量宽度，内容变化时会被截断。
           SizedBox(
             width: scaleSizeW(56),
             child: Text(

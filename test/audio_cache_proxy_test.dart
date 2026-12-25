@@ -5,14 +5,16 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/plugins/player/audio_cache_proxy.dart';
 
-/// 模拟音频服务器：支持 Range，可指定状态码、限速、中途断开。
+// AudioCacheProxy 的端到端测试：本地起一个假上游，经代理读取并检查后台整首缓存的结果。
+
+/// 假的音频上游：支持 Range 请求，按 64 KB 分块发送，可指定错误状态码或中途断开。
 class _Upstream {
   _Upstream(this.data);
   final Uint8List data;
   late HttpServer server;
   int status = 200;
 
-  /// 整首下载时，发出这么多字节后断开连接（模拟网络中断）。
+  /// 非 Range 的整首请求在发出这么多字节后断开，用来模拟网络中断。
   int? dropAfter;
   final List<String?> ranges = [];
 
@@ -43,7 +45,7 @@ class _Upstream {
       if (drop != null) {
         res.add(data.sublist(0, drop));
         await res.flush();
-        // 声明的长度没发完就关闭：服务器端报错并断开连接。
+        // Content-Length 没发够就 close，服务端会报错并断开，客户端看到的是连接中断。
         await res.close().catchError((Object _) {});
         return;
       }
@@ -99,7 +101,7 @@ void main() {
     final (s2, mid) = await _get(session.uri, 'bytes=1000-');
     expect(s2, 206);
     expect(mid, data.sublist(1000));
-    // 文件尾：离下载进度很远时直接转发上游，结果一样。
+    // 请求文件尾：离后台下载进度很远时代理直接转发给上游，返回内容应一致。
     final (s3, tail) = await _get(session.uri, 'bytes=${data.length - 128}-');
     expect(s3, 206);
     expect(tail, data.sublist(data.length - 128));
@@ -108,7 +110,7 @@ void main() {
     expect(file.path, target.path);
     expect(await target.readAsBytes(), data);
     expect(dir.listSync().where((f) => f.path.endsWith('.part')), isEmpty);
-    // 下完后整首读取。
+    // 缓存完成后整首读取，应得到 200 与完整内容。
     final (s4, all) = await _get(session.uri);
     expect(s4, 200);
     expect(all, data);

@@ -1,9 +1,9 @@
 import 'legacy_string.dart';
 import 'legacy_undefined.dart';
 
-/// An inherited native function observed as a value, never invoked by the
-/// saved-selection path. Keep its identity/type until the original metadata
-/// read fails; dropping it would incorrectly skip the partial state changes.
+/// 以值的形式读到的 JS 数组原型方法（只读 name / length，从不调用）。
+/// 保存选中项的路径会读到它：必须保留这个对象及其类型，直到后续读取元数据时像原版一样失败；
+/// 若直接丢弃，会错误地跳过原版在失败前已经做出的部分状态变更。
 class LegacyArrayBuiltin implements LegacyPropertyObject {
   const LegacyArrayBuiltin(this.name, this.length);
   final String name;
@@ -17,6 +17,7 @@ class LegacyArrayBuiltin implements LegacyPropertyObject {
   };
 }
 
+// Array.prototype 上的方法及其 length（形参个数），与 JS 引擎一致。
 const _builtins = <String, LegacyArrayBuiltin>{
   'toString': LegacyArrayBuiltin('toString', 0),
   'toLocaleString': LegacyArrayBuiltin('toLocaleString', 0),
@@ -64,7 +65,8 @@ const _builtins = <String, LegacyArrayBuiltin>{
 };
 final List<dynamic> _arrayPrototype = <dynamic>[];
 
-/// JS list[key]: numeric comparison and property lookup are separate steps.
+/// 模拟 JS 的 `list[key]`：key 先转字符串，只有规范的十进制下标才按元素读取，其他 key 查 length、__proto__ 与原型方法，
+/// 都不命中时返回 undefined。
 dynamic legacyArrayProperty(List<dynamic> list, dynamic rawKey) {
   final key = legacyString(rawKey);
   if (key == 'length') return list.length;

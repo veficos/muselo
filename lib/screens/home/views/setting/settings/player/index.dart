@@ -16,7 +16,7 @@ import 'is_show_lyric_translation.dart';
 import 'is_show_notification_image.dart';
 import 'play_high_quality.dart';
 
-/// 播放：音质、均衡器、播放行为、（Android）音频、正在播放信息、歌词。缓存上限在「存储空间」。
+/// 设置 › 播放：音质、均衡器、播放行为、（Android）音频、正在播放信息、歌词。缓存上限在「存储空间」。
 class Player extends StatelessWidget {
   const Player({super.key});
 

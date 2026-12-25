@@ -9,7 +9,7 @@ import '../../../theme/theme.dart';
 import '../../../theme/tokens/tokens.dart';
 import '../../../utils/pixel_ratio.dart';
 
-/// 评论项里的语音：`{url, duration}`（时长单位秒，可能为 null）。不是可播放的地址时返回 null。
+/// 取出评论中的语音 `{url, duration}`，duration 单位秒，无效时为 null。没有语音或地址不是 http(s) 时返回 null。
 ({String url, double? duration})? commentVoiceOf(Map<String, dynamic> comment) {
   final voice = comment['voice'];
   if (voice is! Map) return null;
@@ -25,13 +25,14 @@ String _clock(Duration d) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
-/// 语音评论条：像信息 App 里的语音消息——胶囊里是播放 / 暂停键、声波图标和时长，宽度随时长变长。
-/// 播放时胶囊从左往右填充进度，时长改为倒计时；同一时间只播一条（[CommentVoicePlayer]）。
-/// 加载失败时显示感叹号和「无法播放」，再点一次重试。
+/// 语音评论条，样式类似信息 App 的语音消息：胶囊里是播放/暂停键、声波图标和时长，宽度随时长变长。
+///
+/// 播放时胶囊从左往右填充进度，时长改为倒计时。全局同一时间只播一条，由 [CommentVoicePlayer] 管理。
+/// 加载失败时显示感叹号和「无法播放」，再点一次即重试。
 class CommentVoice extends StatelessWidget {
   final String url;
 
-  /// 评论数据给出的时长（秒）；播放后以实际时长为准。
+  /// 评论数据给出的时长（秒）；开始播放后以播放器取得的实际时长为准。
   final double? duration;
   final bool compact;
   const CommentVoice({super.key, required this.url, this.duration, this.compact = false});
@@ -61,7 +62,7 @@ class CommentVoice extends StatelessWidget {
                 ? (playing ? _clock(position) : '')
                 : _clock(remaining.isNegative ? Duration.zero : remaining);
 
-        // 宽度随时长：5 秒以内最短，60 秒封顶。
+        // 宽度随时长线性变化：5 秒以内最短，60 秒及以上最长。
         final seconds = (total?.inMilliseconds ?? 0) / 1000;
         final minWidth = scaleSizeW(compact ? 92 : 104);
         final maxWidth = scaleSizeW(compact ? 180 : 220);
@@ -96,7 +97,7 @@ class CommentVoice extends StatelessWidget {
               child: MuseloTouchableOpacity(
                 activeOpacity: 0.6,
                 onPress: () => player.toggle(url),
-                // 胶囊不足 44pt 高：上下各补一点透明命中区。
+                // 胶囊不足 44pt 高，上下各补最多 8pt 的透明点击区域。
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: ((44 - height) / 2).clamp(0.0, 8.0)),
                   child: ClipRRect(

@@ -5,7 +5,7 @@ void main() {
   test('GBK round trip for common Chinese text', () {
     const text = '周杰伦 - 晴天（Live）·「叶惠美」';
     final bytes = gbkEncode(text);
-    expect(bytes.take(4), [0xD6, 0xDC, 0xBD, 0xDC]); // 周杰
+    expect(bytes.take(4), [0xD6, 0xDC, 0xBD, 0xDC]); // 「周杰」的 GBK 编码
     expect(gbkDecode(bytes), text);
   });
 

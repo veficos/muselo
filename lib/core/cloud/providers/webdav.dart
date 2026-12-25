@@ -6,14 +6,17 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// WebDAV（Nextcloud、群晖、AList/rclone 的 WebDAV 等）：PROPFIND 列目录，GET 直接下载（带 Basic 认证头），
-/// PUT/MKCOL 上传歌单备份。文件 id 为相对于填写地址的路径（不带首尾 `/`，未编码）。凭据只存本机。
+// WebDAV（Nextcloud、群晖、AList/rclone 的 WebDAV 等）。
+// PROPFIND 列目录，GET 直接下载（带 Basic 认证头），MKCOL/PUT 用于上传歌单备份。凭据只存本机。
+// 文件 id 是相对于填写地址的路径：不带首尾 `/`，也不做 URL 编码。
 
 const _url = 'url';
 const _user = 'username';
 const _pass = 'password';
 
-/// 规范化服务器地址：补全协议、去掉查询串，确保以 `/` 结尾。
+/// 规范化用户输入的服务器地址：缺协议时补 `http://`，去掉查询串，保证路径以 `/` 结尾。
+///
+/// 非 http(s)、没有主机或带 userinfo 的地址抛 [CloudException]。
 Uri parseWebdavBase(String input) {
   var s = input.trim();
   if (!s.contains('://')) s = 'http://$s';
@@ -25,10 +28,11 @@ Uri parseWebdavBase(String input) {
   return Uri(scheme: u.scheme, host: u.host, port: u.hasPort ? u.port : null, path: path);
 }
 
+/// 用户名和密码都为空时不发送认证头（匿名访问）。
 Map<String, String> _authHeader(String user, String pass) =>
     user.isEmpty && pass.isEmpty ? const {} : {'Authorization': 'Basic ${base64.encode(utf8.encode('$user:$pass'))}'};
 
-/// 相对路径 → 完整地址（逐段编码）
+/// 把相对路径拼到 [base] 后面并逐段 URL 编码；[dir] 为 true 时补上结尾 `/`。
 Uri webdavUrl(Uri base, String path, {bool dir = false}) {
   final segs = path.split('/').where((p) => p.isNotEmpty).map(Uri.encodeComponent).join('/');
   final s = '${base.toString()}$segs${dir && segs.isNotEmpty ? '/' : ''}';
@@ -38,7 +42,10 @@ Uri webdavUrl(Uri base, String path, {bool dir = false}) {
 const _propfindBody =
     '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>';
 
-/// 解析 PROPFIND 多状态响应，返回目录下的条目（排除目录自身）。[folderPath] 为请求目录的绝对路径（已解码）。
+/// 解析 PROPFIND 207 多状态响应，返回 [folderId] 目录的直接子项（不含目录自身）。
+///
+/// href 可能是完整 URL 或绝对路径，统一解码后去掉 [base] 的路径前缀得到相对 id；只采用状态为 200 的 propstat。
+/// XML 无法解析时抛 [CloudException]。
 List<CloudFile> parsePropfind(String xmlText, Uri base, String folderId) {
   final MiniXmlElement doc;
   try {
@@ -59,7 +66,7 @@ List<CloudFile> parsePropfind(String xmlText, Uri base, String folderId) {
     try {
       decoded = Uri.decodeComponent(href);
     } on ArgumentError {
-      // 非法转义：按原文
+      // 含非法转义时保留原文
     }
     if (!decoded.startsWith(basePath)) continue;
     var rel = decoded.substring(basePath.length);
@@ -67,7 +74,7 @@ List<CloudFile> parsePropfind(String xmlText, Uri base, String folderId) {
       rel = rel.substring(0, rel.length - 1);
     }
     if (rel == folderId || rel.isEmpty) continue;
-    // 只取直接子项
+    // 某些服务器在 Depth: 1 下也会返回更深的条目，只保留直接子项
     final parent = rel.contains('/') ? rel.substring(0, rel.lastIndexOf('/')) : '';
     if (parent != folderId || !seen.add(rel)) continue;
     final ok = resp.named('propstat').where((ps) {
@@ -87,6 +94,7 @@ List<CloudFile> parsePropfind(String xmlText, Uri base, String folderId) {
   return out;
 }
 
+/// 对目录发 Depth: 1 的 PROPFIND；401/403 视为凭据错误抛 [CloudAuthExpired]。
 Future<List<CloudFile>> _propfind(Uri base, Map<String, String> auth, String folderId) async {
   final r = await cloudRequest(
     'PROPFIND',
@@ -100,6 +108,7 @@ Future<List<CloudFile>> _propfind(Uri base, Map<String, String> auth, String fol
   return parsePropfind(r.text, base, folderId);
 }
 
+/// WebDAV 的来源描述：地址 + 可选用户名密码登录，支持备份。
 final webdavProvider = CloudProviderInfo(
   id: 'webdav',
   network: true,
@@ -113,7 +122,7 @@ final webdavProvider = CloudProviderInfo(
     login: (v) async {
       final base = parseWebdavBase(v[_url] ?? '');
       final user = (v[_user] ?? '').trim(), pass = v[_pass] ?? '';
-      // 认证失败抛 CloudAuthExpired，由登录页换成「用户名或密码不正确」
+      // 认证失败时抛出的 CloudAuthExpired 会被登录页显示为「用户名或密码不正确」
       await _propfind(base, _authHeader(user, pass), '');
       final label = '${base.host}${base.hasPort ? ':${base.port}' : ''}${base.path == '/' ? '' : base.path.replaceAll(RegExp(r'/$'), '')}';
       return CloudLoginResult(
@@ -126,6 +135,7 @@ final webdavProvider = CloudProviderInfo(
   create: WebdavDrive.new,
 );
 
+/// WebDAV 的 [CloudDrive] 实现，根目录 id 为空串。下载链接不过期，直接带 Basic 认证头访问。
 class WebdavDrive extends CloudDrive {
   WebdavDrive(super.account);
 
@@ -148,7 +158,7 @@ class WebdavDrive extends CloudDrive {
     final id = _join(parentId, name);
     final r = await cloudRequest('MKCOL', webdavUrl(_base, id, dir: true).toString(), headers: _auth);
     if (r.status == 401) throw const CloudAuthExpired();
-    // 405：已存在
+    // MKCOL 返回 405 表示目录已存在，视为成功
     if (!r.ok && r.status != 405) throw CloudException('WebDAV: HTTP ${r.status}');
     return id;
   }

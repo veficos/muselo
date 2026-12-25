@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'active_list_name.dart';
 import 'source_selector.dart';
 
+/// 竖屏排行榜的顶部：榜单名大标题加平台选择条。
 class LeaderboardHeaderBar extends StatefulWidget {
   final VoidCallback onShowBound;
   final void Function(String source) onSourceChange;
@@ -25,6 +26,7 @@ class LeaderboardHeaderBarState extends State<LeaderboardHeaderBar> {
   final _nameKey = GlobalKey<ActiveListNameState>();
   final _sourceKey = GlobalKey<LeaderboardSourceSelectorState>();
 
+  /// 同步显示当前平台与榜单。
   void setBound(String source, String id, String name) {
     _sourceKey.currentState?.setSource(source);
     _nameKey.currentState?.setBound(id, name);

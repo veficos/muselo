@@ -13,13 +13,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Per-engine state shared by the plain MethodChannel modules: the application
- * context, the current Activity, activity results and one worker thread that
- * runs every module call in order.
+ * 每个 Flutter 引擎一份、供各 MethodChannel 原生模块共享的状态：应用 Context、当前 Activity、
+ * Activity 结果分发，以及按序执行所有模块调用的单个工作线程。
  */
 public final class ModuleHost {
   public interface ActivityResultListener {
-    /** Returns true when the result was consumed. */
+    /** 已消费该结果时返回 true，之后的监听者不再收到。 */
     boolean onActivityResult(int requestCode, int resultCode, Intent data);
   }
 
@@ -31,8 +30,7 @@ public final class ModuleHost {
   private volatile Activity activity;
   private volatile boolean closed;
 
-  // A shown desktop lyric window keeps the playback service alive for the
-  // engine's lifetime; a show still in flight counts as well.
+  // 桌面歌词窗口一旦显示过，就让播放服务在引擎生命周期内保持存活；仍在显示途中的请求也算在内。
   private boolean desktopLyricStarted;
   private int pendingDesktopLyricShows;
 
@@ -53,7 +51,7 @@ public final class ModuleHost {
     for (Runnable waiter : waiters) execute(waiter);
   }
 
-  /** Runs on the worker once an Activity is attached (immediately when one already is). */
+  /** Activity 附加后在 worker 线程执行；已有 Activity 时立即入队。 */
   public void whenActivity(Runnable action) {
     synchronized (this) {
       if (activity == null) {
@@ -64,6 +62,7 @@ public final class ModuleHost {
     execute(action);
   }
 
+  /** 在共享 worker 线程上按序执行；close 之后静默丢弃。 */
   public void execute(Runnable action) {
     if (!closed) worker.execute(action);
   }
@@ -78,6 +77,7 @@ public final class ModuleHost {
     return false;
   }
 
+  /** 有 Activity 时走 startActivityForResult，否则以 NEW_TASK 从应用上下文启动（拿不到结果）。 */
   public void startActivityForResult(Intent intent, int requestCode) {
     Activity current = activity;
     if (current != null) {

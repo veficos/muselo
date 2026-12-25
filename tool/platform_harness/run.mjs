@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// 在 Node 里按 Muselo 的方式运行自定义源脚本（音乐源 / 音频源 / 平台源），用于开发和测试脚本。
+// 在 Node 中以 Muselo 的方式运行自定义源脚本（音乐源 / 音频源 / 平台源），供开发和测试脚本使用。
 //
-// 脚本跑在只含标准 ECMAScript 内置对象的 vm 沙箱里（没有 Buffer、URL、TextDecoder、fetch、atob、Intl），
-// 与应用内的 QuickJS 环境一致；muselo.request / utils 等由真实的 assets/script/user-api-preload.js 提供，
-// 原生函数（网络请求、base64、md5、aes、rsa、zlib）在这里用 Node 实现，语义与应用相同。
+// 脚本运行在只有标准 ECMAScript 内置对象的 vm 沙箱里（没有 Buffer、URL、TextDecoder、fetch、atob、Intl），
+// 与应用内的 QuickJS 环境保持一致。muselo.request / utils 等 API 直接加载真实的 assets/script/user-api-preload.js，
+// 只有底层原生函数（网络请求、base64、md5、aes、rsa、zlib）在这里用 Node 实现，语义与应用一致。
 //
 // 用法：
 //   node tool/platform_harness/run.mjs <script.js> init
 //   node tool/platform_harness/run.mjs <script.js> <source> <action> '<info JSON>'
 //   node tool/platform_harness/run.mjs <script.js> batch '<[[source, action, info], ...] JSON>'
-// 输出为 JSON；`--compact` 输出单行。失败时退出码为 1。
+// 结果以 JSON 输出，加 `--compact` 输出单行；失败时退出码为 1。
 import vm from 'node:vm'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const preloadPath = path.resolve(here, '../../assets/script/user-api-preload.js')
+// 脚本请求未指定 User-Agent 时使用的默认值，与应用一致。
 const SCRIPT_UA = 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36'
 
 const args = process.argv.slice(2)
@@ -30,16 +31,18 @@ if (!scriptPath || cmd.length === 0) {
   process.exit(2)
 }
 
-// 同步写出：随后的 process.exit 不会截断管道里的大输出
+// 必须同步写 stdout：异步写入时紧随其后的 process.exit 会截断管道里的大段输出。
 const out = (v) => fs.writeSync(1, JSON.stringify(v, null, compact ? 0 : 2) + '\n')
 
 const rawScript = fs.readFileSync(scriptPath, 'utf8')
+// 只解析脚本开头 2 KB 内的 `* @key value` 头部注释。
 const header = {}
 for (const m of rawScript.slice(0, 2048).matchAll(/^\s*\*\s*@(\w+)\s+(.*)$/gm)) header[m[1]] = m[2].trim()
 
+// 交给 preload 的随机 key；原生入口与 JS 入口只接受携带这个 key 的调用。
 const key = crypto.randomUUID()
 const context = vm.createContext({})
-// QuickJS 没有这些全局对象
+// 删掉 QuickJS 里不存在的全局对象，避免脚本在这里能跑、到应用里却失败。
 vm.runInContext('delete globalThis.Intl; delete globalThis.WebAssembly; delete globalThis.SharedArrayBuffer; delete globalThis.Atomics', context)
 
 const logs = []
@@ -63,8 +66,11 @@ const initPromise = new Promise((r) => { initResolve = r })
 const pending = new Map()
 const httpAborts = new Map()
 
+// 与原生实现一致：字节数组以有符号 int8 的 JSON 数组字符串返回。
 const toSigned = (bytes) => '[' + Array.from(bytes, (b) => (b > 127 ? b - 256 : b)).join(',') + ']'
 
+// 执行脚本发起的 HTTP 请求，模拟应用的默认值：超时 13s、POST 时根据 form 或 body 推断 Content-Type。
+// 音视频响应不读取正文（只关心状态与头），binary 请求按 Buffer JSON 形态返回字节。
 async function doRequest(requestKey, url, options) {
   const opts = { ...options }
   const timeout = typeof opts.timeout === 'number' ? opts.timeout : 13000
@@ -108,6 +114,7 @@ async function doRequest(requestKey, url, options) {
   }
 }
 
+// 注入沙箱的原生函数，名称与参数约定必须与应用端的 QuickJS 绑定一致。
 const natives = {
   __muselo_native_call__(k, action, data) {
     if (k !== key) return
@@ -150,7 +157,7 @@ const natives = {
       const k = Buffer.from(keyB64, 'base64')
       let cipher
       if (mode === 'AES/CBC/PKCS7Padding') cipher = crypto.createCipheriv('aes-128-cbc', k, Buffer.from(ivB64, 'base64'))
-      // 与应用一致：'AES' 即 AES/ECB/PKCS5Padding（LX 原生约定），自动补位
+      // 与应用一致：模式 'AES' 表示 AES/ECB/PKCS5Padding（沿用 LX 的原生约定），由 cipher 自动补位。
       else cipher = crypto.createCipheriv('aes-128-ecb', k, null)
       return Buffer.concat([cipher.update(data), cipher.final()]).toString('base64')
     } catch (_) { return '' }
@@ -185,6 +192,7 @@ vm.runInContext(fs.readFileSync(preloadPath, 'utf8'), context, { filename: 'user
 vm.runInContext('globalThis.muselo_setup', context)(key, 'harness', header.name ?? 'Unknown', header.description ?? '', header.version ?? '', header.author ?? '', header.homepage ?? '', rawScript)
 
 let reqSeq = 0
+// 向脚本发起一次 request 事件（如 musicUrl / search），返回脚本的 response 负载。
 function call(source, action, info) {
   const requestKey = 'harness_' + (++reqSeq)
   return new Promise((resolve) => {

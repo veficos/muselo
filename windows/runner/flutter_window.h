@@ -8,25 +8,24 @@
 
 #include "win32_window.h"
 
-// A window that does nothing but host a Flutter view.
+// 承载 Flutter 视图的主窗口，同时挂接桌面歌词浮窗与自绘窗口边框的原生通道。
 class FlutterWindow : public Win32Window {
  public:
-  // Creates a new FlutterWindow hosting a Flutter view running |project|.
+  // 创建运行 project 的 Flutter 视图窗口；视图在 OnCreate 中才真正建立。
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
 
  protected:
-  // Win32Window:
+  // Win32Window 回调
   bool OnCreate() override;
   void OnDestroy() override;
   LRESULT MessageHandler(HWND window, UINT const message, WPARAM const wparam,
                          LPARAM const lparam) noexcept override;
 
  private:
-  // The project to run.
   flutter::DartProject project_;
 
-  // The Flutter instance hosted by this window.
+  // 窗口承载的 Flutter 实例；OnDestroy 时释放，引擎随之关闭。
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 };
 

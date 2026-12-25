@@ -7,12 +7,12 @@ import 'nfs_rpc.dart';
 import 'nfs_xdr.dart';
 import 'share_client.dart';
 
-/// RPC 程序号（RFC 1833 / RFC 1813）。
+/// RPC 程序号：portmapper、MOUNT、NFS（RFC 1833 / RFC 1813）。
 const int _pmapProg = 100000;
 const int _mountProg = 100005;
 const int _nfsProg = 100003;
 
-/// NFSv3 过程号。
+/// 用到的 NFSv3 过程号。
 const int _nfsGetattr = 1;
 const int _nfsLookup = 3;
 const int _nfsReadlink = 5;
@@ -21,24 +21,30 @@ const int _nfsReaddir = 16;
 const int _nfsReaddirplus = 17;
 const int _nfsFsinfo = 19;
 
-/// ftype3。
+/// 文件类型 ftype3：普通文件、目录、符号链接。
 const int nf3Reg = 1;
 const int nf3Dir = 2;
 const int nf3Lnk = 5;
 
+/// nfsstat3 中需要特殊处理的状态码。
 const int nfs3Ok = 0;
 const int nfs3ErrStale = 70;
 const int nfs3ErrBadHandle = 10001;
 const int nfs3ErrNotSupp = 10004;
 
+/// 文件句柄最大长度（NFSv3 为 64 字节）。
 const int _fhMax = 64;
+/// READ 块大小：服务器未给出偏好时的默认值与本客户端的上限（字节）。
 const int _defaultChunk = 64 * 1024;
 const int _maxChunk = 1024 * 1024;
+/// 解析路径时最多跟随的符号链接层数。
 const int _maxSymlinks = 16;
 
+/// 权限类错误附带的排查提示：移动端应用无法使用特权源端口，导出可能需要 insecure 选项，或 uid/gid 没有权限。
 const String _accessHint = 'the export may need the "insecure" option (mobile apps cannot use privileged source ports), '
     'or uid/gid lack permission';
 
+/// nfsstat3 状态码 → 名称，用于错误信息。
 const Map<int, String> _nfsStatusNames = {
   1: 'NFS3ERR_PERM',
   2: 'NFS3ERR_NOENT',
@@ -70,6 +76,7 @@ const Map<int, String> _nfsStatusNames = {
   10008: 'NFS3ERR_JUKEBOX',
 };
 
+/// mountstat3 状态码 → 名称，用于错误信息。
 const Map<int, String> _mountStatusNames = {
   1: 'MNT3ERR_PERM',
   2: 'MNT3ERR_NOENT',
@@ -82,7 +89,7 @@ const Map<int, String> _mountStatusNames = {
   10006: 'MNT3ERR_SERVERFAULT',
 };
 
-/// NFS 或 MOUNT 协议返回的错误状态。
+/// NFS 或 MOUNT 协议返回的错误状态；权限类错误的消息附带 [_accessHint] 排查提示。
 class NfsStatusException extends CloudException {
   final int status;
   const NfsStatusException(this.status, super.message);
@@ -119,27 +126,27 @@ class NfsAttr {
   bool get isLink => type == nf3Lnk;
 }
 
-/// 解析 fattr3（RFC 1813 §2.6，固定 84 字节）。
+/// 解析 fattr3（RFC 1813 §2.6，固定 84 字节），跳过不需要的字段。
 NfsAttr readFattr3(XdrReader r) {
   final type = r.uint32();
   final mode = r.uint32();
-  r.skip(12); // nlink, uid, gid
+  r.skip(12); // nlink、uid、gid
   final size = r.uint64();
-  r.skip(8 + 8 + 8); // used, rdev, fsid
+  r.skip(8 + 8 + 8); // used、rdev、fsid
   final fileId = r.uint64();
   r.skip(8); // atime
   final mtime = r.uint32();
-  r.skip(4 + 8); // mtime.nseconds, ctime
+  r.skip(4 + 8); // mtime.nseconds、ctime
   return NfsAttr(type: type, mode: mode, size: size, fileId: fileId, mtimeSeconds: mtime);
 }
 
-/// post_op_attr。
+/// 解析 post_op_attr：存在时返回属性，否则 null。
 NfsAttr? readPostOpAttr(XdrReader r) => r.boolean() ? readFattr3(r) : null;
 
-/// 跳过 pre_op_attr/wcc 之外不需要的 post_op_fh3，返回句柄（若有）。
+/// 解析 post_op_fh3：存在时返回文件句柄，否则 null。
 Uint8List? readPostOpFh(XdrReader r) => r.boolean() ? r.opaque(_fhMax) : null;
 
-/// READDIR / READDIRPLUS 的一项。READDIR 结果没有属性与句柄。
+/// READDIR / READDIRPLUS 的一项；READDIR 的结果没有属性与句柄。
 class NfsDirEntry {
   final int fileId;
   final String name;
@@ -149,7 +156,7 @@ class NfsDirEntry {
   const NfsDirEntry({required this.fileId, required this.name, required this.cookie, this.attr, this.handle});
 }
 
-/// 一页目录结果。
+/// 一页目录结果；[cookieVerf] 与最后一项的 cookie 用于请求下一页。
 class NfsDirPage {
   final Uint8List cookieVerf;
   final List<NfsDirEntry> entries;
@@ -157,12 +164,13 @@ class NfsDirPage {
   const NfsDirPage(this.cookieVerf, this.entries, this.eof);
 }
 
+/// 读取状态字，非 OK 时抛 [NfsStatusException]。
 void _checkStatus(XdrReader r) {
   final status = r.uint32();
   if (status != nfs3Ok) throw NfsStatusException.nfs(status);
 }
 
-/// 解析 READDIRPLUS3res（从状态字开始）。状态非 OK 时抛 [NfsStatusException]。
+/// 解析 READDIRPLUS3res（从状态字开始）；状态非 OK 时抛 [NfsStatusException]。
 NfsDirPage parseReaddirplusReply(XdrReader r) {
   final status = r.uint32();
   readPostOpAttr(r);
@@ -180,7 +188,7 @@ NfsDirPage parseReaddirplusReply(XdrReader r) {
   return NfsDirPage(verf, entries, r.boolean());
 }
 
-/// 解析 READDIR3res（从状态字开始）。
+/// 解析 READDIR3res（从状态字开始）；状态非 OK 时抛 [NfsStatusException]。
 NfsDirPage parseReaddirReply(XdrReader r) {
   final status = r.uint32();
   readPostOpAttr(r);
@@ -196,6 +204,7 @@ NfsDirPage parseReaddirReply(XdrReader r) {
   return NfsDirPage(verf, entries, r.boolean());
 }
 
+/// 已解析的文件节点：句柄与（可能尚未取得的）属性。
 class _Node {
   final Uint8List fh;
   NfsAttr? attr;
@@ -208,23 +217,24 @@ class _ReadResult {
   const _ReadResult(this.data, this.eof);
 }
 
-/// 只读 NFSv3 客户端（TCP，AUTH_SYS）。路径相对于导出目录。
+/// 只读 NFSv3 客户端（TCP，AUTH_SYS），路径相对于导出目录。
 ///
 /// 挂载流程：未指定 [mountPort] 时先向端口映射器（TCP 111）查询 mountd 端口；
 /// 端口映射器不可用时（如 rclone 等用户态服务器）退而直接在 NFS 端口上执行 MOUNT。
+/// 路径到句柄的解析结果会缓存；句柄失效（服务器重启等）时清空缓存并重试一次。
 class NfsClient implements ShareClient {
   final String host;
   final int port;
   final String exportPath;
   final Duration timeout;
 
-  /// 实际执行 MOUNT 的端口。
+  /// 实际执行 MOUNT 的端口（关闭时也在这里发送 UMNT）。
   final int mountPort;
 
   /// 挂载方式：`explicit`（调用方指定端口）、`portmapper` 或 `direct`（在 NFS 端口上挂载）。
   final String mountVia;
 
-  /// 每次 READ 请求的字节数，由 FSINFO 的 rtpref/rtmax 决定。
+  /// 每次 READ 请求的字节数，由 FSINFO 的 rtpref / rtmax 决定，不超过 1MB。
   int get readChunk => _chunk;
 
   final RpcConnection _rpc;
@@ -237,6 +247,8 @@ class NfsClient implements ShareClient {
   NfsClient._(this.host, this.port, this.exportPath, this.timeout, this.mountPort, this.mountVia, this._rpc, this._auth, Uint8List rootFh)
       : _root = _Node(rootFh, null);
 
+  /// 挂载导出目录并建立 NFS 连接。[exportPath] 会被规范成以 `/` 开头的形式；端口映射器查询最多等 5 秒。
+  /// 挂载被拒、导出不存在或安全方式不受支持时抛 [CloudException]。
   static Future<NfsClient> connect({
     required String host,
     int port = 2049,
@@ -294,14 +306,14 @@ class NfsClient implements ShareClient {
     return client;
   }
 
-  /// PMAPPROC_GETPORT(MOUNT v3, TCP)。
+  /// 通过 PMAPPROC_GETPORT 查询 MOUNT v3（TCP）的端口；未注册时返回 0。
   static Future<int> _getMountPort(String host, Duration timeout) async {
     final rpc = await RpcConnection.connect(host, 111, timeout: timeout);
     try {
       final args = (XdrWriter()
             ..uint32(_mountProg)
             ..uint32(3)
-            ..uint32(6) // IPPROTO_TCP
+            ..uint32(6) // 协议号 IPPROTO_TCP
             ..uint32(0))
           .takeBytes();
       final r = await rpc.call(_pmapProg, 2, 3, args);
@@ -311,7 +323,7 @@ class NfsClient implements ShareClient {
     }
   }
 
-  /// MOUNTPROC3_MNT，返回导出根目录的文件句柄。
+  /// 执行 MOUNTPROC3_MNT，返回导出根目录的文件句柄；导出只接受 Kerberos 等不支持的安全方式时抛异常。
   static Future<Uint8List> _mount(String host, int port, String export, RpcAuthSys auth, Duration timeout) async {
     final rpc = await RpcConnection.connect(host, port, timeout: timeout, auth: auth);
     try {
@@ -332,6 +344,7 @@ class NfsClient implements ShareClient {
     }
   }
 
+  /// 把应答解析过程中的 [XdrException] 转成 [CloudException]。
   static T _guard<T>(T Function() parse) {
     try {
       return parse();
@@ -340,12 +353,14 @@ class NfsClient implements ShareClient {
     }
   }
 
+  /// 在主连接上调用一个 NFSv3 过程并解析结果。
   Future<T> _call<T>(int proc, List<int> args, T Function(XdrReader r) parse) async {
     if (_closed) throw const CloudException('connection closed');
     final r = await _rpc.call(_nfsProg, 3, proc, args);
     return _guard(() => parse(r));
   }
 
+  /// 读取 FSINFO 确定 READ 块大小，并取得根目录属性。
   Future<void> _fsinfo() async {
     try {
       final (rtmax, rtpref) = await _call(_nfsFsinfo, (XdrWriter()..opaque(_root.fh)).takeBytes(), (r) {
@@ -406,7 +421,10 @@ class NfsClient implements ShareClient {
     return _ReadResult(data, eof);
   });
 
-  /// 按路径解析出节点（跟随导出内的符号链接），并缓存每级句柄。
+  /// 按路径逐级解析出节点并缓存每一级的句柄。
+  ///
+  /// 会跟随符号链接（最多 [_maxSymlinks] 层）：相对链接在当前目录展开，绝对链接必须位于导出目录内，
+  /// 指向导出目录之外（包括 `..` 越过根目录）时抛 [CloudException]。
   Future<_Node> _resolve(String path) async {
     final parts = normalizeSharePath(path).split('/').where((p) => p.isNotEmpty).toList();
     var links = 0;
@@ -448,7 +466,7 @@ class NfsClient implements ShareClient {
     return node;
   }
 
-  /// 绝对路径若位于导出目录内，返回其相对路径。
+  /// 绝对路径位于导出目录内时返回其相对路径，否则返回 null。
   String? _insideExport(String target) {
     if (exportPath == '/') return target.substring(1);
     if (target == exportPath) return '';
@@ -456,7 +474,7 @@ class NfsClient implements ShareClient {
     return null;
   }
 
-  /// 句柄失效（服务器重启等）时清空缓存重试一次。
+  /// 句柄失效（服务器重启等）时清空句柄缓存并重试一次。
   Future<T> _retryStale<T>(Future<T> Function() op) async {
     try {
       return await op();
@@ -468,6 +486,8 @@ class NfsClient implements ShareClient {
   }
 
   @override
+  // 优先 READDIRPLUS（一次拿到属性与句柄），服务器不支持时退回 READDIR 再逐项查询属性。
+  // 符号链接解析为其目标的类型；只返回目录与普通文件。
   Future<List<ShareEntry>> list(String path) => _retryStale(() async {
         final dir = await _resolve(path);
         final attr = dir.attr ?? await _getattr(dir.fh);
@@ -497,7 +517,7 @@ class NfsClient implements ShareClient {
             }
             if (a.isLink) a = (await _resolve(childPath)).attr!;
           } on CloudException catch (err) {
-            // 无法访问或悬空链接的条目直接略过；连接级错误继续上抛。
+            // 无法访问的条目、悬空链接或越出导出的链接直接略过；连接级错误继续上抛。
             if (err is NfsStatusException) continue;
             if (err.message == 'symlink points outside the export' || err.message.startsWith('too many levels')) continue;
             rethrow;
@@ -508,6 +528,8 @@ class NfsClient implements ShareClient {
         return out;
       });
 
+  /// 分页读取整个目录。单页大小上限为 READDIRPLUS 的 dircount 16KB / maxcount 64KB、READDIR 的 count 32KB；
+  /// 防御异常服务器：没有 eof 的空页或超过 100 万项时抛异常。
   Future<List<NfsDirEntry>> _readdir(Uint8List fh, {required bool plus}) async {
     final all = <NfsDirEntry>[];
     var cookie = 0;
@@ -535,6 +557,7 @@ class NfsClient implements ShareClient {
     return all;
   }
 
+  /// 解析路径并取得最新属性；路径是目录时抛 NFS3ERR_ISDIR。
   Future<_Node> _resolveFile(String path) async {
     final node = await _resolve(path);
     node.attr = await _getattr(node.fh);
@@ -545,6 +568,7 @@ class NfsClient implements ShareClient {
   @override
   Future<int> size(String path) => _retryStale(() async => (await _resolveFile(path)).attr!.size);
 
+  // 按 [readChunk] 分块读取 [start, end)；读取中句柄失效时重新解析路径并重试一次。
   @override
   Stream<List<int>> read(String path, int start, int end) async* {
     if (start < 0) start = 0;

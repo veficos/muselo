@@ -16,7 +16,7 @@ class IosChip extends StatelessWidget {
   final VoidCallback? onLongPress;
   final IconData? icon;
 
-  /// 标签高度（pt，未缩放）。
+  /// 标签高度，单位 pt（未缩放）。
   final double height;
   const IosChip({
     super.key,
@@ -28,7 +28,7 @@ class IosChip extends StatelessWidget {
     this.height = 32,
   });
 
-  /// 标签底色、前景与描边：未选中浅灰底；选中按主题 controls.chip。其他自绘标签（如分类编辑）也用它保持一致。
+  /// 标签的底色、前景与描边：未选中为浅灰底，选中按主题 controls.chip。其它自绘标签（如分类编辑）也用它以保持一致。
   static ({Color bg, Color fg, BorderSide side}) colorsOf(MuseloTheme theme, bool active) {
     final t = theme.tokens;
     if (!active) return (bg: t.fill, fg: t.label, side: BorderSide.none);

@@ -22,7 +22,7 @@ import '../../utils/pixel_ratio.dart';
 import '../../utils/tools.dart';
 import 'highlight.dart';
 
-/// 超过这个长度的脚本放到后台 isolate 着色，避免进页面时卡一下。
+/// 超过此长度（字符数）的脚本放到后台 isolate 着色，避免进入页面时卡顿。
 const _backgroundAbove = 32 * 1024;
 
 String _formatSize(int bytes) {
@@ -31,7 +31,7 @@ String _formatSize(int bytes) {
   return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
 }
 
-/// 要展示的一段脚本：标题、源码与摘要行末尾的附加标签（版本、来源等）。
+/// 要展示的脚本：标题、源码，以及摘要行末尾的附加标签（版本、来源等）。
 class ScriptSource {
   final String name;
   final String script;
@@ -39,8 +39,8 @@ class ScriptSource {
   const ScriptSource({required this.name, required this.script, this.tags = const []});
 }
 
-/// 脚本代码查看页（主题脚本、音乐源脚本共用）：只读展示 QuickJS 脚本源码，带行号与语法着色；
-/// 右上角复制全文，长按某行复制该行。[load] 返回 null 时显示 [notFoundText]。
+/// 通用的脚本源码查看页（主题、均衡器、自定义源脚本共用）：只读展示源码，带行号与语法着色。
+/// 右上角复制全文，长按某行复制该行。[load] 返回 null 或抛出异常时显示 [notFoundText]。
 class ScriptSourcePage extends StatefulWidget {
   final String componentId;
   final Future<ScriptSource?> Function() load;
@@ -125,6 +125,7 @@ class _ScriptSourcePageState extends State<ScriptSourcePage> {
   }
 }
 
+/// 代码区：顶部是行数、大小与标签摘要，下面是按行懒加载的带行号代码列表。
 class _CodeView extends StatelessWidget {
   const _CodeView({required this.script, required this.lines, required this.onLongPressLine});
   final ScriptSource script;
@@ -152,7 +153,7 @@ class _CodeView extends StatelessWidget {
     };
     final gutterStyle = mono.copyWith(color: t.labelTertiary);
     final digits = lines.length.toString().length;
-    // 行号栏按最大行号的位数定宽，等宽字体下每位宽度约 0.6em。
+    // 行号栏按最大行号的位数定宽；等宽字体每个数字约 0.6em 宽。
     final gutterW = mono.fontSize! * 0.62 * digits + scaleSizeW(10);
     final bytes = utf8.encode(script.script).length;
     final info = [
@@ -205,7 +206,7 @@ class _CodeView extends StatelessWidget {
                                     for (final (text, kind) in runs) TextSpan(text: text, style: styles[kind]),
                                   ],
                                 ),
-                                // 空行也要占一行高度。
+                                // 强制行高，空行也占满一行高度。
                                 strutStyle: StrutStyle.fromTextStyle(mono, forceStrutHeight: true),
                               ),
                             ),

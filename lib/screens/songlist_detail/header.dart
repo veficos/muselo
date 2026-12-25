@@ -19,6 +19,7 @@ import 'action_bar.dart';
 import 'state.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 详情页头展示的歌单信息，详情加载完成后通过 [SonglistDetailHeaderState.setInfo] 更新。
 class DetailInfo {
   final String name;
   final String desc;
@@ -32,6 +33,7 @@ class DetailInfo {
   });
 }
 
+/// 封面右下角的播放次数角标，出现时淡入并上移。数值只取首次构建时的值。
 class _CountText extends StatefulWidget {
   final String count;
   const _CountText(this.count);
@@ -71,6 +73,8 @@ class _CountTextState extends State<_CountText> {
   }
 }
 
+/// 歌单封面，与列表页封面共享 Hero 动画。
+/// 页面入场转场完成前不更新图片、不显示播放次数，避免 Hero 飞行中图片突变。
 class _Pic extends StatefulWidget {
   final String componentId;
   final String playCount;
@@ -153,10 +157,12 @@ class _PicState extends State<_Pic> {
   }
 }
 
+/// 歌单详情页头：类别标题、封面、歌单名、可展开的简介以及 [ActionBar]。
+/// 手机端为居中竖排并带导航栏；PC 端封面在左、文字和按钮在右，返回由窗口标题栏提供。
 class SonglistDetailHeader extends StatefulWidget {
   final String componentId;
 
-  /// 导航栏右侧「选择」：进入多选（与排行榜「⋯ › 选择」、歌曲菜单「选择」相同）。
+  /// 导航栏右侧「选择」按钮的回调，进入多选（与排行榜「⋯ › 选择」、歌曲菜单「选择」一致）；为 null 时不显示。
   final VoidCallback? onSelect;
   const SonglistDetailHeader({super.key, required this.componentId, this.onSelect});
   @override
@@ -166,6 +172,7 @@ class SonglistDetailHeader extends StatefulWidget {
 class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
   DetailInfo? _detailInfo;
 
+  /// 详情加载完成后更新页头信息。
   void setInfo(DetailInfo info) {
     if (mounted) setState(() => _detailInfo = info);
   }
@@ -179,7 +186,7 @@ class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
     );
     final gutter = MuseloSpace.gutter;
     if (isDesktopPlatform) {
-      // 桌面：封面在左、文字与按钮在右（专辑 / 歌单页的桌面版式），不再有页内导航栏——返回在窗口标题栏。
+      // PC 版式：不画页内导航栏，返回按钮在窗口标题栏。
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -247,7 +254,7 @@ class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
   }
 }
 
-/// 歌单简介：默认三行，点按展开 / 收起（iOS 音乐的「更多」）。
+/// 歌单简介：默认显示三行，点按展开 / 收起（类似 iOS 音乐的「更多」）。
 class _Desc extends StatefulWidget {
   final String text;
   const _Desc(this.text);
@@ -280,7 +287,7 @@ class _DescState extends State<_Desc> {
   }
 }
 
-/// 详情页类别标题：歌手页、专辑页或普通歌单。
+/// 根据列表 id 选择类别标题的 i18n 键：歌手、专辑或普通歌单。
 String _kindTitleKey(String id) => isSingerListId(id)
     ? 'singer_title'
     : isAlbumListId(id)

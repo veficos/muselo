@@ -18,7 +18,7 @@ void main() {
       musicUrlExpiry('https://s3.example.com/a.flac?X-Amz-Date=20261224T120000Z&X-Amz-Expires=600'),
       DateTime.utc(2026, 12, 24, 12, 10),
     );
-    // 网易云路径里是北京时间
+    // 网易云 URL 路径里的时间戳是北京时间（UTC+8），解析结果要换算回 UTC。
     expect(
       musicUrlExpiry('http://m701.music.126.net/20261224203000/abcdef/jdymusic/obj/a.mp3'),
       DateTime.utc(2026, 12, 24, 12, 30),
@@ -41,7 +41,7 @@ void main() {
     const url = 'https://x.com/a.mp3';
     expect(musicUrlFresh(url, ms(now.subtract(const Duration(minutes: 10))), now: now), isTrue);
     expect(musicUrlFresh(url, ms(now.subtract(musicUrlFallbackTtl + const Duration(minutes: 1))), now: now), isFalse);
-    // 旧版本没有保存时间
+    // 旧版本缓存没有记录保存时间，一律视为过期。
     expect(musicUrlFresh(url, null, now: now), isFalse);
   });
 }

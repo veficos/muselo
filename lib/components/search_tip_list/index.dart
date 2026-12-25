@@ -7,6 +7,10 @@ import '../../utils/frame.dart';
 import '../glass/glass.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 搜索框下方的联想 / 历史提示浮层：列表从空变为非空时从上方纵向展开，变为空时收起。
+///
+/// 父组件需先通过 [SearchTipListState.setHeight] 告知可用高度（为 0 时不展开），再用 [SearchTipListState.setList] 推送数据。
+/// 列表最多占可用高度的 80%，其余区域点按时回调 [onPressBg]（通常用于收起提示）。
 class SearchTipList<T> extends StatefulWidget {
   final Widget Function(BuildContext context, T item, int index) renderItem;
   final double? itemExtent;
@@ -23,6 +27,7 @@ class SearchTipList<T> extends StatefulWidget {
 
 class SearchTipListState<T> extends State<SearchTipList<T>>
     with SingleTickerProviderStateMixin {
+  // 动画由 Ticker 逐帧驱动而不是 AnimationController，以复现旧版按帧表插值的效果。
   late final Ticker _ticker;
   Duration? _firstFrame;
   bool? _showing;
@@ -35,6 +40,7 @@ class SearchTipListState<T> extends State<SearchTipList<T>>
   double _translateFrom = 0, _translateTo = 0;
   double _scaleFrom = 0, _scaleTo = 0;
 
+  /// 展开 / 收起动画的缓动帧表：按 60fps 逐帧取值，共 19 帧（约 300ms），首尾对称的 ease-in-out。
   static const _frames = [
     0.0,
     0.010399641495410127,
@@ -57,6 +63,7 @@ class SearchTipListState<T> extends State<SearchTipList<T>>
     1.0,
   ];
 
+  /// 结束当前动画；若是收起动画则同时隐藏浮层。
   void _completeAnimation() {
     final showing = _showing;
     if (showing == null) return;
@@ -95,6 +102,7 @@ class SearchTipListState<T> extends State<SearchTipList<T>>
       _translateFrom = _translate;
       _scaleFrom = _scale;
     }
+    // 按经过时间折算成 60fps 下的帧号，掉帧时直接跳到对应帧。
     final index = ((elapsed - _firstFrame!).inMilliseconds / (1000 / 60))
         .round();
     if (index >= _frames.length - 1) {
@@ -109,6 +117,7 @@ class SearchTipListState<T> extends State<SearchTipList<T>>
     setState(() {});
   }
 
+  /// 推送新的提示列表：由空变非空时展开，由非空变空时收起。列表数据在宿主提交后的下一帧再交给内部视图。
   void setList(List<T> list) {
     if (_prevList.isNotEmpty) {
       if (list.isEmpty) _handleHide();
@@ -123,6 +132,7 @@ class SearchTipListState<T> extends State<SearchTipList<T>>
     );
   }
 
+  /// 设置浮层可用高度，用于计算展开动画的起始位移。
   void setHeight(double height) => _height = height;
 
   void _handleShow() {

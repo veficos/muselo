@@ -13,20 +13,20 @@ import '../../utils/pixel_ratio.dart' show setDesktopSpText;
 import 'controls.dart';
 import 'modal_panel.dart';
 
-/// 设置窗口是否打开。
+/// 设置窗口当前是否打开。
 final ValueNotifier<bool> desktopSettingsVisible = ValueNotifier(false);
 
-/// 打开时要切到的分页（如本地音乐页的「管理文件夹」直接打开「本地音乐」分页）。
+/// 打开时要切到的分页（如本地音乐页的「管理文件夹」直接打开「本地音乐」分页）；面板消费后清回 null。
 final ValueNotifier<SettingScreenIds?> _requestedPage = ValueNotifier(null);
 
-/// 设置窗口的键盘焦点范围：判断它是不是当前「活动窗口」（红绿灯是否着色、⌘W 关哪个）。
+/// 设置窗口的键盘焦点范围，用来判断它是否为当前「活动窗口」（红绿灯是否着色、⌘W 关哪一个）。
 final FocusScopeNode _settingsScope = FocusScopeNode(debugLabel: 'DesktopSettingsWindow');
 
-/// 本次运行里设置窗口左上角的位置（相对主窗口）；为 null 时居中。拖动标题栏后记住，下次打开仍在原处；
-/// 不写进设置——系统的设置窗口重启后也回到默认位置。
+/// 本次运行中设置窗口左上角相对主窗口的位置；为 null 时居中。拖动标题栏后记住，下次打开仍在原处。
+/// 有意不写进设置：系统的设置窗口重启后也会回到默认位置。
 Offset? _sessionPosition;
 
-/// 打开设置窗口（侧边栏、⌘, / Ctrl+,、菜单栏共用）；给了 [page] 时切到该分页。已打开时把焦点交给它。
+/// 打开设置窗口（侧边栏、⌘, / Ctrl+, 与菜单栏共用）；给了 [page] 时切到该分页。已打开时把焦点交给它。
 void openDesktopSettings([SettingScreenIds? page]) {
   if (page != null) {
     muselo.settingActiveId = page;
@@ -36,11 +36,11 @@ void openDesktopSettings([SettingScreenIds? page]) {
   desktopSettingsVisible.value = true;
 }
 
-/// 关闭设置窗口。
+/// 关闭设置窗口（只隐藏，不销毁状态）。
 void closeDesktopSettings() => desktopSettingsVisible.value = false;
 
-/// 设置窗口打开且拿着键盘焦点（是活动窗口）时关闭它并返回 true。菜单栏「文件 › 关闭窗口」（⌘W）先问它：
-/// macOS 的菜单快捷键由原生菜单截获，到不了面板里的 Shortcuts，所以由菜单动作转过来。
+/// 设置窗口打开且持有键盘焦点（即活动窗口）时关闭它并返回 true。菜单栏「文件 › 关闭窗口」（⌘W）会先调用它：
+/// macOS 的菜单快捷键被原生菜单截获，到不了面板里的 Shortcuts，所以要由菜单动作转过来。
 bool closeFocusedDesktopSettings() {
   if (!desktopSettingsVisible.value || !_settingsScope.hasFocus) return false;
   closeDesktopSettings();
@@ -51,15 +51,15 @@ class _CloseSettingsIntent extends Intent {
   const _CloseSettingsIntent();
 }
 
-/// 桌面设置窗口：浮在主窗口上的非模态面板，行为尽量接近一个独立的设置窗口
-/// （settings.md › macOS：设置在单独的窗口里、标题随当前分页变化、重新打开时回到上次的分页）。
+/// 桌面设置窗口：浮在主窗口上的非模态面板，行为尽量接近独立的设置窗口
+/// （settings.md › macOS：设置位于单独窗口，标题随当前分页变化，重新打开时回到上次的分页）。
 ///
-/// Flutter 的多窗口要第二个引擎、拿不到应用状态，所以不开原生窗口，而是画在根 Overlay 上，但按窗口的方式工作：
-/// - 不遮暗主窗口、点面板外不关闭；面板外的区域照常可以点按、滚动（只有面板本身参与命中测试）；
-/// - 按住标题栏（右侧标题与左侧分页列表顶部）拖动可在主窗口内移动，本次运行记住位置；
-/// - 关闭按钮、Esc、⌘W / Ctrl+W 关闭（键盘焦点在面板里时）；点面板任意处把焦点交回面板；
-/// - macOS：左侧分页列表 + 右侧内容（与系统设置一致），左上角是红绿灯样式的关闭按钮，面板不是活动窗口时变灰；
-///   Windows / Linux：关闭按钮在右上角，与主窗口的关闭按钮同侧（controls.dart › desktopCloseLeading）。
+/// Flutter 多窗口需要第二个引擎且拿不到应用状态，所以不开原生窗口，而是画在根 Overlay 上，按窗口的方式工作：
+/// - 不遮暗主窗口，点面板外不关闭；面板外区域照常可点按、滚动（只有面板本身参与命中测试）；
+/// - 按住标题栏（右侧标题与左侧分页列表顶部）拖动可在主窗口内移动，本次运行内记住位置；
+/// - 关闭按钮、Esc、⌘W / Ctrl+W（键盘焦点在面板里时）关闭；点面板任意处把焦点交回面板；
+/// - macOS：左侧分页列表 + 右侧内容（与系统设置一致），左上角是红绿灯样式的关闭按钮，面板非活动时变灰；
+///   Windows / Linux：关闭按钮在右上角，与主窗口的关闭按钮同侧（见 controls.dart 的 desktopCloseLeading）。
 class DesktopSettingsWindow extends StatefulWidget {
   const DesktopSettingsWindow({super.key});
   @override
@@ -72,7 +72,7 @@ class _DesktopSettingsWindowState extends State<DesktopSettingsWindow> {
   void _sync() {
     if (!mounted) return;
     if (desktopSettingsVisible.value) {
-      // 已经显示时 show() 把它提到其它浮层之上。
+      // 已显示时再调用 show() 会把它提到其他浮层之上。
       _portal.show();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (desktopSettingsVisible.value) _settingsScope.requestFocus();
@@ -105,7 +105,7 @@ class _DesktopSettingsWindowState extends State<DesktopSettingsWindow> {
       );
 }
 
-/// 面板在主窗口里的定位与拖动。只铺面板自身大小，面板外的点按落到下面的应用上。
+/// 面板在主窗口内的定位与拖动。只铺面板自身大小，面板外的点按落到下层应用上。
 class _SettingsOverlay extends StatefulWidget {
   const _SettingsOverlay();
   @override
@@ -113,7 +113,7 @@ class _SettingsOverlay extends StatefulWidget {
 }
 
 class _SettingsOverlayState extends State<_SettingsOverlay> {
-  /// 拖动中的位置（未夹到窗口内）；松手后夹好写进 [_sessionPosition]。
+  /// 拖动中的位置（未限制在窗口内）；松手后限制好再写入 [_sessionPosition]。
   Offset? _dragPosition;
 
   static Offset _clamp(Offset p, Size panel, Size window) => Offset(
@@ -124,7 +124,7 @@ class _SettingsOverlayState extends State<_SettingsOverlay> {
   @override
   Widget build(BuildContext context) {
     final window = MediaQuery.sizeOf(context);
-    // 大小随主窗口收放（面板在主窗口里，不能比它大）。
+    // 尺寸随主窗口缩放：面板在主窗口内，不能比它大。
     final panel = Size((window.width - 64).clamp(560.0, 820.0), (window.height - 64).clamp(420.0, 640.0));
     final centered = Offset((window.width - panel.width) / 2, (window.height - panel.height) / 2);
     final position = _clamp(_dragPosition ?? _sessionPosition ?? centered, panel, window);
@@ -155,6 +155,7 @@ class _SettingsOverlayState extends State<_SettingsOverlay> {
   }
 }
 
+/// 面板本体：左侧分页列表，右侧标题栏与当前分页内容；负责快捷键、焦点与分页切换。
 class _SettingsPanel extends StatefulWidget {
   final ValueChanged<Offset> onDrag;
   final VoidCallback onDragEnd;
@@ -177,11 +178,11 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   void _onRequestedPage() {
     final page = _requestedPage.value;
     if (page == null) return;
-    _requestedPage.value = null; // 同一分页再次请求时也能收到通知
+    _requestedPage.value = null; // 清回 null，同一分页再次请求时才会再触发通知。
     if (availableSettingScreens.contains(page)) _select(page);
   }
 
-  /// 焦点进出面板：红绿灯在活动 / 非活动之间切换。
+  /// 焦点进出面板时重建，让红绿灯在活动 / 非活动样式间切换。
   void _onFocus() {
     if (mounted) setState(() {});
   }
@@ -201,7 +202,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     super.dispose();
   }
 
-  /// 标题栏区域：按住拖动移动面板。
+  /// 把 [child] 变成标题栏区域：按住拖动可移动面板。
   Widget _draggable(Widget child) => GestureDetector(
         behavior: HitTestBehavior.translucent,
         onPanUpdate: (d) => widget.onDrag(d.delta),
@@ -222,8 +223,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
       const SingleActivator(LogicalKeyboardKey.escape): const _CloseSettingsIntent(),
       SingleActivator(LogicalKeyboardKey.keyW, meta: isMac, control: !isMac): const _CloseSettingsIntent(),
     };
-    // Shortcuts / Actions 包在 FocusScope 外面：面板里没有可聚焦的子节点时主焦点就是 scope 本身，
-    // 按键从 scope 往上冒泡，放在 scope 里面的 Shortcuts（它自己的 Focus 是 scope 的子节点）收不到 Esc。
+    // Shortcuts / Actions 必须包在 FocusScope 外面：面板里没有可聚焦的子节点时主焦点就是 scope 本身，
+    // 按键从 scope 向上冒泡，放在 scope 里面的 Shortcuts（它自己的 Focus 是 scope 的子节点）收不到 Esc。
     return Shortcuts(
       shortcuts: shortcuts,
       child: Actions(
@@ -231,7 +232,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         child: FocusScope(
           node: _settingsScope,
           child: Listener(
-            // 点面板任意处：焦点回到面板（成为活动窗口），Esc / ⌘W 才作用于它。
+            // 点面板任意处都把焦点交回面板（成为活动窗口），这样 Esc / ⌘W 才作用于它。
             onPointerDown: (_) {
               if (!_settingsScope.hasFocus) _settingsScope.requestFocus();
             },
@@ -248,7 +249,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                     width: 210,
                     decoration: BoxDecoration(color: tokens.fill, border: Border(right: hairline)),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      // 分页列表顶部也是标题栏的一部分（可拖动）。macOS 的关闭按钮在这里——窗口红绿灯的位置。
+                      // 分页列表顶部也属于标题栏（可拖动）。macOS 的关闭按钮放在这里，即窗口红绿灯的位置。
                       _draggable(SizedBox(
                         height: DesktopPanelHeader.height,
                         child: desktopCloseLeading
@@ -291,8 +292,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   }
 }
 
-/// 内容区的标题栏：标题是当前分页名（macOS 设置窗口的标题随分页变化），13pt 半粗；
-/// Windows / Linux 的关闭按钮在右端，与主窗口关闭按钮同侧。
+/// 内容区的标题栏：标题为当前分页名（macOS 设置窗口的标题随分页变化），13pt 半粗；
+/// [onClose] 不为 null 时（Windows / Linux）关闭按钮在右端，与主窗口关闭按钮同侧。
 class _TitleBar extends StatelessWidget {
   final String title;
   final VoidCallback? onClose;
@@ -327,9 +328,9 @@ class _TitleBar extends StatelessWidget {
   }
 }
 
-/// macOS 窗口的红绿灯：12pt 圆点、间隔 8pt，与主窗口的系统按钮同样式、同位置（离左缘 20pt）。
-/// 设置面板不能最小化或缩放，黄、绿两个按钮和系统里不可用的按钮一样显示为灰色；
-/// 悬停在按钮组上时可用的关闭按钮显示 ×；面板不是活动窗口（焦点在主窗口）时三个都变灰。
+/// macOS 风格红绿灯：12pt 圆点、间距 8pt，样式与位置都与主窗口的系统按钮一致（距左缘 20pt）。
+/// 设置面板不能最小化或缩放，所以黄、绿两个按钮像系统中不可用的按钮一样显示为灰色；
+/// 悬停在按钮组上时关闭按钮显示 ×；面板不是活动窗口（焦点在主窗口）时三个都变灰。
 class _TrafficLights extends StatefulWidget {
   final bool active;
   final VoidCallback onClose;
@@ -390,7 +391,7 @@ class _TrafficLightsState extends State<_TrafficLights> {
   }
 }
 
-/// 关闭按钮悬停时的 ×（系统红绿灯里的深红色细叉）。
+/// 关闭按钮悬停时的 ×，仿系统红绿灯中的深红色细叉。
 class _CrossPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -406,6 +407,7 @@ class _CrossPainter extends CustomPainter {
   bool shouldRepaint(_CrossPainter old) => false;
 }
 
+/// 左侧分页列表，按分组排列，分组之间留空。
 class _PaneList extends StatelessWidget {
   final SettingScreenIds activeId;
   final ValueChanged<SettingScreenIds> onSelect;
@@ -439,7 +441,7 @@ class _PaneList extends StatelessWidget {
                         IosIconTile(entry.icon, size: 20, color: entry.color),
                         const SizedBox(width: 9),
                         Expanded(
-                          // 桌面 pt：分页名 13（macOS 侧边栏正文），不走手机 → 桌面字号曲线。
+                          // 桌面 pt：分页名 13（macOS 侧边栏正文），不走手机 → 桌面的字号换算。
                           child: MuseloText(
                             entry.title(context),
                             numberOfLines: 1,

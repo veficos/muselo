@@ -20,21 +20,26 @@ import 'accounts.dart';
 import 'models.dart';
 import 'relay.dart';
 
-/// 网盘歌曲的 source
+// 网盘与应用其他部分的衔接：网盘文件 → 歌曲信息、文件夹导入为歌单、下载到本机、歌单备份与本地歌曲上传。
+
+/// 网盘歌曲的 source 值。
 const cloudSource = 'cloud';
 
-/// 由网盘文件夹生成的歌单：sourceListId 为 `<账号 id>\n<文件夹 id>`
+/// 由网盘文件夹生成的歌单的 source 值；其 sourceListId 为 `<账号 id>\n<文件夹 id>`。
 const cloudFolderListSource = 'cloud_folder';
 
-/// 网盘中存放歌单备份的文件夹与文件名
+/// 歌单备份在网盘中的文件夹名与文件名（文件夹位于网盘根目录）。
 const cloudBackupFolder = 'Muselo';
 const cloudBackupFile = 'muselo_list.muselomc';
 
+/// 已下载网盘文件的记录：`<账号 id>\n<文件 id>` → 本地路径。
 const _downloadsKey = '@cloud_downloads';
 
+/// 是否可作为歌曲播放：媒体服务器的曲目，或扩展名为音频格式的文件。
 bool isCloudAudioFile(CloudFile f) => !f.isDir && (f.track != null || isLocalAudioFile(f.name));
 
-/// 按「下载文件名」设置的顺序拆分「歌名 - 歌手」形式的文件名；不含分隔符时整个作为歌名。
+/// 按「下载文件名」设置的顺序拆分「歌名 - 歌手」形式的文件名（设置以「歌手」开头时视为「歌手 - 歌名」）；
+/// 不含分隔符时整个作为歌名。
 (String name, String singer) parseSongFileName(String base) {
   final idx = base.indexOf(' - ');
   if (idx <= 0) return (base.trim(), '');
@@ -45,6 +50,9 @@ bool isCloudAudioFile(CloudFile f) => !f.isDir && (f.track != null || isLocalAud
 
 String _shortHash(String s) => md5.convert(utf8.encode(s)).toString().substring(0, 16);
 
+/// 把网盘文件转换成歌曲信息。媒体服务器曲目使用其元数据，普通文件从文件名解析歌名与歌手。
+///
+/// 歌曲 id 由账号 id 与文件 id 的哈希构成，因此同一文件在不同歌单中是同一首歌。[lrcFileId] 为同名歌词文件。
 MusicInfo cloudMusicInfo(CloudAccount account, CloudFile file, {String? lrcFileId}) {
   final track = file.track;
   final (name, singer) = track != null ? (track.title, track.artist) : parseSongFileName(file.baseName);
@@ -59,7 +67,7 @@ MusicInfo cloudMusicInfo(CloudAccount account, CloudFile file, {String? lrcFileI
     'meta': {
       'songId': file.id,
       'albumName': track?.album ?? '',
-      // 媒体服务器的封面经本机中转读取，地址里不含令牌，可以随歌单保存
+      // 媒体服务器的封面经本机中转读取，地址中不含令牌，可以随歌单保存。
       'picUrl': cover == null ? '' : CloudRelay.instance.coverUrl(account.id, cover),
       'ext': file.ext,
       'cloud': {
@@ -73,7 +81,7 @@ MusicInfo cloudMusicInfo(CloudAccount account, CloudFile file, {String? lrcFileI
   };
 }
 
-/// 歌曲的网盘信息 {account, file, name, size, lrc?}；不是网盘歌曲时返回 null。
+/// 读取歌曲的网盘信息 `{account, file, name, size, lrc?}`；不是网盘歌曲时返回 null。
 Map<String, dynamic>? cloudMetaOf(MusicInfo musicInfo) {
   final c = musicInfo.meta['cloud'];
   if (c is! Map || c['account'] is! String || c['file'] is! String) return null;
@@ -82,6 +90,7 @@ Map<String, dynamic>? cloudMetaOf(MusicInfo musicInfo) {
 
 // ---------------------------------------------------------------- 文件夹 → 歌单
 
+/// 文件夹导入结果：是否新建了歌单、增删的歌曲数与文件夹中的歌曲总数。
 class CloudImportResult {
   bool created = false;
   int added = 0;
@@ -89,20 +98,22 @@ class CloudImportResult {
   int total = 0;
 }
 
-/// 文件夹中的歌曲与同名 .lrc 歌词。
+/// 文件夹中的歌曲，并为每首歌匹配同名（不区分大小写）的 .lrc 歌词。
 List<MusicInfo> cloudFolderSongs(CloudAccount account, List<CloudFile> files) {
   final lrc = <String, String>{
     for (final f in files)
       if (!f.isDir && f.ext == 'lrc') f.baseName.toLowerCase(): f.id,
   };
   final songs = files.where(isCloudAudioFile).toList();
-  // 媒体服务器已按曲目号或歌单顺序排好；普通网盘按文件名排序
+  // 媒体服务器已按曲目号或歌单顺序排好；普通网盘按文件名排序。
   if (!songs.any((f) => f.track != null)) songs.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   return [for (final f in songs) cloudMusicInfo(account, f, lrcFileId: lrc[f.baseName.toLowerCase()])];
 }
 
+/// 文件夹对应歌单的 sourceListId。
 String cloudFolderListId(CloudAccount account, String folderId) => '${account.id}\n$folderId';
 
+/// 查找由该文件夹导入的歌单；未导入过时返回 null。
 Map<String, dynamic>? cloudFolderList(CloudAccount account, String folderId) {
   final key = cloudFolderListId(account, folderId);
   for (final l in listState.userList) {
@@ -111,7 +122,7 @@ Map<String, dynamic>? cloudFolderList(CloudAccount account, String folderId) {
   return null;
 }
 
-/// 把网盘文件夹导入为歌单；已导入过时同步（加入新歌曲、移除已删除的歌曲）。
+/// 把网盘文件夹导入为歌单；已导入过时改为同步：加入新歌曲、移除文件夹中已不存在的歌曲。
 Future<CloudImportResult> importCloudFolder(CloudAccount account, String folderId, String name, List<CloudFile> files) async {
   final result = CloudImportResult();
   final songs = cloudFolderSongs(account, files);
@@ -134,7 +145,7 @@ Future<CloudImportResult> importCloudFolder(CloudAccount account, String folderI
   final removeIds = <dynamic>[];
   for (final m in musics) {
     final c = cloudMetaOf(m);
-    // 只管理属于该文件夹的歌曲，用户手动加入的其他歌曲保持不变
+      // 只管理属于该账号的网盘歌曲，用户手动加入的其他歌曲保持不变。
     if (c == null || c['account'] != account.id) continue;
     have.add(m['id']);
     if (!wanted.contains(m['id'])) removeIds.add(m['id']);
@@ -154,6 +165,7 @@ Future<CloudImportResult> importCloudFolder(CloudAccount account, String folderI
 
 // ---------------------------------------------------------------- 下载
 
+/// [_downloadsKey] 记录的内存缓存，首次使用时载入。
 Map<String, String>? _downloads;
 
 Future<Map<String, String>> _loadDownloads() async {
@@ -168,7 +180,7 @@ Future<Map<String, String>> _loadDownloads() async {
 
 String _downloadKey(String accountId, String fileId) => '$accountId\n$fileId';
 
-/// 已下载到本机的文件路径；未下载或文件已被删除时返回 null。
+/// 已下载到本机的文件路径；未下载或文件已被删除时返回 null（并清除失效记录）。
 Future<String?> cloudDownloadedPath(String accountId, String fileId) async {
   final map = await _loadDownloads();
   final path = map[_downloadKey(accountId, fileId)];
@@ -179,13 +191,17 @@ Future<String?> cloudDownloadedPath(String accountId, String fileId) async {
   return null;
 }
 
-/// 下载目录「Muselo/<子目录>」：Android 在「音乐」下（不可写时退回应用目录），iOS 在应用目录，
-/// PC 在设置的下载目录下（默认「音乐/Muselo」）。
+/// 歌曲下载目录「Muselo/<子目录>」，子目录名中的非法字符会替换为下划线：
+///
+/// * PC：设置的下载目录下（默认「音乐/Muselo」），不可写时退回应用目录；
+/// * Android：外部存储「Music/Muselo」下，没有写权限时退回应用目录；
+/// * iOS：应用目录。
+///
 /// 网盘歌曲按账号名分子目录，在线歌曲放在 Online 下。
 Future<Directory> songDownloadDir(String folder) async {
   final safe = folder.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
   if (isDesktopPlatform) {
-    // PC：设置里的下载目录（默认「音乐/Muselo」），写不进去时退回应用目录。
+    // PC：使用设置中的下载目录，写不进去时继续往下退回应用目录。
     final base = await desktopDownloadDirectory();
     final dir = Directory('$base${Platform.pathSeparator}${safe.isEmpty ? 'Cloud' : safe}');
     if (await canWriteDirectory(dir.path)) return dir;
@@ -200,7 +216,7 @@ Future<Directory> songDownloadDir(String folder) async {
       await probe.delete();
       return dir;
     } on FileSystemException {
-      // 没有存储权限：清理刚建出的空目录（非空目录删除会失败，忽略即可）
+      // 没有存储权限：清理刚建出来的空目录（目录非空时删除会失败，此时停止即可）。
       if (!existed) {
         for (final d in [dir, dir.parent]) {
           try {
@@ -217,9 +233,10 @@ Future<Directory> songDownloadDir(String folder) async {
   return dir;
 }
 
+/// 正在进行的下载：同一文件同时只下载一次，后来的调用共用同一个 Future。
 final Map<String, Future<String>> _downloading = {};
 
-/// 取消下载的信号：[cancel] 之后正在进行的下载中止并删除临时文件，抛 [CloudDownloadCanceled]。
+/// 取消下载的信号。调用 [cancel] 后正在进行的下载中止并删除临时文件，抛 [CloudDownloadCanceled]。
 class CloudDownloadCancel {
   final _done = Completer<void>();
   bool get isCanceled => _done.isCompleted;
@@ -230,23 +247,24 @@ class CloudDownloadCancel {
   Future<void> get whenCanceled => _done.future;
 }
 
+/// 下载被取消时抛出的异常。
 class CloudDownloadCanceled extends CloudException {
   const CloudDownloadCanceled() : super('canceled');
 }
 
-/// 网盘歌曲下载到本机的身份（账号 + 文件），非网盘歌曲返回 null。
+/// 网盘歌曲在下载记录中的标识（账号 + 文件）；非网盘歌曲返回 null。
 String? cloudDownloadKeyOf(MusicInfo musicInfo) {
   final c = cloudMetaOf(musicInfo);
   return c == null ? null : _downloadKey(c['account'] as String, c['file'] as String);
 }
 
-/// 下载网盘歌曲（及同名歌词）到本机，返回本地路径。之后播放优先使用本地文件。
+/// 下载网盘歌曲（及同名歌词）到本机并记录，返回本地路径；之后播放优先使用本地文件。已下载时直接返回路径。
 /// 同一文件同时只下载一次；下载列表见 [CloudDownloads]（core/cloud/downloads.dart）。
 Future<String> downloadCloudSong(MusicInfo musicInfo, {void Function(int received, int total)? onProgress, CloudDownloadCancel? cancel}) {
   final c = cloudMetaOf(musicInfo);
   if (c == null) return Future.error(const CloudException('not a cloud song'));
   final key = _downloadKey(c['account'] as String, c['file'] as String);
-  // 回调不能返回被移除的 Future：whenComplete 会等待它，即等待自身，永远不会完成
+  // whenComplete 的回调不能返回被移除的 Future：whenComplete 会等待它，也就是等待自身，永远不会完成。
   return _downloading[key] ??= _download(c, onProgress, cancel).whenComplete(() {
     _downloading.remove(key);
   });
@@ -274,6 +292,7 @@ Future<String> _download(Map<String, dynamic> c, void Function(int, int)? onProg
       final dot = target.path.lastIndexOf('.');
       await File('${dot > 0 ? target.path.substring(0, dot) : target.path}.lrc').writeAsBytes(bytes);
     } catch (e) {
+      // 歌词下载失败不影响歌曲本身。
       log.warn('[网盘] 下载歌词失败：$e');
     }
   }
@@ -283,8 +302,9 @@ Future<String> _download(Map<String, dynamic> c, void Function(int, int)? onProg
   return target.path;
 }
 
-/// 把 [url] 下载到 [target]：先写入同名 .part，完成后改名；失败或取消时删除 .part。
-/// 取消时强制断开连接并抛 [CloudDownloadCanceled]。返回写入的字节数。
+/// 把 [url] 下载到 [target]：先写入同名 .part 文件，完成后改名；失败或取消时删除 .part。
+/// 响应没有 Content-Length 时以 [fallbackTotal] 作为进度总数。取消时强制断开连接并抛 [CloudDownloadCanceled]。
+/// 返回写入的字节数。
 Future<int> fetchSongToFile(
   String url,
   Map<String, String> headers,
@@ -295,7 +315,7 @@ Future<int> fetchSongToFile(
 }) async {
   final part = File('${target.path}.part');
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
-  // 取消时强制断开连接，正在等待的读取随即出错
+  // 取消时强制断开连接，让正在等待的读取立即出错。
   unawaited(cancel?.whenCanceled.then((_) => client.close(force: true)));
   var received = 0;
   try {
@@ -333,11 +353,12 @@ Future<int> fetchSongToFile(
   return received;
 }
 
+/// 宽松读取文件大小字段，无法解析时为 0。
 int intOfSize(dynamic v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
 
-// ---------------------------------------------------------------- 歌单备份
+// ---------------------------------------------------------------- 歌单备份与上传
 
-/// 上传歌单备份（覆盖网盘中的旧备份）。
+/// 上传歌单备份到网盘的「Muselo」文件夹，覆盖旧备份。
 Future<void> uploadCloudBackup(CloudAccount account, List<int> bytes) async {
   final drive = cloudDriveFor(account);
   if (drive == null) throw const CloudException('unknown drive');
@@ -360,33 +381,37 @@ Future<List<int>?> readCloudBackup(CloudAccount account) async {
   return null;
 }
 
-/// 本地歌曲上传到网盘时存放的文件夹：网盘根目录下的「Muselo/Music」
+/// 本地歌曲上传到网盘时的默认子文件夹，完整路径为网盘根目录下的「Muselo/Music」。
 const cloudUploadFolder = 'Music';
 
-/// 单个文件的上传上限：上传接口需要把整个文件读入内存，过大的文件容易耗尽内存或超出网盘单次上传限制
+/// 单个文件的上传上限（100MB）：上传接口需要把整个文件读入内存，过大的文件容易耗尽内存或超出网盘单次上传限制。
 const cloudUploadMaxBytes = 100 * 1024 * 1024;
 
+/// 上传结果：已上传，或网盘中已有同名同大小的文件而跳过。
 enum CloudUploadResult { uploaded, exists }
 
+/// 文件超过 [cloudUploadMaxBytes] 时抛出。
 class CloudUploadTooLarge implements Exception {
   const CloudUploadTooLarge();
 }
 
-/// 同一时间只上传一首：多首排队，避免同时把多个大文件读入内存
+/// 上传队列：同一时间只上传一首，多首依次排队，避免同时把多个大文件读入内存。
 Future<void> _uploadQueue = Future.value();
 
-/// 上传目标文件夹：网盘里的文件夹 id 与从根目录起的路径（显示用，如「Muselo/Music」）。
+/// 上传目标文件夹：网盘中的文件夹 id 与从根目录起的路径（路径用于显示，如「Muselo/Music」）。
 class CloudUploadTarget {
   final String folderId;
   final List<({String id, String name})> path;
   const CloudUploadTarget(this.folderId, this.path);
 
+  /// 显示用路径，根目录为 `/`。
   String get display => path.isEmpty ? '/' : path.map((p) => p.name).join('/');
 
   Map<String, dynamic> toJson() => {
     'path': [for (final p in path) {'id': p.id, 'name': p.name}],
   };
 
+  /// 从保存的数据还原；数据损坏时返回 null，路径为空时表示根目录 [rootId]。
   static CloudUploadTarget? fromJson(Object? raw, String rootId) {
     if (raw is! Map || raw['path'] is! List) return null;
     final path = <({String id, String name})>[];
@@ -398,14 +423,16 @@ class CloudUploadTarget {
   }
 }
 
+/// 每个账号上次选择的上传文件夹：账号 id → [CloudUploadTarget.toJson]。
 const _uploadTargetsKey = '@cloud_upload_targets';
 
-/// 上次上传到 [account] 时选的文件夹；没有记录时为 null（默认「Muselo/Music」）。
+/// 上次上传到 [account] 时选择的文件夹；没有记录时为 null（调用方默认使用「Muselo/Music」）。
 Future<CloudUploadTarget?> lastCloudUploadTarget(CloudAccount account, String rootId) async {
   final raw = await getData<dynamic>(_uploadTargetsKey);
   return raw is Map ? CloudUploadTarget.fromJson(raw[account.id], rootId) : null;
 }
 
+/// 记住本次上传到 [account] 时选择的文件夹。
 Future<void> saveCloudUploadTarget(CloudAccount account, CloudUploadTarget target) async {
   final raw = await getData<dynamic>(_uploadTargetsKey);
   final map = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
@@ -414,13 +441,16 @@ Future<void> saveCloudUploadTarget(CloudAccount account, CloudUploadTarget targe
 }
 
 /// 把本地歌曲（连同同名 .lrc 歌词）上传到网盘的 [folderId] 文件夹；为 null 时上传到「Muselo/Music」。
-/// 文件夹里已有同名且大小相同的文件时不重复上传，返回 [CloudUploadResult.exists]；同名但大小不同时覆盖。
-/// [onStart] 在排到这首、真正开始上传时调用（上传列表据此从「等待中」变为「上传中」）。
+///
+/// 文件夹中已有同名且大小相同的文件时不重复上传，返回 [CloudUploadResult.exists]；同名但大小不同时覆盖。
+/// 上传在全局队列中依次进行，[onStart] 在排到这首、真正开始上传时调用（上传列表据此从「等待中」变为「上传中」）。
+/// 文件超过上限时抛 [CloudUploadTooLarge]。
 Future<CloudUploadResult> uploadLocalSong(CloudAccount account, String filePath, {String? folderId, void Function()? onStart}) {
   final task = _uploadQueue.then((_) {
     onStart?.call();
     return _uploadLocalSong(account, filePath, folderId);
   });
+  // 队列只用于排序：前一首失败不应阻塞后面的上传。
   _uploadQueue = task.then((_) {}, onError: (_) {});
   return task;
 }

@@ -8,6 +8,7 @@ import 'songlist_list.dart';
 import '../../../../utils/frame.dart';
 import '../../../../utils/legacy_string.dart';
 
+/// 搜索页主体：在空白页（无关键词）、歌曲结果、歌单结果之间切换。
 class SearchList extends StatefulWidget {
   final void Function(dynamic keyword) onSearch;
   const SearchList({super.key, required this.onSearch});
@@ -22,6 +23,7 @@ class SearchListState extends State<SearchList> {
   final _songlistListKey = GlobalKey<SearchSonglistListState>();
   final _blankViewKey = GlobalKey<BlankViewState>();
 
+  /// 有关键词时按 [type] 显示歌曲或歌单结果并加载；关键词为空时显示空白页。
   void loadList(dynamic text, dynamic source, dynamic type) {
     if (legacyTruthy(text)) {
       setState(() {
@@ -30,7 +32,7 @@ class SearchListState extends State<SearchList> {
       });
       requestAnimationFrame(() => _afterCommit(
         () {
-          // 按本次的类型选列表：刚从歌单切回歌曲时旧的歌单列表可能还没卸载，不能按谁还在来选
+          // 按本次类型选列表：刚从歌单切回歌曲时旧的歌单列表可能还没卸载，不能按「哪个还在」来选
           if (legacyJsonEqual(_listType, 'songlist')) {
             _songlistListKey.currentState?.loadList(text, source);
           } else {
@@ -46,11 +48,9 @@ class SearchListState extends State<SearchList> {
     }
   }
 
-  /// Called from a RAF scheduled right after the setState above, so the key
-  /// usually already points at the newly mounted list. The RAF runs at the
-  /// start of a frame and can arrive before Flutter builds that subtree;
-  /// in that case wait for the pending Flutter frame instead of dropping the
-  /// call (device evidence: audit/2026-11-18-claude-nav s35/s57/s62).
+  /// 在 [loadList] 的 setState 之后、由 requestAnimationFrame 调用，此时 key 通常已指向新挂载的列表。
+  /// 但这个回调在帧开始时执行，可能早于 Flutter 构建该子树；此时等待本帧结束再调用，
+  /// 而不是丢掉这次调用（真机证据：audit/2026-11-18-claude-nav s35/s57/s62）。
   void _afterCommit(VoidCallback fn) {
     if (!mounted) return;
     final ready = _showBlankView

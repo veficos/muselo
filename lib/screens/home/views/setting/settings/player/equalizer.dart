@@ -9,7 +9,7 @@ import '../../../../../../navigation/navigation.dart' as navigations;
 import '../../../../../../store/common/state.dart';
 import '../../../../../../store/setting/hook.dart';
 
-/// 「均衡器」行：显示当前状态（关闭或所选均衡器的名称），点按进入均衡器页。
+/// 「均衡器」行：显示当前状态（关闭或所选均衡器的名称），点按进入均衡器页。均衡器列表变化时刷新。
 class EqualizerRow extends StatefulWidget {
   const EqualizerRow({super.key});
 

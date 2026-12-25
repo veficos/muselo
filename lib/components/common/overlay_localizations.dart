@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-/// 根 Overlay 的本地化：只覆盖 App 支持的三种语言里文字选择菜单等系统控件会用到的文案。
+/// 根 Overlay 的本地化：只覆盖 App 支持的三种语言里，文字选择菜单等系统控件会用到的文案；其余语言回退到英文默认值。
 /// 不引入 flutter_localizations（它带着八十多种语言的全部文案和 intl，约 200 KB）。
 class OverlayLocalizations {
   OverlayLocalizations._();
@@ -14,7 +14,7 @@ class OverlayLocalizations {
   ];
 }
 
-/// [cut, copy, paste, selectAll, lookUp, searchWeb, share, ok, cancel, close]
+// 返回顺序：[cut, copy, paste, selectAll, lookUp, searchWeb, share, ok, cancel, close]；非中文返回 null。
 List<String>? _labels(Locale locale) {
   if (locale.languageCode != 'zh') return null;
   final hant = locale.scriptCode == 'Hant' || locale.countryCode == 'TW' || locale.countryCode == 'HK';

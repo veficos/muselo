@@ -4,8 +4,12 @@ import 'package:flutter/material.dart';
 import '../../theme/theme.dart';
 import '../ios/ios_theme.dart';
 
+// 触发刷新所需的下拉距离（逻辑像素，已按 0.5 阻尼换算）。
 const double _threshold = 64;
 
+/// iOS 风格的下拉刷新：基于 [RefreshIndicator.noSpinner]，指示器换成 Cupertino 菊花。
+/// 自己跟踪指针计算拉动进度：越过阈值时轻触觉反馈；Android 上菊花随进度逐瓣出现，
+/// 且只有拉过阈值才真正执行 [onRefresh]。
 class NativePullRefresh extends StatefulWidget {
   const NativePullRefresh({
     super.key,
@@ -17,8 +21,9 @@ class NativePullRefresh extends StatefulWidget {
   final RefreshCallback onRefresh;
   final Widget child;
 
-  /// 指示器颜色；为空时用次级文字色。
+  /// 指示器颜色，为空时用次级文字色。
   final Color? color;
+  /// 指示器距顶部的额外偏移（例如为透明导航栏让位）。
   final double edgeOffset;
   @override
   State<NativePullRefresh> createState() => _NativePullRefreshState();
@@ -29,7 +34,7 @@ class _NativePullRefreshState extends State<NativePullRefresh> {
   double _start = 0;
   bool _passed = true;
 
-  /// 0..1：拉动进度，仅在 drag/armed 时有意义。
+  /// 拉动进度 0..1，只在 drag / armed 状态下有意义。
   final _progress = ValueNotifier<double>(0);
   RefreshIndicatorStatus? _status;
 
@@ -45,6 +50,7 @@ class _NativePullRefreshState extends State<NativePullRefresh> {
   }
 
   void _onMove(double dy) {
+    // 扣掉 8px 起拉死区，再按 0.5 阻尼换算成拉动距离。
     final pulled = (dy - _start - 8) * .5;
     final passed = pulled > _threshold;
     if (passed && !_passed && _dragging) IosHaptics.light();

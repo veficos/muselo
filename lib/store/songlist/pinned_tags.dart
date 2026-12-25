@@ -3,15 +3,19 @@ import 'package:flutter/foundation.dart';
 import '../../models/types.dart';
 import '../../utils/data.dart';
 
+// 首页歌单分类的「自定义置顶标签」：按平台保存在歌单设置的 pinnedTags 字段，懒加载、内存缓存。
+
+/// 一个置顶分类标签。
 typedef PinnedTag = ({String id, String name});
 
-/// 任何平台的自定义分类变化时自增，供界面监听。
+/// 任一平台的自定义分类加载或变更后自增，界面监听它来刷新。
 final pinnedTagsRevision = ValueNotifier<int>(0);
 
 final Map<String, List<PinnedTag>> _data = {};
 bool _loaded = false;
 Future<void>? _loading;
 
+/// 从持久化设置加载全部平台的自定义分类；只加载一次，并发调用共享同一个 Future。
 Future<void> ensurePinnedTagsLoaded() {
   if (_loaded) return Future.value();
   return _loading ??= getSongListSetting().then((setting) {
@@ -30,10 +34,11 @@ Future<void> ensurePinnedTagsLoaded() {
   });
 }
 
-/// 该平台的自定义分类；null 表示从未自定义（首页用热门标签）。
+/// [source] 平台的自定义分类（只读副本）；null 表示从未自定义，首页应改用热门标签。
 List<PinnedTag>? customTagsOf(String source) => _data[source] == null ? null : List.unmodifiable(_data[source]!);
 
-/// 设置该平台的首页分类；传 null 恢复为热门标签。
+/// 设置 [source] 平台的首页分类并立即持久化；传 null 恢复为热门标签。
+/// 空 id 和重复 id 会被丢弃，保留首次出现的顺序。
 void setCustomTags(String source, List<PinnedTag>? list) {
   if (list == null) {
     _data.remove(source);

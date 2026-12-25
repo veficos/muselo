@@ -20,8 +20,12 @@ import '../../../../../theme/theme.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import '../../../../../theme/tokens/tokens.dart';
 
+/// 歌曲行高：桌面用表格行高，移动端按屏幕缩放。
 double get musicItemHeight => isDesktopPlatform ? desktopTrackRowHeight : scaleSizeH(listItemHeight);
 
+/// 「我的列表」中的一行歌曲（移动端）：封面、歌名/歌手、可选时长与「⋯」按钮。
+///
+/// [active] 表示正在播放；来源不受支持时整行半透明。
 class MusicListItem extends StatefulWidget {
   final MusicInfo item;
   final int index;
@@ -31,17 +35,17 @@ class MusicListItem extends StatefulWidget {
   final bool isShowAlbumName;
   final bool isShowInterval;
 
-  /// 多选模式：行首显示勾选圆圈、隐藏行尾「⋯」，轻点切换选中。
+  /// 多选模式：行首显示勾选圆圈，隐藏行尾「⋯」，轻点切换选中。
   final bool selectMode;
 
-  /// 是否显示来源徽标（列表里混有多个来源时才显示）。
+  /// 是否显示来源徽标（仅当列表混有多个来源时）。
   final bool showSource;
   final void Function(MusicInfo item, int index) onPress;
 
-  /// 长按：参数是整行的屏幕矩形（上下文菜单的预览位置）。
+  /// 长按；参数为整行的屏幕矩形，用作上下文菜单的预览位置。
   final void Function(MusicInfo item, int index, Rect? rowRect) onLongPress;
 
-  /// 行尾「⋯」：参数是按钮的屏幕矩形。
+  /// 点击行尾「⋯」；参数为按钮的屏幕矩形。
   final void Function(MusicInfo item, int index, Rect? anchor) onShowMenu;
   const MusicListItem({
     super.key,
@@ -98,9 +102,11 @@ class _MusicListItemState extends State<MusicListItem> {
   }
 
   @override
+  // 缓存构建结果：只有影响外观的属性变化（或行处于/曾处于播放中）时才重建，长列表滚动更省。
   Widget build(BuildContext context) => _child ??= _build(context, _rendered);
 
-  /// 手机：点按播放、长按弹出带预览的菜单。桌面：单击选中、双击播放、右键在指针处弹出菜单（见 [DesktopSongRow]）。
+  /// 包装行的交互。手机：点按播放、长按弹出带预览的菜单；
+  /// 桌面：单击选中、双击播放、右键在指针处弹出菜单（见 [DesktopSongRow]）。
   Widget _pressable(MusicListItem props, MusicInfo item, Widget child) {
     if (isDesktopPlatform) {
       return DesktopSongRow(
@@ -140,8 +146,8 @@ class _MusicListItemState extends State<MusicListItem> {
           child: Row(
             children: [
               Expanded(
-                // iOS 列表行：按下时整行底色高亮，而不是整行变淡。
-                // 选中状态同时用行首的勾选圆圈和语义 selected 表达，不只靠底色。
+                // 按下时整行底色高亮（iOS 列表行风格），而不是整行变淡。
+                // 多选时选中状态同时用勾选圆圈和语义 selected 表达，不只依赖底色。
                 child: Semantics(
                   selected: selectMode ? props.isSelected : null,
                   child: _pressable(
@@ -216,7 +222,7 @@ class _MusicListItemState extends State<MusicListItem> {
   }
 }
 
-/// 歌名与「来源徽标 + 歌手 · 专辑」两行文字。
+/// 列表行的两行文字：歌名；来源徽标 + 「歌手 · 专辑」。
 class MusicListItemText extends StatelessWidget {
   final MusicInfo item;
   final bool active;
@@ -246,7 +252,7 @@ class MusicListItemText extends StatelessWidget {
               children: [
                 if (showSource) MuseloSourceBadge(item.source),
                 Flexible(
-                  // 「显示文件名」打开时，本地与网盘歌曲在歌手名后面接文件名。
+                  // 开启「显示文件名」时，本地/网盘歌曲在歌手名后追加文件名（无文件名时不追加）。
                   child: SettingValueBuilder<bool>(
                     settingKey: showFileNameSettingKey,
                     builder: (context, showFileName) {
@@ -269,7 +275,7 @@ class MusicListItemText extends StatelessWidget {
   }
 }
 
-/// 上下文菜单里的歌曲预览：和列表行同样的封面与文字，不带「⋯」。
+/// 上下文菜单中的歌曲预览：与列表行相同的封面和文字，不含「⋯」按钮。
 class MusicListItemPreview extends StatelessWidget {
   final MusicInfo item;
   final bool isShowAlbumName;

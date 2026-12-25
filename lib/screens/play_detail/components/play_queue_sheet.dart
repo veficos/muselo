@@ -26,10 +26,11 @@ import '../../../theme/tokens/tokens.dart';
 import '../../../utils/pixel_ratio.dart';
 import 'jump_to_list.dart';
 
-/// 播放队列面板：上面是「稍后播放」（可一键清空），下面是正在播放的列表，当前歌曲高亮；轻点列表里的歌直接播放，
-/// 左滑移除（正在播放的那首除外）。列表来自收藏时标题旁有「在列表中查看」，排序、多选等去列表页做。
-/// 每行显示封面（当前歌曲叠播放标记）、歌名、音质与来源徽标、歌手和时长。
-/// 打开时把当前歌曲滚到可见位置。
+/// 播放队列面板，通过 [PlayQueueSheetState.show] 打开。
+///
+/// 上半部分是「稍后播放」（可左滑移除、一键清空），下半部分是正在播放的列表（当前歌曲高亮，轻点切歌）。
+/// 只有「我的列表」中的列表允许左滑移除歌曲，且正在播放的那首除外；排序、多选等操作需去列表页完成，
+/// 这里只提供「在列表中查看」入口。打开时把当前歌曲滚到可见位置。
 class PlayQueueSheet extends StatefulWidget {
   const PlayQueueSheet({super.key});
   @override
@@ -43,12 +44,13 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
 
   double get _rowHeight => scaleSizeH(64);
 
+  /// 打开面板，并预先把滚动位置定位到当前歌曲附近。
   void show() {
     final list = getList(playerState.playerListId);
     final id = playerState.playMusicInfoMusicInfo?['id'];
     final index = id == null ? -1 : list.indexWhere((m) => m['id'] == id);
     _scroll?.dispose();
-    // 当前歌曲上方留两行，看得到上下文。
+    // 当前歌曲上方留两行作为上下文；行高固定，可直接算出偏移。
     _scroll = ScrollController(initialScrollOffset: index > 2 ? (index - 2) * _rowHeight : 0);
     setState(() => _open = true);
     _popupKey.currentState?.setVisible(true);
@@ -67,7 +69,7 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
     super.dispose();
   }
 
-  /// 列表里的歌被移除（这里左滑或别处）后刷新。
+  /// 「我的列表」歌曲变化（在此左滑移除或其他地方修改）时，面板打开状态下刷新。
   void _onListUpdate(dynamic _) {
     if (mounted && _open) setState(() {});
   }
@@ -151,7 +153,7 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
                                 playList(listId, i);
                               },
                             );
-                            // 收藏里的列表才能移除（歌单、榜单的临时列表不改）；正在播放的这首不能左滑移除
+                            // 只有「我的列表」可以移除（歌单、榜单等临时列表不修改）；正在播放的那首也不允许移除。
                             if (!editable || playing) return KeyedSubtree(key: ValueKey(list[i]['id']), child: row);
                             return IosSwipeActions(
                               key: ValueKey(list[i]['id']),
@@ -173,11 +175,12 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
   }
 }
 
+/// 分组标题行：标题、数量说明 [detail]，以及可选的尾部文字按钮。
 class _Header extends StatelessWidget {
   final String title;
   final String detail;
 
-  /// 标题行尾部的文字按钮（清空稍后播放、在列表中查看）；为 null 时显示 [detail]。
+  /// 尾部文字按钮（清空稍后播放、在列表中查看）；为 null 时不显示按钮。
   final String? action;
   final VoidCallback? onAction;
   const _Header({required this.title, required this.detail, this.action, this.onAction});
@@ -212,6 +215,7 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// 队列中的一首歌：封面（当前歌曲叠播放标记）、歌名、音质与来源徽标、歌手和时长；当前歌曲用强调色底高亮。
 class _Row extends StatelessWidget {
   final double height;
   final Map<String, dynamic> info;

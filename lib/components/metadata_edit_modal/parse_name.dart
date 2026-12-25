@@ -8,6 +8,9 @@ import '../glass/glass.dart' show GlassPillButton;
 import '../common/text.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 去掉扩展名后按 `-` 拆分文件名，各段去除首尾空白。
+///
+/// [fileName] 为 null 时抛出与旧 JS 实现一致的 TypeError；没有扩展名时返回 `['']`。
 List<String> _parsePath(String? fileName) {
   if (fileName == null) {
     throw const LegacyError("Cannot read property 'substring' of null", name: 'TypeError');
@@ -17,6 +20,8 @@ List<String> _parsePath(String? fileName) {
   return base.split('-').map(legacyTrim).toList();
 }
 
+/// 「从文件名解析」操作行：两个按钮分别按「歌名 - 歌手」或「歌手 - 歌名」拆分文件名并回填表单。
+/// 第二段为空时只回填第一段。
 class MetadataParseName extends StatelessWidget {
   final String? fileName;
   final ValueChanged<String> onNameChanged;
@@ -31,7 +36,7 @@ class MetadataParseName extends StatelessWidget {
         Padding(padding: EdgeInsets.only(bottom: 2), child: MuseloText(context.t('metadata_edit_modal_form_parse_name'), size: MuseloType.ptText)),
         Padding(
           padding: EdgeInsets.only(top: 5),
-          // 两个次要操作：主色着色的玻璃胶囊（bordered 角色），间距由 Wrap 统一给，不靠按钮自带外边距。
+          // 两个次要操作：主色着色的玻璃胶囊（bordered 角色）；间距统一由 Wrap 提供，不依赖按钮自带外边距。
           child: Wrap(spacing: scaleSizeW(10), runSpacing: scaleSizeH(5), children: [
             GlassPillButton(
               context.t('metadata_edit_modal_form_parse_name_singer'),

@@ -16,12 +16,13 @@ import '../../../../../utils/frame.dart';
 import '../../../../../utils/legacy_string.dart';
 import '../../../../../utils/pixel_ratio.dart';
 
+/// 「我的列表」弹出层中的列表清单：系统列表、用户列表各一组，末尾是「新建列表」。
 class MyListList extends StatelessWidget {
   final void Function(Map<String, dynamic> listInfo, int index, Rect? anchor) onShowMenu;
   final void Function(int index) onCreate;
   const MyListList({super.key, required this.onShowMenu, required this.onCreate});
 
-  // IosRow 自带轻触反馈，这里不再重复
+  // 切换列表：先关闭弹出层，下一帧再切换。IosRow 自带轻触反馈，这里不再额外处理
   void _handleToggleList(Map<String, dynamic> item) {
     appEvent.changeLoveListVisible(false);
     requestAnimationFrame(() => setActiveList(item['id']));
@@ -69,6 +70,7 @@ class MyListList extends StatelessWidget {
   }
 }
 
+// 一个列表行：图标、名称、同步中指示、当前列表勾选与「⋯」菜单按钮；点当前列表只关闭弹出层。
 class _ListRow extends StatelessWidget {
   final Map<String, dynamic> item;
   final int index;

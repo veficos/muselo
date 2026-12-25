@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
-/// 虚线边框（Flutter 的 Border 只有实线）：四边同色同宽，跟随 BoxDecoration 的圆角；划线与间隔都是线宽的 3 倍。
+/// 虚线边框（Flutter 自带的 Border 只有实线）。四边同色同宽，跟随 BoxDecoration 的圆角或圆形；
+/// 划线与间隔长度都是线宽的 3 倍。
 class DashedBorder extends BoxBorder {
   final Color color;
   final double width;
@@ -39,7 +40,7 @@ class DashedBorder extends BoxBorder {
   int get hashCode => Object.hash(color, width);
 }
 
-/// 沿 [path] 画虚线。
+/// 沿 [path] 画虚线，划线与间隔均为 3 倍 [width]。
 void paintDashedPath(Canvas canvas, Path path, Color color, double width) {
   final paint = Paint()
     ..color = color

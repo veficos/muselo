@@ -8,8 +8,8 @@ import '../../../theme/theme.dart';
 import '../../../theme/tokens/tokens.dart';
 import 'jump_to_list.dart';
 
-/// 播放详情页顶部的歌名。正在播放的歌来自收藏里的列表时可以点：尾部带「›」，点了在列表中查看并定位到这首
-/// （与迷你播放器长按相同，这里给它一个看得见的入口）；否则只是文字。
+/// 播放详情页的歌名。满足 [canShowPlayingInList] 时可点按，尾部带「›」，点按执行 [showPlayingInList]；
+/// 这是迷你播放器长按功能的可见入口。否则只显示文字。
 class PlayingNameLink extends StatelessWidget {
   final String name;
   final double? size;

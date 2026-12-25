@@ -24,14 +24,16 @@ import '../../theme/tokens/tokens.dart';
 import '../../utils/common.dart' show sizeFormate;
 import '../cloud_drive/actions.dart' show cloudErrorText;
 
-/// 下载目录（设置的下载目录与应用内的 cloud_downloads）：本地音乐「下载」分页据此筛出已下载的歌曲。
+/// 所有可能存放已下载歌曲的目录：设置中的下载目录、应用支持目录下的 cloud_downloads，
+/// 以及（绿色版时）旧默认下载目录。本地音乐「下载」分页用它筛出已下载歌曲。
 Future<List<String>> desktopDownloadRoots() async => [
   await desktopDownloadDirectory(),
   '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}cloud_downloads',
-  // Windows 绿色版之前的默认下载目录（音乐\Muselo）
+  // Windows 绿色版早期把下载放在「音乐\Muselo」，老用户的文件仍在那里。
   if (portableLayout != null) await legacyDesktopDownloadDirectory(),
 ];
 
+// 统一分隔符并去掉末尾斜杠；Windows / macOS 文件系统默认不区分大小写，比较前转小写。
 String _norm(String path) {
   var p = path.replaceAll('\\', '/');
   while (p.length > 1 && p.endsWith('/')) {
@@ -40,7 +42,7 @@ String _norm(String path) {
   return Platform.isWindows || Platform.isMacOS ? p.toLowerCase() : p;
 }
 
-/// [song] 的文件是否在某个下载目录里。
+/// [song] 的本地文件（meta['filePath']）是否位于 [roots] 中任一目录之内。
 bool isDownloadedSong(MusicInfo song, List<String> roots) {
   final path = song.meta['filePath']?.toString();
   if (path == null || path.isEmpty) return false;
@@ -48,7 +50,7 @@ bool isDownloadedSong(MusicInfo song, List<String> roots) {
   return roots.any((r) => isSameOrInside(p, _norm(r)));
 }
 
-/// 在文件管理器中显示文件（Windows 选中该文件，其他平台打开所在文件夹）。
+/// 在系统文件管理器中显示 [path]：Windows 用 explorer 选中该文件，其他平台只能打开所在文件夹。
 Future<void> revealDesktopFile(String path) async {
   if (Platform.isWindows) {
     await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
@@ -57,14 +59,14 @@ Future<void> revealDesktopFile(String path) async {
   await launchUrl(Uri.file(File(path).parent.path));
 }
 
-/// 本地音乐（PC）的「下载」分页：上面是下载任务（进度、取消、重试、移除），
-/// 下面是下载目录里已下载的歌曲（双击播放，右键菜单可在文件夹中显示或删除文件）。
+/// PC 本地音乐页的「下载」分页：上半部分是下载任务列表（进度、取消、重试、移除），
+/// 下半部分是 [downloaded] 歌曲表格（双击播放，右键菜单可在文件夹中显示或删除文件）。
 class DesktopDownloadsView extends StatefulWidget {
   final List<MusicInfo> downloaded;
   final Future<void> Function(List<MusicInfo> songs, int index) onPlay;
   final Future<void> Function(List<MusicInfo> songs, int index, Rect? anchor) onMenu;
 
-  /// 右键的行属于多行高亮选中时的菜单：收到按显示顺序排列的整组选中。
+  /// 右键点在多选高亮行上时的批量菜单，参数为按显示顺序排列的选中歌曲。
   final void Function(List<MusicInfo> selection, Rect anchor)? onSelectionMenu;
   const DesktopDownloadsView({super.key, required this.downloaded, required this.onPlay, required this.onMenu, this.onSelectionMenu});
 
@@ -195,7 +197,7 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
   }
 }
 
-/// 一个下载任务：歌名、歌手、进度条与状态，右侧为取消 / 重试 / 在文件夹中显示 / 移除。
+/// 单个下载任务行：歌名、进度条与状态文字，右侧按状态显示取消 / 重试 / 在文件夹中显示 / 移除。
 class _TaskRow extends StatelessWidget {
   final DownloadTask task;
   const _TaskRow({super.key, required this.task});
@@ -251,6 +253,7 @@ class _TaskRow extends StatelessWidget {
                     decoration: BoxDecoration(color: tokens.separator, borderRadius: BorderRadius.circular(2)),
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
+                      // 总大小未知时 progress 为 null，下载中先显示一小段表示已开始。
                       widthFactor: progress ?? (task.status == DownloadStatus.downloading ? 0.08 : 0),
                       child: Container(decoration: BoxDecoration(color: tokens.accent, borderRadius: BorderRadius.circular(2))),
                     ),
@@ -291,8 +294,8 @@ class _TaskRow extends StatelessWidget {
   }
 }
 
-/// 本地音乐（PC）的「上传」分页：上传到网盘的任务（还没下载的歌曲先下载再上传），可重试与移除。
-/// 在歌曲右键菜单或多行选中菜单里选「上传到网盘」加入。
+/// PC 本地音乐页的「上传」分页：列出网盘上传任务（未下载的歌曲会先下载再上传），可重试与移除。
+/// 任务来自歌曲菜单或批量菜单里的「上传到网盘」。
 class DesktopUploadsView extends StatelessWidget {
   const DesktopUploadsView({super.key});
 
@@ -350,7 +353,7 @@ class DesktopUploadsView extends StatelessWidget {
   }
 }
 
-/// 一个上传任务：歌名、歌手、状态（下载进度 / 上传位置），右侧为重试 / 移除。
+/// 单个上传任务行：歌名与状态（下载进度或上传状态），右侧为重试 / 移除。
 class _UploadRow extends StatelessWidget {
   final UploadTask task;
   const _UploadRow({super.key, required this.task});
@@ -395,6 +398,7 @@ class _UploadRow extends StatelessWidget {
                       decoration: BoxDecoration(color: tokens.separator, borderRadius: BorderRadius.circular(2)),
                       alignment: Alignment.centerLeft,
                       child: FractionallySizedBox(
+                        // 只有下载阶段有真实进度；上传阶段固定显示一小段表示进行中。
                         widthFactor: progress ?? (status == UploadStatus.waiting ? 0 : 0.08),
                         child: Container(decoration: BoxDecoration(color: tokens.accent, borderRadius: BorderRadius.circular(2))),
                       ),

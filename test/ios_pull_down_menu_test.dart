@@ -5,7 +5,7 @@ import 'package:muselo/components/ios/ios_pull_down_menu.dart';
 
 void main() {
   Future<BuildContext> pumpHost(WidgetTester tester, {Alignment at = Alignment.topLeft}) async {
-    // 测试画布与 MediaQuery 一致（400×800），锚点在底部时才真的贴着屏幕底边
+    // 让测试画布与 MediaQuery 同为 400×800，锚点放在底部时才真正贴着屏幕底边。
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -49,7 +49,7 @@ void main() {
       label: 'Latest', isButton: true, hasEnabledState: true, isEnabled: true, hasSelectedState: true, isSelected: true,
       hasTapAction: true,
     ));
-    // 锚点在左上角：菜单在锚点下方展开，与锚点首边对齐。
+    // 锚点在左上角时，菜单向下展开并与锚点的起始边对齐。
     final menuTop = tester.getTopLeft(find.text('Sort')).dy;
     expect(menuTop, greaterThan(40));
 
@@ -76,7 +76,7 @@ void main() {
   });
 
   testWidgets('a long menu that does not fit below but fits above opens upward', (tester) async {
-    // 锚点约在 y=437–477：下方约 300pt、上方约 415pt；8 项约 352pt 只在上方放得下
+    // 锚点约在 y=437–477，下方约剩 300pt、上方约 415pt；8 项菜单约高 352pt，只有上方放得下。
     final anchor = await pumpHost(tester, at: const Alignment(0, 0.15));
     final top = tester.getTopLeft(find.byType(SizedBox).last).dy;
     showIosPullDownMenu<int>(context: anchor, sections: [
@@ -107,14 +107,14 @@ void main() {
       final anchor = await pumpHost(tester);
       final result = open(tester, anchor);
       await tester.pumpAndSettle();
-      // 打开时没有高亮：回车不选任何项
+      // 刚打开时没有高亮项，按回车不会选中任何项。
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(await result(), 'unset');
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // Alpha
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // Beta 禁用，跳到 Charlie
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // 高亮 Alpha
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // Beta 已禁用，跳过它到 Charlie
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp); // 回到 Alpha
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp); // 循环到最后一项 Cobalt
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp); // 从首项循环到末项 Cobalt
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(await result(), 'c2');
@@ -158,7 +158,7 @@ void main() {
     await tester.pump();
     expect(await missing, isFalse);
     expect(result, isNull);
-    // 用掉之后下一次正常弹出
+    // 这次被消耗掉后，下一次调用应正常弹出。
     showIosPullDownMenu<String>(context: anchor, sections: sections);
     await tester.pumpAndSettle();
     expect(find.text('Latest'), findsOneWidget);

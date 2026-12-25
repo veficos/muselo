@@ -6,8 +6,8 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart';
 
-/// 全屏覆盖层里的居中卡片（版本更新、同步方式选择）：iOS 提醒框样式——主题遮罩、
-/// 不透明内容底色、提醒框圆角与浮动投影；宽度占屏宽 60%～90%，最高 78% 屏高。
+/// 全屏覆盖层中的居中卡片（版本更新、同步方式选择），采用 iOS 提醒框样式：主题遮罩、不透明内容底色、
+/// 提醒框圆角与浮动投影；宽度在屏宽的 60%～90% 之间，最高为屏高的 78%。
 class ModalContent extends StatelessWidget {
   final List<Widget> children;
   const ModalContent({super.key, required this.children});

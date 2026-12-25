@@ -14,6 +14,7 @@ import 'lyric.dart';
 import 'pic.dart';
 import 'player/index.dart';
 
+/// 让 PageView 中切走的页面保持存活，切回时不重建（歌词滚动位置、封面状态得以保留）。
 class _KeepAlive extends StatefulWidget {
   final Widget child;
   const _KeepAlive({required this.child});
@@ -31,6 +32,7 @@ class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMix
   }
 }
 
+/// 歌词页懒加载：第一次切到歌词页时才构建歌词列表，之后一直保留。
 class _LyricPage extends StatefulWidget {
   final int activeIndex;
   const _LyricPage({required this.activeIndex});
@@ -47,10 +49,14 @@ class _LyricPageState extends State<_LyricPage> {
   }
 }
 
+/// 竖屏播放详情页：页头、封面 / 歌词分段切换（PageView 左右滑动），底部播放控制。
+///
+/// 只有停在歌词页时才保持屏幕常亮；应用退到后台或打开评论页时取消常亮。
+/// Android 用原生 app state 监听前后台，其他平台用 Flutter 的生命周期回调。
 class Vertical extends StatefulWidget {
   final String componentId;
 
-  /// 0 = 封面，1 = 歌词。
+  /// 初始页：0 为封面，1 为歌词。
   final int initialPage;
   const Vertical({super.key, required this.componentId, this.initialPage = 0});
   @override
@@ -72,6 +78,7 @@ class _VerticalState extends State<Vertical> with WidgetsBindingObserver {
   late bool _showLyric = _pageIndex == 1;
   late final PageController _pageController = PageController(initialPage: _pageIndex);
 
+  // 系统开启「减弱动态效果」时 MuseloMotion 返回零时长，此时直接跳页。
   void _selectPage(int page) {
     if (page == _pageIndex || !_pageController.hasClients) return;
     final duration = MuseloMotion.of(context, MuseloMotion.standard);

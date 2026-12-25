@@ -12,20 +12,22 @@ import '../glass/glass.dart';
 import '../ios/ios_theme.dart';
 import '../../theme/tokens/tokens.dart';
 
-/// 'single' | 'range'
+/// 多选方式：'single'（逐首切换）| 'range'（区间选择）。
 typedef SelectMode = String;
 
-/// 多选顶栏高度：列表进入多选时在顶部留出同样的空白。
+/// 多选顶栏高度；列表进入多选时在顶部预留同样高度的空白。
 double get multiSelectBarHeight => scaleSizeH(MuseloSize.ptTouchTarget);
 
-/// 在线列表的多选顶栏，与收藏页一致：〔全选 / 取消全选〕〔已选择 N 首〕〔完成〕。
-/// 批量操作在底部工具栏（取代标签栏，见 OnlineList）；「区间选择」放在工具栏的「⋯」里。
+/// 在线列表的多选顶栏，布局与收藏页一致：〔全选 / 取消全选〕〔已选择 N 首〕〔完成〕。
+///
+/// 批量操作位于底部工具栏（取代标签栏，见 OnlineList），「区间选择」放在工具栏的「⋯」中。
+/// 由父组件通过 [MultipleModeBarState.show] / [MultipleModeBarState.exitSelectMode] 控制显隐。
 class MultipleModeBar extends StatefulWidget {
   final void Function(bool isAll) onSelectAll;
   final VoidCallback onExitSelectMode;
   final ValueListenable<int> selectedCount;
 
-  /// 列表铺到状态栏下面时（歌单详情）顶栏要让出的状态栏高度；首页里列表在页眉下方，为 0。
+  /// 列表铺到状态栏下方时（歌单详情）顶栏需让出的状态栏高度；首页中列表位于页眉下方，为 0。
   final double topInset;
   const MultipleModeBar({
     super.key,
@@ -44,6 +46,7 @@ class MultipleModeBarState extends State<MultipleModeBar> with SingleTickerProvi
 
   void show() => _anim.show();
 
+  /// 同步全选状态（列表侧全选 / 取消全选后回调）。
   void setIsSelectAll(bool isAll) {
     if (mounted && isAll != _isSelectAll) setState(() => _isSelectAll = isAll);
   }
@@ -89,7 +92,7 @@ class MultipleModeBarState extends State<MultipleModeBar> with SingleTickerProvi
           ),
         );
     final topInset = widget.topInset;
-    // 玻璃不能套 Opacity（背景模糊会读错背景）：出现/消失只从顶部滑入滑出。
+    // 玻璃不能套 Opacity（背景模糊会采样到错误的背景），所以出现 / 消失只做从顶部滑入滑出。
     return Positioned(
       left: 0,
       right: 0,

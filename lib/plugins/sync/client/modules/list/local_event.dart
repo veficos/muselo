@@ -6,6 +6,7 @@ import '../../socket.dart';
 
 void Function()? _unregisterLocalListAction;
 
+/// 把本地歌单变更推送给服务端；推送失败则标记模块未就绪并以 failed 关闭连接。
 void registerEvent(SyncSocket socket) {
   unregisterEvent();
   _unregisterLocalListAction = registerListActionEvent((action) {
@@ -20,6 +21,7 @@ void registerEvent(SyncSocket socket) {
   });
 }
 
+/// 停止推送本地变更。
 void unregisterEvent() {
   _unregisterLocalListAction?.call();
   _unregisterLocalListAction = null;

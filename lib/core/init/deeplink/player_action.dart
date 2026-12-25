@@ -1,6 +1,8 @@
 import '../../player/player.dart';
 
-/// action: 'play' | 'pause' | 'skipNext' | 'skipPrev' | 'togglePlay' | 'collect' | 'uncollect' | 'dislike'
+/// 处理 `muselo://player/<action>` 播放控制链接。
+///
+/// [action] 取值：play、pause、skipNext、skipPrev、togglePlay、collect、uncollect、dislike；其它值忽略。
 Future<void> handlePlayerAction(String action) async {
   switch (action) {
     case 'play':

@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../plugins/storage.dart';
 import 'portable_storage.dart';
 
-/// 各类脚本插件的文件夹。脚本正文只存在这些文件夹里（数据库只存名称、来源仓库、选项等元数据），
+/// 各类脚本插件及其文件夹名。脚本正文只保存在这些文件夹里（数据库只存名称、来源仓库、选项等元数据），
 /// 用户把 .js 文件放进对应文件夹就会被载入，删掉文件即移除。
 enum PluginKind {
   music('music-source'),
@@ -21,7 +21,7 @@ enum PluginKind {
   const PluginKind(this.folder);
   final String folder;
 
-  /// 自定义源种类（userApiKindOf 的取值）对应的文件夹。
+  /// 自定义源种类（userApiKindOf 的取值）对应的插件类别；未知种类归为音乐源。
   static PluginKind ofSourceType(String? type) => switch (type) {
     'audio' => PluginKind.audio,
     'platform' => PluginKind.platform,
@@ -29,36 +29,39 @@ enum PluginKind {
   };
 }
 
-/// 文件夹里的一个脚本文件。
+/// 插件文件夹中的一个脚本文件。
 class PluginFile {
-  /// 相对插件根目录、以 / 分隔的路径，如 `music-source/foo.js`；也是元数据里记录的 `file`。
+  /// 相对插件根目录、以 / 分隔的路径，如 `music-source/foo.js`；也是元数据中记录的 `file`。
   final String rel;
   final File file;
   const PluginFile(this.rel, this.file);
 
+  /// 文件名；[stem] 为去掉 .js 后的部分。
   String get name => rel.substring(rel.lastIndexOf('/') + 1);
   String get stem => name.endsWith('.js') ? name.substring(0, name.length - 3) : name;
 }
 
 Directory? _root;
 
-/// 插件根目录（`.../Plugins`）。须先 [initPluginFolders]。
+/// 插件根目录（`.../Plugins`）；必须先调用 [initPluginFolders]，否则抛 [StateError]。
 Directory get pluginsRoot {
   final root = _root;
   if (root == null) throw StateError('plugin folders not initialized');
   return root;
 }
 
+/// 插件文件夹是否已初始化。
 bool get pluginFoldersReady => _root != null;
 
+// 存储上次使用的根目录，用于检测根目录搬家。
 const _rootKey = '@plugins_root';
 
-/// 选定插件根目录并建好各类子文件夹：
+/// 选定插件根目录并建好各类子文件夹（传入 [root] 时直接使用它，不做迁移）：
 /// - Windows 绿色版：程序目录\Plugins；Linux：程序所在目录/Plugins（可写时；单文件版为单文件所在目录）；
 /// - Android：应用专属外部存储（Android/data/<包名>/files/Plugins，可用文件管理器或 USB 放入）；
 /// - iOS：Documents/Plugins（「文件」App 可见）；macOS 及其他情况：应用支持目录/Plugins。
 ///
-/// 根目录换了位置（例如 Linux 程序目录变得不可写）时，把旧目录里的脚本复制过来，免得源全部消失。
+/// 根目录位置变化时（例如 Linux 程序目录变得不可写），把旧目录里缺少的脚本复制过来，免得源全部消失。
 Future<void> initPluginFolders({String? root}) async {
   final dir = Directory(root ?? await _chooseRoot());
   await dir.create(recursive: true);
@@ -76,9 +79,9 @@ Future<void> initPluginFolders({String? root}) async {
   }
 }
 
-/// 给用户看的文件夹位置：按文件管理器里的层级拆成几段（用 › 连起来显示），而不是一长串绝对路径。
-/// - iOS：[docsDir]（应用的 Documents）在「文件」App 里显示为「我的 iPhone › <应用名>」，首段用 [deviceLabel]；
-/// - Android：`/storage/emulated/0` 是「内部存储」，首段用 [storageLabel]；
+/// 给用户看的文件夹位置：按文件管理器中的层级拆成几段（界面用 › 连接），而不是一长串绝对路径。
+/// - iOS：[docsDir]（应用的 Documents）在「文件」App 中显示为「我的 iPhone › <应用名>」，首段用 [deviceLabel]；
+/// - Android：`/storage/emulated/0` 即「内部存储」，首段用 [storageLabel]；
 /// - 其他情况按路径分隔符拆开。
 List<String> pluginFolderDisplaySegments(
   String path, {
@@ -105,7 +108,7 @@ Future<String> _chooseRoot() async {
   final portable = portableLayout;
   if (portable != null) return _pluginsIn(portable.root);
   if (Platform.isLinux) {
-    // 单文件版由自解压头启动，程序解在缓存目录里：插件文件夹放在单文件旁边（MUSELO_APP_DIR）。
+    // 单文件版由自解压头启动，程序被解压到缓存目录里，所以插件文件夹要放在单文件旁边（MUSELO_APP_DIR）。
     final appDir = Platform.environment['MUSELO_APP_DIR'];
     final exeDir = await _pluginsIn(appDir != null && appDir.isNotEmpty ? appDir : File(Platform.resolvedExecutable).parent.path);
     if (await _writable(exeDir)) return exeDir;
@@ -136,11 +139,11 @@ Future<bool> _writable(String path) async {
   }
 }
 
-/// 插件根目录名。
+/// 插件根目录的文件夹名。
 const pluginsFolderName = 'Plugins';
 
-/// [parent] 下的插件根目录（`Plugins`）。旧版本用的是小写 `plugins`：存在而 `Plugins` 不存在时改名过去
-/// （Windows 不区分大小写，同一个文件夹只改显示的大小写）。
+// [parent] 下的插件根目录路径。旧版本用小写 `plugins`：它存在而 `Plugins` 不存在时先改名过去
+// （Windows 不区分大小写，同一个文件夹只改显示的大小写）。改名失败不影响返回值。
 Future<String> _pluginsIn(String parent) async {
   final target = _join(parent, pluginsFolderName);
   try {
@@ -151,6 +154,7 @@ Future<String> _pluginsIn(String parent) async {
   return target;
 }
 
+/// 把 [parent] 下旧的小写 `plugins` 文件夹改名为 `Plugins`；已有 `Plugins` 或没有旧文件夹时不动。
 @visibleForTesting
 Future<void> renameLegacyPluginsFolder(String parent) async {
   final dir = Directory(parent);
@@ -181,9 +185,10 @@ String _join(String a, String b) => '$a${Platform.pathSeparator}$b';
 /// [kind] 文件夹的绝对路径。
 String pluginFolderPath(PluginKind kind) => _join(pluginsRoot.path, kind.folder);
 
+/// 相对路径 [rel] 对应的文件。
 File pluginFileOf(String rel) => File(_join(pluginsRoot.path, rel.replaceAll('/', Platform.pathSeparator)));
 
-/// [kind] 文件夹里的全部 .js 文件（不含隐藏文件），按文件名排序。
+/// [kind] 文件夹里的全部 .js 文件（不含隐藏文件、不递归），按路径排序。
 Future<List<PluginFile>> listPluginFiles(PluginKind kind) async {
   final dir = Directory(pluginFolderPath(kind));
   if (!await dir.exists()) return const [];
@@ -198,14 +203,14 @@ Future<List<PluginFile>> listPluginFiles(PluginKind kind) async {
   return out;
 }
 
-/// 读出脚本；文件不存在时返回 null。去掉开头的 BOM。
+/// 读取脚本并去掉开头的 BOM；文件不存在时返回 null。
 Future<String?> readPluginFile(String rel) async {
   final f = pluginFileOf(rel);
   if (!await f.exists()) return null;
   return (await f.readAsString()).replaceFirst('\uFEFF', '');
 }
 
-/// 先写临时文件再改名，避免写到一半时被扫描到。
+/// 写入脚本：先写临时文件再改名，避免写到一半时被扫描到。
 Future<void> writePluginFile(String rel, String text) async {
   final f = pluginFileOf(rel);
   await f.parent.create(recursive: true);
@@ -214,6 +219,7 @@ Future<void> writePluginFile(String rel, String text) async {
   await tmp.rename(f.path);
 }
 
+/// 删除脚本文件；失败只记录日志。
 Future<void> deletePluginFile(String? rel) async {
   if (rel == null || rel.isEmpty) return;
   try {
@@ -224,7 +230,8 @@ Future<void> deletePluginFile(String? rel) async {
   }
 }
 
-/// [kind] 文件夹里给 [stem] 起一个不重名的文件名（返回相对路径）；[taken] 为已被记录占用的路径。
+/// 在 [kind] 文件夹中为 [stem] 生成不重名的文件名并返回相对路径；非法字符替换为 _，最长 80 字符。
+/// [taken] 为已被元数据占用的路径（文件可能尚未写入）。
 String newPluginRel(PluginKind kind, String stem, {Set<String> taken = const {}}) {
   final clean = stem.replaceAll(RegExp(r'[^A-Za-z0-9_.\-\u4e00-\u9fff]'), '_').replaceAll(RegExp(r'^\.+'), '');
   final base = clean.isEmpty ? 'script' : (clean.length > 80 ? clean.substring(0, 80) : clean);
@@ -237,9 +244,10 @@ String newPluginRel(PluginKind kind, String stem, {Set<String> taken = const {}}
   return rel;
 }
 
+/// 脚本内容的 SHA-1，用于检测文件变化。
 String pluginTextHash(String text) => sha1.convert(utf8.encode(text)).toString();
 
-/// 应用自己正在写入的文件：写文件与保存元数据之间，扫描不要把它当成用户新放入的脚本。
+/// 应用自己正在写入的文件。在写文件与保存元数据之间，文件夹扫描不能把它当成用户新放入的脚本。
 final Set<String> pendingPluginWrites = {};
 
 /// 在 [rel] 标记为「应用正在写」期间执行 [body]。
@@ -252,5 +260,6 @@ Future<T> whilePluginWriting<T>(String rel, Future<T> Function() body) async {
   }
 }
 
+/// 测试用：重置为未初始化状态。
 @visibleForTesting
 void resetPluginFoldersForTest() => _root = null;

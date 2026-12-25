@@ -14,6 +14,8 @@ import '../../../../../utils/legacy_string.dart' show legacyString;
 import '../../../../../utils/legacy_undefined.dart' show legacyNullish;
 import '../../../../../utils/pixel_ratio.dart';
 
+/// 把关键词转成显示文本：null / bool 为空串，列表逐项拼接；其他对象类型视为错误
+/// （沿用原 React 渲染时的行为）。
 String keywordDisplayText(dynamic value) {
   if (legacyNullish(value) || value is bool) return '';
   if (value is String || value is num) return legacyString(value);
@@ -21,7 +23,7 @@ String keywordDisplayText(dynamic value) {
   throw ArgumentError('Objects are not valid as a React child');
 }
 
-/// 分区标题行：大号标题 + 可选的行尾文字按钮（iOS 「最近搜索 · 清除」）。
+/// 分区标题行：大号标题 + 可选的行尾文字按钮（如 iOS 的「最近搜索 · 清除」）。
 class SearchSectionHeader extends StatelessWidget {
   final String title;
   final String? action;
@@ -59,7 +61,7 @@ class SearchSectionHeader extends StatelessWidget {
   }
 }
 
-/// 一条最近搜索。
+/// 一条最近搜索：点按搜索，长按或点行尾 × 删除（给了 [onRemove] 时）。
 class KeywordItem extends StatelessWidget {
   final dynamic keyword;
   final void Function(dynamic) onSearch;
@@ -104,6 +106,7 @@ class KeywordItem extends StatelessWidget {
   }
 }
 
+/// 「最近搜索」分区：显示搜索历史，点按重新搜索，点 × 或长按删除单条，标题行可清空全部。
 class HistorySearch extends StatefulWidget {
   final void Function(String keyword) onSearch;
   const HistorySearch({super.key, required this.onSearch});
@@ -114,6 +117,7 @@ class HistorySearch extends StatefulWidget {
 class HistorySearchState extends State<HistorySearch> {
   List<String> _list = [];
 
+  /// 重新读取搜索历史并刷新。
   void show() {
     getSearchHistory().then((list) {
       if (mounted) setState(() => _list = list);
@@ -135,6 +139,7 @@ class HistorySearchState extends State<HistorySearch> {
     setState(() => _list = []);
   }
 
+  // 历史按下标删除，所以先在本地副本里定位。
   void _handleRemove(String keyword) {
     final list = [..._list];
     final index = list.indexOf(keyword);

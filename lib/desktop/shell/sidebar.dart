@@ -23,18 +23,19 @@ import '../../theme/tokens/tokens.dart';
 import '../window.dart';
 import 'controls.dart';
 
+/// 侧边栏页面入口的图标（常规, 选中）。
 const _navIcons = <String, (IconData, IconData)>{
   'nav_songlist': (CupertinoIcons.house, CupertinoIcons.house_fill),
   'nav_top': (CupertinoIcons.chart_bar, CupertinoIcons.chart_bar_fill),
   'nav_love': (CupertinoIcons.square_stack, CupertinoIcons.square_stack_fill),
 };
 
-/// 桌面侧边栏：贴着窗口左缘、从顶到播放条的一整列（网易云音乐 / Apple Music 的侧栏布局）。
+/// 桌面侧边栏：贴着窗口左缘、从顶部一直到播放条的整列（网易云音乐 / Apple Music 的侧栏布局）。
 ///
 /// 自上而下：与顶栏同高的拖动区（macOS 留给红绿灯按钮，Windows / Linux 放应用图标与名称）、
-/// 页面入口（首页、排行榜、收藏、本地音乐）、「我的列表」分组（标题右侧「＋」新建列表，可折叠；点按列表直接打开）。
+/// 页面入口（首页、排行榜、本地音乐）、「我的列表」分组（标题右侧「＋」新建列表，可折叠；点按列表直接打开）。
 /// 搜索框与设置在顶栏，播放控制在底部播放条；侧边栏底部不放关键操作（sidebars.md › Best practices）。
-/// 收起时变成只有图标的窄栏，名称改由悬停提示给出；窗口变窄时自动收起。
+/// 收起时变成只有图标的窄栏，不显示列表而改为显示「收藏」入口，名称由悬停提示给出；窗口变窄时自动收起。
 class DesktopSidebar extends StatefulWidget {
   final bool collapsed;
   final VoidCallback onToggle;
@@ -47,10 +48,10 @@ class DesktopSidebar extends StatefulWidget {
 class _DesktopSidebarState extends State<DesktopSidebar> {
   bool _listsExpanded = true;
 
-  /// 侧边栏列表右键菜单及其弹窗（导入、导出、重命名、删除等）；弹窗画在根 Overlay 上，这里本身不占位置。
+  /// 承载侧边栏列表的右键菜单及其弹窗（导入、导出、重命名、删除等）的隐藏 [MyList]；弹窗画在根 Overlay 上，自身不占位置。
   final _listMenuHost = GlobalKey<MyListState>();
 
-  /// 自建列表按住拖动调整顺序（「播放列表」「我的收藏」固定在最前，不参与）。
+  /// 自建列表可按住拖动调整顺序；「播放列表」「我的收藏」等系统列表固定在最前，不参与排序。
   final _reorder = DragReorderGroup(onReorder: (id, index) => unawaited(moveUserList(id, index)));
   final _rowKeys = <String, GlobalKey>{};
 
@@ -60,6 +61,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
     super.dispose();
   }
 
+  /// 侧边栏中的一个列表行；[reorderable] 时可拖动排序，拖动预览用不可交互的副本。
   Widget _listRow(BuildContext context, Map<String, dynamic> list, {required bool active, required bool reorderable}) {
     final String id = list['id'];
     Widget row({required bool interactive}) => _SidebarRow(
@@ -75,7 +77,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                   setNavActiveId('nav_love');
                   requestOpenMyList(id, skipGrid: !widget.collapsed);
                 },
-          // 右键：与列表页「⋯」相同的菜单（重命名、导入、导出、删除列表等）。
+          // 右键：弹出与列表页「⋯」相同的菜单（重命名、导入、导出、删除列表等）。
           onSecondaryTap: !interactive
               ? null
               : (pos) {
@@ -119,7 +121,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(collapsed ? 10 : 12, 4, collapsed ? 10 : 12, 16),
                   children: [
-                    // 「收藏」不单独占一行：歌单直接列在下面；只有收起成图标栏（不显示歌单）时保留它作为歌单入口。
+                    // 「收藏」不单独占一行，歌单直接列在下面；只有收起成图标栏（不显示歌单）时才保留它作为歌单入口。
                     for (final (i, m) in [...desktopNavMenus, if (collapsed) ...visibleNavMenus.where((m) => m.id == 'nav_love')].indexed)
                       _SidebarRow(
                         icon: _navIcons[m.id]!,
@@ -128,14 +130,14 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                         active: !localOpen && m.id == activeId && !(m.id == 'nav_love' && listOpen),
                         collapsed: collapsed,
                         onTap: () {
-                          // 本地音乐页盖在上面时先关掉它。
+                          // 本地音乐页盖在上面时先关闭它。
                           unawaited(popToHomeScreen());
-                          // 列表打开时再点「收藏」：回到列表网格。
+                          // 列表已打开时再点「收藏」：回到列表网格。
                           if (m.id == 'nav_love' && listOpen) requestCloseMyList();
                           setNavActiveId(m.id);
                         },
                       ),
-                    // 本地音乐：PC 上扫描音乐文件夹与下载目录（core/local_music.dart），推入歌曲表格页
+                    // 本地音乐：PC 上扫描音乐文件夹与下载目录（core/local_music.dart），推入歌曲表格页。
                     _SidebarRow(
                       icon: (CupertinoIcons.music_albums, CupertinoIcons.music_albums_fill),
                       label: context.t('local_music_nav'),
@@ -179,7 +181,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
   }
 }
 
-/// 分组标题：「我的列表」，悬停时显示折叠箭头与「＋」新建列表（Finder / Music 侧栏的分组标题）。
+/// 「我的列表」分组标题：点标题折叠 / 展开（箭头在悬停或折叠时显示），右侧「＋」新建列表（仿 Finder / Music 侧栏）。
 class _SectionHeader extends StatefulWidget {
   final String title;
   final bool expanded;
@@ -237,7 +239,7 @@ class _SectionHeaderState extends State<_SectionHeader> {
   }
 }
 
-/// 侧边栏顶部、与标题栏同高的一条：可拖动窗口、双击最大化。
+/// 侧边栏顶部与标题栏同高的一条：可拖动窗口，含侧边栏开关；Windows / Linux 展开时还显示应用图标与名称。
 class _TopStrip extends StatelessWidget {
   final bool collapsed;
   final VoidCallback onToggle;
@@ -252,7 +254,7 @@ class _TopStrip extends StatelessWidget {
       onTap: onToggle,
       child: Icon(CupertinoIcons.sidebar_left, size: 17, color: theme.tokens.labelSecondary),
     );
-    // macOS：红绿灯按钮在窗口左上角（约 78pt 宽），收起时它们占满窄栏顶部，切换按钮移到下一行。
+    // macOS 红绿灯按钮位于窗口左上角（约 78pt 宽），收起时会占满窄栏顶部，所以切换按钮移到下一行。
     final Widget content;
     if (isMacDesktop) {
       content = collapsed
@@ -287,7 +289,7 @@ class _TopStrip extends StatelessWidget {
   }
 }
 
-/// 窗口拖动区：按住拖动移动窗口，双击最大化 / 还原，右键弹出系统窗口菜单（Windows / Linux）。
+/// 窗口拖动区：按住拖动移动窗口，双击最大化 / 还原，右键弹出系统窗口菜单（仅 Windows / Linux）。
 class DesktopDragArea extends StatelessWidget {
   final Widget child;
   const DesktopDragArea({super.key, required this.child});
@@ -302,6 +304,7 @@ class DesktopDragArea extends StatelessWidget {
       );
 }
 
+/// 侧边栏中的一行（页面入口或列表）；收起时只显示图标，名称和快捷键改由悬停提示给出。
 class _SidebarRow extends StatefulWidget {
   final (IconData, IconData) icon;
   final Color? iconColor;
@@ -311,7 +314,7 @@ class _SidebarRow extends StatefulWidget {
   final bool collapsed;
   final VoidCallback onTap;
 
-  /// 右键：参数为指针的全局位置（列表行弹出列表菜单）。
+  /// 右键回调，参数为指针的全局位置（列表行用它弹出列表菜单）。
   final void Function(Offset position)? onSecondaryTap;
   const _SidebarRow({
     required this.icon,
@@ -336,7 +339,7 @@ class _SidebarRowState extends State<_SidebarRow> {
     final theme = context.theme;
     final active = widget.active;
     final accent = theme.tokens.accent;
-    // macOS 侧边栏：选中行是浅色底，文字仍是标签色，只有图标用强调色。
+    // 按 macOS 侧边栏的样式：选中行是浅色底，文字仍用标签色，只有图标用强调色。
     final textColor = theme.tokens.label;
     final iconColor = active ? accent : widget.iconColor ?? theme.tokens.labelSecondary;
     final background = active
@@ -352,7 +355,7 @@ class _SidebarRowState extends State<_SidebarRow> {
       hint: widget.shortcut,
       excludeSemantics: true,
       child: FocusableActionDetector(
-        mouseCursor: MouseCursor.defer, // 侧边栏行用箭头指针，手形只给链接（HIG › Pointers）
+        mouseCursor: MouseCursor.defer, // 侧边栏行用箭头指针，手形只用于链接（HIG › Pointers）。
         onShowHoverHighlight: (v) => setState(() => _hover = v),
         onShowFocusHighlight: (v) => setState(() => _focus = v),
         actions: {

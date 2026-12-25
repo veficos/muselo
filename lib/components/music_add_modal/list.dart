@@ -14,11 +14,12 @@ import '../common/user_list_prompt.dart';
 import '../ios/ios_list.dart';
 import '../ios/ios_theme.dart';
 
+/// 目标列表选择器：系统列表、用户列表各成一组，末尾是「新建列表」。点按某个列表时调用 [onPress]。
 class MusicAddList extends StatelessWidget {
-  /// 单曲添加时传入，用于标记已包含该歌曲的列表；批量时为 null。
+  /// 单曲添加时传入，用于标记已包含该歌曲的列表；批量模式为 null。
   final Map<String, dynamic>? musicInfo;
 
-  /// 批量添加/移动时排除的来源列表。
+  /// 批量添加 / 移动时要排除的来源列表 id。
   final dynamic excludeListId;
   final void Function(Map<String, dynamic> listInfo) onPress;
   const MusicAddList({super.key, this.musicInfo, this.excludeListId, required this.onPress});
@@ -78,7 +79,7 @@ class _RowState extends State<_Row> {
     if (!legacyJsonEqual(o.listInfo['id'], widget.listInfo['id']) || o.musicInfo?['id'] != widget.musicInfo?['id']) _check();
   }
 
-  /// 对应 useMusicExistsList
+  /// 异步检查该列表是否已包含当前歌曲（沿用原 useMusicExistsList 的逻辑）；批量模式下恒为 false。
   void _check() {
     final mi = widget.musicInfo;
     if (mi == null) {
@@ -97,7 +98,7 @@ class _RowState extends State<_Row> {
       leading: Opacity(opacity: _isExists ? 0.5 : 1, child: MyListIconTile(id: widget.listInfo['id'])),
       value: _isExists ? context.t('list_add_added') : null,
       onTap: () {
-        // 已在列表中：行尾已就地显示「已添加」，不再弹提示
+        // 已在列表中：行尾已就地显示「已添加」，点按直接忽略，不另弹提示。
         if (_isExists) return;
         widget.onPress(widget.listInfo);
       },

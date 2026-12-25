@@ -2,6 +2,7 @@
 import '../../config/global_data.dart';
 import '../../utils/log.dart' as l;
 
+/// 同步模块的日志：r_ 开头的方法总是记录，info/error 仅在开启同步日志时记录。
 class SyncLog {
   void r_warn([
     Object? a = l.omittedLogArgument,

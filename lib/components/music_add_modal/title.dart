@@ -6,6 +6,7 @@ import '../../utils/native_text.dart';
 import '../common/text.dart';
 import '../ios/ios_theme.dart';
 
+/// 添加弹层顶部的单行说明（歌曲名 · 歌手，或已选数量）。
 class MusicAddTitle extends StatelessWidget {
   final String text;
   const MusicAddTitle({super.key, required this.text});

@@ -4,15 +4,16 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// Box（API 2.0）。需要在 Box 开发者控制台创建 OAuth 2.0 应用的 client id 与 client secret。
+// Box 网盘（API 2.0）。需要在 Box 开发者控制台创建 OAuth 2.0 应用，提供 client id 与 client secret。
 const _envClientId = String.fromEnvironment('MUSELO_BOX_CLIENT_ID');
 const _envClientSecret = String.fromEnvironment('MUSELO_BOX_CLIENT_SECRET');
 const _envRedirect = String.fromEnvironment('MUSELO_BOX_REDIRECT_URI', defaultValue: 'http://localhost');
 const _api = 'https://api.box.com/2.0';
 
-/// 开发者应用参数，只来自编译时 --dart-define
+/// 开发者应用参数，只来自编译时 `--dart-define`，不提供应用内配置。
 const _config = <String, String>{clientIdField: _envClientId, clientSecretField: _envClientSecret, redirectUriField: _envRedirect};
 
+/// Box 的来源描述：OAuth 授权码登录，支持备份。
 final boxProvider = CloudProviderInfo(
   id: 'box',
   supportsBackup: true,
@@ -41,6 +42,7 @@ String _error(CloudResponse r) {
   return str(m['message'] ?? m['error_description'] ?? m['error'] ?? 'HTTP ${r.status}');
 }
 
+/// 用授权码或 refresh token 换取令牌。刷新失败抛 [CloudAuthExpired]，促使用户重新登录。
 Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String> form) async {
   final r = await cloudRequest('POST', 'https://api.box.com/oauth2/token', form: {
     'client_id': cfg[clientIdField]!,
@@ -59,6 +61,7 @@ Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String>
   };
 }
 
+/// Box 的 [CloudDrive] 实现。根目录 id 为 `0`，上传同名文件时走新版本接口覆盖。
 class BoxDrive extends CloudDrive {
   BoxDrive(super.account, super.config);
 
@@ -108,9 +111,9 @@ class BoxDrive extends CloudDrive {
 
   @override
   Future<CloudLink> linkRaw(String fileId) async {
-    // 返回 302，Location 是无需授权的临时下载地址
+    // 接口返回 302，Location 是不需要授权头的临时下载地址，所以不能跟随重定向
     var r = await cloudRequest('GET', '$_api/files/$fileId/content', headers: _auth, followRedirects: false);
-    // 202：文件还没准备好，按 Retry-After 等待后重试（最多 3 次）
+    // 202 表示文件尚未就绪：按 Retry-After（限制在 1~10 秒）等待后重试，最多 3 次
     for (var i = 0; i < 3 && r.status == 202; i++) {
       final wait = int.tryParse(r.headers.value('retry-after') ?? '') ?? 2;
       await Future<void>.delayed(Duration(seconds: wait.clamp(1, 10)));
@@ -125,6 +128,7 @@ class BoxDrive extends CloudDrive {
   @override
   Future<String> createFolderRaw(String parentId, String name) async {
     final r = await cloudRequest('POST', '$_api/folders', headers: _auth, json: {'name': name, 'parent': {'id': parentId}});
+    // 409：同名文件夹已存在，直接复用冲突信息里的 id
     if (r.status == 409) {
       final conflicts = dig(r.map, ['context_info', 'conflicts']);
       final id = conflicts is List && conflicts.isNotEmpty ? dig(conflicts[0], ['id']) : null;

@@ -8,10 +8,11 @@ import '../../../utils/legacy_type_error.dart';
 import '../../../utils/legacy_error.dart';
 import '../../../utils/legacy_json.dart';
 
-/// JavaScript decodeURIComponent accepts literal Unicode mixed with escapes.
-/// Dart's URI decoder expects ASCII input and strips an initial UTF-8 BOM.
-/// Hermes raises URIError "Malformed decodeURI input" for every invalid
-/// escape or UTF-8 sequence (lib/VM/JSLib/escape.cpp).
+/// 按 JavaScript decodeURIComponent 的语义解码链接片段。
+///
+/// JS 版允许字面 Unicode 与转义混用，而 Dart 的 URI 解码只接受 ASCII 且会去掉开头的 UTF-8 BOM，所以走
+/// legacy 实现。任何非法转义或 UTF-8 序列都抛 URIError「Malformed decodeURI input」，与 Hermes
+/// （lib/VM/JSLib/escape.cpp）的报错一致。
 String decodeLinkComponent(String value) {
   try {
     return legacyDecodeURIComponent(value);
@@ -22,7 +23,7 @@ String decodeLinkComponent(String value) {
   }
 }
 
-/// 解析链接里的 JSON；无效时抛 SyntaxError。
+/// 按 JS 语义解析链接里的 JSON；无效时抛 SyntaxError，错误信息格式与原版一致。
 dynamic parseLinkJson(String source) {
   try {
     return legacyJsonDecode(source);
@@ -31,11 +32,12 @@ dynamic parseLinkJson(String source) {
   }
 }
 
+/// 弹出链接处理失败的提示框。
 void errorDialog(String message) {
   tipDialog(message: i18n.t('deep_link__handle_error_tip', {'message': message}), btnText: i18n.t('ok'));
 }
 
-/// Explicit link validation errors use JS err.message in the original app.
+/// 生成错误提示文本。原版应用显示的是 JS 的 err.message，所以这里去掉 Dart 的 `Exception: ` 前缀。
 String linkErrorMessage(Object error) {
   if (error is PlatformException) return error.message ?? 'Error not specified.';
   final text = error.toString();
@@ -44,12 +46,18 @@ String linkErrorMessage(Object error) {
       : text;
 }
 
+/// 链接允许的平台来源。
 const sources = ['kw', 'kg', 'tx', 'wy', 'mg'];
+
+/// 来源不在 [sources] 中时抛异常。
 void sourceVerify(dynamic source) {
   if (!sources.contains(source)) throw Exception('Source no match');
 }
 
+/// 链接允许的音质类型。
 const qualitys = ['128k', '320k', 'flac', 'flac24bit'];
+
+/// 按 JS 语义读属性：[value] 为 null/undefined 时抛与 JS 相同文案的 TypeError。
 dynamic linkProperty(dynamic value, String key) {
   if (legacyNullish(value)) {
     throw LegacyTypeError("Cannot read property '$key' of ${legacyString(value)}");
@@ -57,6 +65,9 @@ dynamic linkProperty(dynamic value, String key) {
   return legacyProperty(value, key);
 }
 
+/// 校验并筛选链接里的音质列表，只保留 [qualitys] 中的类型。
+///
+/// size 必须是字符串（可缺省）；kg 来源还要求 hash 为字符串。筛选后为空时抛异常。
 List<Map<String, dynamic>> qualityFilter(String source, dynamic types) {
   if (legacyNullish(types)) linkProperty(types, 'filter');
   if (types is! List) throw LegacyTypeError('undefined is not a function');
@@ -74,9 +85,11 @@ List<Map<String, dynamic>> qualityFilter(String source, dynamic types) {
   return result;
 }
 
+/// [dataVerify] 的单个字段规则。
 class VerifyRule {
   final String key;
-  /// 'string' | 'number' | 'object' | 'boolean'
+
+  /// 允许的 JS 类型：'string'、'number'、'object'、'boolean'。
   final List<String>? types;
   final int? max;
   final int? min;
@@ -84,6 +97,7 @@ class VerifyRule {
   const VerifyRule(this.key, {this.types, this.max, this.min, this.required = false});
 }
 
+/// 近似 JS 的 typeof。
 String _typeOf(dynamic v) {
   if (v is String) return 'string';
   if (v is num) return 'number';
@@ -91,6 +105,9 @@ String _typeOf(dynamic v) {
   return 'object';
 }
 
+/// 按 [rules] 校验链接数据并只保留规则中列出的字段；缺必填字段、类型或长度不符时抛异常。
+///
+/// 注意：min 的判断与 max 一样写作「长度 >」，实际并不检查最小长度。
 Map<String, dynamic> dataVerify(List<VerifyRule> rules, dynamic data) {
   final newData = <String, dynamic>{};
   for (final rule in rules) {

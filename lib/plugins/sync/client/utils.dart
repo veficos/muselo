@@ -11,7 +11,7 @@ import '../../../utils/fs.dart' show gzipString, unGzipString;
 
 export '../../../utils/crypto_utils.dart' show generateRsaKey;
 
-/// Muselo.Sync.UrlInfo
+/// 同步服务地址的拆分结果，由 [parseUrl] 生成。
 class UrlInfo {
   final String wsProtocol;
   final String httpProtocol;
@@ -31,7 +31,7 @@ class UrlInfo {
   };
 }
 
-/// Muselo.Sync.KeyInfo
+/// 认证后保存的密钥信息 {clientId, key, serverName}，按原始 JSON 包装以便原样存取。
 class KeyInfo {
   final dynamic _value;
   const KeyInfo.fromJson(this._value);
@@ -41,13 +41,8 @@ class KeyInfo {
   dynamic toJson() => _value;
 }
 
-/// 对应 fetch -> {text, code}
-///
-/// Original fetch runs on RN NetworkingModule/OkHttp 4.9.2: default
-/// `User-Agent: okhttp/4.9.2`, up to 20 follow-ups, an unusable Location is
-/// not followed (the 3xx response itself is returned), and every IOException
-/// or invalid request URL reaches whatwg-fetch as
-/// `TypeError: Network request failed`.
+// [request] 复刻原 RN fetch（底层 OkHttp 4.9.2）的行为：默认 User-Agent 为 okhttp/4.9.2，最多跟随 20 次重定向，
+// Location 不可用时不跟随而直接返回该 3xx 响应；所有 IO 错误和非法 URL 都报为 `TypeError: Network request failed`。
 const _okHttpUserAgent = 'okhttp/4.9.2';
 const _okHttpMaxFollowUps = 20;
 
@@ -55,6 +50,7 @@ class _TooManyFollowUps implements Exception {
   const _TooManyFollowUps();
 }
 
+// 按 OkHttp 的规则求重定向目标；不应跟随时返回 null。
 Uri? _okHttpFollowUp(Uri current, HttpClientResponse resp) {
   switch (resp.statusCode) {
     case 300:
@@ -85,6 +81,7 @@ Uri? _okHttpFollowUp(Uri current, HttpClientResponse resp) {
   return next;
 }
 
+/// GET [url]，返回响应文本与状态码。[timeout] 单位毫秒，超时抛出 `Exception('Aborted')`。
 Future<({String text, int code})> request(
   String url, {
   int timeout = 10000,
@@ -130,11 +127,14 @@ Future<({String text, int code})> request(
   }
 }
 
-/// 消息长度超过 1024 时使用 gzip + base64，并加 'cg_' 前缀
+/// 编码待发送的消息：超过 1024 个字符时 gzip 后 base64，并加 `cg_` 前缀。
+///
+/// 名为 encrypt 但并不加密，[keyInfo] 未使用，只为与原接口保持一致。
 Future<String> encryptMsg(KeyInfo? keyInfo, String msg) async {
   return msg.length > 1024 ? 'cg_${await gzipString(msg)}' : msg;
 }
 
+/// [encryptMsg] 的逆操作：有 `cg_` 前缀时解压，否则原样返回。
 Future<String> decryptMsg(KeyInfo? keyInfo, String enMsg) async {
   return enMsg.length >= 3 && enMsg.substring(0, 3) == 'cg_'
       ? unGzipString(enMsg.replaceFirst('cg_', ''))
@@ -148,6 +148,9 @@ class _HostTypeError extends ArgumentError {
   String toString() => description;
 }
 
+/// 把服务地址拆成 http/ws 协议与 host 路径，去掉末尾的 `/`；https 对应 wss。
+///
+/// [href] 不是字符串时抛出与原 JS 实现相同措辞的错误。
 UrlInfo parseUrl(dynamic href) {
   if (href is! String) {
     if (legacyNullish(href)) {

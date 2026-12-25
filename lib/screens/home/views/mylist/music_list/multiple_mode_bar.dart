@@ -12,11 +12,11 @@ import '../../../../../lang/i18n.dart';
 import '../../../../../theme/theme.dart';
 import '../../../../../theme/tokens/tokens.dart';
 
-/// 'single' | 'range'
+/// 多选方式：`'single'` 逐个切换，`'range'` 连续选择区间。
 typedef SelectMode = String;
 
-/// 多选顶栏：〔全选 / 取消全选〕〔已选择 N 首〕〔完成〕。批量操作在底部工具栏（见 MusicList）；
-/// 「区间选择」放在工具栏的「⋯」里。
+/// 多选顶栏：〔全选 / 取消全选〕〔已选择 N 首〕〔完成〕，覆盖在列表顶栏上并带进出动画。
+/// 批量操作在底部工具栏，「区间选择」位于工具栏的「⋯」中。
 class MultipleModeBar extends StatefulWidget {
   final void Function(bool isAll) onSelectAll;
   final VoidCallback onExitSelectMode;
@@ -41,6 +41,7 @@ class MultipleModeBarState extends State<MultipleModeBar>
     _anim.show();
   }
 
+  /// 临时隐藏/显示顶栏（只改透明度，不改变多选状态）。
   void setVisibleBar(bool visible) {
     if (_visibleBar == visible) return;
     setState(() => _visibleBar = visible);

@@ -15,6 +15,7 @@ import '../../../source_manage/adapters.dart' show SourceKind;
 import 'settings/sync/index.dart';
 import 'settings/version.dart';
 
+/// 设置二级页的显示顺序。
 // ignore: constant_identifier_names
 const SETTING_SCREENS = [
   'appearance',
@@ -33,11 +34,12 @@ const SETTING_SCREENS = [
 /// 设置二级页 id（[SETTING_SCREENS] 中的值）。
 typedef SettingScreenIds = String;
 
+/// 按 id 构建设置二级页；兼容已合并页面的旧 id，未知 id 显示「基本设置」。
 Widget buildSettingScreen(SettingScreenIds id) {
   switch (id) {
     case 'appearance':
       return const Appearance();
-    // 旧的平台源 / 音乐源 / 音频源页并入「源管理」，旧 id 打开时预选对应种类
+    // 旧的平台源 / 音乐源 / 音频源页已并入「源管理」，用旧 id 打开时预选对应种类
     case 'sources':
       return const Sources();
     case 'platform_source':
@@ -76,6 +78,7 @@ Widget buildSettingScreen(SettingScreenIds id) {
   }
 }
 
+/// 横屏布局右侧的设置内容区，显示当前选中的二级页。
 class Main extends StatefulWidget {
   const Main({super.key});
   @override
@@ -85,7 +88,7 @@ class Main extends StatefulWidget {
 class MainState extends State<Main> {
   String _id = muselo.settingActiveId;
 
-  /// 横屏左侧导航切换二级页：隔两帧再换内容。
+  /// 横屏左侧导航切换二级页：隔两帧再替换内容。
   void setActiveId(SettingScreenIds id) {
     SchedulerBinding.instance.scheduleFrameCallback((_) {
       SchedulerBinding.instance.scheduleFrameCallback((_) {

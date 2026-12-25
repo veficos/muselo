@@ -9,10 +9,12 @@ import '../../utils/pixel_ratio.dart';
 import '../common/modal_host.dart';
 import 'ios_theme.dart';
 
+/// 当前显示中的提示与它的自动隐藏计时器；同一时刻只保留一条提示。
 OverlayEntry? _entry;
 Timer? _timer;
 
-/// 已移除的提示：新提示顶掉正在淡出的旧提示后，旧提示淡出结束时不能再移除一次（重复 remove 会崩溃）
+/// 记录已移除的 entry。新提示会立即移除仍在淡出的旧提示，旧提示的淡出回调随后还会再移除一次，
+/// 而对同一 OverlayEntry 重复 remove 会崩溃，所以移除前先查这里。
 final _removed = Expando<bool>();
 
 void _removeEntry(OverlayEntry entry) {
@@ -21,13 +23,15 @@ void _removeEntry(OverlayEntry entry) {
   entry.remove();
 }
 
-/// iOS 风格的轻提示（HUD 胶囊）：淡入、短暂停留后淡出，不拦截点击。
-/// 插在最顶层的 Overlay，打开的 sheet / 弹窗之上也能看到。
-/// 返回 false 表示当前没有可用的 Overlay（调用方可改用系统提示）。
-/// 只承载简短确认与后台结果；错误、校验与常驻状态的处理方式见 tools.dart 的 toast。
+/// 显示 iOS 风格的轻提示（HUD 胶囊）：淡入、短暂停留后淡出，新提示会顶掉旧提示。
 ///
-/// 给了 [actionLabel] 时胶囊尾部多一个按钮（如「撤销」），胶囊可以点按、停留 5 秒；
-/// 点按按钮后提示立即消失并调用 [onAction]。
+/// 插在最顶层 Overlay，打开的 sheet / 弹窗之上也可见；没有操作按钮时不拦截点击。
+/// 只用于简短确认与后台结果；错误、校验与常驻状态的处理约定见 tools.dart 的 toast。
+/// 停留时长：普通 2 秒，[long] 3.5 秒，带按钮 5 秒。[position] 取 'top' / 'center' / 'bottom'。
+/// 同时向读屏发送播报。
+///
+/// 提供 [actionLabel] 与 [onAction] 时胶囊尾部多一个按钮（如「撤销」），点按后提示立即消失并调用 [onAction]。
+/// 返回 false 表示当前没有可用的根 Overlay，调用方可改用系统提示。
 bool showIosToast(String message, {bool long = false, String position = 'bottom', String? actionLabel, VoidCallback? onAction}) {
   final overlay = MuseloModalHostState.rootOverlay;
   if (overlay == null || !overlay.mounted) return false;
@@ -114,7 +118,7 @@ class _IosToastState extends State<_IosToast> with SingleTickerProviderStateMixi
     final label = widget.actionLabel;
     final onAction = widget.onAction;
     if (label == null || onAction == null) return text;
-    // 文字可换行；按钮固定在尾部，点按区域上下撑满胶囊、至少 44pt 宽
+    // 文字最多两行；按钮固定在尾部，点按区上下撑满胶囊、宽至少 44pt。
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Flexible(child: Text(widget.message, style: style, maxLines: 2, overflow: TextOverflow.ellipsis)),
       Semantics(
@@ -145,8 +149,8 @@ class _IosToastState extends State<_IosToast> with SingleTickerProviderStateMixi
       'center' => Alignment.center,
       _ => Alignment.bottomCenter,
     };
-    // 底部提示放在迷你播放器 / 标签栏之上
-    // 带按钮的提示再往上放，避开迷你播放器（底部是两层胶囊时约 140pt 高），免得误点到播放器
+    // 底部提示要放在迷你播放器 / 标签栏之上；带按钮的提示再往上抬，
+    // 避开迷你播放器（底部两层胶囊时约 140pt 高），以免误点到播放器。
     final offset = widget.position == 'center' ? 0.0 : scaleSizeH(widget.position == 'top' ? 12 : widget.onAction != null ? 150 : 96);
     final curve = CurvedAnimation(parent: _c, curve: IosMotion.standard, reverseCurve: IosMotion.exit);
     final reduce = IosMotion.reduceMotion(context);

@@ -1,10 +1,11 @@
 import 'dart:typed_data';
 
-// SMB2/3 线上格式的常量与小工具（MS-SMB2 2.2）。
+// SMB2/3 线上格式的常量与小工具（MS-SMB2 2.2），供 [SmbClient] 使用。
 
+/// SMB2 头部固定长度（字节）。
 const smb2HeaderSize = 64;
 
-// 命令码。
+// 用到的命令码。
 const smb2Negotiate = 0x0000;
 const smb2SessionSetup = 0x0001;
 const smb2Logoff = 0x0002;
@@ -19,14 +20,14 @@ const smb2QueryDirectory = 0x000e;
 const smb2FlagAsyncCommand = 0x00000002;
 const smb2FlagSigned = 0x00000008;
 
-// 方言。不提供 3.1.1，避免预认证完整性与加密协商上下文。
+// 支持的方言。刻意不提供 3.1.1，以免实现预认证完整性与加密协商上下文。
 const smbDialect202 = 0x0202;
 const smbDialect210 = 0x0210;
 const smbDialect300 = 0x0300;
 const smbDialect302 = 0x0302;
 const smbDialects = [smbDialect202, smbDialect210, smbDialect300, smbDialect302];
 
-// SecurityMode / 能力 / 会话与共享标志。
+// SecurityMode、全局能力、会话标志与共享标志。
 const smb2SigningEnabled = 0x0001;
 const smb2SigningRequired = 0x0002;
 const smb2GlobalCapLargeMtu = 0x00000004;
@@ -35,7 +36,7 @@ const smb2SessionFlagIsNull = 0x0002;
 const smb2SessionFlagEncryptData = 0x0004;
 const smb2ShareFlagEncryptData = 0x00000008;
 
-// NT 状态码。
+// 需要识别的 NT 状态码。
 const statusSuccess = 0x00000000;
 const statusPending = 0x00000103;
 const statusBufferOverflow = 0x80000005;
@@ -45,6 +46,7 @@ const statusEndOfFile = 0xC0000011;
 const statusAccessDenied = 0xC0000022;
 const statusLogonFailure = 0xC000006D;
 
+/// 常见 NT 状态码 → 名称，用于错误信息。
 const _statusNames = <int, String>{
   0x00000103: 'STATUS_PENDING',
   0x80000005: 'STATUS_BUFFER_OVERFLOW',
@@ -93,10 +95,10 @@ const _statusNames = <int, String>{
   0xC000035C: 'STATUS_NETWORK_SESSION_EXPIRED',
 };
 
-/// NT 状态码的可读名称；未收录的显示十六进制。
+/// NT 状态码的可读名称；未收录的显示为十六进制。
 String ntStatusName(int status) => _statusNames[status] ?? 'NTSTATUS 0x${status.toRadixString(16).padLeft(8, '0').toUpperCase()}';
 
-/// 会话建立阶段表示用户名或密码不对的状态码。
+/// 会话建立阶段表示用户名或密码不对（或账号不可用）的状态码；据此把账号标记为需要重新登录。
 bool isLogonFailureStatus(int status) => const {
   0xC000006D, // LOGON_FAILURE
   0xC0000022, // ACCESS_DENIED
@@ -110,7 +112,7 @@ bool isLogonFailureStatus(int status) => const {
   0xC0000234, // ACCOUNT_LOCKED_OUT
 }.contains(status);
 
-/// 解析后的 SMB2 响应。[body] 从头部之后开始；偏移字段（相对头部起点）需减去 64。
+/// 解析后的 SMB2 响应。[body] 从头部之后开始；协议里的缓冲区偏移相对头部起点，用 [buffer] 读取。
 class Smb2Response {
   final Uint8List raw;
   final int command;
@@ -132,7 +134,7 @@ class Smb2Response {
     return Uint8List.sublistView(raw, start, end);
   }
 
-  /// 解析一条 SMB2 消息；不是 SMB2 返回 null。
+  /// 解析一条 SMB2 消息；不是 SMB2 消息时返回 null。异步响应没有 treeId，记为 0。
   static Smb2Response? parse(Uint8List msg) {
     if (msg.length < smb2HeaderSize || msg[0] != 0xfe || msg[1] != 0x53 || msg[2] != 0x4d || msg[3] != 0x42) return null;
     final b = ByteData.sublistView(msg);
@@ -151,7 +153,7 @@ class Smb2Response {
   }
 }
 
-/// 生成 SMB2 同步请求头。
+/// 生成 SMB2 同步请求头（签名字段留空，由调用方在签名时填入）。
 Uint8List smb2Header({
   required int command,
   required int messageId,
@@ -175,7 +177,7 @@ Uint8List smb2Header({
   return h;
 }
 
-/// 小端写入器，用于拼请求体。
+/// 小端写入器，用于拼接请求体。
 class LeWriter {
   final BytesBuilder _b = BytesBuilder();
   int get length => _b.length;
@@ -188,7 +190,7 @@ class LeWriter {
   Uint8List take() => _b.takeBytes();
 }
 
-/// QUERY_DIRECTORY 返回的 FileDirectoryInformation（类 1）中的一项。
+/// QUERY_DIRECTORY 返回的 FileDirectoryInformation（信息类 1）中的一项；[isDir] 取自 FILE_ATTRIBUTE_DIRECTORY。
 class SmbDirEntry {
   final String name;
   final int size;
@@ -197,7 +199,7 @@ class SmbDirEntry {
   bool get isDir => attributes & 0x10 != 0;
 }
 
-/// 解析 FileDirectoryInformation 链表。
+/// 解析 FileDirectoryInformation 链表（以 NextEntryOffset 串联，为 0 表示最后一项）。
 List<SmbDirEntry> parseFileDirectoryInformation(Uint8List buf) {
   final out = <SmbDirEntry>[];
   final b = ByteData.sublistView(buf);

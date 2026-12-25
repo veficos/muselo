@@ -22,16 +22,16 @@ import '../../theme/color_parser.dart';
 
 export 'doc_model.dart';
 
+// 代码与 API 名称用的等宽字体。
 final String _mono = Platform.isIOS ? 'Menlo' : 'monospace';
 
-/// 正文字号与行高（pt）。中文长段落用 1.6 倍左右的行距更易读。
+// 正文字号与行高倍数（pt）。中文长段落用 1.6 倍左右的行距更易读。
 double get _ptBody => IosType.ptCallout;
 const double _bodyHeight = 1.62;
 
 /// 说明文档页：页首、目录、按节排版的正文与页脚。
 ///
-/// 正文支持段落、行内代码、带高亮/换行/复制的代码块、定义列表、事件卡片与提示框；
-/// 目录可跳到各节。
+/// 正文支持段落、行内代码、带高亮 / 换行 / 复制的代码块、定义列表、事件卡片与提示框；点目录可跳到各节。
 class DocPage extends StatefulWidget {
   final DocContent content;
   final VoidCallback onBack;
@@ -108,7 +108,7 @@ class _DocPageState extends State<DocPage> {
   }
 }
 
-/// 把文档级设置（定义项前缀）传给下层组件。
+// 把文档级设置（定义项的弱化前缀）传给下层组件。
 class _DocScope extends InheritedWidget {
   final String? dimPrefix;
   const _DocScope({required this.dimPrefix, required super.child});
@@ -117,7 +117,7 @@ class _DocScope extends InheritedWidget {
   bool updateShouldNotify(_DocScope old) => old.dimPrefix != dimPrefix;
 }
 
-/// 页首：图标、标题、一句话用途和几个关键约束标签。
+// 页首：图标、标题、一句话用途和几个关键约束标签。
 class _Hero extends StatelessWidget {
   final DocContent content;
   const _Hero({required this.content});
@@ -169,7 +169,7 @@ class _Chip extends StatelessWidget {
   }
 }
 
-/// 目录：每节一行，点击滚动到对应小节。
+// 目录：每节一行，点击滚动到对应小节。
 class _Toc extends StatelessWidget {
   final List<DocSection> sections;
   final void Function(String id) onTap;
@@ -201,7 +201,7 @@ class _Toc extends StatelessWidget {
   }
 }
 
-/// 小节标题：序号眉标 + 标题。API 名称的公共前缀弱化显示，突出末段。
+// 小节标题：序号眉标 + 标题。API 名称的公共前缀弱化显示，突出末段。
 class _SectionTitle extends StatelessWidget {
   final int index;
   final DocSection section;
@@ -266,7 +266,7 @@ class _Blocks extends StatelessWidget {
   }
 }
 
-/// 把 `code` 片段转成等宽、强调色、浅底的行内代码。
+// 把反引号包住的片段转成等宽、强调色、浅底的行内代码。
 TextSpan _inline(BuildContext context, String text, {Color? color}) {
   final theme = context.theme;
   final parts = text.split('`');
@@ -303,7 +303,7 @@ class _Paragraph extends StatelessWidget {
   Widget build(BuildContext context) => MuseloRichText(_inline(context, text), style: _bodyStyle(context));
 }
 
-/// 形如 "`term`：说明" 的条目按定义项排版。
+// 形如 "`term`：说明" 的条目按定义项排版。
 final _defPattern = RegExp(r'^`([^`]+)`：(.*)$', dotAll: true);
 
 class _ListBlock extends StatelessWidget {
@@ -369,7 +369,7 @@ class _Bullet extends StatelessWidget {
   }
 }
 
-/// 定义项：上行等宽术语（文档的公共前缀弱化），下行说明。
+// 定义项：上行是等宽术语（文档的公共前缀弱化），下行是说明。
 class _Definition extends StatelessWidget {
   final String text;
   const _Definition(this.text);
@@ -415,7 +415,7 @@ class _Hairline extends StatelessWidget {
       );
 }
 
-/// 提示框：信息用强调色底，警告用警示色底。
+// 提示框：信息用强调色底，警告用警示色底。
 class _Note extends StatelessWidget {
   final DocNote note;
   const _Note(this.note);
@@ -450,7 +450,7 @@ class _Note extends StatelessWidget {
   }
 }
 
-/// 事件卡片：名称徽标 + 概述，下面是逐层缩进的参数说明。
+// 事件卡片：名称徽标 + 概述，下面是逐层缩进的参数说明。
 class _EventCard extends StatelessWidget {
   final DocEvent event;
   const _EventCard(this.event);
@@ -516,7 +516,7 @@ class _EventItem extends StatelessWidget {
   }
 }
 
-/// 代码区配色：默认 GitHub 风格（保证任何主题下都清晰可读）；主题脚本的 `code` 段可逐项覆盖。
+// 代码区配色：默认 GitHub 风格（保证在任何主题下都清晰可读）；主题脚本的 `code` 段可逐项覆盖。
 class _CodePalette {
   final Color surface, header, border, gutter, gutterBg;
   final Color plain, comment, docTag, keyword, constant, string, number, func, prop;
@@ -572,7 +572,7 @@ class _CodePalette {
 
   static final Expando<_CodePalette> _cache = Expando<_CodePalette>('CodePalette');
 
-  /// 当前主题的代码配色（按主题实例缓存）。
+  /// 当前主题的代码配色，按主题实例缓存。
   static _CodePalette of(MuseloTheme theme) => _cache[theme] ??= _build(theme);
 
   static _CodePalette _build(MuseloTheme theme) {
@@ -605,6 +605,7 @@ class _CodePalette {
 
 enum _Tok { plain, comment, docTag, keyword, constant, string, number, func, prop }
 
+// JS 高亮的分组顺序：1 注释、2 字符串、3 关键字、4 字面量常量、5 数字、6 标识符。
 final _jsPattern = RegExp(
   r'''(//[^\n]*|/\*[\s\S]*?\*/)'''
   r'''|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)'''
@@ -614,12 +615,13 @@ final _jsPattern = RegExp(
   r'''|([A-Za-z_$][\w$]*)''',
 );
 
+// Shell 高亮：1 注释、2 字符串、3 命令行选项。
 final _shellPattern = RegExp(r'''(#[^\n]*)|('(?:[^'\n])*'|"(?:\\.|[^"\\\n])*")|(--?[A-Za-z][\w-]*)''');
 
 final _docTagPattern = RegExp(r'@[\w:-]+');
 final _constName = RegExp(r'^[A-Z][A-Z0-9_]+$');
 
-/// 词法着色：返回 (文本, 类型) 片段。只做轻量的正则切分，足够阅读用。
+// 轻量词法着色：只用正则切分，返回 (文本, 类型) 片段，够阅读用即可。
 List<(String, _Tok)> _tokenize(String code, String language) {
   final out = <(String, _Tok)>[];
   void add(String text, _Tok t) {
@@ -656,7 +658,7 @@ List<(String, _Tok)> _tokenize(String code, String language) {
     } else if (m.group(5) != null) {
       add(text, _Tok.number);
     } else {
-      // 标识符：看后面紧跟的字符决定是函数调用还是对象键。
+      // 标识符：看后面紧跟的字符决定是函数调用还是对象键；全大写名按常量着色。
       var k = m.end;
       while (k < code.length && (code[k] == ' ' || code[k] == '\t')) {
         k++;
@@ -679,7 +681,7 @@ List<(String, _Tok)> _tokenize(String code, String language) {
   return out;
 }
 
-/// 把片段按换行切成逐行，跨行的注释、模板字符串会被拆到各行。
+// 把片段按换行切成逐行，跨行的注释、模板字符串会拆到各行。
 List<List<(String, _Tok)>> _splitLines(List<(String, _Tok)> tokens) {
   final lines = <List<(String, _Tok)>>[[]];
   for (final (text, t) in tokens) {
@@ -717,8 +719,8 @@ Color _languageColor(String language) => switch (language.toLowerCase()) {
       _ => const Color(0xFF8E8E93),
     };
 
-/// 代码块：语言与行数、自动换行开关、复制按钮、行号栏、语法高亮；
-/// 不换行时长行横向滚动，超过 24 行默认折叠。
+/// 代码块：头部显示语言与行数、自动换行开关、复制按钮；正文带行号栏与语法高亮。
+/// 不换行时长行横向滚动；超过 24 行默认折叠为前 14 行。
 class DocCodeBlock extends StatefulWidget {
   final DocCode block;
   const DocCodeBlock(this.block, {super.key});
@@ -786,7 +788,7 @@ class _DocCodeBlockState extends State<DocCodeBlock> {
 
     final Widget code;
     if (_wrap) {
-      // 逐行排版：每行自己的行号，折行后行号仍对齐到该行首。
+      // 逐行排版：每行带自己的行号，折行后行号仍对齐到该行首。
       code = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -857,7 +859,7 @@ class _DocCodeBlockState extends State<DocCodeBlock> {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: scaleSizeW(14), color: c),
               SizedBox(width: scaleSizeW(4)),
-              // 标签会随状态变化（复制 → 已复制），原生文本视图异步测量宽度会被截断，这里用 Flutter 文本。
+              // 标签会随状态变化（复制 → 已复制），这里直接用 Text。
               Text(label, maxLines: 1, style: TextStyle(fontSize: setSpText(IosType.ptFootnote), fontWeight: IosType.semibold, color: c)),
             ]),
           ),
@@ -949,7 +951,7 @@ class _DocCodeBlockState extends State<DocCodeBlock> {
   }
 }
 
-/// 页脚：出处说明和查看原文入口。
+// 页脚：出处说明和查看原文入口；没有链接时只显示说明文字。
 class _Footer extends StatelessWidget {
   final DocContent content;
   const _Footer({required this.content});

@@ -23,32 +23,36 @@ import 'multiple_mode_bar.dart';
 
 export 'list.dart' show ListStatus;
 
+/// 在线歌曲列表（搜索结果、排行榜、在线歌单详情）的完整容器。
+///
+/// 组合 [OnlineListView]、多选顶栏 [MultipleModeBar]、歌曲菜单、添加到列表弹层与换源面板；
+/// 父组件通过 [OnlineListState.setList] / [OnlineListState.setStatus] 推送数据与加载状态。
 class OnlineList extends StatefulWidget {
   final Future<void> Function()? onRefresh;
   final VoidCallback onLoadMore;
   final void Function(int index)? onPlayList;
 
-  /// 播放了列表中的某一首（单击播放、换源后播放、稍后播放）。
+  /// 播放了列表中的某一首时回调（单击播放、换源后播放、稍后播放）。
   final void Function(Map<String, dynamic> musicInfo)? onPlayed;
   final double? progressViewOffset;
 
-  /// 列表头（对应 ListHeaderComponent）
+  /// 列表头组件，随列表一起滚动（对应 RN 的 ListHeaderComponent）。
   final Widget? listHeader;
   final bool checkHomePagerIdle;
 
-  /// 'full' | 'medium'
+  /// 行样式：'full' 或 'medium'。
   final String? rowType;
 
-  /// 排行榜：行首显示名次。
+  /// 排行榜使用：行首显示名次。
   final bool showRank;
 
-  /// false 时不显示时长（排行榜）。
+  /// 为 false 时不显示时长（排行榜）。
   final bool showInterval;
 
-  /// 多选时底部工具栏的去处：首页里是 homeBottomToolbar（取代标签栏），歌单详情页是它自己的底部栏位。
+  /// 多选时底部工具栏的挂载点：首页中是 homeBottomToolbar（取代标签栏），歌单详情页是它自己的底部栏位。
   final ValueNotifier<Widget?> toolbarHost;
 
-  /// 列表铺到状态栏下面（歌单详情）：多选顶栏要让出状态栏。
+  /// 列表铺到状态栏下方时为 true（歌单详情），多选顶栏需要让出状态栏高度。
   final bool underStatusBar;
   const OnlineList({
     super.key,
@@ -82,6 +86,7 @@ class OnlineListState extends State<OnlineList> {
   bool _selecting = false;
   Widget? _toolbar;
 
+  /// 替换或追加列表数据，并重置全选状态。[showSource] 控制是否在行内显示来源平台。
   void setList(List<Map<String, dynamic>> list, {bool isAppend = false, bool showSource = false}) {
     _listKey.currentState?.setList(list, isAppend, showSource);
     _barKey.currentState?.setIsSelectAll(false);
@@ -89,7 +94,7 @@ class OnlineListState extends State<OnlineList> {
 
   void setStatus(ListStatus val) => _listKey.currentState?.setStatus(val);
 
-  /// 进入多选（一首都没选），例如排行榜顶栏「⋯ › 选择歌曲」。
+  /// 进入多选且不预选任何歌曲，例如排行榜顶栏「⋯ › 选择歌曲」。
   void enterSelectMode() => _listKey.currentState?.enterSelectMode();
 
   @override
@@ -105,8 +110,8 @@ class OnlineListState extends State<OnlineList> {
     _toolbar = null;
   }
 
-  /// 桌面：首页里的列表不在推入的页面上，窗口的返回（Esc / 返回键）走全局返回处理，
-  /// 多选时在这里登记一个，先退出多选而不是切回上一个页面。
+  /// 桌面端多选时登记的返回处理的注销函数。首页里的列表不在推入的页面上，窗口返回（Esc / 返回键）
+  /// 走全局返回处理，所以多选时在此登记一个，让返回先退出多选而不是切回上一个页面。
   void Function()? _removeDesktopBack;
 
   void _handleMultiSelect() {
@@ -143,7 +148,7 @@ class OnlineListState extends State<OnlineList> {
 
   List<Map<String, dynamic>> get _selected => [...?_listKey.currentState?.getSelectedList()];
 
-  /// 多选时取代标签栏的底部工具栏：稍后播放、添加到、加入播放列表，以及「⋯」（区间选择）。
+  /// 多选时取代标签栏的底部工具栏：稍后播放、添加到、加入播放列表，以及「⋯」更多菜单；未选中时前三项禁用。
   Widget _selectionToolbar() => ValueListenableBuilder<int>(
         valueListenable: _selectedCount,
         builder: (context, n, _) {
@@ -162,6 +167,7 @@ class OnlineListState extends State<OnlineList> {
         },
       );
 
+  /// 多选工具栏「⋯」菜单：切换区间选择模式；有选中歌曲时可上传到网盘。
   Future<void> _showSelectionMore() async {
     final ctx = _moreKey.currentContext;
     final id = await showIosPullDownMenu<String>(
@@ -182,7 +188,7 @@ class OnlineListState extends State<OnlineList> {
       case 'range':
         _handleSwitchSelectMode(_selectMode == 'range' ? 'single' : 'range');
       case 'upload':
-        // 在线歌曲先下载到本机再上传；选一次网盘与文件夹，逐首上传
+        // 在线歌曲会先下载到本机再上传：只选一次网盘与文件夹，然后逐首上传。
         final songs = _selected;
         if (songs.isEmpty) return;
         _handleExitSelect();
@@ -190,10 +196,10 @@ class OnlineListState extends State<OnlineList> {
     }
   }
 
-  /// 「加入播放列表」：把已选歌曲加入默认列表（播放列表）。
+  /// 「加入播放列表」：把已选歌曲加入默认列表。
   void _handleAddSelectedToPlayList() => _addToPlayList(_selected);
 
-  /// 加入失败用警告框说明并可重试（iOS 没有 toast）；原始错误写日志。
+  /// 把歌曲加入默认列表，成功后退出多选。失败时原始错误写日志，界面用可重试的警告框说明。
   void _addToPlayList(List<Map<String, dynamic>> list) {
     if (list.isEmpty) return;
     addListMusics(ListIds.defaultList, list, settingState.setting['list.addMusicLocationType']).then<void>((_) {
@@ -205,6 +211,7 @@ class OnlineListState extends State<OnlineList> {
     });
   }
 
+  /// 单曲菜单（长按 / 右键 / 行尾按钮），[preview] 非空时以上下文菜单形式弹出。
   void _showMenu(Map<String, dynamic> musicInfo, int index, Rect? anchor, Widget? preview) {
     _menuKey.currentState?.show(
       OnlineListSelectInfo(musicInfo: musicInfo, selectedList: const []),
@@ -213,7 +220,7 @@ class OnlineListState extends State<OnlineList> {
     );
   }
 
-  /// 桌面：右键多行高亮选中时的菜单，只列能批量执行的操作（与多选工具栏相同）：
+  /// 桌面端右键多行高亮选中时的菜单，只列出能批量执行的操作（与多选工具栏一致）：
   /// 稍后播放、添加到、加入播放列表、下载、上传到网盘。
   Future<void> _showSelectionMenu(List<Map<String, dynamic>> selection, Rect anchor) async {
     if (selection.isEmpty) return;
@@ -247,6 +254,7 @@ class OnlineListState extends State<OnlineList> {
     }
   }
 
+  /// 有多选歌曲时打开批量添加弹层，否则打开单曲添加弹层。
   void _handleAddMusic(OnlineListSelectInfo info) {
     if (info.selectedList.isNotEmpty) {
       _multiAddKey.currentState?.show(MusicMultiAddSelectInfo(selectedList: info.selectedList, listId: '', isMove: false));
@@ -257,8 +265,8 @@ class OnlineListState extends State<OnlineList> {
 
   @override
   Widget build(BuildContext context) {
-    // 返回键 / 返回手势：多选中先退出多选。用 PopScope 而不是全局返回处理：歌单详情是推入的页面，
-    // 全局处理排在导航之后，返回会直接关掉页面
+    // 返回键 / 返回手势在多选中先退出多选。必须用 PopScope 而不是全局返回处理：歌单详情是推入的页面，
+    // 全局处理排在导航之后，返回会直接关掉页面。
     return PopScope(
       canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
@@ -317,7 +325,7 @@ class OnlineListState extends State<OnlineList> {
             onDislikeMusic: (info) => handleDislikeMusic(info.musicInfo),
             onSelect: (info) => _listKey.currentState?.enterSelectMode(info.musicInfo),
           ),
-          // 在线歌单不属于用户，换源不改动列表：选中其他源的版本后添加到我的列表或直接播放。
+          // 在线歌单不属于用户，换源不改动列表：选中其他源的版本后，可添加到我的列表或直接播放。
           MusicToggleSheet(
             key: _toggleKey,
             actions: [

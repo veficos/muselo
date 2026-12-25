@@ -6,6 +6,7 @@ import '../../../../../../store/setting/hook.dart';
 import '../../../../../../utils/pixel_ratio.dart';
 import '../../components/check_box_item.dart';
 
+/// 「启用桌面歌词」开关；开启流程（含权限申请）交给 [DesktopLyricEnable] 处理。
 class IsShowLyric extends StatefulWidget {
   const IsShowLyric({super.key});
   @override

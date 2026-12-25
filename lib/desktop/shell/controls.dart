@@ -11,11 +11,11 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart' show setDesktopSpText;
 
-/// 是否 macOS：快捷键用 ⌘ 符号，修饰键用 Command。
+/// 是否为 macOS：快捷键显示 ⌘ 等符号，主修饰键为 Command。
 bool get isMacDesktop => defaultTargetPlatform == TargetPlatform.macOS;
 
-/// 快捷键的显示文字：macOS 用 ⌃⌥⇧⌘ 符号（系统菜单的写法），Windows / Linux 用「Ctrl+Shift+K」。
-/// [primary] 为 true 时含主修饰键（macOS 的 ⌘，其它平台的 Ctrl）。
+/// 快捷键的显示文字：macOS 按系统菜单写法用 ⌃⌥⇧⌘ 符号，Windows / Linux 写成「Ctrl+Shift+K」。
+/// [primary] 为 true 时包含主修饰键（macOS 的 ⌘，其他平台的 Ctrl）。
 String shortcutLabel(String key, {bool primary = true, bool shift = false, bool alt = false, bool control = false}) {
   if (isMacDesktop) {
     return '${control ? '⌃' : ''}${alt ? '⌥' : ''}${shift ? '⇧' : ''}${primary ? '⌘' : ''}$key';
@@ -28,13 +28,14 @@ String shortcutLabel(String key, {bool primary = true, bool shift = false, bool 
   ].join('+');
 }
 
-/// 主修饰键是否按下（macOS 为 Command，其它平台为 Ctrl）。
+/// 主修饰键当前是否按下（macOS 为 Command，其他平台为 Ctrl）。
 bool get primaryModifierPressed =>
     isMacDesktop ? HardwareKeyboard.instance.isMetaPressed : HardwareKeyboard.instance.isControlPressed;
 
-/// 桌面专用文字：[size] 已经是桌面 pt（macOS 正文 13、次要 12、小字 11、最小 10；中文正文可取 14）。
-/// [MuseloText] 的 size 会再过一遍手机→桌面曲线并向下取整（14 → 12、12 → 11），桌面组件的字号会被缩两次；
-/// 这里用 [setDesktopSpText] 覆盖字号，只叠加用户字号设置与主题文字缩放，其余（字体、阴影、原生文字）照旧。
+/// 桌面专用文字：[size] 直接是桌面 pt（macOS 正文 13、次要 12、小字 11、最小 10；中文正文可用 14）。
+///
+/// [MuseloText] 的 size 会再走一遍手机 → 桌面的换算曲线并向下取整（14 → 12、12 → 11），桌面组件的字号会被缩小两次。
+/// 这里用 [setDesktopSpText] 覆盖字号，只叠加用户字号设置与主题文字缩放；字体、阴影等其余行为不变。
 class DesktopText extends StatelessWidget {
   final String text;
   final double size;
@@ -57,7 +58,7 @@ class DesktopText extends StatelessWidget {
       );
 }
 
-/// 指针悬停提示：图标按钮靠它说明用途和快捷键（悬停半秒后出现，与系统工具栏一致）。
+/// 指针悬停提示，图标按钮靠它说明用途和快捷键；悬停半秒后出现，与系统工具栏一致。
 class DesktopTooltip extends StatelessWidget {
   final String message;
   final String? shortcut;
@@ -86,7 +87,7 @@ class DesktopTooltip extends StatelessWidget {
   }
 }
 
-/// 键盘焦点环：只在用键盘移动焦点时出现（鼠标点按不显示），颜色跟随强调色。
+/// 键盘焦点环：只在用键盘移动焦点时显示（鼠标点按不显示），颜色跟随强调色。
 class DesktopFocusRing extends StatelessWidget {
   final bool visible;
   final BorderRadius radius;
@@ -104,23 +105,23 @@ class DesktopFocusRing extends StatelessWidget {
       );
 }
 
-/// 桌面图标按钮：悬停浅底、按下加深、禁用半透明；可用 Tab 聚焦、空格或回车触发；
-/// 悬停显示 [label] 与快捷键提示，屏幕阅读器读 [label]。
+/// 桌面图标按钮：悬停浅底、按下加深、禁用半透明；可 Tab 聚焦，空格或回车触发。
+/// 悬停显示 [label] 与快捷键提示，屏幕阅读器读出 [label]。[onTap] 为 null 时禁用。
 class DesktopIconButton extends StatefulWidget {
   final String label;
   final String? shortcut;
   final VoidCallback? onTap;
 
-  /// 右键（或触控板长按）时的次要操作，如桌面歌词按钮的「锁定 / 解锁」。
+  /// 右键（或长按）触发的次要操作，如桌面歌词按钮的「锁定 / 解锁」。
   final VoidCallback? onSecondaryTap;
   final Widget child;
   final double size;
   final double? width;
 
-  /// 实心按钮（播放 / 暂停）的底色；为空时是透明底的工具栏按钮。
+  /// 实心按钮（播放 / 暂停）的底色；为 null 时是透明底的工具栏按钮。
   final Color? background;
 
-  /// 处于开启状态（如侧边栏已收起、歌词已打开）时用强调色淡底。
+  /// 处于开启状态（如侧边栏已收起、歌词已打开）时显示强调色淡底。
   final bool active;
   final bool circle;
   const DesktopIconButton({
@@ -179,7 +180,7 @@ class _DesktopIconButtonState extends State<DesktopIconButton> {
       excludeSemantics: true,
       child: FocusableActionDetector(
         enabled: _enabled,
-        mouseCursor: MouseCursor.defer, // 按钮用箭头指针，手形只给链接（HIG › Pointers）
+        mouseCursor: MouseCursor.defer, // 按钮用箭头指针，手形只用于链接（HIG › Pointers）。
         onShowHoverHighlight: (v) => setState(() => _hover = v),
         onShowFocusHighlight: (v) => setState(() => _focus = v),
         actions: {
@@ -201,7 +202,7 @@ class _DesktopIconButtonState extends State<DesktopIconButton> {
             child: DesktopFocusRing(
               visible: _focus,
               radius: radius,
-              // 实心按钮（播放 / 暂停）：底下一圈同色柔光，按下时略微缩小（减弱动态效果时不缩放）。
+              // 实心按钮（播放 / 暂停）：带一圈同色柔光，按下时略微缩小；系统要求减弱动态效果时不缩放。
               child: AnimatedScale(
                 scale: bg != null && _pressed && _enabled && !MediaQuery.disableAnimationsOf(context) ? 0.94 : 1,
                 duration: const Duration(milliseconds: 110),
@@ -230,8 +231,8 @@ class _DesktopIconButtonState extends State<DesktopIconButton> {
   }
 }
 
-/// 指针用的细滑条：悬停时加粗并显示圆钮，点按直接跳到该位置，拖动时连续回调，松开时 [onChangeEnd]。
-/// 可用 Tab 聚焦后按左右方向键调整（每次 [keyStep]），滚轮也可调整（音量）。
+/// 指针操作的细滑条：悬停时加粗并显示圆钮，点按直接跳到该位置；拖动中连续回调 [onChanged]，结束时回调 [onChangeEnd]。
+/// Tab 聚焦后可用方向键按 [keyStep] 调整；[wheel] 为 true 时滚轮也可调整（用于音量）。值域 0..1。
 class DesktopSlider extends StatefulWidget {
   final double value;
   final bool enabled;
@@ -280,8 +281,8 @@ class _DesktopSliderState extends State<DesktopSlider> {
       slider: true,
       label: widget.semanticLabel,
       value: '${(v * 100).round()}%',
-      // 带 onIncrease/onDecrease 时必须同时给出调整后的读数，否则 debug 构建每帧都在语义断言上中断，
-      // drawFrame 走不到 finalizeTree，切走的页面永远不会被销毁（见 Mylist 打开请求被旧实例抢走）
+      // 提供 onIncrease/onDecrease 时必须同时给出调整后的读数，否则 debug 构建每帧都会在语义断言处中断，
+      // drawFrame 走不到 finalizeTree，切走的页面永远不会被销毁（曾导致「我的列表」打开请求被旧实例抢走）。
       increasedValue: widget.enabled ? '${((v + widget.keyStep).clamp(0.0, 1.0) * 100).round()}%' : null,
       decreasedValue: widget.enabled ? '${((v - widget.keyStep).clamp(0.0, 1.0) * 100).round()}%' : null,
       enabled: widget.enabled,
@@ -383,18 +384,19 @@ class _StepIntent extends Intent {
   const _StepIntent(this.direction);
 }
 
-/// 悬停时回调状态的点按区域（播放条的歌名与封面、歌手名链接、设置分页列表、分段控件等）。
-/// 与 [DesktopIconButton] 一样可用 Tab 聚焦、回车 / 空格触发，键盘聚焦时画 [DesktopFocusRing]
-/// （鼠标点按不显示焦点环，跟随 FocusManager 的高亮模式）。
-/// 指针默认是箭头：HIG 里手形指针只表示链接，按钮、行、分页都用箭头；真正的链接（歌手名、网址）
-/// 传 [cursor] = [SystemMouseCursors.click]。
+/// 悬停时把状态交给 [builder] 的点按区域，用于播放条的歌名与封面、歌手名链接、设置分页列表、分段控件等。
+///
+/// 与 [DesktopIconButton] 一样可 Tab 聚焦、回车 / 空格触发，键盘聚焦时画 [DesktopFocusRing]
+/// （跟随 FocusManager 的高亮模式，鼠标点按不显示）。
+/// 指针默认是箭头：HIG 中手形指针只表示链接，按钮、行、分页都用箭头；真正的链接（歌手名、网址）
+/// 应传 [cursor] = [SystemMouseCursors.click]。
 class DesktopHoverRegion extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onSecondaryTap;
   final String? semanticLabel;
   final MouseCursor cursor;
 
-  /// 焦点环的圆角，跟内容的底色圆角一致。
+  /// 焦点环的圆角，应与内容底色的圆角一致。
   final BorderRadius focusRadius;
   final Widget Function(BuildContext context, bool hover) builder;
   const DesktopHoverRegion({
@@ -420,7 +422,7 @@ class _DesktopHoverRegionState extends State<DesktopHoverRegion> {
     return Semantics(
       button: enabled,
       label: widget.semanticLabel,
-      // 不可点（如分段控件里已选中的一段）时不进入 Tab 顺序，悬停状态仍照常回调。
+      // 不可点时（如分段控件中已选中的一段）不进入 Tab 顺序，悬停状态仍照常回调。
       child: FocusableActionDetector(
         enabled: enabled,
         mouseCursor: enabled ? widget.cursor : MouseCursor.defer,
@@ -450,11 +452,11 @@ class _DesktopHoverRegionState extends State<DesktopHoverRegion> {
   }
 }
 
-/// PC 界面统一约定：窗口里一切面板（设置、对话框、弹出面板、播放队列）的关闭按钮放在
-/// 与窗口关闭按钮同一侧——macOS 红绿灯在左，Windows / Linux 的窗口按钮在右。
+/// PC 界面统一约定：窗口内所有面板（设置、对话框、弹出面板、播放队列）的关闭按钮都放在窗口关闭按钮的同一侧——
+/// macOS 红绿灯在左，Windows / Linux 的窗口按钮在右。为 true 表示放在左侧。
 bool get desktopCloseLeading => isMacDesktop;
 
-/// 面板的关闭按钮（✕）：26pt 图标按钮，悬停提示带 Esc 快捷键。所有 PC 面板共用，样式与位置一致。
+/// 面板的关闭按钮（✕）：26pt 图标按钮，悬停提示带 Esc 快捷键。所有 PC 面板共用，保证样式与位置一致。
 class DesktopCloseButton extends StatelessWidget {
   final VoidCallback onTap;
   const DesktopCloseButton({super.key, required this.onTap});
@@ -469,8 +471,8 @@ class DesktopCloseButton extends StatelessWidget {
       );
 }
 
-/// 面板标题栏：44pt 高，标题居中，关闭按钮按 [desktopCloseLeading] 放在窗口关闭按钮那一侧，底部细分隔线。
-/// [trailing] 放在关闭按钮的另一侧。设置窗口、对话框、弹出面板共用。
+/// 面板标题栏：44pt 高，标题居中，底部细分隔线；关闭按钮按 [desktopCloseLeading] 放在窗口关闭按钮那一侧，
+/// [trailing] 放在另一侧。设置窗口、对话框、弹出面板共用。
 class DesktopPanelHeader extends StatelessWidget {
   final String title;
   final VoidCallback? onClose;
@@ -512,34 +514,35 @@ class DesktopPanelHeader extends StatelessWidget {
   }
 }
 
-/// 桌面布局度量。
+/// 桌面布局度量（逻辑像素）。
 class DesktopMetrics {
   DesktopMetrics._();
 
-  /// 顶栏高度：返回、搜索框、设置与窗口按钮。须与 macOS 统一工具栏高度（52pt，见 MainFlutterWindow.swift）
-  /// 一致，红绿灯按钮才和侧边栏顶部、顶栏控件垂直居中。
+  /// 顶栏高度（返回、搜索框、设置与窗口按钮）。必须与 macOS 统一工具栏高度（52pt，见 MainFlutterWindow.swift）一致，
+  /// 红绿灯按钮才能与侧边栏顶部、顶栏控件垂直居中对齐。
   static const double titleBar = 52;
 
-  /// 底部通栏播放条高度（封面、歌名 / 播放控制与进度 / 音量与播放队列）。
+  /// 底部通栏播放条高度（封面与歌名 / 播放控制与进度 / 音量与播放队列）。
   static const double playerBar = 80;
+  /// 侧边栏展开与收成图标栏时的宽度。
   static const double sidebar = 216;
   static const double sidebarCollapsed = 64;
 
-  /// 侧边栏贴边停靠（网易云音乐式的整列侧栏），不再浮动内缩。
+  /// 侧边栏外边距。侧边栏贴边停靠（网易云音乐式的整列侧栏），不再浮动内缩，因此为 0。
   static const double inset = 0;
 
   /// 窗口窄于此宽度时侧边栏自动收成图标栏。
   static const double sidebarAutoCollapse = 980;
 
-  /// macOS 红绿灯按钮占用的宽度（从窗口左缘算起）。
+  /// macOS 红绿灯按钮占用的宽度，从窗口左缘算起。
   static const double trafficLights = 78;
 
-  /// 播放队列抽屉宽度。
+  /// 播放队列抽屉的宽度。
   static const double queuePanel = 360;
 }
 
-/// 桌面分段控件：28pt 高、文字 12pt，选中段为实底浮起，悬停浅底。用于在同一视图的几种内容间切换
-/// （segmented-controls.md），比手机上整行宽的玻璃分段紧凑。
+/// 桌面分段控件：28pt 高、文字 12pt，选中段实底浮起、悬停浅底，用于同一视图内几种内容间的切换
+/// （见 segmented-controls.md）。比手机上占满整行的玻璃分段更紧凑。
 class DesktopSegmented<T> extends StatelessWidget {
   final List<T> values;
   final T selected;
@@ -582,15 +585,15 @@ class DesktopSegmented<T> extends StatelessWidget {
   }
 }
 
-/// 桌面按钮：30pt 高、文字 13pt。[primary] 为强调色实底（每处最多一个，主要操作），
-/// 其余为浅底描边按钮（buttons.md › Style）。悬停变亮、按下变暗，可 Tab 聚焦、回车 / 空格触发。
+/// 桌面按钮：30pt 高、文字 13pt。[primary] 为强调色实底（用于主要操作，每处最多一个），
+/// 其余为浅底描边按钮（见 buttons.md › Style）。悬停变亮、按下变暗，可 Tab 聚焦、回车 / 空格触发。
 class DesktopButton extends StatefulWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onTap;
   final bool primary;
 
-  /// 图标与文字的颜色（如已收藏时的红心）；只对非 primary 按钮生效。
+  /// 图标与文字的颜色（如已收藏时的红心），只对非 primary 按钮生效。
   final Color? color;
   const DesktopButton({super.key, required this.label, this.icon, required this.onTap, this.primary = false, this.color});
 
@@ -607,7 +610,7 @@ class _DesktopButtonState extends State<DesktopButton> {
   Widget build(BuildContext context) {
     final tokens = context.theme.tokens;
     final enabled = widget.onTap != null;
-    // 主按钮实底用 accentSolid（onAccent 按它选），不用为文字加深过的 accent。
+    // 主按钮实底用 accentSolid（onAccent 是按它挑选的），而不是为文字对比度加深过的 accent。
     final base = widget.primary ? tokens.accentSolid : tokens.fill;
     final fill = !enabled
         ? base

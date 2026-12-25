@@ -23,32 +23,43 @@ import '../../../../../utils/data.dart';
 import '../../../../../utils/legacy_string.dart';
 import '../../../../../utils/pixel_ratio.dart';
 
-/// 桌面歌单头部的封面边长；头部总高见 [desktopActiveListHeight]。
+/// 桌面歌单头部的封面边长。
 const double desktopListCoverSize = 148;
+
+/// 桌面歌单头部的总高度：上边距 20、封面、下边距 16。
 const double desktopActiveListHeight = 20 + desktopListCoverSize + 16;
 
-/// 桌面头部里按钮行的位置（多选栏、列表内搜索栏盖在这一行上）。
+/// 桌面头部中按钮行在头部内的位置；多选栏、列表内搜索栏盖在这一行上。
 const EdgeInsets desktopActiveListToolbarInsets = EdgeInsets.fromLTRB(20 + desktopListCoverSize + 20, 0, 20, 16);
+
+/// 桌面头部按钮行的高度。
 const double desktopActiveListToolbarHeight = 32;
 
+/// 收藏页歌曲列表的头部：显示当前列表名，提供列表内搜索和「⋯」菜单。
+///
+/// 手机上是大标题栏（轻点标题打开列表切换面板，长按滚回顶部）；桌面上是带大封面的歌单头部。
+/// 首次创建时恢复上次打开的列表。
 class ActiveList extends StatefulWidget {
   final VoidCallback onShowSearchBar;
   final VoidCallback onScrollToTop;
   final VoidCallback? onBack;
 
-  /// 右上角「⋯」：参数是按钮组的屏幕矩形，菜单从它下方展开。
+  /// 点「⋯」时调用，参数是按钮所在位置的屏幕矩形，菜单从它下方展开。
   final void Function(Rect? anchor) onShowMenu;
   const ActiveList({super.key, required this.onShowSearchBar, required this.onScrollToTop, required this.onShowMenu, this.onBack});
   @override
   State<ActiveList> createState() => ActiveListState();
 }
 
+/// [ActiveList] 的状态。
 class ActiveListState extends State<ActiveList> {
   final _buttonsKey = GlobalKey();
   bool _visibleBar = true;
+
+  /// 显示或隐藏头部操作（多选栏、搜索栏打开时隐藏）；隐藏时淡出且不响应点击。
   void setVisibleBar(bool visible) => setState(() => _visibleBar = visible);
 
-  /// 顶栏尾部（「⋯」所在处）的矩形：菜单与它的尾边对齐、在顶栏下方展开。
+  // 顶栏尾部「⋯」所在处的矩形，菜单与它的尾边对齐、在顶栏下方展开。
   Rect? _menuAnchor() {
     final ctx = _buttonsKey.currentContext;
     final r = ctx == null ? null : iosMenuAnchorOf(ctx);
@@ -59,14 +70,14 @@ class ActiveListState extends State<ActiveList> {
   @override
   void initState() {
     super.initState();
-    // 恢复上次打开的列表；若此时桌面侧边栏已经要求打开某个列表，以那个为准（异步读取晚到会把它覆盖掉）。
+    // 恢复上次打开的列表。若此时桌面侧边栏已要求打开某个列表，以那个为准，否则晚到的异步读取会把它覆盖掉。
     getListPrevSelectId().then((id) {
       if (myListOpenedId.value == null) setActiveList(id);
     });
   }
 
-  /// 桌面：网易云音乐 / Apple Music 式的歌单头部——左边大封面，右边「列表」标签、列表名、歌曲数，
-  /// 底部一行操作（播放全部、在列表中搜索、⋯）。多选栏与搜索栏打开时只盖住这一行，封面与标题保留。
+  // 桌面端的歌单头部（网易云音乐/Apple Music 风格）：左边大封面（双击播放），右边「列表」标签、列表名、歌曲数，
+  // 底部一行操作（播放全部、在列表中搜索、⋯）。多选栏和搜索栏打开时只盖住这一行，封面与标题保留。
   Widget _buildDesktop(BuildContext context, dynamic id, String name) {
     final tokens = context.theme.tokens;
     return Padding(
@@ -194,7 +205,7 @@ class ActiveListState extends State<ActiveList> {
                     listId: id,
                     builder: (context, fetching) => fetching
                         ? CupertinoActivityIndicator(radius: scaleSizeW(7), color: IosColors.secondaryLabel(theme))
-                        // 与首页平台标题、IosTabHeader 默认箭头一致：13pt、标签色
+                        // 与首页平台标题、IosTabHeader 的默认箭头一致：13pt、标签色。
                         : Icon(CupertinoIcons.chevron_down, size: scaleSizeW(13), color: theme.tokens.label),
                   ),
                   actions: [

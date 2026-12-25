@@ -9,6 +9,7 @@ import '../../../utils/request.dart' show checkUrl;
 import '../../music/index.dart';
 import '../../player/player.dart';
 
+/// 预加载状态：是否正在加载、上次触发时的进度（秒）、已预取的下一首信息。
 class _PreloadMusicInfo {
   bool isLoading = false;
   dynamic preProgress = 0;
@@ -23,6 +24,7 @@ void _resetPreloadInfo() {
   _preloadMusicInfo.isLoading = false;
 }
 
+/// 预先取得下一首的播放地址；地址既未缓存又不可访问时强制刷新一次。距上次触发不足 3 秒时跳过。
 Future<void> _preloadNextMusicUrl(dynamic curTime) async {
   if (_preloadMusicInfo.isLoading ||
       legacyJsonNumber(curTime) -
@@ -58,6 +60,8 @@ Future<void> _preloadNextMusicUrl(dynamic curTime) async {
   _preloadMusicInfo.isLoading = false;
 }
 
+/// 注册预加载：歌曲剩余不足 10 秒（且总长超过 10 秒）时预取下一首地址；切歌时重置，
+/// 切换播放模式时作废已预取的结果（随机模式还会重新抽下一首）。
 void init() {
   void setProgress(dynamic time, [dynamic _]) {
     if (!legacyTruthy(legacyProperty(playerState.musicInfo, 'id'))) return;

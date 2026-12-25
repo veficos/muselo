@@ -5,6 +5,7 @@ import '../../utils/frame.dart';
 
 export 'music_add_modal.dart' show MusicAddSelectInfo;
 
+/// 「添加到列表 / 移动到列表」单曲 sheet 的懒加载外壳：首次调用 [MusicAddModalState.show] 时才挂载真正的视图。
 class MusicAddModal extends StatefulWidget {
   final VoidCallback? onAdded;
   const MusicAddModal({super.key, this.onAdded});

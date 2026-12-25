@@ -7,7 +7,7 @@ void main() {
       'tip': '长按主题可以使用它',
       'tip@desktop': '右键主题可以打开设置',
       'other': 'x',
-      // 普通键名里带 _desktop 的不是覆盖键
+      // 只有 @desktop 后缀才是桌面覆盖键，普通键名里含 _desktop 不算。
       'setting_lyric_desktop': '桌面歌词',
     });
     expect(out['tip'], '右键主题可以打开设置');

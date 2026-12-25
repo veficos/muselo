@@ -6,16 +6,17 @@ import '../../utils/request.dart' show RequestCancelledException;
 import '../../utils/index.dart';
 import '../../utils/music_sdk/index.dart';
 
-/// Comment: {id, text, images?, location?, timeStr?, userName, avatar?, userId?, likedCount?, replyNum?, reply}
+/// 一条评论：{id, text, images?, location?, timeStr?, userName, avatar?, userId?, likedCount?, replyNum?, reply}。
 typedef CommentItem = Map<String, dynamic>;
 
-/// Original compares error.message exactly, not a substring of its display text.
+/// 错误是否表示请求被取消。与原实现一致，按消息「取消请求」完全相等判断，而不是看显示文本是否包含它。
 bool isCommentCancellation(Object error) => error is RequestCancelledException
     ? error.message == '取消请求'
     : error is Exception && error.toString() == 'Exception: 取消请求';
 
-/// Keep comment diagnostics on the console, separate from the user's error log.
-/// Ordinary provider exceptions represent the original JS Error(message).
+/// 把评论加载错误打印到控制台，不写入用户可见的错误日志。
+///
+/// 普通 [Exception] 视为原 JS 的 Error(message)，按「[Error: message]」格式输出；[messageOnly] 时只输出消息。
 void logCommentError(Object error, {bool messageOnly = false}) {
   String? message;
   var name = 'Error';
@@ -40,11 +41,13 @@ void logCommentError(Object error, {bool messageOnly = false}) {
   print(messageOnly ? message : '[$text]');
 }
 
-/// 平台没有评论接口（例如听友FM）时的空结果，界面显示「还没有评论」。
+// 平台没有评论接口（例如听友FM）时返回的空结果，界面会显示「还没有评论」。
 Map<String, dynamic> _emptyComments(MusicInfo musicInfo, int page, int limit) =>
     {'source': musicInfo.source, 'comments': <dynamic>[], 'total': 0, 'page': page, 'limit': limit, 'maxPage': 1};
 
-/// CommentInfo: {source, comments, total, page, limit, maxPage}
+/// 获取最新评论，返回 {source, comments, total, page, limit, maxPage}。
+///
+/// 失败时最多重试 2 次，请求被取消则直接抛出。
 Future<Map<String, dynamic>> getNewComment(MusicInfo musicInfo, int page, int limit, [int retryNum = 0]) async {
   if (musicSdk[musicInfo.source]?.comment == null) return _emptyComments(musicInfo, page, limit);
   try {
@@ -56,6 +59,7 @@ Future<Map<String, dynamic>> getNewComment(MusicInfo musicInfo, int page, int li
   }
 }
 
+/// 获取热门评论，返回格式与重试规则同 [getNewComment]。
 Future<Map<String, dynamic>> getHotComment(MusicInfo musicInfo, int page, int limit, [int retryNum = 0]) async {
   if (musicSdk[musicInfo.source]?.comment == null) return _emptyComments(musicInfo, page, limit);
   try {
@@ -67,6 +71,7 @@ Future<Map<String, dynamic>> getHotComment(MusicInfo musicInfo, int page, int li
   }
 }
 
+/// 按 id 去重，保留首次出现的评论。
 List<CommentItem> filterList(List<CommentItem> list) {
   final set = <String>{};
   return list.where((c) => set.add(c.containsKey('id') ? legacyString(c['id']) : 'undefined')).toList();

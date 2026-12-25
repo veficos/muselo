@@ -4,13 +4,13 @@ import '../../../utils/common.dart' show sortInsert, similar, arrPush;
 import '../../../utils/index.dart' show deduplicationList, toNewMusicInfo;
 import 'state.dart';
 
-/// SearchResult: {list: 旧格式[], allPage, limit, total, source}
+/// 单个平台的歌曲搜索结果：`{list: 旧格式歌曲[], allPage, limit, total, source}`。
 typedef SearchResult = Map<String, dynamic>;
 
 List<Map<String, dynamic>> _mapList(dynamic value) =>
     (value as List).cast<Map<String, dynamic>>();
 
-/// 按搜索关键词重新排序列表
+/// 按「歌名 歌手」与关键词的相似度从高到低重新排序。
 List<Map<String, dynamic>> _handleSortList(
   List<Map<String, dynamic>> list,
   String keyword,
@@ -28,6 +28,8 @@ List<Map<String, dynamic>> _handleSortList(
   return arr.map((item) => item.data).toList().reversed.toList();
 }
 
+/// 写入「全部」的一页聚合结果：合并仍有第 [page] 页的各平台结果并按相似度排序、去重。
+/// 总页数、总数取各平台最大值；非首页且无总数或无数据时把总数视为 limit × page。
 List<Map<String, dynamic>> _setLists(
   List<SearchResult> results,
   int page,
@@ -63,6 +65,7 @@ List<Map<String, dynamic>> _setLists(
   return listInfo.list;
 }
 
+/// 写入单个平台的一页结果（第 1 页替换，之后追加并去重）。
 List<Map<String, dynamic>> _setList(SearchResult datas, int page, String text) {
   final source = searchString(searchRead(datas, 'source'));
   final listInfo = searchMusicState.listInfos[source]!;
@@ -85,6 +88,7 @@ List<Map<String, dynamic>> _setList(SearchResult datas, int page, String text) {
   return listInfo.list;
 }
 
+/// 歌曲搜索状态的修改入口。
 class SearchMusicActions {
   void setSource(Source source) {
     searchMusicState.source = source;
@@ -96,7 +100,8 @@ class SearchMusicActions {
     searchMusicState.notify();
   }
 
-  /// result 为 SearchResult 或 `List<SearchResult>`
+  /// 写入搜索结果并通知监听者，返回该来源当前的完整列表。
+  /// [result] 是单个 [SearchResult]（单平台）或 `List<SearchResult>`（「全部」聚合）。
   List<Map<String, dynamic>> setListInfo(
     dynamic result,
     int page,
@@ -112,6 +117,7 @@ class SearchMusicActions {
     return r;
   }
 
+  /// 清空某个来源的结果与分页信息。
   void clearListInfo(Source sourceId) {
     final listInfo = searchMusicState.listInfos[sourceId]!;
     listInfo.list = [];

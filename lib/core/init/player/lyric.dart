@@ -9,6 +9,8 @@ import '../../desktop_lyric.dart';
 import '../../lyric.dart' as lyric;
 import '../../player/play_info.dart';
 
+/// 把当前歌词行推给系统媒体信息（蓝牙/锁屏歌词）：有歌词时标题显示歌词，艺人位显示「歌名 - 歌手」；
+/// 无歌词时恢复正常的歌名/歌手/专辑。
 Future<void> _updateRemoteLyric([dynamic lrc = legacyUndefined]) async {
   setLastLyric(lrc);
   final mi = playerState.musicInfo;
@@ -30,6 +32,8 @@ Future<void> _updateRemoteLyric([dynamic lrc = legacyUndefined]) async {
   }
 }
 
+/// 初始化歌词模块：按设置恢复播放速率、翻译与罗马音显示，按需打开桌面歌词与蓝牙歌词（失败时自动关掉对应设置），
+/// 并把歌词的播放/暂停/停止挂到播放事件上。
 Future<void> init(Map<String, dynamic> setting) async {
   await lyric.init();
   await Future.wait([
@@ -58,6 +62,7 @@ Future<void> init(Map<String, dynamic> setting) async {
   });
   onLyricLinePlay((dynamic lineInfo) {
     final text = legacyProperty(lineInfo, 'text');
+    // 空行且已暂停时恢复显示歌曲信息，而不是推送空白歌词
     if (!legacyTruthy(text) && !playerState.isPlay) {
       _updateRemoteLyric();
     } else {

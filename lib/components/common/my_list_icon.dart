@@ -7,7 +7,7 @@ import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart';
 
-/// 列表名：系统列表按当前语言翻译。
+/// 列表显示名：系统列表按当前语言翻译，自建列表用其 name。
 String myListName(BuildContext context, Map<String, dynamic> item) => switch (item['id']) {
       ListIds.defaultList => context.t('list_name_default'),
       ListIds.love => context.t('list_name_love'),
@@ -26,6 +26,7 @@ bool isSystemListId(dynamic id) => id == ListIds.defaultList || id == ListIds.lo
       _ => (CupertinoIcons.music_albums_fill, context.theme.tokens.accentSolid),
     };
 
+/// 列表的彩色圆角图标块（类似 iOS 设置页的图标），[size] 为设计尺寸。
 class MyListIconTile extends StatelessWidget {
   final dynamic id;
   final double size;

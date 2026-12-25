@@ -10,6 +10,7 @@ List<Map<String, dynamic>> _mapList(dynamic v) => v is List
     ? v.map((e) => e is Map<String, dynamic> ? e : Map<String, dynamic>.from(e as Map)).toList()
     : [];
 
+/// 排行榜状态的修改入口，每次修改后通知监听者。
 class LeaderboardActions {
   void setBoard(Board board, Source source) {
     leaderboardState.boards[source] = board;
@@ -22,7 +23,8 @@ class LeaderboardActions {
     leaderboardState.notify();
   }
 
-  /// result: core/leaderboard getListDetail 的返回 {list(新格式), total, page, limit, source}
+  /// 写入榜单第 [page] 页的结果（core/leaderboard 中 getListDetail 的返回：list、total、page、limit、source）。
+  /// 第 1 页替换列表，之后追加。非首页且没有总数或没有数据时把总数视为 limit × page，使该页成为最后一页。
   ListDetailInfo setListDetail(Map<String, dynamic> result, String id, int page) {
     final d = leaderboardState.listDetailInfo;
     final list = _mapList(result['list']);
@@ -44,6 +46,7 @@ class LeaderboardActions {
     return d;
   }
 
+  /// 清空榜单详情，恢复默认分页参数。
   void clearListDetail() {
     final d = leaderboardState.listDetailInfo;
     d.list = [];

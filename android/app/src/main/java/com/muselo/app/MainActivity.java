@@ -11,11 +11,12 @@ import com.muselo.app.flutter.FileSystemLocalePlugin;
 import io.flutter.embedding.engine.FlutterEngine;
 
 /**
- * 对应原 RN MainActivity + MainApplication：在 configureFlutterEngine 中安装各引擎插件。
+ * 应用唯一的 Activity：在 configureFlutterEngine 中安装各引擎插件。
  * 原生模块由 NativeModulesPlugin（经 StartupPlugins 安装）以普通 MethodChannel 暴露给 Dart。
  */
 public class MainActivity extends AudioServiceFragmentActivity {
 
+  // Android 8+ 会给获得焦点的 FlutterView 画默认焦点高亮框，在 FlutterFragment 视图创建时关掉。
   private final androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks
       flutterHighlightViewCallbacks =
           new androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
@@ -49,6 +50,7 @@ public class MainActivity extends AudioServiceFragmentActivity {
   protected void onCreate(Bundle savedInstanceState) {
     getSupportFragmentManager().registerFragmentLifecycleCallbacks(
         flutterHighlightViewCallbacks, true);
+    // 边到边布局：用 InsetFrame 包住 Flutter 视图，自己按 system bar / IME inset 排版。
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     super.onCreate(savedInstanceState);
     android.view.ViewGroup content = findViewById(android.R.id.content);
@@ -62,6 +64,7 @@ public class MainActivity extends AudioServiceFragmentActivity {
       androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
       androidx.core.graphics.Insets nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars());
       androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+      // 顶部用状态栏高度（再修正导航栏在顶部的情况）；底部只在键盘高于导航栏时让出差值，让 Flutter 视图缩到键盘上方。
       int top = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top + nav.top - bars.top;
       int bottom = Math.max(ime.bottom + nav.bottom - bars.bottom, 0);
       wrapper.setLayoutInsets(bars.left, top, bars.right, bottom);
@@ -73,6 +76,7 @@ public class MainActivity extends AudioServiceFragmentActivity {
     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
     getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
     android.view.View decor = getWindow().getDecorView();
+    // 吃掉顶部 inset，避免系统再为状态栏额外留白。
     decor.setOnApplyWindowInsetsListener((view, insets) -> {
       android.view.WindowInsets applied = view.onApplyWindowInsets(insets);
       return applied.replaceSystemWindowInsets(applied.getSystemWindowInsetLeft(), 0,
@@ -88,6 +92,7 @@ public class MainActivity extends AudioServiceFragmentActivity {
     super.onPostResume();
     suppressFlutterContainerHighlight(getWindow().getDecorView());
     android.view.View decor = getWindow().getDecorView();
+    // 清掉沉浸布局标志，状态栏样式交给 WindowStatusBarPlugin 按记录的状态恢复。
     decor.setSystemUiVisibility(decor.getSystemUiVisibility() &
       ~(android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION));
     com.muselo.app.flutter.WindowStatusBarPlugin statusPlugin =
@@ -101,6 +106,7 @@ public class MainActivity extends AudioServiceFragmentActivity {
     super.onConfigurationChanged(configuration);
     android.view.View decor = getWindow().getDecorView();
     if (appearanceUpdate != null) decor.removeCallbacks(appearanceUpdate);
+    // 配置变化（如深浅色切换）后系统可能重置状态栏外观，下一帧按当前 LIGHT_STATUS_BAR 标志重新同步。
     appearanceUpdate = () -> {
       if (windowDestroyed) return;
       appearanceUpdate = null;
@@ -139,11 +145,7 @@ public class MainActivity extends AudioServiceFragmentActivity {
     }
   }
 
-  /**
-   * Lays its child out inside the adjusted system-bar/IME insets (so the
-   * Flutter view shrinks above the keyboard) while the child still receives
-   * the window's original insets.
-   */
+  /** 在调整后的 system bar / IME inset 内排版子视图（使 Flutter 视图缩到键盘上方），同时子视图仍收到窗口原始 inset。 */
   private static final class InsetFrame extends android.widget.FrameLayout {
     private final android.graphics.Rect layoutInsets = new android.graphics.Rect();
 

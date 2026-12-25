@@ -5,6 +5,7 @@ import '../../../utils/hooks/use_window_size.dart';
 import '../components/pic_state.dart';
 import 'components/header.dart';
 
+/// 竖屏封面页：边长取窗口宽度的 80% 与可用高度一半中的较小者。
 class Pic extends StatelessWidget {
   final String componentId;
   const Pic({super.key, required this.componentId});

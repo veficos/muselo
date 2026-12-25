@@ -22,11 +22,11 @@ import 'lyric.dart';
 import '../../../components/common/album_link.dart';
 import '../../../components/common/singer_link.dart';
 
-/// 桌面版「歌曲详情」（正在播放）：铺满播放条以上的整个窗口（侧边栏与顶栏让开，见 DesktopShell），
-/// 顶部一条可拖动窗口，左上角「收起」；左边大封面、歌名与歌手、一行功能按钮，右边歌词。
+/// PC 端「正在播放」页：铺满底部播放条以上的整个窗口（侧边栏与顶栏会让开，由 DesktopShell 处理）。
 ///
-/// 上一首 / 播放 / 下一首、进度条都在底部播放条里，这里不再重复一套
-/// （一个窗口里同一操作只出现一次，toolbars.md），把空间留给封面和歌词。
+/// 顶部是可拖动窗口的细条与左上角「收起」；左侧是大封面、歌名歌手专辑和一排功能按钮，右侧是歌词。
+/// 上一首 / 播放 / 下一首和进度条已在底部播放条中，这里刻意不重复——同一窗口里一个操作只出现一次，
+/// 把空间留给封面和歌词。
 class DesktopNowPlaying extends StatefulWidget {
   final String componentId;
   const DesktopNowPlaying({super.key, required this.componentId});
@@ -51,6 +51,7 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
       Expanded(
         flex: 45,
         child: LayoutBuilder(builder: (context, c) {
+          // 封面边长：取宽 72%、高 56% 和 440 中的最小值，并限制在 120–440 之间。
           final art = [c.maxWidth * 0.72, c.maxHeight * 0.56, 440.0].reduce((a, b) => a < b ? a : b).clamp(120.0, 440.0);
           return Center(
             child: SingleChildScrollView(
@@ -65,7 +66,7 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
                       final name = info['name']?.toString() ?? '';
                       final singer = info['singer']?.toString() ?? '';
                       return Column(children: [
-                      // 歌名与歌手名右键可复制
+                      // 歌名和歌手名支持右键复制。
                       DesktopSongCopyRegion(
                         name: name,
                         singer: singer,
@@ -94,7 +95,7 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
                           ),
                         ),
                       ),
-                      // 专辑名：可点时打开专辑页（先收起本页），悬停强调色
+                      // 专辑名可点时打开专辑页（先收起本页），悬停显示强调色。
                       PlayingAlbumLink(
                         builder: (context, album, hover) => Padding(
                           padding: const EdgeInsets.only(top: 2),
@@ -123,7 +124,8 @@ class _DesktopNowPlayingState extends State<DesktopNowPlaying> {
   }
 }
 
-/// 「正在播放」顶部一条：左上角收起（Esc 也可以），空白处拖动窗口；Windows / Linux 右侧画窗口按钮。
+/// 「正在播放」页顶部细条：左上角收起按钮（也可按 Esc），空白处可拖动窗口；
+/// 非 macOS 平台在右侧自绘窗口按钮，macOS 则给红绿灯留出位置。
 class _TopStrip extends StatelessWidget {
   const _TopStrip();
 
@@ -155,11 +157,11 @@ class _TopStrip extends StatelessWidget {
   }
 }
 
-/// 封面下方的一排功能按钮，按用途分两组：「定时停止 · 收藏到歌单 · 评论」｜「均衡器 · 播放设置」。
-/// 播放顺序、播放队列与桌面歌词在下面一直可见的播放条里，这里不再重复。
+/// 封面下方的功能按钮，分两组：「定时停止 · 添加到歌单 · 评论」｜「均衡器 · 播放设置」。
+/// 播放模式、播放队列与桌面歌词已在常驻的底部播放条中，这里不重复。
 ///
-/// 用桌面按钮（40px 点按区、21px 图标、悬停浅底、提示文字带快捷键），开启状态（定时已设、
-/// 队列抽屉已开、桌面歌词已开）用强调色图标加淡底。窄窗口时自动折行。
+/// 复用 btn_actions 中的功能按钮，外观换成 [DesktopIconButton]（40px 点按区、21px 图标）；
+/// 处于开启状态（例如定时已设置）时用强调色图标加淡底。窗口较窄时自动折行。
 class _ActionRow extends StatelessWidget {
   final GlobalKey<SettingPopupState> popupKey;
   const _ActionRow({required this.popupKey});
@@ -173,7 +175,7 @@ class _ActionRow extends StatelessWidget {
 
     Widget glyph(String icon, Color color) => MuseloIcon(icon, rawSize: _icon, color: color);
 
-    /// 把 [actions] 里的通用按钮接到桌面按钮上；[active] 由图标名或外部状态决定。
+    // 生成桌面外观的按钮构造器。按钮传入强调色即视为「开启」，长按行为映射到右键。
     actions.PlayDetailBtnBuilder builder({String? label, String? shortcut, bool active = false}) =>
         ({required String icon, Color? color, required VoidCallback onPress, VoidCallback? onLongPress}) {
           final on = active || (color != null && color == tokens.accent);
@@ -209,7 +211,7 @@ class _ActionRow extends StatelessWidget {
         actions.MusicAddBtn(btn: builder()),
         actions.CommentBtn(btn: builder()),
         divider(),
-        // 开启均衡器后才出现：切换均衡器与预设（右键打开均衡器页）
+        // 均衡器开启后才显示：轻点切换脚本与预设，右键打开均衡器页。
         if (equalizer) actions.EqualizerBtn(btn: builder()),
         Stack(clipBehavior: Clip.none, children: [
           builder()(icon: 'slider', onPress: () => popupKey.currentState?.show()),

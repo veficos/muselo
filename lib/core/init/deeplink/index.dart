@@ -7,6 +7,9 @@ import 'player_action.dart';
 import 'songlist_action.dart';
 import 'utils.dart';
 
+/// 解析 `muselo://<type>/<action>/<path...>?k=v&data=<JSON>` 链接。
+///
+/// 路径段逐段解码后放进 `params['paths']`；`data` 参数解码并按 JSON 解析，其余查询参数保持原样字符串。
 ({String type, String action, Map<String, dynamic> params}) parseLinkAction(String link) {
   final parts = link.split('?');
   final url = parts[0];
@@ -42,6 +45,7 @@ Future<void> _handleLinkAction(String link) async {
   }
 }
 
+/// 按扩展名分派打开的文件；未知扩展名但 MIME 为 audio/* 时按音乐处理，否则报错。
 Future<void> _handleFileAction(String link) async {
   final file = await stat(link);
   switch (extname(file.name)) {
@@ -61,6 +65,7 @@ Future<void> _handleFileAction(String link) async {
   }
 }
 
+/// 处理一条外部链接：`muselo://` 应用链接或 `file://`/`content://` 文件，其它协议忽略。出错时弹窗提示。
 Future<void> runLinkAction(String link) async {
   if (link.startsWith('muselo://')) {
     try {
@@ -77,6 +82,7 @@ Future<void> runLinkAction(String link) async {
   }
 }
 
+/// 监听后续传入的链接，并处理冷启动时携带的初始链接。
 Future<void> initDeeplink() async {
   nativeLinkingEvents.addUrlListener((url) {
     runLinkAction(url);

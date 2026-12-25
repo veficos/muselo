@@ -10,14 +10,15 @@ import '../../../../utils/platform_features.dart';
 import 'main.dart';
 import 'settings/player/play_high_quality.dart' show playQualityShortLabel;
 
+/// 设置首页的一个入口（对应一个设置二级页）。
 class SettingEntry {
   final SettingScreenIds id;
   final IconData icon;
 
-  /// 图标色块的 iOS 系统色（参照 iOS「设置」：每个入口一种颜色）。
+  /// 图标色块的 iOS 系统色（参照 iOS「设置」，每个入口一种颜色）。
   final IosTileColor color;
 
-  /// 摘要依赖的配置键；为 null 时没有摘要。
+  /// 摘要依赖的配置键；为 null 时没有摘要。[summary] 把该配置值转成显示文字。
   final String? summaryKey;
   final String Function(BuildContext context, dynamic value)? summary;
 
@@ -29,16 +30,17 @@ class SettingEntry {
   String title(BuildContext context) => context.t(titleKey ?? 'setting_$id');
 }
 
+/// 设置首页的一个分组。
 class SettingGroup {
   final String titleKey;
   final List<SettingEntry> allEntries;
   const SettingGroup(this.titleKey, this.allEntries);
 
-  /// 当前平台可用的二级页（iOS 不显示桌面歌词）。
+  /// 当前平台可用的入口（如 iOS 不显示桌面歌词）。
   List<SettingEntry> get entries => [for (final e in allEntries) if (settingScreenAvailable(e.id)) e];
 }
 
-/// 二级页在当前平台是否可用。
+/// 设置二级页在当前平台是否可用（桌面歌词只在支持的平台显示）。
 bool settingScreenAvailable(String id) => id != 'lyric_desktop' || supportsDesktopLyric;
 
 /// 当前平台可用的设置页，顺序同 SETTING_SCREENS（横屏左侧导航用）。
@@ -57,7 +59,7 @@ String _langName(BuildContext context, dynamic id) {
   return '';
 }
 
-/// 设置首页的分组与入口；入口图标用 [IosIconTile]，每个入口一种 iOS 系统色（不随主题变化，便于按颜色快速辨认）。
+/// 设置首页的分组与入口。每个入口一种固定的 iOS 系统色（不随主题变化，便于按颜色快速辨认）。
 final settingGroups = <SettingGroup>[
   SettingGroup('setting_group_personalize', [
     SettingEntry('appearance', CupertinoIcons.paintbrush_fill, IosTileColor.blue, summaryKey: 'theme.id', summary: _themeName),
@@ -80,6 +82,7 @@ final settingGroups = <SettingGroup>[
   ]),
 ];
 
+/// 按 id 查找当前平台可用的入口。
 SettingEntry? settingEntryOf(SettingScreenIds id) {
   for (final g in settingGroups) {
     for (final e in g.entries) {
@@ -89,7 +92,7 @@ SettingEntry? settingEntryOf(SettingScreenIds id) {
   return null;
 }
 
-/// 入口行右侧的当前值摘要，随配置变化刷新。
+/// 入口行右侧的当前值摘要；随对应配置项变化刷新，没有摘要的入口给出空串。
 class SettingEntrySummaryBuilder extends StatelessWidget {
   final SettingEntry entry;
   final Widget Function(BuildContext context, String summary) builder;

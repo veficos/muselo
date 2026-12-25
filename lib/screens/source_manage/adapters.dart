@@ -25,9 +25,11 @@ import '../../utils/request.dart';
 import '../../utils/tools.dart';
 import 'theme_actions.dart';
 
-/// 「源管理」里的五类源。平台源、音乐源、音频源是自定义源脚本（user_api），主题与均衡器各有自己的脚本注册表；
-/// 管理页对它们一视同仁：同样的分组、行样式与操作（导入、仓库、查看脚本、检查更新、删除、脚本文件夹）。
-/// 仓库只有一种——源仓库（core/source_repo.dart），各分类显示提供了本类脚本的那些仓库。
+/// 「源管理」中的五类源。
+///
+/// 平台源、音乐源、音频源都是自定义源脚本（user_api），主题与均衡器各有自己的脚本注册表。
+/// 管理页对五类一视同仁：相同的分组、行样式与操作（导入、仓库、查看脚本、检查更新、删除、脚本文件夹）。
+/// 仓库只有「源仓库」一种（core/source_repo.dart），每个分类只列出提供了本类脚本的仓库。
 enum SourceKind {
   platform('platform', CupertinoIcons.square_grid_2x2_fill, IosTileColor.teal),
   music('music', CupertinoIcons.antenna_radiowaves_left_right, IosTileColor.green),
@@ -42,7 +44,7 @@ enum SourceKind {
 
   static SourceKind of(String? id) => values.firstWhere((k) => k.id == id, orElse: () => SourceKind.platform);
 
-  /// 自定义源脚本（user_api）的三类。
+  /// 是否属于自定义源脚本（user_api）的三类之一。
   bool get isUserApi => this == platform || this == music || this == audio;
 
   PluginKind get pluginKind => switch (this) {
@@ -53,33 +55,34 @@ enum SourceKind {
         equalizer => PluginKind.equalizer,
       };
 
-  /// 完整名称（平台源、音乐源…），用于标题与提示。
+  /// 完整名称（如「平台源」），用于标题与提示。
   String name(BuildContext context) => context.t('source_name_$id');
 
-  /// 分段控件上的短名。
+  /// 分段控件上显示的短名。
   String shortName(BuildContext context) => context.t('source_short_kind_$id');
 }
 
-/// 行上的状态：圆点颜色 + 文字。
+/// 状态圆点的色调。
 enum SourceStatusTone { success, pending, failed }
 
+/// 源行上显示的运行状态：圆点色调加文字。
 class SourceStatus {
   final String text;
   final SourceStatusTone tone;
   const SourceStatus(this.text, this.tone);
 }
 
-/// 管理页里的一项源（统一视图）。
+/// 管理页中的一项源，是五类源统一后的视图模型。
 class SourceItem {
   final String id;
   final String name;
 
-  /// 版本 · 作者 · 来源。
+  /// 副标题，形如「版本 · 作者 · 来源」。
   final String meta;
   final String? repoId;
   final bool builtin;
 
-  /// 当前选用（音乐源、均衡器打勾）。
+  /// 是否为当前选用项（音乐源、均衡器在行尾打勾）。
   final bool active;
   final SourceStatus? status;
   const SourceItem({
@@ -93,7 +96,7 @@ class SourceItem {
   });
 }
 
-/// 操作表里的一项附加操作。
+/// 源操作表中的一项附加操作。
 class SourceAction {
   final String label;
   final bool destructive;
@@ -113,7 +116,9 @@ String? _hostOf(String? url) => url == null ? null : Uri.tryParse(url)?.host;
 
 final _httpRxp = RegExp(r'^https?://\S+$');
 
-/// 一类源的数据与操作。界面只通过它读写，所以五类源的管理页长得一样、用法一样。
+/// 一类源的数据与操作适配器。界面只通过它读写数据，因此五类源的管理页外观与用法完全一致。
+///
+/// 导入方法成功时返回给用户的提示文字，失败时抛出异常；[SourceManageException] 的消息可直接展示。
 abstract class SourceAdapter {
   final SourceKind kind;
   SourceAdapter(this.kind);
@@ -124,35 +129,38 @@ abstract class SourceAdapter {
         _ => UserApiSourceAdapter(kind),
       };
 
-  /// 首次打开时的准备（载入注册表等）。
+  /// 首次打开时的准备工作（例如载入脚本注册表）。
   Future<void> init() async {}
 
-  /// 监听数据（含源仓库列表与更新状态）变化并重建 [child]。
+  /// 在源仓库列表、仓库忙碌状态或本类数据变化时重建 [child]。
   Widget listen(Widget Function(BuildContext context) child) => ListenableBuilder(
         listenable: Listenable.merge([sourceRepoList, sourceRepoBusy]),
         builder: (context, _) => listenKind(child),
       );
 
-  /// 本类自己的数据变化。
+  /// 只监听本类自身的数据变化，由子类实现。
   Widget listenKind(Widget Function(BuildContext context) child);
 
   List<SourceItem> get items;
 
-  /// 能否在列表里轻点选用（音乐源、均衡器）。
+  /// 能否在列表中轻点选用（音乐源、均衡器）。
   bool get selectable => false;
   Future<void> select(SourceItem item) async {}
 
-  // ---- 导入：链接、剪贴板（链接或脚本正文）、文件；成功返回给用户的提示，失败抛异常
+  // ---- 导入：来源可以是链接、剪贴板（链接或脚本正文）或文件。
 
+  /// 从链接下载并导入脚本。
   Future<String> importUrl(String url);
+
+  /// 导入文本：整段是 http(s) 链接时按链接导入，否则视为脚本正文。
   Future<String> importText(String text);
 
-  /// 导入失败时给用户看的原因（原始错误已写日志）。
+  /// 导入失败时展示给用户的原因（原始错误由调用方写日志）。
   String errorText(Object e) => i18n.t('source_manage_import_failed_tip');
 
-  // ---- 仓库（添加由界面里带进度的「添加源仓库」弹层处理）
+  // ---- 仓库。添加仓库由界面中带进度的「添加源仓库」弹层处理，不在适配器里。
 
-  /// 提供了本类脚本的源仓库，以及什么脚本都没有了的仓库（仍要能管理、删除）。
+  /// 在本类中展示的源仓库：提供了本类脚本的仓库，以及已经没有任何脚本的仓库（仍需能管理、删除）。
   List<Map<String, dynamic>> get repos => [
         for (final r in sourceRepoList.value)
           if (repoCount(r['id'] as String) > 0 || repoScriptTotal(r['id'] as String) == 0) r,
@@ -160,13 +168,14 @@ abstract class SourceAdapter {
   bool repoBusy(String id) => sourceRepoBusy.value.contains(id);
   int repoCount(String id) => repoKindCounts(id)[kind.id] ?? 0;
 
-  /// 删除仓库会一并删掉的脚本数（各类脚本合计）。
+  /// 删除该仓库时会一并删除的脚本数（各类合计）。
   int repoRemoveCount(String id) => repoScriptTotal(id);
   bool isOfficialRepo(Map<String, dynamic> repo) => isOfficialSourceRepo(repo);
 
-  /// 仓库新增、更新或删除之后本类要做的事（例如重新套用均衡器）。
+  /// 仓库新增、更新或删除之后本类需要执行的处理（例如重新套用均衡器）。
   Future<void> afterRepoSync() async {}
 
+  /// 立即同步仓库，返回同步结果提示；失败时抛出可展示的 [SourceManageException]。
   Future<String> checkRepo(Map<String, dynamic> repo) async {
     final RepoSyncResult? sync;
     try {
@@ -183,27 +192,29 @@ abstract class SourceAdapter {
     await afterRepoSync();
   }
 
-  /// 脚本所属的仓库还在（仓库记录不见了的脚本按手动导入处理，可以单独删除）。
+  /// 脚本所属仓库是否仍存在。仓库记录已不在的脚本按手动导入处理，可以单独删除。
   bool fromRepo(String? repoId) => sourceRepoOf(repoId) != null;
 
-  // ---- 单项
+  // ---- 单项操作
 
+  /// 打开脚本源码查看页。
   void viewScript(String componentId, SourceItem item);
   bool canCheckUpdate(SourceItem item) => false;
 
-  /// 检查单项更新；返回提示文字。
+  /// 检查并应用单项更新，返回提示文字；仅在 [canCheckUpdate] 为 true 时调用。
   Future<String> checkUpdate(SourceItem item) async => throw UnimplementedError();
   bool canRemove(SourceItem item) => !item.builtin;
 
-  /// 确认后删除；返回是否已删除。
+  /// 弹窗确认后删除，返回是否确实删除。
   Future<bool> remove(BuildContext context, SourceItem item);
 
-  /// 该类特有的操作（更新提醒、主题设置等），排在「查看脚本代码」之后。
+  /// 本类特有的操作（更新提醒、主题设置等），在操作表中排在「查看脚本代码」之后。
   List<SourceAction> extraActions(BuildContext context, String componentId, SourceItem item) => const [];
 }
 
 // ======================================================================= 自定义源（平台源、音乐源、音频源）
 
+/// 自定义源脚本（user_api）三类的适配器，按 [SourceKind] 过滤 user_api 列表。
 class UserApiSourceAdapter extends SourceAdapter {
   UserApiSourceAdapter(super.kind);
 
@@ -253,7 +264,7 @@ class UserApiSourceAdapter extends SourceAdapter {
             meta: _join([_versionName(api['version']?.toString()), api['author']?.toString()]),
             repoId: api['repo']?.toString(),
             active: active,
-            // 音乐源只有当前源在运行；平台源、音频源全部同时运行，各有状态
+            // 音乐源同一时间只运行当前选用的那个；平台源、音频源全部同时运行，各自有状态。
             status: kind == SourceKind.music ? (active ? _statusOf(_musicStatus) : null) : _statusOf(_statuses[id]),
           );
         }(),
@@ -266,7 +277,7 @@ class UserApiSourceAdapter extends SourceAdapter {
   @override
   Future<void> select(SourceItem item) async => setApiSource(item.id);
 
-  /// 手动导入的源数量上限。
+  /// 限制手动导入（不属于仓库）的源数量，超过 20 个时拒绝继续导入。
   void _checkRoom() {
     if (user_api.state.list.where((a) => a['repo'] == null).length > 20) throw SourceManageException(i18n.t('user_api_max_tip'));
   }
@@ -288,7 +299,8 @@ class UserApiSourceAdapter extends SourceAdapter {
     return _import(text);
   }
 
-  /// 导入后：平台源、音频源与同类一起运行；音乐源在还没有可用的源时直接启用。
+  /// 导入脚本（上限约 9MB）。平台源、音频源导入后重新加载同类全部脚本；
+  /// 音乐源在当前没有其他可用音乐源时直接启用新导入的。
   Future<String> _import(String script) async {
     if (script.length > 9000000) throw SourceManageException(i18n.t('user_api_import_err_too_large'));
     final info = await importUserApi(script, kind: kind.id);
@@ -324,12 +336,13 @@ class UserApiSourceAdapter extends SourceAdapter {
       ],
     );
     if (r != 1) return false;
+    // 仓库里的源被单独删除后要记入排除名单，否则下次仓库更新又会导入回来。
     if (api['repo'] != null) excludeRepoSource(api);
     final wasActive = settingState.setting['common.apiSource'] == item.id;
     try {
       await removeUserApi([item.id]);
     } finally {
-      // 删的是当前音乐源时改选剩下的第一个；删平台源、音频源时重新加载其余的
+      // 删除当前音乐源时改选剩下的源；删除平台源、音频源时重新加载其余的。
       if (kind != SourceKind.music || wasActive) reconcileApiSources();
     }
     return true;
@@ -347,6 +360,7 @@ class UserApiSourceAdapter extends SourceAdapter {
 
 // ======================================================================= 主题
 
+/// 主题脚本的适配器。正被浅色或深色槽位使用的主题标记为「使用中」。
 class ThemeSourceAdapter extends SourceAdapter {
   ThemeSourceAdapter() : super(SourceKind.theme);
 
@@ -441,13 +455,14 @@ class ThemeSourceAdapter extends SourceAdapter {
       ];
 }
 
-/// 删除或导入的主题正被使用时重新应用主题。
+/// 若 [id] 正是当前外观所用的主题，则重新应用主题（用于导入、更新后刷新）。
 Future<void> refreshThemeIfActive(String id) async {
   if (slotThemeId(isEffectiveDark()) == id) await core_theme.refreshTheme();
 }
 
 // ======================================================================= 均衡器
 
+/// 均衡器脚本的适配器。均衡器开启时当前选用的脚本打勾；描述失败的脚本不可选用。
 class EqualizerSourceAdapter extends SourceAdapter {
   EqualizerSourceAdapter() : super(SourceKind.equalizer);
 
@@ -516,11 +531,12 @@ class EqualizerSourceAdapter extends SourceAdapter {
   }
 
   @override
+  // 只展示简短的单行均衡器错误，长错误或堆栈退回通用提示。
   String errorText(Object e) => e is EqualizerException && !e.message.contains('\n') && e.message.length < 80
       ? e.message
       : i18n.t('source_manage_import_failed_tip');
 
-  /// 仓库更新可能改掉或删掉正在用的均衡器。
+  /// 仓库同步可能修改或删除正在使用的均衡器，因此需要重新套用。
   @override
   Future<void> afterRepoSync() => applyEqualizer();
 
@@ -539,7 +555,7 @@ class EqualizerSourceAdapter extends SourceAdapter {
     return i18n.t('source_manage_update_done', {'name': next.name});
   }
 
-  /// 仓库里的均衡器随仓库同步，单独删除下次更新又会回来：改为删除仓库。
+  /// 仓库中的均衡器随仓库同步，单独删除后下次更新又会回来，所以只允许删除整个仓库。
   @override
   bool canRemove(SourceItem item) => !item.builtin && !fromRepo(item.repoId);
 
@@ -560,7 +576,7 @@ class EqualizerSourceAdapter extends SourceAdapter {
   }
 }
 
-/// 可以直接展示给用户的失败原因。
+/// 消息可以直接展示给用户的失败异常。
 class SourceManageException implements Exception {
   final String message;
   SourceManageException(this.message);
@@ -568,10 +584,11 @@ class SourceManageException implements Exception {
   String toString() => message;
 }
 
-/// 复制仓库地址。
+/// 复制仓库的 git 地址（带 .git 后缀）并提示。
 Future<void> copyRepoUrl(Map<String, dynamic> repo) async {
   await Clipboard.setData(ClipboardData(text: '${refOf(repo).url}.git'));
   toast(i18n.t('source_repo_url_copied'));
 }
 
+/// 把源管理操作的失败写入错误日志；界面只展示友好原因。
 void logSourceError(String what, Object e, [StackTrace? stack]) => logger.log.error('source manage: $what: $e${stack == null ? '' : '\n$stack'}');

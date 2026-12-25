@@ -3,13 +3,13 @@ import '../response_values.dart';
 import '../../../utils/common.dart' show sortInsert, similar;
 import 'state.dart';
 
-/// SearchResult: {list: ListInfoItem[], limit, total, source}
+/// 单个平台的歌单搜索结果：`{list: ListInfoItem[], limit, total, source}`。
 typedef SearchResult = Map<String, dynamic>;
 
 List<Map<String, dynamic>> _mapList(dynamic value) =>
     (value as List).cast<Map<String, dynamic>>();
 
-/// 按搜索关键词重新排序列表
+/// 按歌单名与关键词的相似度从高到低重新排序。
 List<ListInfoItem> _handleSortList(List<ListInfoItem> list, String keyword) {
   final arr = <({num num, ListInfoItem data})>[];
   for (final item in list) {
@@ -22,6 +22,8 @@ List<ListInfoItem> _handleSortList(List<ListInfoItem> list, String keyword) {
 }
 
 
+/// 写入「全部」的一页聚合结果：合并各平台结果并按相似度排序，同时记录每个平台的总页数（maxPages）。
+/// 总数取各平台最大值；非首页且无总数或无数据时把总数视为 limit × page。
 List<ListInfoItem> _setLists(
   List<SearchResult> results,
   int page,
@@ -55,6 +57,7 @@ List<ListInfoItem> _setLists(
   return listInfo.list;
 }
 
+/// 写入单个平台的一页结果（第 1 页替换，之后追加）。
 List<ListInfoItem> _setList(SearchResult datas, int page, String text) {
   final source = searchString(searchRead(datas, 'source'));
   final listInfo = searchSonglistState.listInfos[source]!;
@@ -72,6 +75,7 @@ List<ListInfoItem> _setList(SearchResult datas, int page, String text) {
   return listInfo.list;
 }
 
+/// 歌单搜索状态的修改入口。
 class SearchSonglistActions {
   void setSource(Source source) {
     searchSonglistState.source = source;
@@ -83,7 +87,8 @@ class SearchSonglistActions {
     searchSonglistState.notify();
   }
 
-  /// result 为 SearchResult 或 `List<SearchResult>`
+  /// 写入搜索结果并通知监听者，返回该来源当前的完整列表。
+  /// [result] 是单个 [SearchResult]（单平台）或 `List<SearchResult>`（「全部」聚合）。
   List<ListInfoItem> setListInfo(dynamic result, int page, String text) {
     final List<ListInfoItem> r;
     if (result is List) {
@@ -95,6 +100,7 @@ class SearchSonglistActions {
     return r;
   }
 
+  /// 清空某个来源的结果并恢复默认分页参数。
   void clearListInfo(Source sourceId) {
     final listInfo = searchSonglistState.listInfos[sourceId]!;
     listInfo.page = 1;

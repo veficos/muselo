@@ -18,13 +18,13 @@ import '../../theme/tokens/tokens.dart';
 class IosAlertAction {
   final String label;
 
-  /// 破坏性操作：红色。
+  /// 破坏性操作：红色文字，点击时有警示触感。
   final bool destructive;
 
-  /// 取消：Alert 里加粗，Action Sheet 里单独成一张卡片。
+  /// 取消项：Alert 里加粗并排在固定位置，Action Sheet 里单独成一张卡片。
   final bool cancel;
 
-  /// 首选项：加粗（iOS 的 default 样式）。
+  /// 首选项：加粗（对应 iOS 的 default 样式）。
   final bool preferred;
 
   final bool disabled;
@@ -38,12 +38,14 @@ class IosAlertAction {
   });
 }
 
-/// 警告框。[actions] 为空时只显示一个「好」。
+/// 显示 iOS 警告框，返回被点按钮在 [actions] 中的下标；被返回键 / 遮罩关闭时返回 null。
+/// [actions] 为空时只显示一个「好」。[content] 是标题与说明下方的自定义内容（如输入框），
+/// 会带上调用处的 Localizations（弹层在根 Overlay 上，否则取不到）。
 ///
-/// [barrierDismissible]：iOS 的 Alert 点遮罩不会关闭，必须点按钮做出选择（HIG），
-/// 所以默认 null = 点遮罩不关闭，但 Android 返回键 / 桌面 Esc 仍按「取消」关闭（返回 null）；
+/// [barrierDismissible]：iOS 的 Alert 点遮罩不会关闭，必须点按钮做出选择（HIG）。
+/// 默认 null = 点遮罩不关闭，但 Android 返回键 / 桌面 Esc 仍按「取消」关闭（返回 null）；
 /// true = 两者都能关闭；false = 都不能，只能点按钮（进度类、必须选择的提示）。
-/// 任何情况下 [actions] 里至少有一个按钮，用户总有明确的出口。
+/// 任何情况下都至少有一个按钮，用户总有明确的出口。
 Future<int?> showIosAlert({
   required BuildContext context,
   String title = '',
@@ -73,8 +75,8 @@ Future<int?> showIosAlert({
   );
 }
 
-/// 操作列表。取消项请用 `IosAlertAction(..., cancel: true)` 传进 [actions]，
-/// 它会被单独放到下方的卡片里。
+/// 显示操作列表，返回被点按钮在 [actions] 中的下标，被关闭时返回 null。
+/// 取消项用 `IosAlertAction(..., cancel: true)` 传入 [actions]，会被单独放到下方的卡片里。
 Future<int?> showIosActionSheet({
   required BuildContext context,
   String title = '',
@@ -82,7 +84,7 @@ Future<int?> showIosActionSheet({
   required List<IosAlertAction> actions,
   bool barrierDismissible = true,
 }) {
-  // PC：不从窗口底部升起整宽的操作表，改为居中的对话框（按钮竖排，「取消」在最下面）
+  // PC：不从窗口底部升起整宽的操作表，改为居中对话框（按钮竖排，「取消」在最下面）。
   if (isDesktopPlatform) {
     return _present(
       context: context,
@@ -106,7 +108,7 @@ Future<int?> showIosActionSheet({
 typedef _OverlayBuilder =
     Widget Function(BuildContext context, Animation<double> animation);
 
-/// 让弹层内容关闭自己并带回结果（弹层在根 Overlay 上，不经过 Navigator）。
+// 让弹层内容关闭自己并带回结果（弹层在根 Overlay 上，不经过 Navigator）。
 class _IosOverlayScope extends InheritedWidget {
   final void Function(int? result) dismiss;
   const _IosOverlayScope({required this.dismiss, required super.child});
@@ -122,12 +124,13 @@ class _IosOverlayScope extends InheritedWidget {
       oldWidget.dismiss != dismiss;
 }
 
-/// 从弹层内容内部关闭当前警告框/操作列表，并以 [result] 作为按钮下标返回
-/// （如输入框按键盘「完成」时等同点了确定）。
+/// 从弹层内容内部关闭当前警告框 / 操作列表，并以 [result] 作为按钮下标返回
+/// （例如输入框按键盘「完成」时等同点了确定）。
 void dismissIosOverlay(BuildContext context, int? result) => _IosOverlayScope.dismissWith(context, result);
 
-/// [barrierDismissible]：点遮罩是否关闭；[backDismissible]：返回键 / Esc 是否关闭，
-/// 未指定时与 [barrierDismissible] 相同（操作列表两者一致，Alert 分开控制）。
+// 在根 Overlay 上插入一层弹层，关闭动画结束后移除并完成 Future。
+// barrierDismissible：点遮罩是否关闭；backDismissible：返回键 / Esc 是否关闭，未指定时与前者相同
+// （操作列表两者一致，Alert 分开控制）。
 Future<int?> _present({
   required BuildContext context,
   required _OverlayBuilder builder,
@@ -154,7 +157,7 @@ Future<int?> _present({
   return completer.future;
 }
 
-/// 根 Overlay 里的一层弹层：遮罩 + 内容 + 进出场动画 + 返回键登记。
+// 根 Overlay 里的一层弹层：遮罩 + 内容 + 进出场动画，并向 MuseloModalHost 登记以接收返回键。
 class _IosOverlayLayer extends StatefulWidget {
   final _OverlayBuilder builder;
   final bool barrierDismissible;
@@ -241,7 +244,7 @@ class _IosOverlayLayerState extends State<_IosOverlayLayer>
   }
 }
 
-/// Alert：缩放淡入。
+// Alert：缩放淡入。
 class _AlertTransition extends StatelessWidget {
   final Animation<double> animation;
   final Widget child;
@@ -264,7 +267,7 @@ class _AlertTransition extends StatelessWidget {
   }
 }
 
-/// Action Sheet：从底部推上来。
+// Action Sheet：从底部推上来。
 class _SheetTransition extends StatelessWidget {
   final Animation<double> animation;
   final Widget child;
@@ -310,8 +313,8 @@ class _IosAlert extends StatelessWidget {
     final theme = context.theme;
     final hair = IosMetrics.hairline(context);
     final horizontal = actions.length == 2 && !stacked;
-    // 按钮顺序统一（不论调用方怎么排）：两个按钮并排时「取消」在左、操作在右；
-    // 竖排时「取消」在最下面。返回值仍是调用方给的下标。
+    // 按钮顺序统一（不论调用方怎么排）：两个按钮并排时「取消」在左、操作在右；竖排时「取消」在最下面。
+    // 返回值仍是调用方给的下标。
     final order = [for (var i = 0; i < actions.length; i++) i];
     order.sort((a, b) {
       final ca = actions[a].cancel ? 1 : 0, cb = actions[b].cancel ? 1 : 0;
@@ -353,6 +356,7 @@ class _IosAlert extends StatelessWidget {
       padding: EdgeInsetsDirectional.only(
         start: MuseloSpace.xxl,
         end: MuseloSpace.xxl,
+        // 键盘弹出时整体上移，避开键盘。
         bottom: MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: ConstrainedBox(
@@ -450,7 +454,7 @@ class _AlertButtonState extends State<_AlertButton> {
         onTap: a.disabled
             ? null
             : () {
-                // 只在确认破坏性操作时给一次警示触感；普通按钮轻点不震（HIG）
+                // 只在确认破坏性操作时给一次警示触感；普通按钮轻点不震（HIG）。
                 if (a.destructive) IosHaptics.warning();
                 _IosOverlayScope.dismissWith(context, widget.index);
               },
@@ -635,7 +639,7 @@ class _SheetButtonState extends State<_SheetButton> {
         onTap: a.disabled
             ? null
             : () {
-                // 只在确认破坏性操作时给一次警示触感；普通按钮轻点不震（HIG）
+                // 只在确认破坏性操作时给一次警示触感；普通按钮轻点不震（HIG）。
                 if (a.destructive) IosHaptics.warning();
                 _IosOverlayScope.dismissWith(context, widget.index);
               },

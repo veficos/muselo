@@ -9,7 +9,7 @@ import '../common/button.dart';
 import '../common/text.dart';
 import 'ios_theme.dart';
 
-/// 整页加载：居中的活动指示器。
+/// 整页加载状态：居中的大号活动指示器，可附一行 [label] 说明。
 class IosLoadingView extends StatelessWidget {
   final String? label;
   const IosLoadingView({super.key, this.label});
@@ -29,7 +29,9 @@ class IosLoadingView extends StatelessWidget {
   }
 }
 
-/// 空状态 / 错误状态（iOS ContentUnavailableView）：图标、标题、说明，以及可选的操作按钮。
+/// 空状态 / 错误状态（iOS ContentUnavailableView）：图标、标题、可选说明，以及可选操作按钮。
+///
+/// 只有 [actionLabel] 与 [onAction] 同时提供时才显示操作按钮。
 class IosEmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -37,11 +39,11 @@ class IosEmptyState extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  /// 放在列表里而不是撑满整页时为 true（不居中、上下留白小一些）
+  /// 嵌在列表中而非撑满整页时设为 true：图标与标题更小、上下留白更少，且不做整页的视觉上移。
   final bool inline;
   const IosEmptyState({super.key, required this.icon, required this.title, this.message, this.actionLabel, this.onAction, this.inline = false});
 
-  /// 加载失败：带「重试」按钮
+  /// 加载失败状态；提供 [onRetry] 时显示「重试」按钮。
   factory IosEmptyState.error({Key? key, String? title, String? message, VoidCallback? onRetry, bool inline = false}) => IosEmptyState(
         key: key,
         icon: CupertinoIcons.exclamationmark_circle,
@@ -88,7 +90,8 @@ class IosEmptyState extends StatelessWidget {
   }
 }
 
-/// 分页列表底部的状态：加载中显示活动指示器，到底显示一行说明，失败时显示可点击的「重试」。
+/// 分页列表底部状态条，固定 56pt 高：[loading] 显示活动指示器，[error] 显示「加载失败」及可点的「重试」，
+/// [end] 显示到底说明（默认文案或 [endText]）。优先级依次为 loading、error、end，都为 false 时留空。
 class IosListFooter extends StatelessWidget {
   final bool loading;
   final bool end;

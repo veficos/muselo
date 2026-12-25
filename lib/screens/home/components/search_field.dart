@@ -9,9 +9,10 @@ import '../../../lang/i18n.dart';
 import '../../../theme/tokens/tokens.dart';
 import '../../../utils/pixel_ratio.dart';
 
-/// iOS 搜索框（UISearchBar 样式）：36pt 高的圆角填充框、左侧放大镜、
-/// 占位符为次级文字色，有内容时右侧显示 44pt 的清除按钮。
-/// 搜索页、我的列表内搜索、歌单标签搜索共用这一个外观。
+/// iOS 风格搜索框（UISearchBar 样式）：36pt 高的胶囊填充框、左侧放大镜、次级色占位符，
+/// 有内容时右侧显示触控尺寸的清除按钮。
+///
+/// 搜索页、我的列表内搜索、歌单标签搜索共用这一外观。
 class HomeSearchField extends StatelessWidget {
   final TextEditingController controller;
   final GlobalKey<MuseloInputState>? inputKey;
@@ -20,14 +21,14 @@ class HomeSearchField extends StatelessWidget {
   final Iterable<String>? autofillHints;
   final TextInputAction? returnKeyType;
 
-  /// 透传给输入框自身的清除动作（读屏的清除等）。
+  /// 透传给输入框自身的清除回调（例如读屏触发的清除）。
   final VoidCallback? onClearText;
   final ValueChanged<String>? onChangeText;
   final ValueChanged<String>? onSubmitEditing;
   final VoidCallback? onFocus;
   final VoidCallback? onBlur;
 
-  /// 点击清除按钮（调用方负责清空并通知搜索）。
+  /// 点击右侧清除按钮时调用；由调用方负责清空内容并通知搜索。
   final VoidCallback onClear;
 
   const HomeSearchField({
@@ -49,7 +50,7 @@ class HomeSearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    // 桌面：放在 52pt 高的窗口顶栏里，与工具栏控件同一高度档。
+    // 桌面端放在 52pt 高的窗口顶栏里，高度与工具栏控件同一档。
     final h = isDesktopPlatform ? 32.0 : scaleSizeH(36);
     return Stack(alignment: AlignmentDirectional.centerStart, children: [
       MuseloInput(

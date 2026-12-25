@@ -1,12 +1,13 @@
-/// 评论里的方括号表情（如 `[难顶]`、`[呲牙]`、`[doge]`）换成 Unicode emoji。
+/// 把评论里的方括号表情（如 `[难顶]`、`[呲牙]`、`[doge]`）换成 Unicode emoji。
 ///
-/// 各平台的接口只给表情名、不给图片（网易云新版表情、QQ 经典表情、酷狗/酷我/咪咕沿用的同名表情），
-/// 平台源脚本只换了一部分，这里在显示前统一兜底：认识的名字换成最接近的 emoji，
-/// 不认识的保留原文。网易云「多多」系列（如 `[多多大笑]`）去掉前缀再查。
+/// 各平台接口只给表情名、不给图片（网易云新版表情、QQ 经典表情、酷狗/酷我/咪咕沿用的同名表情），
+/// 平台源脚本只替换了一部分，这里在显示前统一兜底：认识的名字换成最接近的 emoji，不认识的保留原文。
+/// 网易云「多多」系列（如 `[多多大笑]`）去掉前缀后再查。
 library;
 
+/// 表情名到 emoji 的映射。
 const Map<String, String> commentEmoticons = {
-  // 经典表情（QQ / 网易云 / 酷狗共用的名字）
+  // 经典表情（QQ、网易云、酷狗共用的名字）
   '微笑': '🙂', '撇嘴': '😒', '色': '😍', '发呆': '😳', '得意': '😎', '流泪': '😭', '害羞': '☺️',
   '闭嘴': '🤐', '睡': '😴', '大哭': '😭', '尴尬': '😅', '发怒': '😡', '调皮': '😜', '呲牙': '😁',
   '惊讶': '😲', '难过': '😞', '酷': '😎', '冷汗': '😰', '抓狂': '😫', '吐': '🤮', '偷笑': '🤭',
@@ -45,17 +46,17 @@ const Map<String, String> commentEmoticons = {
 
 final RegExp _bracket = RegExp(r'\[([^\[\]\n]{1,8})\]');
 
-/// 把 [text] 里认识的方括号表情换成 emoji；表情名大小写不敏感（`[Doge]`）。
+/// 把 [text] 中认识的方括号表情换成 emoji。表情名不区分大小写（如 `[Doge]`），最长 8 个字符。
 String replaceCommentEmoticons(String text) {
   if (!text.contains('[')) return text;
   return text.replaceAllMapped(_bracket, (m) => commentEmoticonOf(m[1]!) ?? m[0]!);
 }
 
-/// 表情名对应的 emoji；不认识时返回 null。
+/// 表情名对应的 emoji，不认识时返回 null。
 String? commentEmoticonOf(String name) {
   final hit = commentEmoticons[name] ?? commentEmoticons[name.toLowerCase()] ?? commentEmoticons[name.toUpperCase()];
   if (hit != null) return hit;
-  // 网易云「多多」系列表情：[多多大笑]、[多多比耶] → 大笑、比耶
+  // 网易云「多多」系列：[多多大笑]、[多多比耶] 去掉前缀后按大笑、比耶查找。
   if (name.startsWith('多多') && name.length > 2) return commentEmoticonOf(name.substring(2));
   return null;
 }

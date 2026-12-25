@@ -13,7 +13,7 @@ const _presets = ['', '512', '1024', '2048', '4096', '8192', unlimitedCacheSize]
 /// player.cacheSize 的「不限制」取值：缓存只增不删，直到手动清理。
 const unlimitedCacheSize = 'unlimited';
 
-/// 把配置里的 MiB 数规范成十进制字符串；0、空或无法解析都视为不缓存（''），不限制原样保留。
+/// 把配置中的 MiB 数规范为十进制字符串；0、空或无法解析都视为不缓存（''），「不限制」原样保留。
 String normalizeCacheSize(dynamic raw) {
   final text = raw?.toString().trim() ?? '';
   if (text == unlimitedCacheSize) return unlimitedCacheSize;
@@ -21,6 +21,7 @@ String normalizeCacheSize(dynamic raw) {
   return n == null || n <= 0 ? '' : '$n';
 }
 
+/// 缓存上限的显示文字：不缓存 / 不限制 / 整 GiB 显示为 GiB，其余为 MiB。[size] 须已经过 [normalizeCacheSize]。
 String cacheSizeLabel(BuildContext context, String size) {
   if (size.isEmpty) return context.t('setting_play_cache_size_no_cache');
   if (size == unlimitedCacheSize) return context.t('setting_play_cache_size_unlimited');

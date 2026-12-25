@@ -9,7 +9,7 @@ import '../../utils/common.dart';
 import '../../utils/fs.dart';
 import '../../utils/log.dart' as logger;
 
-/// 内置壁纸：主题脚本用 `asset:<名称>` 引用。
+/// 内置壁纸：主题脚本用 `asset:<名称>` 引用，值为实际 asset 路径。
 const bgImages = {
   'muselo_light.jpg': 'assets/theme_images/muselo_light.webp',
   'muselo_dark.jpg': 'assets/theme_images/muselo_dark.webp',
@@ -19,9 +19,11 @@ const bgImages = {
 /// 用户为主题选择的图片保存在这里，主题脚本用 `file:<文件名>` 引用。
 String get themeImageDir => '$privateStorageDirectoryPath/theme_images';
 
+/// 初始化主题脚本注册表。
 Future<void> loadThemes() => initThemeRegistry();
 
-/// 外观模式：light / dark / auto。
+/// 当前外观模式：light / dark / auto。
+/// 没有 `theme.mode` 时按旧设置推断：开启过自动主题视为 auto，选中的主题恰为深色槽位主题视为 dark。
 String appearanceMode() {
   final m = settingState.setting['theme.mode']?.toString() ?? '';
   if (m == 'light' || m == 'dark' || m == 'auto') return m;
@@ -30,20 +32,20 @@ String appearanceMode() {
   return id.isNotEmpty && id == settingState.setting['theme.darkId']?.toString() ? 'dark' : 'light';
 }
 
-/// 当前应当使用深色一侧的主题。
+/// 当前是否应使用深色一侧的主题；auto 模式跟随系统深色状态。
 bool isEffectiveDark() => switch (appearanceMode()) {
   'auto' => themeState.shouldUseDarkColors,
   'dark' => true,
   _ => false,
 };
 
-/// 浅色或深色一侧选中的主题 id。
+/// 浅色或深色一侧选中的主题 id；未设置时为该侧默认主题。
 String slotThemeId(bool dark) {
   final v = settingState.setting[dark ? 'theme.darkId' : 'theme.lightId']?.toString() ?? '';
   return v.isEmpty ? (dark ? defaultDarkThemeId : defaultLightThemeId) : v;
 }
 
-/// 把主题脚本的 render 结果转成界面使用的主题对象（与旧版主题 JSON 同构）。
+/// 把主题脚本的 render 结果转成主题对象（与旧版主题 JSON 同构），供 [buildActiveThemeColors] 使用。
 Map<String, dynamic> themeFromRender(ThemeScript s, Map<String, dynamic> r) {
   final palette = (r['palette'] as Map).cast<String, dynamic>();
   final bg = (r['background'] as Map? ?? const {}).cast<String, dynamic>();
@@ -75,7 +77,8 @@ Map<String, dynamic> themeFromRender(ThemeScript s, Map<String, dynamic> r) {
 /// render 结果里原样交给界面的扩展段：语义色、代码配色、形状、玻璃、动效、图标、桌面歌词、控件、播放详情。
 const themeExtraSections = ['colors', 'code', 'shape', 'glass', 'motion', 'icons', 'lyric', 'controls', 'player'];
 
-/// 解析主题里的图片引用：asset:<内置壁纸>、file:<主题图片目录里的文件>、http(s) 地址。
+/// 解析主题里的图片引用：asset:<内置壁纸>、file:<主题图片目录里的文件>、http(s) 地址；其他情况返回 null。
+/// file: 只取文件名部分，防止引用目录之外的路径。
 String? resolveThemeImage(String? ref) {
   if (ref == null || ref.isEmpty) return null;
   if (ref.startsWith('asset:')) return bgImages[ref.substring(6)];
@@ -87,7 +90,8 @@ String? resolveThemeImage(String? ref) {
   return null;
 }
 
-/// 计算当前应生效的主题：按外观模式取对应一侧选中的主题并渲染；失败时回退到默认主题。
+/// 计算当前应生效的主题：按外观模式取对应一侧选中的主题并渲染，不可用时回退到该侧默认主题。
+/// 选中主题缺失或不属于这一侧时，会把设置改回默认主题。全部失败抛 [StateError]。
 Future<Map<String, dynamic>> getTheme() async {
   await initThemeRegistry();
   final dark = isEffectiveDark();
@@ -96,15 +100,14 @@ Future<Map<String, dynamic>> getTheme() async {
     final s = findThemeScript(id);
     final d = s == null ? null : await describeTheme(s);
     if (s == null || (d != null && !d.supports(dark))) {
-      // 选中的主题已不存在（被删除的内置主题或已移除的导入主题），或者不属于这一侧
-      // （旧数据把浅色主题存进了深色槽位）：这一侧改回默认主题。
-      // 否则「始终深色」会把浅色主题照常渲染出来，界面看上去毫无变化。
+      // 主题已不存在（内置主题被删或导入主题被移除），或不属于这一侧（旧数据把浅色主题存进了深色槽位）：
+      // 改用默认主题。不这样做的话，「始终深色」会照常渲染出浅色主题，看起来设置毫无作用。
       logger.log.warn('theme $id is ${s == null ? 'missing' : 'not a ${dark ? 'dark' : 'light'} theme'}; using $fallback');
       if (id != fallback) updateSetting({dark ? 'theme.darkId' : 'theme.lightId': fallback});
       continue;
     }
-    // 先用保存的选项渲染；保存的选项让脚本出错（旧版选项、脚本升级后不兼容）时退回脚本默认选项，
-    // 不然默认主题也用同一份坏选项，整次刷新失败，界面停在原来的深浅色上。
+    // 先用保存的选项渲染；若选项让脚本出错（旧版选项、脚本升级后不兼容），再用脚本默认选项重试。
+    // 否则回退到默认主题时也会用同一份坏选项，整次刷新失败，界面停在原来的深浅色上。
     final saved = themeOptionValues(s.id);
     for (final options in [saved, if (saved.isNotEmpty) const <String, dynamic>{}]) {
       try {
@@ -122,7 +125,8 @@ Future<Map<String, dynamic>> getTheme() async {
   throw StateError('No usable theme');
 }
 
-/// 生成界面读取的扁平主题表：色板、背景与徽标、派生色，以及字体设置。
+/// 生成界面读取的扁平主题表：色板、背景与徽标、派生色、字体与各扩展段。
+/// 深色主题且开启了 `theme.hideBgDark` 时去掉背景图。
 Map<String, dynamic> buildActiveThemeColors(Map<String, dynamic> theme) {
   final config = theme['config'] as Map<String, dynamic>;
   final themeColors = config['themeColors'] as Map<String, dynamic>;

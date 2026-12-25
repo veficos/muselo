@@ -12,6 +12,9 @@ import '../../../../utils/music_sdk/songlist_filter.dart' show filterTagName;
 import 'header_bar/index.dart';
 import 'list.dart';
 
+/// 首页「歌单」标签的内容：浮动顶栏（平台、排序、分类）+ 歌单网格。
+///
+/// 负责恢复 / 保存歌单设置（平台、排序、分类），并在任一条件变化时重新加载列表。
 class Content extends StatefulWidget {
   const Content({super.key});
   @override
@@ -28,7 +31,7 @@ class _ContentState extends State<Content> {
   /// 顶栏实际高度：排序一行可能隐藏（平台只有一种排序，或显示数量设为 0），所以按布局结果测量。
   double _headerHeight = 0;
 
-  /// 列表是否已经滚到顶栏下面：决定顶栏材质是否显现。
+  /// 列表是否已滚到顶栏下面，决定顶栏材质是否显现。
   bool _scrolled = false;
 
   bool _onScroll(ScrollNotification n) {
@@ -46,7 +49,7 @@ class _ContentState extends State<Content> {
   /// 本次启动后是否已打开过首页歌单：第一次打开用第一个平台，之后沿用本次切换过的平台。
   static bool _opened = false;
 
-  /// 已读出保存的歌单设置；[_loadedSource] 为已加载列表的平台（平台源还没初始化完时为 null）。
+  /// 已读出的歌单设置；[_loadedSource] 为已加载列表的平台（平台源还没初始化完时为 null）。
   Map<String, dynamic>? _setting;
   String? _loadedSource;
 
@@ -70,7 +73,8 @@ class _ContentState extends State<Content> {
     super.dispose();
   }
 
-  /// 可用平台来自平台源：启动时脚本初始化完才有。每次启动后第一次打开、或保存的平台没有平台源提供时用第一个平台。
+  /// 可用平台来自平台源，启动时脚本初始化完才有，所以平台列表变化时也会调用。
+  /// 每次启动后第一次打开、或保存的平台已没有平台源提供时，改用第一个平台（并清空分类）。已加载的平台仍可用时不重复加载。
   void _syncSources() {
     final info = _setting;
     final sources = songlistState.sources;
@@ -99,7 +103,7 @@ class _ContentState extends State<Content> {
   void _handleSortChange(String id) {
     _sortId = id;
     songlistActiveSortId.value = id;
-    // 多条件筛选的平台：去掉新排序下无效的分类（例如从有声小说切到评书时去掉小说类型）
+    // 多条件筛选的平台：去掉在新排序下无效的分类（例如从有声小说切到评书时去掉小说类型）
     final api = musicSdk[_source]?.songList;
     if (api != null && api.multiSelectTagGroups != null) {
       final tagId = api.normalizeTagId(id, _tagId);
@@ -120,6 +124,7 @@ class _ContentState extends State<Content> {
     _listKey.currentState?.loadList(_source, _sortId, id);
   }
 
+  // 切换平台：清空分类、改用该平台的第一种排序并保存。
   void _handleSourceChange(String source) {
     _source = source;
     _loadedSource = source;
@@ -166,6 +171,7 @@ class _SizeReporter extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, covariant _SizeReporterBox renderObject) => renderObject.onSize = onSize;
 }
 
+// 布局后在帧末回报尺寸（尺寸变化时才回报），供父级测量浮动顶栏的实际高度。
 class _SizeReporterBox extends RenderProxyBox {
   ValueChanged<Size> onSize;
   Size? _last;

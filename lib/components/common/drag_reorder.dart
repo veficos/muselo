@@ -4,17 +4,17 @@ import 'package:flutter/widgets.dart';
 
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
-/// 一组可拖拽排序的项目（歌单网格、PC 侧边栏的列表行）。
+/// 一组可拖拽排序的项目（歌单网格、PC 侧边栏的列表行），由各 [DragReorderItem] 共享。
 ///
-/// 拖动时按指针悬停到的项目实时给出预览顺序，被拖的项目在原处留一个半透明的占位；
-/// 松手时如果位置变了调用 [onReorder]（新顺序里的下标），没变则什么也不做。
+/// 拖动时按指针悬停到的项目实时给出预览顺序，被拖项目在原处留半透明占位；松手时若位置变了，
+/// 以新顺序里的下标调用 [onReorder]，没变则什么也不做。
 ///
-/// 拖起的项目随预览顺序换位置时它的控件会被重建甚至销毁（换到网格另一行、滚出屏幕），
-/// Draggable 在控件销毁后不再回调 onDragEnd，所以松手、自动滚动都由这里挂的全局指针监听处理。
+/// 被拖项目随预览顺序换位时，它的控件可能被重建甚至销毁（换到网格另一行、滚出屏幕），而 Draggable
+/// 在控件销毁后不再回调 onDragEnd，所以松手与自动滚动都由这里挂的全局指针路由处理，不依赖控件存活。
 class DragReorderGroup extends ChangeNotifier {
   DragReorderGroup({required this.onReorder});
 
-  /// 把 [id] 移到第 [index] 位（以移动后的顺序计）。
+  /// 把 [id] 移到第 [index] 位（下标以移动后的顺序计）。
   final void Function(String id, int index) onReorder;
 
   List<String> _ids = const [];
@@ -25,15 +25,15 @@ class DragReorderGroup extends ChangeNotifier {
   VoidCallback? _onTapInPlace;
   EdgeDraggingAutoScroller? _autoScroller;
 
-  /// 正在拖动的项目。
+  /// 正在拖动的项目 id，未拖动时为 null。
   String? get dragging => _dragging;
 
-  /// 要显示的顺序：拖动中为预览顺序，否则就是 [ids]。
+  /// 要显示的顺序：拖动中返回预览顺序，否则原样返回 [ids]。每次 build 都应调用，以同步最新列表。
   List<String> order(List<String> ids) {
     final preview = _preview;
     _ids = ids;
     if (preview == null) return ids;
-    // 拖动中列表被外部改了（同步、删除）：去掉已不存在的、补上新加的
+    // 拖动中列表被外部改动（同步、删除）：去掉已不存在的，补上新加入的。
     final present = ids.toSet();
     preview.removeWhere((id) => !present.contains(id));
     for (final id in ids) {
@@ -62,7 +62,7 @@ class DragReorderGroup extends ChangeNotifier {
     } else if (event is PointerUpEvent || event is PointerCancelEvent) {
       final tapInPlace = _onTapInPlace;
       final moved = _finish(commit: event is PointerUpEvent);
-      // 长按后基本没动就松手：当作原来的长按（弹出菜单）
+      // 长按后基本没动就松手：当作原本的长按（弹出菜单）。
       if (!moved && _distance < 8 && event is PointerUpEvent) tapInPlace?.call();
     }
   }
@@ -78,7 +78,7 @@ class DragReorderGroup extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 结束拖动；[commit] 且位置变了就提交并返回 true。
+  /// 结束拖动；[commit] 为 true 且位置变化时提交并返回 true。
   bool _finish({required bool commit}) {
     if (_pointer == null) return false;
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_handlePointer);
@@ -104,11 +104,11 @@ class DragReorderGroup extends ChangeNotifier {
   }
 }
 
-/// [DragReorderGroup] 里的一项：自己是放置目标，同时可被拖起。
+/// [DragReorderGroup] 中的一项：本身是放置目标，同时可被拖起。
 ///
-/// 触屏上长按拖起（[LongPressDraggable]）：长按后没拖动就松手时调用 [onLongPress]（原来的长按菜单），
-/// 拖动了就是排序。PC 上按住直接拖（[Draggable]），右键菜单由 [child] 自己处理。
-/// 靠近所在滚动区域的边缘时自动滚动。
+/// 触屏上长按拖起（[LongPressDraggable]）：长按后没拖动就松手时调用 [onLongPress]（原本的长按菜单），
+/// 拖动了才是排序。PC 上按住直接拖（[Draggable]），右键菜单由 [child] 自己处理。
+/// 靠近所在滚动区域边缘时自动滚动。
 class DragReorderItem extends StatefulWidget {
   const DragReorderItem({
     super.key,
@@ -124,13 +124,13 @@ class DragReorderItem extends StatefulWidget {
   final String id;
   final Widget child;
 
-  /// 拖动时跟着指针的样子（通常是 [child] 的一份副本）。
+  /// 拖动时跟随指针的样子，通常是 [child] 的一份副本。
   final Widget feedback;
 
   /// 触屏：长按但没拖动就松手时调用。
   final VoidCallback? onLongPress;
 
-  /// 只允许沿这个方向拖（列表为竖直方向）。
+  /// 只允许沿此方向拖动（列表为竖直方向）。
   final Axis? axis;
 
   @override
@@ -138,7 +138,7 @@ class DragReorderItem extends StatefulWidget {
 }
 
 class _DragReorderItemState extends State<DragReorderItem> {
-  /// 按下的指针：Draggable 的 onDragStarted 不带指针 id，从这里记下。
+  /// 按下的指针 id。Draggable 的 onDragStarted 不带指针 id，只能在这里记下。
   int? _pointer;
 
   void _handleStarted() {
@@ -162,10 +162,10 @@ class _DragReorderItemState extends State<DragReorderItem> {
         child: widget.child,
       ),
     );
-    // 拖动中的副本显示在根 Overlay 里，取不到这里的文字样式、图标主题（文字会带黄色双下划线），一并带过去
+    // 拖动中的副本显示在根 Overlay 里，取不到这里的文字样式与图标主题（文字会出现黄色双下划线），需一并带过去。
     final feedback = InheritedTheme.captureAll(
       context,
-      // 整行拖动（纵向）不放大：行与屏幕同宽，放大后两端会超出屏幕
+      // 整行（纵向）拖动不放大：行与屏幕同宽，放大后两端会超出屏幕。
       IgnorePointer(child: Transform.scale(scale: widget.axis == Axis.vertical ? 1 : 1.04, child: Opacity(opacity: 0.92, child: widget.feedback))),
     );
     final draggable = isDesktopPlatform

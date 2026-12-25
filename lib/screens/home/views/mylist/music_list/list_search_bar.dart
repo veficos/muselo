@@ -16,6 +16,7 @@ import '../../../../../theme/theme.dart';
 import '../../../../../utils/frame.dart';
 import '../../../../../theme/tokens/tokens.dart';
 
+/// 列表内搜索栏：覆盖在列表顶栏上，带滑入/淡入动画；输入会去掉首尾空白后回调 [onSearch]。
 class ListSearchBar extends StatefulWidget {
   final void Function(String keyword) onSearch;
   final VoidCallback onExitSearch;
@@ -39,6 +40,7 @@ class ListSearchBarState extends State<ListSearchBar>
     widget.onSearch('');
   }
 
+  /// 以动画显示搜索栏，并在挂载后聚焦输入框。
   void show() {
     _anim.show();
     requestAnimationFrameWhenMounted(_inputKey, () => _inputKey.currentState?.focus());
@@ -93,7 +95,7 @@ class ListSearchBarState extends State<ListSearchBar>
             children: [
               Expanded(
                 child: Center(
-                  // 桌面：Esc 退出列表内搜索（与「取消」相同）。
+                  // 桌面：Esc 退出列表内搜索，等同点「取消」。
                   child: CallbackShortcuts(
                     bindings: {const SingleActivator(LogicalKeyboardKey.escape): widget.onExitSearch},
                     child: HomeSearchField(

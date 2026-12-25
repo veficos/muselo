@@ -5,6 +5,7 @@ import '../../../../../core/common.dart';
 import '../../../../../lang/i18n.dart';
 import '../../../../../store/setting/hook.dart';
 
+/// 开关：拖动歌词时是否显示定位线以便跳转播放进度。
 class SettingLyricProgress extends StatelessWidget {
   const SettingLyricProgress({super.key});
 

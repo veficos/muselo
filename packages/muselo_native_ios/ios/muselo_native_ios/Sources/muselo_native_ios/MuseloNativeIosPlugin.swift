@@ -5,6 +5,10 @@ import Foundation
 import UIKit
 import UserNotifications
 
+/// iOS 原生桥：用与 Android 端同名的通道（com.muselo.app/ 前缀）实现 Dart 侧需要的系统能力，
+/// 让 Dart 代码不必区分平台。Android 专有或 iOS 做不到的调用返回占位值、空操作或 unsupported 错误。
+///
+/// 通道参数大多是位置参数数组（call.arguments as [Any]），与 Android 端约定一致。
 public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
     private let prefix = "com.muselo.app/"
     private var utilsEvents: EventSink?
@@ -12,10 +16,12 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
     private var lyricEvents: EventSink?
     private var appStateChannel: FlutterMethodChannel?
     private var appState = "active"
+    // 首次进入前台后置 1，对应 Android 端 Activity 就绪代数；iOS 只有一个 Activity 等价物，不会继续递增。
     private var activityGeneration = 0
     private var initialURL: String?
     private var listeningWindowSize = false
     private var lastWindowSize: CGSize = .zero
+    // 读取本地音频标签和封面可能较慢，放到串行后台队列，结果回主线程交给 FlutterResult。
     private let metadataQueue = DispatchQueue(label: "muselo.localMediaMetadata")
     private var documentImport: DocumentImport?
     private var accessibilityPrefs: AccessibilityPrefs?
@@ -40,7 +46,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         instance.utilsEvents = EventSink(name: instance.prefix + "utils_event", messenger: messenger)
         instance.intentEvents = EventSink(name: instance.prefix + "intent_event", messenger: messenger)
         instance.lyricEvents = EventSink(name: instance.prefix + "lyricDesktop_event", messenger: messenger)
-        // 播放详情的 AirPlay / 音频输出选择按钮
+        // 播放详情页的 AirPlay / 音频输出选择按钮（platform view）。
         registrar.register(RoutePickerViewFactory(), withId: RoutePickerViewFactory.viewType)
         registrar.addApplicationDelegate(instance)
         instance.observeApplication()
@@ -48,6 +54,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
 
     // MARK: - Dispatch
 
+    /// 所有方法通道共用一个分发入口；方法名在各通道之间不重名。
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         let args = call.arguments as? [Any] ?? []
         switch call.method {
@@ -184,7 +191,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         }
     }
 
-    // MARK: - Application lifecycle (appState / intent / utils events)
+    // MARK: - 应用生命周期（appState / intent / utils 事件）
 
     private func observeApplication() {
         let center = NotificationCenter.default
@@ -196,6 +203,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         if appState == "active" { activityGeneration = 1 }
     }
 
+    // 状态未变化时不重复通知 Dart。
     private func emitAppState(_ state: String) {
         guard state != appState else { return }
         appState = state
@@ -218,6 +226,8 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         utilsEvents?.send(["name": "screen-state", "state": "OFF"])
     }
 
+    // 只有 Dart 调过 listenWindowSizeChanged 才上报。旋转通知到达时窗口尺寸还没更新，延迟 0.1s 再读，
+    // 尺寸没变就不发事件。
     @objc private func orientationChanged() {
         guard listeningWindowSize else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -233,13 +243,14 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return true
     }
 
+    // 冷启动时没有 launchOptions URL 而是走这里，所以首个 URL 同时记为 initialURL。
     public func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
         if initialURL == nil { initialURL = url.absoluteString }
         intentEvents?.send(["name": "url", "url": url.absoluteString])
         return true
     }
 
-    // MARK: - utils helpers
+    // MARK: - utils 辅助
 
     private func keyWindow() -> UIWindow? {
         if #available(iOS 13.0, *) {
@@ -250,7 +261,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return UIApplication.shared.windows.first
     }
 
-    /// Android getWindowVisibleDisplayFrame: window size in physical pixels.
+    /// 窗口尺寸（物理像素），对应 Android 端 getWindowVisibleDisplayFrame 的语义。
     private func windowPixelSize() -> CGSize {
         let bounds = keyWindow()?.bounds ?? UIScreen.main.bounds
         let scale = UIScreen.main.scale
@@ -262,12 +273,15 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return keyWindow()?.safeAreaInsets.top ?? 20
     }
 
+    // 用 body 字号相对默认 17pt 的比例模拟 Android 的 fontScale。
     private func fontScale() -> Double {
         let body = UIFont.preferredFont(forTextStyle: .body).pointSize
         return Double(body / 17.0)
     }
 
     /// UtilsModule.getSystemLocales: "zh_cn", "en_us" ...
+    /// 返回首选语言，格式与 Android 端一致：小写的「语言_地区」。
+    /// 中文没有地区时按书写体推断：繁体（Hant）为 tw，否则 cn。
     private func systemLocale() -> String {
         guard let tag = Locale.preferredLanguages.first else { return "" }
         let locale = Locale(identifier: tag)
@@ -280,7 +294,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return country.isEmpty ? language : "\(language)_\(country)"
     }
 
-    /// LogTimeFormatter: locale date + time with seconds.
+    /// 按当前区域格式化日志时间（日期 + 精确到秒的时间），参数是毫秒时间戳。
     private func formatLogTime(_ milliseconds: Double) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale.current
@@ -288,6 +302,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return formatter.string(from: Date(timeIntervalSince1970: milliseconds / 1000))
     }
 
+    // iOS 上 Wi-Fi 接口固定为 en0；取不到时返回空串。
     private func wifiIPv4Address() -> String {
         var address = ""
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
@@ -311,6 +326,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return top
     }
 
+    // iPad 上 UIActivityViewController 必须有 popover 锚点，否则崩溃；这里锚在顶层视图中心且不显示箭头。
     private func shareText(title: String?, text: String) {
         DispatchQueue.main.async {
             guard let root = self.keyWindow()?.rootViewController else { return }
@@ -327,6 +343,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         }
     }
 
+    // 只分享真实存在的文件，一个都没有就不弹分享面板。
     private func shareFiles(title: String?, paths: [String]) {
         let urls = paths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
         if urls.isEmpty { return }
@@ -344,6 +361,10 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
             top.present(controller, animated: true)
         }
     }
+    /// 按区域规则对字符串排序，返回排序后各元素的原始下标。
+    ///
+    /// 参数可用 codeUnits（UTF-16 码元数组，避开字符串编码问题）或 values 传入；locale 为空时用当前区域。
+    /// nil 排最前，相等时保持原顺序（稳定排序）。
     private func sortOrder(_ args: [String: Any]) -> [Int] {
         var values: [String?]
         if let units = args["codeUnits"] as? [Any] {
@@ -372,7 +393,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return sorted.map { $0.0 }
     }
 
-    // MARK: - localMediaMetadata (AVFoundation instead of jaudiotagger)
+    // MARK: - 本地音频元数据：iOS 用 AVFoundation 读取，Android 端用的是 jaudiotagger
 
     private func fileURL(_ path: String) -> URL {
         if path.hasPrefix("file://"), let url = URL(string: path) { return url }
@@ -385,6 +406,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return items
     }
 
+    // 依次尝试各格式的标识符，最后退回 common key space；都没有时返回空串。
     private func firstString(_ items: [AVMetadataItem], _ ids: [AVMetadataIdentifier], common: AVMetadataKey? = nil) -> String {
         for id in ids {
             if let v = AVMetadataItem.metadataItems(from: items, filteredByIdentifier: id).first?.stringValue, !v.isEmpty { return v }
@@ -393,6 +415,8 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         return ""
     }
 
+    /// 读取歌曲基本信息，字段与 Android 端一致；文件不存在时返回 nil。
+    /// 无标题时用文件名；多位歌手以 NUL 分隔时换成「、」；音轨拿不到码率时用文件大小和时长估算（kbps）。
     private func readMetadata(_ path: String) -> [String: Any]? {
         let url = fileURL(path)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -437,6 +461,8 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         }
     }
 
+    /// 把内嵌封面写到 [dir]/<歌曲文件名>.<扩展名> 并返回路径；扩展名按图片魔数判断，默认 jpg。
+    /// 没有封面或写入失败时返回空串。
     private func readPic(_ path: String, _ dir: String) -> String {
         let url = fileURL(path)
         let asset = AVURLAsset(url: url)
@@ -459,6 +485,7 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
         }
     }
 
+    /// 读取歌词：优先同名 .lrc（先按 UTF-8，失败再按 GB18030 解码），其次是内嵌歌词。
     private func readLyric(_ path: String, _ readLrcFile: Bool) -> String {
         let url = fileURL(path)
         if readLrcFile {
@@ -476,12 +503,12 @@ public class MuseloNativeIosPlugin: NSObject, FlutterPlugin {
     }
 }
 
-/// FlutterEventChannel with a single sink, matching the Android event channels.
 // MARK: - Accessibility
 
-/// 「降低透明度」（设置 › 辅助功能 › 显示与文字大小）：Flutter 的 MediaQuery 不暴露这个开关，
-/// 由这里上报给 Dart，玻璃材质据此退回不透明面板。
-/// 协议：Dart 调 getReduceTransparency → Bool；系统开关变化时原生调 reduceTransparencyChanged(Bool)。
+/// 向 Dart 上报系统的「降低透明度」开关（设置 › 辅助功能 › 显示与文字大小）。
+///
+/// Flutter 的 MediaQuery 不提供这一项，Dart 端据此让玻璃材质退回不透明面板。协议与 macOS 端相同：
+/// Dart 调用 getReduceTransparency 返回 Bool；开关变化时原生调用 reduceTransparencyChanged(Bool)。
 final class AccessibilityPrefs: NSObject {
     private let channel: FlutterMethodChannel
 
@@ -508,6 +535,8 @@ final class AccessibilityPrefs: NSObject {
     }
 }
 
+/// 只有一个订阅者的 FlutterEventChannel 封装，对应 Android 端的事件通道。
+/// 没有订阅者时 send 的事件直接丢弃；发送总是切回主线程。
 final class EventSink: NSObject, FlutterStreamHandler {
     private var sink: FlutterEventSink?
     private let channel: FlutterEventChannel

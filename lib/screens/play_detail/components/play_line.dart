@@ -10,21 +10,24 @@ import '../../../utils/pixel_ratio.dart';
 import '../../../utils/frame.dart';
 import '../../../theme/tokens/tokens.dart';
 
-/// 对应 NativeScrollEvent 中用到的 contentOffset.y / layoutMeasurement.height
+/// 歌词列表的滚动快照：当前滚动偏移与视口高度。
 class LyricScrollInfo {
   final double contentOffsetY;
   final double layoutHeight;
   const LyricScrollInfo(this.contentOffsetY, this.layoutHeight);
 }
 
-/// 歌词列表布局：首尾留白高度 [spaceHeight] 与各行行高（未测量的行为 null）。
+/// 歌词列表布局信息：首尾留白高度 [spaceHeight] 与各行实测行高（未测量为 null）。
+/// 由 LyricList 持有并原地更新，[PlayLine] 共享同一实例读取。
 class LyricListLayoutInfo {
   double spaceHeight = 0;
   List<double?> lineHeights = [];
 }
 
+/// 用户拖动歌词时显示的定位线：视口 40% 高度处的虚线、该位置歌词行的时间和播放按钮，
+/// 点按播放按钮跳转到该行。由 LyricList 通过 [PlayLineState] 的方法推送滚动与布局数据并控制显隐。
 class PlayLine extends StatefulWidget {
-  /// time：秒
+  /// 点按播放按钮时回调，参数为目标行时间（秒）。
   final void Function(double time) onPlayLine;
   const PlayLine({super.key, required this.onPlayLine});
   @override
@@ -40,7 +43,7 @@ class PlayLineState extends State<PlayLine>
   late final AnimationController _opsAnim;
   int _time = 0;
 
-  /// 300ms 缓入缓出，总是从当前值走满 300ms。
+  /// 以 300ms 缓入缓出淡入或淡出（每次都从当前值走满 300ms）。
   void _setShow(bool visible) {
     if (!mounted) return;
     _opsAnim
@@ -50,7 +53,7 @@ class PlayLineState extends State<PlayLine>
           curve: Curves.easeInOut,
         )
         .then((_) {
-          // 只在淡出真正走完时隐藏；中途又被显示打断时 TickerFuture 不会完成
+          // 只在淡出完整结束时才移除；若中途被再次显示打断，TickerFuture 不会完成，不会误隐藏。
           if (!visible && mounted) setState(() => _visible = false);
         });
   }
@@ -67,6 +70,7 @@ class PlayLineState extends State<PlayLine>
     if (mounted) setState(() => _lyricLines = lyricLines);
   }
 
+  /// 显示或隐藏定位线。显示时先挂载再在下一帧淡入，隐藏则淡出结束后卸载。
   void setVisible(bool visible) {
     if (!mounted) return;
     if (visible) setState(() => _visible = true);
@@ -95,6 +99,7 @@ class PlayLineState extends State<PlayLine>
     if (scrollInfo == null || !_visible) return const SizedBox.shrink();
     final theme = context.theme;
 
+    // 找出底边越过视口 40% 位置的第一行，作为定位线所指的行。
     final offset = scrollInfo.contentOffsetY + scrollInfo.layoutHeight * 0.4;
     var lineOffset = _listLayoutInfo.spaceHeight;
     var targetLineNum = -1;
@@ -195,7 +200,7 @@ class PlayLineState extends State<PlayLine>
   }
 }
 
-/// 播放按钮：按下立即降到 0.2 不透明度，松开/取消时 250ms easeInOutQuad 回到 1，
+/// 定位线上的播放按钮：按下立即降到 0.2 不透明度，松开或取消时以 250ms easeInOutQuad 恢复，
 /// 点击时播放系统点击音（对应 RN TouchableOpacity 的按压反馈）。
 class _PlayButton extends StatefulWidget {
   const _PlayButton({
@@ -246,7 +251,7 @@ class _PlayButtonState extends State<_PlayButton>
   );
 }
 
-/// 底部 1 像素宽的虚线。
+/// 沿绘制区域底边画一条 1 像素粗的虚线。
 class _DashedLinePainter extends CustomPainter {
   final Color color;
   const _DashedLinePainter(this.color);

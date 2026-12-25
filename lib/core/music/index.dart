@@ -8,7 +8,12 @@ import 'utils.dart';
 
 export 'utils.dart' show OnToggleSource;
 
-/// musicInfo: Muselo.Music.MusicInfo | Muselo.Download.ListItem
+// 播放地址、封面、歌词的统一入口：按歌曲类型分派到下载项、网盘、本地、在线四种实现。
+// 带 `progress` 字段的是下载列表项，其余按 source 区分。
+
+/// 获取播放地址。[musicInfo] 可以是歌曲信息或下载列表项；[isRefresh] 为 true 时跳过缓存。
+///
+/// [allowToggleSource] 控制取不到时是否换源，换源时通过 [onToggleSource] 通知。
 Future<dynamic> getMusicUrl({
   required Map<String, dynamic> musicInfo,
   bool isRefresh = false,
@@ -29,6 +34,7 @@ Future<dynamic> getMusicUrl({
   }
 }
 
+/// 获取封面地址；给了 [listId] 时会把新取到的封面写回列表。
 Future<dynamic> getPicPath({required Map<String, dynamic> musicInfo, dynamic listId}) {
   if (musicInfo.containsKey('progress')) {
     return download.getPicUrl(musicInfo: musicInfo, isRefresh: false);
@@ -41,7 +47,7 @@ Future<dynamic> getPicPath({required Map<String, dynamic> musicInfo, dynamic lis
   }
 }
 
-/// 返回 Muselo.Player.LyricInfo {lyric, tlyric, rlyric, muselolyric, rawlrcInfo: {lyric, tlyric, rlyric, muselolyric}}
+/// 获取歌词信息，返回 `{lyric, tlyric, rlyric, muselolyric, rawlrcInfo: {lyric, tlyric, rlyric, muselolyric}}`。
 Future<Map<String, dynamic>> getLyricInfo({required Map<String, dynamic> musicInfo}) {
   if (musicInfo.containsKey('progress')) {
     return download.getLyricInfo(musicInfo: musicInfo, isRefresh: false);

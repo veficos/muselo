@@ -4,26 +4,29 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// 光鸭云盘：在应用内打开光鸭云盘官网，用户自行登录（短信验证码与人机验证都由官网完成），
-/// 登录后由注入脚本读取官网保存在 localStorage 里的登录凭据、官网自己的客户端 id 与设备 id。
-/// 不需要开发者应用，也不在应用里写死任何客户端 id。
-///
-/// 官网账号 SDK 把凭据存在 `credentials_<客户端 id>`（多账号时为 `credentials_<客户端 id>@<sub>`），
-/// 业务接口要求 `did`（官网的设备 id，存于 `swangpan_web_device_id`）与 `dt: 4`。
-/// 上传需要对象存储令牌与分片流程，暂不支持备份。
+// 光鸭云盘。
+// 在应用内打开官网让用户自行登录（短信验证码、人机验证都由官网完成），登录后由注入脚本读取官网存在
+// localStorage 里的凭据、官网自己的客户端 id 和设备 id。不需要开发者应用，应用里也不写死任何客户端 id。
+//
+// - 官网账号 SDK 把凭据存在 `credentials_<客户端 id>`，多账号时为 `credentials_<客户端 id>@<sub>`。
+// - 业务接口要求带 `did`（官网设备 id，存于 `swangpan_web_device_id`）和 `dt: 4`。
+// - 上传需要对象存储令牌和分片流程，目前未实现，所以不支持备份。
 const _web = 'https://www.guangyapan.com';
 const _account = 'https://account.guangyapan.com';
 const _api = 'https://api.guangyapan.com';
 
-/// 官网 localStorage 中设备 id 的键
+/// 官网 localStorage 里业务设备 id 的键。
 const _webDeviceKey = 'swangpan_web_device_id';
+/// 官网 localStorage 里凭据键的前缀，后接客户端 id。
 const _credentialsPrefix = 'credentials_';
 
-/// get_res_download_url 对网页版非会员的大文件返回此码，改用点播地址
+/// get_res_download_url 对网页版非会员下载大文件时返回的错误码，遇到后改取点播地址。
 const _sizeLimitCode = 254;
 
-/// 官网只有桌面版布局，手机宽度下登录框在屏幕外：把视口设为桌面宽度，整页缩放到屏幕内。
-/// 之后每秒检查一次 localStorage，凭据出现或变化时上报（只上报凭据与设备 id）。
+/// 注入官网的脚本。
+///
+/// 官网只有桌面布局，手机宽度下登录框会在屏幕外，所以把视口固定为 1280 宽，让整页缩放进屏幕。
+/// 此后每秒扫描一次 localStorage，凭据出现或变化时上报；只上报凭据和设备 id，不读其它数据。
 const _userScript =
     '''
 (function () {
@@ -61,12 +64,14 @@ const _userScript =
 })();
 ''';
 
+/// 光鸭云盘的来源描述：网页登录，只读。
 final guangyaProvider = CloudProviderInfo(
   id: 'guangya',
   login: WebLogin(startUrl: '$_web/', userAgent: desktopUserAgent, userScript: _userScript, check: _check),
   create: GuangyaDrive.new,
 );
 
+/// 从脚本上报的消息里取出凭据，并请求用户信息确认可用；尚未拿到可用凭据时返回 null 继续等待。
 Future<CloudLoginResult?> _check(WebLoginState state) async {
   for (final raw in state.messages.reversed) {
     final Map msg;
@@ -94,7 +99,7 @@ Future<CloudLoginResult?> _check(WebLoginState state) async {
       ...token,
       'clientId': clientId,
       'deviceId': did,
-      // 账号服务的设备 id（账号 SDK 自己生成）；取不到时用业务设备 id
+      // 账号服务用的设备 id 由账号 SDK 另行生成，取不到时退回业务设备 id
       'accountDeviceId': str(msg['deviceId']).isNotEmpty ? str(msg['deviceId']) : did,
     };
     final r = await cloudRequest('GET', '$_account/v1/user/me', headers: _accountHeaders(auth));
@@ -109,9 +114,10 @@ Future<CloudLoginResult?> _check(WebLoginState state) async {
   return null;
 }
 
+/// 有 `data` 包装时取其内容，否则返回原对象。
 Map _data(Map m) => m['data'] is Map ? m['data'] as Map : m;
 
-/// 凭据或令牌响应 → 账号凭据里的令牌字段；没有访问令牌时返回 null
+/// 从官网凭据或刷新响应中提取令牌字段（兼容蛇形/驼峰命名）；没有访问令牌时返回 null。
 Map<String, dynamic>? _tokenAuth(Map m, {String? previousRefresh}) {
   final d = _data(m);
   final access = str(d['access_token'] ?? d['accessToken']);
@@ -125,7 +131,7 @@ Map<String, dynamic>? _tokenAuth(Map m, {String? previousRefresh}) {
   };
 }
 
-/// 账号服务（account.guangyapan.com）的请求头
+/// 账号服务（account.guangyapan.com）要求的请求头，模仿官网账号 SDK。
 Map<String, String> _accountHeaders(Map<String, dynamic> auth, {bool withToken = true}) {
   final device = str(auth['accountDeviceId']);
   return {
@@ -143,11 +149,13 @@ Map<String, String> _accountHeaders(Map<String, dynamic> auth, {bool withToken =
   };
 }
 
+/// 带业务错误码的异常，用于识别 [_sizeLimitCode]。
 class _GuangyaError extends CloudException {
   final int code;
   const _GuangyaError(this.code, super.message);
 }
 
+/// 光鸭云盘的只读 [CloudDrive] 实现，根目录 id 为空串。
 class GuangyaDrive extends CloudDrive {
   GuangyaDrive(super.account);
 
@@ -188,13 +196,14 @@ class GuangyaDrive extends CloudDrive {
     );
     final token = r.ok ? _tokenAuth(r.map, previousRefresh: rt) : null;
     if (token == null) throw CloudAuthExpired(str(r.map['error_description'] ?? r.map['message'] ?? 'HTTP ${r.status}'));
-    // 刷新回来的必须是同一个账号
+    // 刷新得到的令牌必须属于同一个账号，否则视为登录失效
     final sub = str(_data(r.map)['sub']);
     if (sub.isNotEmpty && sub != str(account.auth['userId'])) throw const CloudAuthExpired();
     account.auth = {...account.auth, ...token};
   }
 
-  /// resType：1 文件、2 文件夹；dirType 对文件和文件夹都可能是 1，不能单独作为依据
+  /// 判断条目是否是文件夹。resType 1 为文件、2 为文件夹；dirType 对文件和文件夹都可能是 1，
+  /// 不能单独作为依据，所以缺 resType 时先看文件名有没有扩展名。
   static bool _isDir(Map e) {
     if (e['isDir'] == true || e['isFolder'] == true) return true;
     final resType = str(e['resType'] ?? e['res_type']);
@@ -234,7 +243,7 @@ class GuangyaDrive extends CloudDrive {
           ),
         );
       }
-      // 不满一页即最后一页；整页都是重复项说明分页异常，停止
+      // 不满一页即最后一页；整页都是重复项说明分页异常，也停止
       if (rows.length < 100 || added == 0) break;
     }
     return out;
@@ -255,7 +264,7 @@ class GuangyaDrive extends CloudDrive {
       url = _url(await _post('/nd.bizuserres.s/v1/get_res_download_url', {'fileId': fileId}));
     } on _GuangyaError catch (e) {
       if (e.code != _sizeLimitCode) rethrow;
-      // 大文件：按 gcid 取点播地址
+      // 大文件改用点播地址，需要先查出文件的 gcid
       final detail = await _post('/userres/v1/file/get_file_detail', {'fileId': fileId});
       final info = detail['fileInfo'] ?? detail['file'] ?? detail['fileDetail'] ?? detail;
       final gcid = str(dig(info, ['gcid']) ?? detail['gcid']);

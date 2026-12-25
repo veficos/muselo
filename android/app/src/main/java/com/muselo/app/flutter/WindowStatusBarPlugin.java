@@ -16,7 +16,10 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import java.util.Map;
 
-/** Engine-owned status bar state; activity references follow ActivityAware. */
+/**
+ * 通道 com.muselo.app/windowStatusBar：状态栏样式、颜色、隐藏与沉浸。状态由引擎持有，
+ * Activity 重建后通过 [restoreCurrentState] 重新应用；Activity 引用随 ActivityAware 回调更新。
+ */
 public final class WindowStatusBarPlugin implements FlutterPlugin, ActivityAware,
     MethodChannel.MethodCallHandler {
   private MethodChannel channel;
@@ -47,6 +50,7 @@ public final class WindowStatusBarPlugin implements FlutterPlugin, ActivityAware
     activity = binding.getActivity();
     if (activity.getWindow().peekDecorView() != null) restoreCurrentState();
   }
+  /** 把已记录的状态重新应用到当前 Activity 窗口（只应用设置过的项）。 */
   public void restoreCurrentState() {
     if (style != null) applyStyle();
     if (color != null) applyColor();
@@ -61,6 +65,7 @@ public final class WindowStatusBarPlugin implements FlutterPlugin, ActivityAware
 
   @Override public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
     if (call.method.equals("defaults")) {
+      // 首次查询时记下窗口原始状态栏颜色（强制不透明），之后一直返回这个值。
       if (defaultColor == null) {
         defaultColor = activity == null ? 0xff000000 : activity.getWindow().getStatusBarColor() | 0xff000000;
       }
@@ -122,6 +127,7 @@ public final class WindowStatusBarPlugin implements FlutterPlugin, ActivityAware
   private void applyTranslucent() {
     if (activity == null) return;
     View decor = activity.getWindow().getDecorView();
+    // 沉浸模式：吃掉顶部 inset，让内容画到状态栏下面。
     decor.setOnApplyWindowInsetsListener(translucent ? (view, insets) -> {
       android.view.WindowInsets applied = view.onApplyWindowInsets(insets);
       return applied.replaceSystemWindowInsets(applied.getSystemWindowInsetLeft(), 0,

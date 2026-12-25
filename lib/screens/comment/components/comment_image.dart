@@ -6,10 +6,12 @@ import '../../../theme/tokens/tokens.dart';
 
 double? _maxImageHeight;
 
+/// 首次使用时计算评论图片的最大高度（依赖屏幕缩放比例，所以延迟到运行时）。
 void initializeCommentImageMetrics() {
   _maxImageHeight ??= scaleSizeH(260);
 }
 
+/// 评论中的图片。先取得原图尺寸，再按 [maxWidth]（0 表示不限）和最大高度等比缩小；尺寸取到前不占位。
 class CommentImage extends StatefulWidget {
   final String url;
   final double maxWidth;
@@ -65,7 +67,7 @@ class _CommentImageState extends State<CommentImage> {
   @override
   Widget build(BuildContext context) {
     if (_wh.width == 0) return const SizedBox.shrink();
-    // 评论图片默认直接显示（不再需要点「显示图片」）。
+    // 评论图片直接显示，不再需要先点「显示图片」。
     return MuseloImage(
       url: widget.url,
       width: _wh.width,

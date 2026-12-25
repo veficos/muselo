@@ -1,7 +1,7 @@
 import 'dart:async';
 
-/// 同 [Future.then]，但下游在新的微任务里继续：回调中 Event.emit 排队的事件先送达，
-/// 后续步骤再读取或清理状态。
+/// 与 [Future.then] 相同，但完成后再让出一个微任务：回调中通过 Event.emit 排队的事件会先送达，
+/// 之后的步骤再读取或清理状态。
 Future<void> eventFutureReaction<T>(
   Future<T> source,
   void Function(T) onValue, {

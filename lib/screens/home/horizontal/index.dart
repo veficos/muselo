@@ -5,6 +5,7 @@ import '../components/bottom_chrome.dart';
 import '../components/home_header.dart';
 import 'main.dart';
 
+/// 手机横屏的首页布局：顶部 [HomeHeader]，内容区，底部迷你播放器与导航胶囊并排浮在内容上。
 class Horizontal extends StatelessWidget {
   const Horizontal({super.key});
   @override

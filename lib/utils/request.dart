@@ -14,21 +14,27 @@ import 'legacy_string.dart';
 import 'message.dart';
 import 'system_proxy.dart' show systemFindProxy;
 
+// HTTP 请求层：行为对齐原版 RN fetch（Android OkHttp）的语义，包括手动跟随重定向、UTF-8 解码与 JSON 自动解析。
+
+/// 每个请求默认附带的请求头。
 const defaultHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 };
 
+/// 请求参数。
 class RequestOptions {
   String method;
   Map<String, String> headers;
-  /// x-www-form-urlencoded 表单
+  /// x-www-form-urlencoded 表单；没有指定 Content-Type 时用它作为请求体。
   Map<String, dynamic>? form;
-  /// 请求体，Content-Type 为 json 时会被 JSON 序列化；也可以是 String / `List<int>`
+  /// 请求体：Content-Type 为 JSON 且不是 String / `List<int>` 时按 JS 规则 JSON 序列化。
   dynamic body;
-  /// 返回二进制 body (Uint8List)
+  /// 为 true 时 body 返回原始字节（Uint8List），不解码。
   bool binary;
+
+  /// 整个请求（含读取响应体）的超时，毫秒。
   int timeout;
-  /// 对应 fetch cache；no-store / no-cache 为 GET、HEAD 更新 _ 参数。
+  /// 对应 fetch 的 cache 选项；为 no-store / no-cache 时给 GET、HEAD 请求加上或刷新时间戳参数 `_`。
   Object? cache;
 
   RequestOptions({
@@ -42,17 +48,21 @@ class RequestOptions {
   }) : headers = headers ?? {};
 }
 
+/// 响应。
 class HttpResponse {
-  /// 已尝试 JSON 解析；binary 时为 Uint8List
+  /// 响应体：能解析为 JSON 时为解析结果，否则为文本；binary 请求时为 Uint8List。
   dynamic body;
+  /// 解码后的原始文本；binary 请求时为空串。
   final String rawBody;
   final int statusCode;
   final String statusMessage;
+  /// 跟随重定向后的最终地址。
   final String url;
   bool get ok => statusCode >= 200 && statusCode < 300;
   HttpResponse({required this.body, required this.rawBody, required this.statusCode, required this.statusMessage, required this.url});
 }
 
+/// 请求被主动取消。
 class RequestCancelledException implements Exception {
   final String message;
   RequestCancelledException([this.message = RequestMsg.cancelRequest]);
@@ -60,6 +70,7 @@ class RequestCancelledException implements Exception {
   String toString() => message;
 }
 
+/// 进行中的请求：[promise] 为结果，[cancelHttp] 取消请求。
 class RequestObj {
   final Future<HttpResponse> promise;
   final void Function() _abort;
@@ -67,14 +78,15 @@ class RequestObj {
   void cancelHttp() => _abort();
 }
 
-/// 所有请求共用一个 HttpClient：连接按主机保活复用，同一音乐平台的后续请求省掉 DNS、TCP 与 TLS 握手。
-/// 以前每个请求新建再关闭客户端，每次都要完整握手；iOS 没有 Android 那样的原生 OkHttp 连接池兜底，
-/// 蜂窝网络下一次搜索、取链要多等好几个往返。取消单个请求用 [http.AbortableRequest]，不关闭共享客户端。
+// 所有请求共用一个 HttpClient：连接按主机保活复用，同一音乐平台的后续请求省掉 DNS、TCP 与 TLS 握手。
+// 以前每个请求新建再关闭客户端，每次都要完整握手；iOS 又没有 Android 那样的原生 OkHttp 连接池兜底，
+// 蜂窝网络下一次搜索、取链接要多等好几个往返。取消单个请求用 http.AbortableRequest，不关闭共享客户端。
+// 这里记录 IOClient 对应的底层 HttpClient，以便不强制地关闭它。
 final _inners = Expando<HttpClient>();
 
 IOClient _newClient() {
   final inner = HttpClient()
-    // 共享客户端可能早于 initSystemProxy 创建，直接用会随系统代理变化的选择器（非 Android 恒为直连）。
+    // 共享客户端可能早于 initSystemProxy 创建，所以直接挂会随系统代理变化的选择器（非 Android 恒为直连）。
     ..findProxy = systemFindProxy
     ..connectionTimeout = const Duration(seconds: 10)
     // 比多数服务端的 keep-alive 超时短，减少复用到已被对端关闭的连接。
@@ -86,16 +98,17 @@ IOClient _newClient() {
 
 IOClient _sharedClient = _newClient();
 
-/// 请求超时或连接层失败时换一个连接池：切换 Wi-Fi / 蜂窝或 NAT 映射过期后，池里的保活连接
-/// 可能已经失效却收不到 RST，继续复用会让后面的请求一直挂到超时。旧客户端不强制关闭，进行中的请求照常完成。
+// 请求超时或连接层失败时换一个连接池：切换 Wi-Fi / 蜂窝或 NAT 映射过期后，池里的保活连接
+// 可能已经失效却收不到 RST，继续复用会让后面的请求一直挂到超时。旧客户端不强制关闭，进行中的请求照常完成。
+// 只有 [stale] 仍是当前共享客户端时才替换，避免并发失败时重复重建。
 void _resetPool(IOClient stale) {
   if (!identical(stale, _sharedClient)) return;
   _sharedClient = _newClient();
-  // 不用 IOClient.close()：它会 force 关闭，连带打断同一池里其他进行中的请求。
+  // 不用 IOClient.close()：它会强制关闭，连带打断同一池里其他进行中的请求。
   _inners[stale]?.close();
 }
 
-/// 复用的保活连接已被对端或网络切换断开：请求在收到响应头前失败，幂等请求换新连接重试一次。
+// 判断是否为复用的保活连接已被对端或网络切换断开（收到响应头前失败）；这类失败对幂等请求换新连接重试一次。
 bool _isStaleConnection(Object e) {
   if (e is! http.ClientException && e is! SocketException && e is! HttpException) return false;
   final msg = e.toString();
@@ -106,11 +119,11 @@ bool _isStaleConnection(Object e) {
       msg.contains('Connection closed while receiving data');
 }
 
-/// 连接层失败（非 HTTP 状态码）：换连接池。
+// 连接层失败（而非 HTTP 状态码错误），需要换连接池。
 bool _isTransportFailure(Object e) =>
     e is TimeoutException || e is SocketException || e is HttpException || e is http.ClientException;
 
-/// 最终响应地址（跟随重定向后的地址）
+// 最终响应地址（跟随重定向之后）。
 String _respUrl(http.StreamedResponse r, String url) =>
     r is http.BaseResponseWithUrl ? (r as http.BaseResponseWithUrl).url.toString() : (r.request?.url.toString() ?? url);
 
@@ -123,6 +136,7 @@ Future<Map<String, String>> _handleHeaders(String url, RequestOptions options) a
 String _encodeForm(Map<String, dynamic> form) =>
     legacyFormEncode(form);
 
+// 按 fetch 的 cache 语义给 GET / HEAD 加时间戳参数 `_` 防缓存；已有 `_` 参数时更新其值。
 String _requestUrl(String url, String method, Object? cache) {
   if ((method != 'GET' && method != 'HEAD') ||
       (cache != 'no-store' && cache != 'no-cache')) {
@@ -136,10 +150,11 @@ String _requestUrl(String url, String method, Object? cache) {
   return '$url${url.contains('?') ? '&' : '?'}_=$timestamp';
 }
 
+// 与 OkHttp 相同的最大重定向次数。
 const _okHttpMaxFollowUps = 20;
 
-/// TLS failures and an unusable host are IOExceptions inside OkHttp and reach
-/// fetch as "Network request failed"; IOClient only wraps Socket/HttpException.
+// 在 OkHttp 中，TLS 失败和不可用的主机都是 IOException，到 fetch 层统一表现为 "Network request failed"；
+// 而 IOClient 只包装 Socket / HttpException，所以这里把其余几类也转成 ClientException。
 Future<http.StreamedResponse> _sendTransport(IOClient client, http.BaseRequest req) async {
   try {
     return await client.send(req);
@@ -152,6 +167,8 @@ Future<http.StreamedResponse> _sendTransport(IOClient client, http.BaseRequest r
   }
 }
 
+// 按 OkHttp 的规则计算重定向目标：只处理 3xx 中的 300/301/302/303/307/308，目标必须是 http(s) 且主机名合法；
+// 不跟随时返回 null。
 Uri? _okHttpFollowUp(Uri current, http.StreamedResponse resp) {
   switch (resp.statusCode) {
     case 300:
@@ -182,6 +199,9 @@ Uri? _okHttpFollowUp(Uri current, http.StreamedResponse resp) {
   return next;
 }
 
+// 请求主流程：超时计时器覆盖整个请求（含读取响应体），超时会重建连接池。
+// GET / HEAD 手动跟随重定向（OkHttp 语义），其他方法交给 HttpClient；GET / HEAD 遇到失效连接时换新连接重试一次。
+// 文本响应按 Java 的 UTF-8 规则解码并尝试 JSON 解析，失败则保留文本。
 RequestObj _fetchData(String url, RequestOptions options) {
   final client = _sharedClient;
   var aborted = false;
@@ -304,7 +324,8 @@ RequestObj _fetchData(String url, RequestOptions options) {
   return RequestObj(completer.future, () => abort());
 }
 
-/// 发起请求，并把超时/取消、网络等底层错误转换为 [RequestMsg] 提示（不重试）。
+/// 发起请求，并把底层错误转换为 [RequestMsg] 文案：超时与取消都报「请求超时」，网络层失败报「无法连接到服务器」，
+/// HTTP 协议错误报「接口无法访问」。除失效连接的一次自动重连外不重试。
 RequestObj httpFetch(String url, [RequestOptions? options]) {
   final requestObj = _fetchData(url, options ?? RequestOptions());
   final promise = requestObj.promise.catchError((Object err) {
@@ -319,6 +340,7 @@ RequestObj httpFetch(String url, [RequestOptions? options]) {
   return RequestObj(promise, requestObj.cancelHttp);
 }
 
+/// 用 HEAD 请求检查地址是否可访问；状态码不是 200 时抛出包含状态码的异常。注意会修改 [options] 的 method。
 Future<void> checkUrl(String url, [RequestOptions? options]) async {
   final opts = options ?? RequestOptions();
   opts.method = 'head';

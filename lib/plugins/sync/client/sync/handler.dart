@@ -4,8 +4,10 @@ import '../../../../utils/legacy_string.dart';
 import '../../message2call.dart' show Msg2CallError;
 import '../socket.dart';
 
+/// 连接建立后的握手方法。
 final Map<String, Function> handler = {
-  /// serverType: 'desktop-app' | 'server'；supportedFeatures: {list?: number, dislike?: number}
+  // 返回客户端要启用的模块：只启用与服务端版本一致的模块。
+  // serverType 为 'desktop-app' | 'server'；supportedFeatures 为 {list?: number, dislike?: number}。
   'getEnabledFeatures':
       (
         SyncSocket socket, [

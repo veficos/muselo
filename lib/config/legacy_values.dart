@@ -1,10 +1,15 @@
 import '../utils/legacy_undefined.dart';
 
+// 复刻旧版 JavaScript（RN / Hermes）运行时语义的工具函数，用于读取旧数据、迁移设置时保持与原实现完全一致的结果。
+
+/// ECMAScript String.prototype.trim 认定的空白字符集合（含全角空格、BOM 等）。
 final _whitespace = RegExp(
   r'^[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+|[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+$',
 );
+/// 等价于 JS 的 `String.prototype.trim()`。
 String legacyTrim(String value) => value.replaceAll(_whitespace, '');
 
+/// 等价于 JS 的真值判断：undefined、null、false、''、0、NaN 为假，其余为真。
 bool legacyTruthy(dynamic value) =>
     value is! LegacyUndefined &&
     value != null &&
@@ -12,11 +17,12 @@ bool legacyTruthy(dynamic value) =>
     value != '' &&
     !(value is num && (value == 0 || value.isNaN));
 
-/// Android Bundle.getBoolean returns its fallback for null and non-Boolean
-/// values. This differs from JavaScript truthiness and from direct RN booleans.
+/// 复刻 Android `Bundle.getBoolean`：只有真正的布尔值才被采用，null 或非布尔值都返回 [fallback]。
+/// 这与 JS 的真值判断以及 RN 直接传递的布尔值都不同。
 bool legacyBundleBoolean(dynamic value, [bool fallback = false]) =>
     value is bool ? value : fallback;
 
+/// 等价于 JS 的 `Number(value)`：支持 Infinity、0x / 0b / 0o 前缀，空字符串为 0，undefined 与非法文本为 NaN。
 num legacyNumber(dynamic value) {
   if (value is LegacyUndefined) return double.nan;
   if (value == null) return 0;
@@ -45,6 +51,7 @@ num legacyNumber(dynamic value) {
   return double.tryParse(text) ?? double.nan;
 }
 
+/// 等价于 JS 原始值的宽松相等 `==`：null / undefined 互等，布尔先转数字，数字与字符串比较时把字符串转成数字。
 bool legacyPrimitiveEqual(dynamic a, dynamic b) {
   if (legacyNullish(a) || legacyNullish(b)) return legacyNullish(a) && legacyNullish(b);
   if (a is bool) return legacyPrimitiveEqual(a ? 1 : 0, b);
@@ -54,7 +61,7 @@ bool legacyPrimitiveEqual(dynamic a, dynamic b) {
   return a == b;
 }
 
-/// Original parseInt accepts decimal prefixes and signed hexadecimal strings.
+/// 复刻原实现的 `parseInt`：接受十进制数字前缀以及带符号的十六进制字符串，无数字时返回 NaN。
 num legacyParseInt(String value) {
   var text = legacyTrim(value);
   final negative = text.startsWith('-');
@@ -71,9 +78,10 @@ num legacyParseInt(String value) {
   return negative ? -result : result;
 }
 
-/// Decimal digits already accepted by the original position input's regex.
-/// RN 0.73.11 Hermes accumulates decimal parseInt digits in binary64. Its
-/// intermediate rounding differs from parsing a BigInt or Number(string).
+/// 把十进制数字串转成 double，逐位累加以复现 RN 0.73.11 Hermes 的 `parseInt` 结果。
+///
+/// Hermes 用 binary64 逐位累加十进制数字，中间舍入与 BigInt 解析或 `Number(string)` 不同，大数时结果会有差异。
+/// [digits] 必须是已经通过原输入正则校验的纯数字串。
 double legacyHermesDecimalDigits(String digits) {
   var result = 0.0;
   for (final digit in digits.codeUnits) {
@@ -83,8 +91,8 @@ double legacyHermesDecimalDigits(String digits) {
   return result;
 }
 
-/// Shortest binary64 text using ECMAScript's decimal/exponent thresholds.
-/// Dart uses the same thresholds, but retains .0 for integral doubles.
+/// 按 ECMAScript 的十进制 / 指数阈值输出最短的 binary64 文本。
+/// Dart 的阈值相同，但整数值的 double 会保留 `.0`，这里将其去掉（如 `1.0` → `1`）。
 String legacyNumberString(num value) {
   if (value == 0) return '0';
   return value.toDouble().toString().replaceFirst(RegExp(r'\.0(?=e|$)'), '');

@@ -2,18 +2,21 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// 夸克网盘：在应用内打开夸克网盘网页版登录，保存登录后的 Cookie。无需开发者密钥。
-/// 服务端会通过 Set-Cookie 轮换 Cookie，每次请求后合并保存；Cookie 失效后需要重新登录。
-/// 上传需要 OSS 分片签名与回调，暂不支持备份。
+// 夸克网盘。
+// 在应用内打开网页版登录并保存 Cookie，不需要开发者密钥。服务端会通过 Set-Cookie 轮换 Cookie，
+// 所以每次请求后都要合并保存；Cookie 失效后只能重新登录。
+// 上传需要 OSS 分片签名与回调，目前未实现，所以不支持备份。
 const _web = 'https://pan.quark.cn';
 const _api = 'https://drive-pc.quark.cn/1/clouddrive';
 const _query = {'pr': 'ucpro', 'fr': 'pc', 'uc_param_str': ''};
 
-/// 夸克网盘 PC 客户端的 User-Agent。网页版的下载地址对大文件有限制，取下载地址与播放时都以 PC 客户端身份请求，
-/// 且两者必须一致。
+/// 夸克 PC 客户端的 User-Agent。
+///
+/// 网页版下载地址对大文件有限制，所以取下载地址和播放时都伪装成 PC 客户端，而且两次请求的 UA 必须一致。
 const _pcUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
     'quark-cloud-drive/2.5.56 Chrome/100.0.4896.160 Electron/18.3.5.12-a038f7b798 Safari/537.36 Channel/pckk_other_ch';
 
+/// 夸克网盘的来源描述：网页登录，拿到 `__pus` 以及 `__uid`/`__kps` Cookie 后查询账号信息完成登录。
 final quarkProvider = CloudProviderInfo(
   id: 'quark',
   login: WebLogin(
@@ -45,6 +48,7 @@ Map<String, String> _headers(String cookie, {String userAgent = desktopUserAgent
   'User-Agent': userAgent,
 };
 
+/// 夸克网盘的只读 [CloudDrive] 实现，根目录 id 为 `0`。
 class QuarkDrive extends CloudDrive {
   QuarkDrive(super.account);
 
@@ -53,6 +57,7 @@ class QuarkDrive extends CloudDrive {
 
   String get _cookie => str(account.auth['cookie']);
 
+  /// 调用网盘接口：响应带 Set-Cookie 时立即合并并持久化；业务码 31001 表示登录失效。
   Future<dynamic> _call(String method, String path, {Map<String, String>? query, Object? json, String userAgent = desktopUserAgent}) async {
     final r = await cloudRequest(method, '$_api$path',
         query: {..._query, ...?query}, headers: _headers(_cookie, userAgent: userAgent), json: json);
@@ -76,7 +81,7 @@ class QuarkDrive extends CloudDrive {
         '_page': '$page',
         '_size': '100',
         '_fetch_total': '1',
-        // 同时返回风险文件名与全部文件，否则部分文件不在列表中
+        // 必须带上这两个参数，否则部分文件（含风险文件名的）不会出现在列表里
         'fetch_all_file': '1',
         'fetch_risk_file_name': '1',
         '_sort': 'file_type:asc,file_name:asc',
@@ -107,7 +112,7 @@ class QuarkDrive extends CloudDrive {
         });
     final url = str(dig(m, ['data', 0, 'download_url']));
     if (url.isEmpty) throw const CloudException('no download url');
-    // 下载地址需要带账号 Cookie 与取地址时相同的 User-Agent
+    // 下载时必须带账号 Cookie，以及与取地址时相同的 User-Agent
     return CloudLink(url, headers: {'Cookie': _cookie, 'User-Agent': _pcUserAgent, 'Referer': '$_web/', 'Origin': _web},
         expires: DateTime.now().add(const Duration(minutes: 20)));
   }

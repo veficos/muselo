@@ -6,17 +6,20 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// 百度网盘（xpan 开放平台）。需要百度网盘开放平台应用的 AppKey 与 SecretKey，以及注册的回调地址。
-/// 文件夹 id 是完整路径（根目录为 /），文件 id 是 fs_id。
+// 百度网盘（xpan 开放平台）。需要百度网盘开放平台应用的 AppKey 与 SecretKey，以及注册的回调地址，
+// 三者都只能通过编译时 --dart-define 提供。文件夹 id 是完整路径（根目录为 /），文件 id 是 fs_id。
+
 const _envClientId = String.fromEnvironment('MUSELO_BAIDU_APP_KEY');
 const _envClientSecret = String.fromEnvironment('MUSELO_BAIDU_SECRET_KEY');
 const _envRedirect = String.fromEnvironment('MUSELO_BAIDU_REDIRECT_URI', defaultValue: 'http://localhost');
+/// 百度接口要求的 User-Agent，下载时也必须携带。
 const _ua = 'pan.baidu.com';
 const _api = 'https://pan.baidu.com/rest/2.0/xpan';
 
-/// 开发者应用参数，只来自编译时 --dart-define
+/// 开发者应用参数，只来自编译时 --dart-define；缺任一项时该网盘不可登录。
 const _config = <String, String>{clientIdField: _envClientId, clientSecretField: _envClientSecret, redirectUriField: _envRedirect};
 
+/// 百度网盘的描述：OAuth 授权码登录，支持歌单备份。
 final baiduProvider = CloudProviderInfo(
   id: 'baidu',
   supportsBackup: true,
@@ -29,7 +32,7 @@ final baiduProvider = CloudProviderInfo(
       'redirect_uri': cfg[redirectUriField]!,
       'scope': 'basic,netdisk',
       'display': 'mobile',
-      // 每次都要求重新登录，可用百度网盘 App 扫码，便于切换账号
+      // 每次都要求重新登录（支持百度网盘 App 扫码），方便切换账号。
       'force_login': '1',
       'qrcode': '1',
       'state': state,
@@ -46,9 +49,11 @@ final baiduProvider = CloudProviderInfo(
   create: (a) => BaiduDrive(a, _config),
 );
 
+/// 从百度的错误响应中取出可读的错误信息。
 String _error(Map<String, dynamic> m) =>
     str(m['error_description'] ?? m['errmsg'] ?? m['show_msg'] ?? (m['errno'] != null ? 'errno ${m['errno']}' : 'error'));
 
+/// 请求 OAuth 令牌（授权码换取或刷新）。刷新失败抛 [CloudAuthExpired]；缺少有效期时按 30 天计。
 Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String> query) async {
   final r = await cloudRequest('GET', 'https://openapi.baidu.com/oauth/2.0/token', headers: {'User-Agent': _ua}, query: {
     'client_id': cfg[clientIdField]!,
@@ -67,6 +72,7 @@ Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String>
   };
 }
 
+/// 百度网盘的网盘操作，访问令牌以 access_token 查询参数传递。
 class BaiduDrive extends CloudDrive {
   BaiduDrive(super.account, super.config);
 
@@ -82,6 +88,7 @@ class BaiduDrive extends CloudDrive {
     account.auth = await _token(config, {'grant_type': 'refresh_token', 'refresh_token': rt});
   }
 
+  /// 检查 errno：401 及 errno 110 / 111 / -6 视为令牌失效，其他非 0 值为业务错误。
   Map<String, dynamic> _check(CloudResponse r) {
     final m = r.map;
     final errno = intOf(m['errno']);
@@ -96,6 +103,7 @@ class BaiduDrive extends CloudDrive {
   Future<Map<String, dynamic>> _post(String url, Map<String, String> query, Map<String, String> form) async =>
       _check(await cloudRequest('POST', url, headers: {'User-Agent': _ua}, query: {...query, 'access_token': _token2}, form: form));
 
+  // 每页 1000 项，按 has_more 翻页。
   @override
   Future<List<CloudFile>> listRaw(String folderId) async {
     final out = <CloudFile>[];
@@ -142,7 +150,7 @@ class BaiduDrive extends CloudDrive {
     if (dlink is! String || dlink.isEmpty) throw const CloudException('no dlink');
     final uri = Uri.parse(dlink);
     final url = uri.replace(queryParameters: {...uri.queryParameters, 'access_token': _token2}).toString();
-    // dlink 会 302 到 *.baidupcs.com，跟随时也要带同样的 User-Agent
+    // dlink 会 302 到 *.baidupcs.com，跟随跳转时也必须带同样的 User-Agent。
     return CloudLink(url, headers: const {'User-Agent': _ua, 'Referer': 'https://pan.baidu.com/'}, expires: DateTime.now().add(const Duration(hours: 7)));
   }
 
@@ -155,11 +163,13 @@ class BaiduDrive extends CloudDrive {
         headers: {'User-Agent': _ua},
         query: {'method': 'create', 'access_token': _token2},
         form: {'path': path, 'isdir': '1', 'rtype': '0'});
-    // -8：文件夹已存在
+    // errno -8 表示文件夹已存在，视为成功。
     if (intOf(r.map['errno']) != -8) _check(r);
     return path;
   }
 
+  // 百度三步上传：precreate（按 4MB 分块提交 MD5 列表）→ 逐块 superfile2 上传 → create 合并。
+  // precreate 返回 return_type 2 表示秒传命中，跳过上传步骤。rtype 3 表示同名时覆盖。
   @override
   Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) async {
     final path = _join(parentId, name);

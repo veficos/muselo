@@ -12,12 +12,14 @@ import '../../theme/tokens/tokens.dart';
 import '../../utils/native_modules/file_system.dart' as file_system;
 import '../../utils/android_file_uri.dart';
 
+/// 请求网络图片时带的默认请求头，伪装成桌面浏览器，避免部分图床拒绝无 UA 请求。
 const defaultHeaders = {
   'User-Agent':
       'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 };
 
-/// 将 url 转为 ImageProvider（http(s) / content:// / file:// / 绝对路径 / assets/）
+/// 把 url 转为 ImageProvider：支持 http(s)（[cache] 为 true 时走磁盘缓存）、content://、file://、绝对路径与
+/// assets/ 前缀；其它格式返回 null。
 ImageProvider? imageProviderOf(String? url, {bool cache = true}) {
   if (url == null || url.isEmpty) return null;
   if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -32,6 +34,7 @@ ImageProvider? imageProviderOf(String? url, {bool cache = true}) {
   return null;
 }
 
+// 通过原生文件系统通道读取 Android content:// URI 的图片。
 class _ContentUriImage extends ImageProvider<_ContentUriImage> {
   final String uri;
   const _ContentUriImage(this.uri);
@@ -81,6 +84,7 @@ class _ContentUriImageStreamCompleter extends MultiFrameImageStreamCompleter {
     InformationCollector? informationCollector,
     bool silent = false,
   }) {
+    // 读取失败时从缓存移除，下次可重新加载；没有监听者时不上报，避免无人处理的错误刷日志。
     PaintingBinding.instance.imageCache.evict(imageKey);
     if (!hasListeners) return;
     super.reportError(
@@ -93,6 +97,7 @@ class _ContentUriImageStreamCompleter extends MultiFrameImageStreamCompleter {
   }
 }
 
+/// 图片缺省占位：浅色底 + 居中的音符图标，图标大小随宽度缩放。
 class MuseloEmptyPic extends StatelessWidget {
   final double? width;
   final double? height;
@@ -130,6 +135,7 @@ class MuseloEmptyPic extends StatelessWidget {
   }
 }
 
+/// 通用图片组件：支持圆角、边框、Hero 过渡；加载失败或 url 为空时显示 [MuseloEmptyPic]，并回调 [onError]（每个 url 一次）。
 class MuseloImage extends StatefulWidget {
   final String? url;
   final bool cache;
@@ -139,11 +145,12 @@ class MuseloImage extends StatefulWidget {
   final BorderRadius? borderRadius;
   final BoxBorder? border;
 
-  /// RN Image ignores borderStyle; its EmptyPic View consumes it on failure.
+  /// 占位图专用边框。原 RN 的 Image 会忽略 borderStyle，而失败时显示的 EmptyPic View 会使用它；
+  /// 设置后占位图只用这个边框，不再套 [border]。
   final BoxBorder? placeholderBorder;
   final void Function(String url)? onError;
 
-  /// 共享元素过渡 tag（对应 nativeID）
+  /// 共享元素过渡的 tag（对应原 nativeID）。
   final String? heroTag;
   const MuseloImage({
     super.key,
@@ -173,6 +180,7 @@ class _MuseloImageState extends State<MuseloImage> {
 
   void _handleError() {
     if (_isError) return;
+    // errorBuilder 在 build 期间调用，不能同步 setState。
     scheduleMicrotask(() {
       if (!mounted) return;
       setState(() => _isError = true);
@@ -230,7 +238,7 @@ class _MuseloImageState extends State<MuseloImage> {
   }
 }
 
-/// 获取图片尺寸（对应 getSize）
+/// 解析图片的原始像素尺寸（对应原 getSize）；url 不可识别或加载失败时以错误结束。
 Future<Size> getSize(String uri) {
   final provider = imageProviderOf(uri);
   if (provider == null) return Future.error(Exception('Invalid uri: $uri'));

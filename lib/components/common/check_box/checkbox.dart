@@ -8,11 +8,14 @@ import '../../../utils/pixel_ratio.dart';
 import '../../../utils/platform_features.dart' show isDesktopPlatform;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
+/// iOS 风格的勾选圆圈：未选中是空心圆，选中时以 200ms 缩放动画出现 [tintColorTrue] 色的实心勾。
+/// 自带勾选框语义节点（checked / enabled / liveRegion）。
 class MuseloCheckboxIcon extends StatefulWidget {
-  /// 'checked' | 'unchecked' | 'indeterminate'
+  /// 取值 'checked' | 'unchecked' | 'indeterminate'。
   final String status;
   final bool disabled;
   final VoidCallback? onPress;
+  /// 尺寸倍率，基准是 24pt 的圆圈。
   final double size;
   final Color tintColorTrue;
   final Color tintColorFalse;
@@ -65,13 +68,11 @@ class _MuseloCheckboxIconState extends State<MuseloCheckboxIcon>
   Widget build(BuildContext context) {
     final padding = scaleSizeW(4);
     final iconSize = scaleSizeW(24 * widget.size);
-    // 外观是 24pt 圆圈 + 4pt 边距（32pt），手机端点按区补到 44pt（HIG 最小点按目标）：
-    // 左侧多出的部分交给负左边距伸到前面（不占排版宽度、圆圈位置不变），右侧紧挨着同样可点的标签不再加，
-    // 上下各补一半。桌面是鼠标操作，保持原样。
+    // 外观为 24pt 圆圈 + 4pt 边距（共 32pt）；手机端把点按区补到 HIG 的 44pt：左侧多出的部分用负左边距伸到前面
+    // （不占排版宽度，圆圈位置不变），右侧紧挨同样可点的标签所以不补，上下各补一半。桌面用鼠标，保持原样。
     final hit = isDesktopPlatform ? 0.0 : MuseloSize.touchTarget;
     final start = math.max(padding, hit - iconSize - padding);
     final vertical = math.max(padding, (hit - iconSize) / 2);
-    // iOS 的选择样式：空心圆，选中时缩放出 tintColorTrue 色的实心圆勾
     final icon = widget.status == 'indeterminate'
         ? CupertinoIcons.minus_circle_fill
         : CupertinoIcons.checkmark_circle_fill;
@@ -108,10 +109,9 @@ class _MuseloCheckboxIconState extends State<MuseloCheckboxIcon>
   }
 }
 
-/// Yoga negative leading margin: the child keeps its size, is placed at
-/// x = -margin, and occupies (childWidth - margin) in the parent's flow.
-/// It also owns the checkbox semantics node (role/state as the original
-/// Pressable accessibilityRole="checkbox", accessibilityLiveRegion="polite").
+/// 负的前导边距（对应 Yoga 的负 margin）：子组件保持自身尺寸、绘制在 x = -margin 处，在父布局里只占
+/// (子宽 - margin)。同时承载勾选框的语义节点，角色与状态对应原 Pressable 的
+/// accessibilityRole="checkbox"、accessibilityLiveRegion="polite"。
 class _NegativeLeftMargin extends SingleChildRenderObjectWidget {
   final double margin;
   final bool checked;
@@ -199,6 +199,7 @@ class _RenderNegativeLeftMargin extends RenderShiftedBox {
   }
 
   @override
+  // 伸到左侧边界外的区域也要能点中，所以不做 size 范围检查，直接交给子组件判断。
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
     if (hitTestChildren(result, position: position)) {
       result.add(BoxHitTestEntry(this, position));

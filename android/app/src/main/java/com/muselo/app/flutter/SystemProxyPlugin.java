@@ -13,9 +13,9 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.common.MethodChannel;
 
 /**
- * Exposes the system properties that java.net.ProxySelector.getDefault() (used
- * by OkHttp and HttpURLConnection in the original app) reads, so dart:io
- * clients select the same proxy.
+ * 通道 com.muselo.app/systemProxy：读出 java.net.ProxySelector.getDefault() 所依据的系统属性
+ * （原应用里 OkHttp、HttpURLConnection 走的就是它），让 dart:io 客户端选用同一个代理。
+ * 系统代理变化时主动推送 "changed"。
  */
 public final class SystemProxyPlugin implements FlutterPlugin {
   private static final String[] KEYS = {
@@ -46,6 +46,7 @@ public final class SystemProxyPlugin implements FlutterPlugin {
       else result.notImplemented();
     });
     IntentFilter filter = new IntentFilter(Proxy.PROXY_CHANGE_ACTION);
+    // Android 13+ 动态注册广播必须声明 exported 与否。
     if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
     else context.registerReceiver(receiver, filter);
   }

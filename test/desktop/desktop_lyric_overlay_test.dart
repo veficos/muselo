@@ -15,7 +15,7 @@ void main() {
     await o.handle('pause', const []);
     expect(o.debugLine, 1);
     expect(o.debugProgress, closeTo(0.5, 0.02));
-    // 暂停后时间冻结。
+    // 暂停后进度不再随时间推进。
     await Future<void>.delayed(const Duration(milliseconds: 120));
     expect(o.debugProgress, closeTo(0.5, 0.02));
     await o.handle('play', const [5500]);

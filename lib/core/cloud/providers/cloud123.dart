@@ -6,15 +6,16 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// 123 云盘（开放平台）。需要开放平台应用的 client id、client secret 与注册的回调地址。
+// 123 云盘（开放平台）。需要开放平台应用的 client id、client secret 以及已注册的回调地址。
 const _envClientId = String.fromEnvironment('MUSELO_123_CLIENT_ID');
 const _envClientSecret = String.fromEnvironment('MUSELO_123_CLIENT_SECRET');
 const _envRedirect = String.fromEnvironment('MUSELO_123_REDIRECT_URI', defaultValue: 'http://localhost');
 const _api = 'https://open-api.123pan.com';
 
-/// 开发者应用参数，只来自编译时 --dart-define
+/// 开发者应用参数，只来自编译时 `--dart-define`。
 const _config = <String, String>{clientIdField: _envClientId, clientSecretField: _envClientSecret, redirectUriField: _envRedirect};
 
+/// 123 云盘的来源描述：OAuth 授权码登录，支持备份。
 final cloud123Provider = CloudProviderInfo(
   id: 'cloud123',
   supportsBackup: true,
@@ -40,8 +41,10 @@ final cloud123Provider = CloudProviderInfo(
   create: (a) => Cloud123(a, _config),
 );
 
+/// 开放平台接口要求同时携带 Bearer 令牌和 `Platform: open_platform`。
 Map<String, String> _headers(String token) => {'Authorization': 'Bearer $token', 'Platform': 'open_platform'};
 
+/// 换取或刷新令牌。令牌字段可能在顶层也可能在 `data` 里；刷新失败抛 [CloudAuthExpired]。
 Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String> form) async {
   final r = await cloudRequest('POST', '$_api/api/v1/oauth2/access_token', form: {
     'client_id': cfg[clientIdField]!,
@@ -62,6 +65,7 @@ Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String>
   };
 }
 
+/// 123 云盘的 [CloudDrive] 实现。
 class Cloud123 extends CloudDrive {
   Cloud123(super.account, super.config);
 
@@ -100,7 +104,7 @@ class Cloud123 extends CloudDrive {
       final list = dig(d, ['fileList']) as List? ?? const [];
       for (final e in list) {
         if (e is! Map || intOf(e['trashed']) == 1) continue;
-        // 翻页出现重复文件说明游标异常，跳过重复项
+        // 翻页时出现重复文件说明游标异常，跳过已见过的项
         if (!seen.add(str(e['fileId']))) continue;
         out.add(CloudFile(
           id: str(e['fileId']),
@@ -110,14 +114,15 @@ class Cloud123 extends CloudDrive {
         ));
       }
       final next = str(dig(d, ['lastFileId']));
-      // -1 表示最后一页；游标不变或空页仍有游标说明服务端在原地打转，停止以免死循环
+      // -1 表示最后一页；游标没变，或空页却仍给游标，说明服务端在原地打转，停止以免死循环
       if (next.isEmpty || next == '-1' || next == last || list.isEmpty) break;
       last = next;
     }
     return out;
   }
 
-  /// 先取下载地址；取不到（例如下载流量不足，code 5113）时退回到转码后的播放地址。
+  /// 优先取原文件下载地址；取不到时（例如下载流量不足，code 5113）退回转码后的播放地址。
+  /// 登录失效直接抛出，不走回退。
   @override
   Future<CloudLink> linkRaw(String fileId) async {
     Object error;
@@ -144,7 +149,7 @@ class Cloud123 extends CloudDrive {
     return '';
   }
 
-  /// 转码列表里已完成（status 255）的最高清晰度地址
+  /// 转码列表中已完成（status 255）且清晰度最高的地址，没有则返回空串。
   Future<String> _transcodeUrl(String fileId) async {
     final d = _data(await cloudRequest('GET', '$_api/api/v1/video/transcode/list', headers: _h, query: {'fileId': fileId}));
     final rows = <(int, String)>[];
@@ -174,6 +179,7 @@ class Cloud123 extends CloudDrive {
       'duplicate': 2,
       'containDir': false,
     }));
+    // reuse：服务端已有相同 MD5 的文件，秒传完成
     if (dig(d, ['reuse']) == true) return;
     final preuploadId = str(dig(d, ['preuploadID']));
     final sliceSize = intOf(dig(d, ['sliceSize']));
@@ -190,12 +196,13 @@ class Cloud123 extends CloudDrive {
       );
       _data(await cloudRequest('POST', '$server/upload/v2/file/slice', headers: _h, bytes: part.body, contentType: part.contentType));
     }
+    // 分片传完后轮询合并结果，每秒一次，最多 30 次
     for (var i = 0; i < 30; i++) {
       final r = await cloudRequest('POST', '$_api/upload/v2/file/upload_complete', headers: _h, json: {'preuploadID': preuploadId});
       final m = r.map;
       if (r.status == 401) throw const CloudAuthExpired();
       final code = intOf(m['code']);
-      // 20101/20103 表示服务端仍在校验合并；完成但 fileID 为 0 时同样继续等待
+      // 20101/20103 表示服务端仍在校验合并；返回完成但 fileID 为 0 时也继续等待
       if (code == 0 && dig(m, ['data', 'completed']) == true && intOf(dig(m, ['data', 'fileID'])) != 0) return;
       if (code != 0 && code != 20101 && code != 20103) throw CloudException(str(m['message'] ?? 'HTTP ${r.status}'));
       await Future<void>.delayed(const Duration(seconds: 1));

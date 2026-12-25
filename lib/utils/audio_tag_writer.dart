@@ -7,15 +7,15 @@ import 'gbk.dart';
 
 import 'audio_tags.dart' show decodeUnknownText;
 
-/// 纯 Dart 音频标签写入（与 audio_tags.dart 的读取配套）。
+/// 纯 Dart 写入音频标签，与 audio_tags.dart 的读取配套。
 ///
-/// 只修改传入的非 null 字段，其余帧/字段与音频数据原样保留；空字符串表示删除该字段。
-/// [picture] 替换封面（ID3/FLAC/Ogg 的 3 号“正面封面”，MP4 的 covr），
-/// [removePicture] 删除全部内嵌图片（与旧原生实现 deleteArtworkField 一致）。
+/// 只修改传入的非 null 字段，其余帧 / 字段与音频数据原样保留；传空字符串表示删除该字段。
+/// [picture] 替换封面（ID3 / FLAC / Ogg 中类型 3 的「正面封面」，MP4 的 covr），[pictureMime] 缺省时按文件头嗅探；
+/// [removePicture] 删除全部内嵌图片（与旧原生实现 deleteArtworkField 行为一致）。
 ///
-/// 支持 MP3（ID3v2.3，顺带更新已有 ID3v1）、FLAC、MP4/M4A、Ogg Vorbis/Opus；
-/// 其他格式抛出 [UnsupportedError]。能利用填充区时原地写入，否则写入同目录临时文件后
-/// 重命名替换，不会留下写了一半的文件。
+/// 支持 MP3（统一写成 ID3v2.3，并同步更新已存在的 ID3v1）、FLAC、MP4/M4A、Ogg Vorbis/Opus；
+/// 其他格式抛 [UnsupportedError]。新内容放得进原有填充区时原地覆盖，否则写到同目录临时文件再重命名替换，
+/// 不会留下写了一半的文件。
 Future<void> writeAudioTags(
   String path, {
   String? title,
@@ -70,6 +70,7 @@ Future<void> writeAudioTags(
 
 enum _Kind { mp3, flac, mp4, ogg }
 
+// 一次写入请求：null 字段不改，空字符串表示删除。
 class _Edit {
   _Edit(this.title, this.artist, this.album, this.lyrics, this.picture, this.pictureMime, this.removePicture);
   final String? title, artist, album, lyrics;
@@ -81,6 +82,7 @@ class _Edit {
   bool get touchesText => title != null || artist != null || album != null || lyrics != null;
 }
 
+// 不支持格式的错误描述。
 String _describe(List<int> head, String path) {
   if (_ascii(head, 0, 4) == 'RIFF') return 'WAV/RIFF files';
   if (_ascii(head, 0, 4) == 'MAC ') return 'APE files';
@@ -146,7 +148,7 @@ Future<void> _copyRange(RandomAccessFile src, int start, int end, RandomAccessFi
   }
 }
 
-/// 写入同目录临时文件，成功后重命名覆盖原文件；失败时删除临时文件。
+// 把新内容写到同目录临时文件，成功后重命名覆盖原文件；失败时删除临时文件，原文件不受影响。
 Future<void> _rewrite(String path, Future<void> Function(RandomAccessFile src, RandomAccessFile dst) body) async {
   final original = File(path);
   final sep = math.max(path.lastIndexOf('/'), path.lastIndexOf(r'\'));
@@ -179,7 +181,7 @@ Future<void> _rewrite(String path, Future<void> Function(RandomAccessFile src, R
   }
 }
 
-/// 原地覆盖 offset 处的字节（长度不变，不涉及音频数据）
+// 原地覆盖 [offset] 处的字节；只用于长度不变、不触及音频数据的场合。
 Future<void> _patch(String path, int offset, List<int> bytes) async {
   final raf = await File(path).open(mode: FileMode.append);
   try {
@@ -191,14 +193,14 @@ Future<void> _patch(String path, int offset, List<int> bytes) async {
   }
 }
 
-/// 替换：删除所有匹配项，新值放在第一个匹配项原来的位置（没有则放在开头）
+// 删除所有匹配项，再把 [value]（非 null 时）放到第一个匹配项原来的位置；没有匹配项则放在开头。
 void _replace<T>(List<T> list, bool Function(T) match, T? value) {
   final idx = list.indexWhere(match);
   list.removeWhere(match);
   if (value != null) list.insert(idx < 0 ? 0 : idx, value);
 }
 
-/// FLAC PICTURE 块内容（FLAC 与 Ogg METADATA_BLOCK_PICTURE 共用）
+// 构造 FLAC PICTURE 块内容（类型 3 正面封面），FLAC 与 Ogg 的 METADATA_BLOCK_PICTURE 共用。
 Uint8List _flacPicture(Uint8List pic, String mime) {
   final (w, h) = _imageSize(pic);
   final m = latin1.encode(mime);
@@ -248,7 +250,7 @@ class _VorbisComment {
   Uint8List vendor;
   final List<Uint8List> comments;
 
-  /// 注释表之后的字节（Vorbis 的 framing bit、Opus 的扩展数据）原样保留
+  // 注释表之后的字节（Vorbis 的 framing bit、Opus 的扩展数据），须原样保留。
   Uint8List trailing;
 
   static _VorbisComment parse(Uint8List d, int offset) {
@@ -307,8 +309,8 @@ class _VorbisComment {
     }
   }
 
-  /// [pictureAsComment] 为 true 时（Ogg）用 METADATA_BLOCK_PICTURE 写入封面；
-  /// 为 false 时（FLAC）只清理旧的封面注释，封面由 PICTURE 块承载。
+  // [pictureAsComment] 为 true（Ogg）时封面以 METADATA_BLOCK_PICTURE 注释写入；
+  // 为 false（FLAC）时只清掉旧的正面封面注释，封面改由 PICTURE 块承载。
   void apply(_Edit e, {required bool pictureAsComment}) {
     _set(const {'TITLE'}, e.title);
     _set(const {'ARTIST'}, e.artist);
@@ -337,6 +339,7 @@ class _Frame {
   final Uint8List flags;
 }
 
+// ID3v2.2 三字符帧 id 到 v2.3 的映射；没有对应项的 v2.2 帧在转换时丢弃。
 const _v22to23 = {
   'TT1': 'TIT1', 'TT2': 'TIT2', 'TT3': 'TIT3', 'TP1': 'TPE1', 'TP2': 'TPE2', 'TP3': 'TPE3', 'TP4': 'TPE4', //
   'TCM': 'TCOM', 'TXT': 'TEXT', 'TLA': 'TLAN', 'TCO': 'TCON', 'TAL': 'TALB', 'TPA': 'TPOS', 'TRK': 'TRCK',
@@ -357,7 +360,7 @@ Uint8List _unsync(List<int> b) {
   return out.toBytes();
 }
 
-/// 0 = ISO-8859-1（仅 ASCII 时使用），1 = 带 BOM 的 UTF-16
+// 选择 ID3 文本编码：全为 ASCII 时用 0（ISO-8859-1），否则用 1（带 BOM 的 UTF-16）。
 int _pickEncoding(Iterable<String> values) => values.every((s) => s.codeUnits.every((c) => c < 0x80)) ? 0 : 1;
 
 List<int> _encodeId3(String s, int enc, {bool terminate = false}) {
@@ -396,7 +399,7 @@ String _decodeId3(int enc, List<int> b) {
   }
 }
 
-/// encoding 下第一个终止符之后的位置
+// 返回编码 [encoding] 下第一个终止符之后的位置；UTF-16 的终止符为两个 0 字节。
 int _skipTerminated(List<int> b, int start, int encoding) {
   if (encoding == 1 || encoding == 2) {
     for (var i = start; i + 1 < b.length; i += 2) {
@@ -417,7 +420,7 @@ Uint8List _textFrameData(String value) {
   return Uint8List.fromList([enc, ..._encodeId3(value, enc)]);
 }
 
-/// ID3v2.4 的 UTF-8（encoding 3）在 v2.3 中不存在：转为 UTF-16。返回 null 表示保持原样。
+// v2.3 没有 UTF-8（encoding 3），把 v2.4 帧里的 UTF-8 文本转成 UTF-16；返回 null 表示无需改动。
 Uint8List? _reencodeUtf8(String id, Uint8List d) {
   if (d.isEmpty || d[0] != 3) return null;
   if (id == 'TXXX') {
@@ -452,6 +455,8 @@ Uint8List? _reencodeUtf8(String id, Uint8List d) {
   return null;
 }
 
+// 解析 ID3v2.2/2.3/2.4 帧并统一转成 v2.3 形式：v2.2 帧 id 映射为四字符，v2.4 的帧标志、
+// 去同步与 data length 字段被还原，TDRC/TDOR 降为 TYER/TORY（只保留年份）。
 List<_Frame> _parseId3Frames(Uint8List data, int major, int tagFlags) {
   var b = data;
   if (major < 4 && tagFlags & 0x80 != 0) b = _unsync(b);
@@ -488,7 +493,7 @@ List<_Frame> _parseId3Frames(Uint8List data, int major, int tagFlags) {
       case 3:
         frames.add(_Frame(id, d, [f0, f1]));
       default:
-        if (f1 & 0x4C != 0) continue; // 分组、压缩或加密：无法可靠转换，丢弃
+        if (f1 & 0x4C != 0) continue; // 分组、压缩或加密的帧无法可靠转换，丢弃。
         if (f1 & 0x01 != 0) {
           if (d.length < 4) continue;
           d = Uint8List.fromList(d.sublist(4));
@@ -520,6 +525,7 @@ int _apicType(_Frame f) {
   return mimeEnd < f.data.length ? f.data[mimeEnd] : -1;
 }
 
+// 歌词写成 USLT，并同时清除旧的 USLT 和描述为 LYRICS / UNSYNCEDLYRICS 的 TXXX。
 void _applyId3(List<_Frame> frames, _Edit e) {
   void text(String id, String? v) {
     if (v != null) _replace(frames, (f) => f.id == id, v.isEmpty ? null : _Frame(id, _textFrameData(v)));
@@ -548,6 +554,7 @@ void _applyId3(List<_Frame> frames, _Edit e) {
   }
 }
 
+// 新标签放得进旧标签区时原地覆盖（剩余部分作为填充）；否则整体重写并预留 1024 字节填充。
 Future<void> _writeMp3(String path, _Edit e) async {
   var oldEnd = 0;
   var length = 0;
@@ -613,7 +620,7 @@ List<int> _id3v1Bytes(String value) {
   }
 }
 
-/// 只更新已存在的 ID3v1 标签的标题/歌手/专辑
+// 只更新已存在的 ID3v1 标签中的标题 / 歌手 / 专辑，不新建 ID3v1。
 Future<void> _patchId3v1(String path, _Edit e) async {
   if (e.title == null && e.artist == null && e.album == null) return;
   final raf = await File(path).open(mode: FileMode.append);
@@ -643,6 +650,8 @@ Future<void> _patchId3v1(String path, _Edit e) async {
 // ---------------------------------------------------------------------------
 // FLAC
 
+// 旧的 PADDING 块被丢弃后重新计算：新元数据放得进原区域时原地覆盖，剩余空间填 PADDING；
+// 否则重写文件并预留 4096 字节填充。
 Future<void> _writeFlac(String path, int start, _Edit e) async {
   final blocks = <(int, Uint8List)>[];
   var length = 0;
@@ -743,10 +752,10 @@ class _Atom {
   Uint8List? data;
   List<_Atom>? children;
 
-  /// 完整盒子（meta）的 version/flags
+  // full box（meta）的 version / flags 前缀。
   Uint8List prefix;
 
-  /// 子盒子之后无法解析的字节（例如 QuickTime udta 末尾的 4 字节 0）
+  // 子盒子之后无法解析的尾部字节（例如 QuickTime udta 末尾的 4 字节 0），原样写回。
   Uint8List trailing;
 
   static const containers = {'moov', 'trak', 'mdia', 'minf', 'stbl', 'udta', 'meta', 'ilst', 'edts', 'dinf'};
@@ -769,7 +778,7 @@ class _Atom {
         size = content.length - p;
       }
       if (size < header || p + size > content.length) break;
-      // ilst 的条目（©nam 等）不再向下解析
+      // ilst 的条目（©nam 等）当作不透明数据，不再向下解析。
       kids.add(type == 'ilst'
           ? _Atom(t, data: Uint8List.fromList(content.sublist(p + header, p + size)))
           : parse(t, Uint8List.fromList(content.sublist(p + header, p + size))));
@@ -821,7 +830,7 @@ class _Atom {
     return out.toBytes();
   }
 
-  /// 修正 stco/co64 中位于 [threshold] 之后的块偏移
+  // moov 变长后，把 stco/co64 中位于 [threshold] 之后的块偏移加上 [delta]；stco 溢出 32 位时报错。
   void shiftChunkOffsets(int threshold, int delta) {
     for (final c in children ?? const <_Atom>[]) {
       if (c.children != null) {
@@ -848,6 +857,8 @@ class _Atom {
 _Atom _mp4Item(String type, int kind, List<int> payload) =>
     _Atom(type, data: _Atom('data', data: Uint8List.fromList([..._be32(kind), 0, 0, 0, 0, ...payload])).bytes());
 
+// 写入顺序：能在 moov 内用 free 填充吸收长度变化就原地覆盖；moov 后紧跟 free/skip 时借用它的空间；
+// 否则重写文件、预留 1024 字节填充，并修正 moov 之后的块偏移。
 Future<void> _writeMp4(String path, _Edit e) async {
   var length = 0;
   var moovPos = -1, moovSize = 0, moovHeader = 8;
@@ -894,7 +905,7 @@ Future<void> _writeMp4(String path, _Edit e) async {
   final meta0 = udta?.child('meta');
   final adds = e.picture != null || [e.title, e.artist, e.album, e.lyrics].any((v) => v?.isNotEmpty == true);
   if (meta0?.child('ilst') == null && !adds) {
-    return; // 只有删除操作且没有 ilst：无需改动
+    return; // 只有删除操作且本来就没有 ilst，无需改动。
   }
   if (udta == null) {
     udta = _Atom('udta', children: []);
@@ -927,7 +938,7 @@ Future<void> _writeMp4(String path, _Edit e) async {
     _replace(items, (a) => a.type == 'covr', _mp4Item('covr', e.pictureMime == 'image/png' ? 14 : 13, e.picture!));
   }
 
-  // meta 中的 free 盒子作为可伸缩填充
+  // meta 里的 free 盒子充当可伸缩填充，先全部移除再按需重新插入。
   meta.children!.removeWhere((c) => c.type == 'free');
   void pad(int size) {
     if (size >= 8) meta!.children!.insert(meta.children!.indexOf(ilst!) + 1, _Atom('free', data: Uint8List(size - 8)));
@@ -1004,7 +1015,7 @@ class _OggPage {
   int get bodyStart => 27 + segCount;
 }
 
-/// 解析 b[off..] 处的完整页面长度；数据不足返回 0，不是页面返回 -1
+// 返回 b[off..] 处完整页面的长度；数据不足返回 0，不是页面返回 -1。
 int _oggPageLength(List<int> b, int off) {
   if (off + 27 > b.length) return 0;
   if (b[off] != 0x4F || b[off + 1] != 0x67 || b[off + 2] != 0x67 || b[off + 3] != 0x53) return -1;
@@ -1025,6 +1036,7 @@ Future<_OggPage> _readOggPage(RandomAccessFile raf, int pos) async {
   return _OggPage(Uint8List.fromList([...h, ...lacing, ...body]));
 }
 
+// 把头部包重新分页：每页最多 255 个分段，未结束包的页 granule 为 -1（全 0xFF）。
 List<Uint8List> _paginate(List<Uint8List> packets, int serial, int firstSeq) {
   final segs = <(int, bool)>[];
   for (final p in packets) {
@@ -1061,6 +1073,8 @@ List<Uint8List> _paginate(List<Uint8List> packets, int serial, int firstSeq) {
   return pages;
 }
 
+// 只重建注释头所在的头部页（Opus 2 个头、Vorbis 3 个头）。页数变化时，同一逻辑流后续所有页的序号
+// 都要平移并重算 CRC，所以 Ogg 总是整体重写。
 Future<void> _writeOgg(String path, _Edit e) async {
   var length = 0;
   late _OggPage first;
@@ -1148,7 +1162,7 @@ Future<void> _writeOgg(String path, _Edit e) async {
       }
       await dst.writeFrom(out.takeBytes());
       if (off == 0) {
-        // 末尾不是完整页面（截断或附加数据）：原样保留
+        // 末尾不是完整页面（截断或附加数据），原样保留。
         await _copyRange(src, pos, length, dst);
         break;
       }

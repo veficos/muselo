@@ -5,8 +5,8 @@ import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../appearance.dart';
 import '../typography.dart';
 
-/// 字号层级。合并了 iOS HIG（17pt 正文的设置 / 弹层界面）与原版紧凑列表
-/// （14pt 正文的歌曲列表、播放器）两套节奏，统一成一张表。
+/// 字号层级（pt），实际值来自当前主题的字号阶梯。
+/// 合并了两套节奏：iOS HIG（设置 / 弹层，17pt 正文）与原版紧凑列表（歌曲列表、播放器，14pt 正文）。
 class MuseloType {
   MuseloType._();
 
@@ -46,7 +46,7 @@ class MuseloType {
   /// 小号说明。
   static double get ptCaption2 => museloTypography.size('caption2');
 
-  /// 徽标、角标里的极小文字。手机端最小字号是 11pt，主题给得更小也按 11 处理。
+  /// 徽标、角标里的极小文字。下限 11pt：主题给得更小也按 11 处理。
   static double get ptMicro {
     final v = museloTypography.size('micro');
     return v < 11 ? 11 : v;
@@ -58,11 +58,11 @@ class MuseloType {
   static const FontWeight bold = FontWeight.w700;
 }
 
-/// 4pt 网格间距。
+/// 4pt 网格间距；`pt*` 为设计值，同名 getter 为按屏幕与主题间距密度缩放后的像素值。
 ///
-/// 新的 iOS / 液态玻璃界面（设置、弹层、导航、播放栏）一律使用本表。
-/// 从原版 RN 1:1 移植的紧凑列表（歌曲行、排行榜、歌单网格、多选栏、菜单框）
-/// 保留原版 5/10/15 节奏，不改到本表，以保持与原版一致的几何。
+/// iOS / 液态玻璃界面（设置、弹层、导航、播放栏）一律使用本表。
+/// 从原版 1:1 移植的紧凑列表（歌曲行、排行榜、歌单网格、多选栏、菜单框）保留原版 5/10/15 节奏，
+/// 刻意不改用本表，以保持与原版一致的几何。
 class MuseloSpace {
   MuseloSpace._();
 
@@ -74,7 +74,7 @@ class MuseloSpace {
   static const double ptXl = 20;
   static const double ptXxl = 24;
 
-  /// 主题脚本 shape.spacing 的间距密度。
+  /// 主题 shape.spacing 的间距密度系数。
   static double get _k => museloAppearance.spacingScale;
 
   static double get hair => scaleSizeW(ptHair) * _k;
@@ -89,7 +89,7 @@ class MuseloSpace {
   static double get gutter => scaleSizeW(ptLg) * _k;
 }
 
-/// 圆角层级。玻璃与卡片使用超椭圆（RoundedSuperellipseBorder / LiquidRoundedSuperellipse）。
+/// 圆角层级；getter 已乘主题圆角系数。玻璃与卡片使用超椭圆（RoundedSuperellipseBorder / LiquidRoundedSuperellipse）。
 class MuseloRadius {
   MuseloRadius._();
 
@@ -102,14 +102,14 @@ class MuseloRadius {
   /// 浮动玻璃面板 / sheet 顶部。
   static const double ptPanel = 24;
 
-  /// 主题脚本 shape.radius 的圆角系数。
+  /// 主题 shape.radius 的圆角系数。
   static double get _k => museloAppearance.radiusScale;
 
   static double get md => scaleSizeW(ptMd) * _k;
   static double get group => scaleSizeW(ptGroup) * _k;
   static double get panel => scaleSizeW(ptPanel) * _k;
 
-  /// 按主题圆角系数缩放任意已缩放的圆角（像素）。
+  /// 把任意已按屏幕缩放的圆角（像素）再乘主题圆角系数。
   static double scaled(double v) => v * _k;
 }
 
@@ -143,9 +143,9 @@ class MuseloSize {
   /// 紧凑按钮高度（对话框底部按钮、列表内按钮）。
   static const double ptCompactButton = 32;
 
-  /// 点按目标的逻辑像素。手机端恒不小于 44：以前直接 scaleSizeH(44)，向下取整并乘用户字号，
-  /// 80% 字号时只剩 35、360dp 窄屏上 42，低于 HIG 下限；现在只允许随字号 / 大屏放大，不再缩小。
-  /// 桌面是鼠标操作，沿用原来的换算（按钮另有桌面专用的最小点按区）。
+  /// 点按目标的逻辑像素。手机端下限 44：单纯 scaleSizeH(44) 会向下取整并乘用户字号，
+  /// 80% 字号时只剩 35、360dp 窄屏上为 42，低于 HIG 下限，所以只允许随字号 / 大屏放大，不允许缩小。
+  /// 桌面用鼠标操作，直接用换算值（按钮另有桌面专用的最小点按区）。
   static double get touchTarget {
     final scaled = scaleSizeH(ptTouchTarget);
     if (isDesktopPlatform) return scaled;
@@ -153,7 +153,7 @@ class MuseloSize {
   }
 }
 
-/// 动效时长与曲线。时长按「移动距离 / 复杂度」分档，而不是到处复制同一个值。
+/// 动效时长与曲线。时长按「移动距离 / 复杂度」分档，避免到处复制同一个数值；所有时长都乘主题 motion.scale。
 class MuseloMotion {
   MuseloMotion._();
 
@@ -190,10 +190,10 @@ class MuseloMotion {
   /// 指示器的轻回弹。
   static const Curve indicatorCurve = Curves.easeOutBack;
 
-  /// 主题脚本 motion.scale 缩放后的时长；系数为 0 时为 0（关闭动画）。
+  /// 按主题 motion.scale 缩放 [ms] 毫秒；系数为 0 时得到 0（关闭动画）。
   static Duration _d(int ms) => Duration(microseconds: (ms * 1000 * museloAppearance.motionScale).round());
 
-  /// 系统「减弱动态效果」开启，或主题关闭了动画。
+  /// 系统开启了「减弱动态效果」，或主题关闭了动画。
   static bool reduceMotion(BuildContext context) =>
       museloAppearance.motionScale == 0 || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 

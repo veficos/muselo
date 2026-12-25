@@ -3,11 +3,12 @@ import 'package:flutter/foundation.dart';
 import '../../../config/global_data.dart' show muselo;
 import '../../../utils/music_sdk/index.dart' as music;
 
-/// Muselo.OnlineSource | 'all'
+/// 平台 id，或表示聚合搜索的 'all'。
 typedef Source = String;
 
+/// 某个来源的歌曲搜索结果与分页信息。total、maxPage、limit 保留接口原值（可能为 undefined 或非数字）。
 class SearchMusicListInfo {
-  /// Muselo.Music.MusicInfoOnline[]（新格式 Map）
+  /// 已加载的在线歌曲信息（新格式 Map）。
   List<Map<String, dynamic>> list;
   dynamic total;
   int page;
@@ -24,6 +25,8 @@ class SearchMusicListInfo {
   });
 }
 
+/// 歌曲搜索状态：当前来源、支持歌曲搜索的平台列表（末尾固定为 'all'）与各来源的结果。
+/// 平台源变化时刷新平台列表并通知监听者。
 class SearchMusicStoreState extends ChangeNotifier {
   String searchText = '';
   Source source = 'kw';
@@ -47,7 +50,7 @@ class SearchMusicStoreState extends ChangeNotifier {
     });
   }
 
-  /// 可用平台随平台源变化。
+  /// 按当前平台源重建支持歌曲搜索的平台列表；已有结果保留。
   void _refreshSources() {
     sources.clear();
     for (final source in music.sources) {

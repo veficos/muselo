@@ -17,9 +17,10 @@ import '../../../../../utils/pixel_ratio.dart';
 import '../../../components/search_field.dart';
 import 'tag_group.dart';
 
-/// [sortId] 不为 null 的分组只在该排序下显示。
+/// 一个分类分组；[sortId] 不为 null 的分组只在该排序下显示。
 typedef _Group = ({String name, List<Map<String, dynamic>> list, bool hot, String? sortId});
 
+/// 「全部分类」面板内容：搜索、首页分类（可编辑）与平台的全部分类分组。
 class TagListView extends StatefulWidget {
   final void Function(String name, String id) onTagChange;
 
@@ -50,7 +51,7 @@ class TagListViewState extends State<TagListView> {
     return filterTagActive(_activeId, id);
   }
 
-  /// 选择分类；多条件筛选的平台轻点即切换该标签，面板不关闭。
+  /// 选择分类；多条件筛选的平台上轻点即切换该标签，面板不关闭。
   void _choose(String name, String id) {
     final multi = _multiGroups;
     if (multi == null || id.isEmpty) {
@@ -63,7 +64,8 @@ class TagListViewState extends State<TagListView> {
     widget.onFilterChange(filterTagName(_tagInfo, next, name), next);
   }
 
-  /// [edit] 为 true 时直接进入「首页分类」编辑状态（首页长按标签 → 编辑）。
+  /// 打开面板时调用：清空搜索、滚回顶部并定位当前分类 [id]；平台变化或上次失败时重新拉取分类。
+  /// [edit] 为 true 时直接进入「首页分类」编辑状态（来自顶栏「⋯ › 编辑首页分类」）。
   void loadTag(String source, String id, [bool edit = false]) {
     if (_search.text.isNotEmpty) _search.clear();
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -76,6 +78,7 @@ class TagListViewState extends State<TagListView> {
     if (source != _loadedSource || _failed) _fetch(source);
   }
 
+  // 拉取平台分类：第一组为热门，其后是各分类组；切换平台后晚到的结果会被丢弃。
   void _fetch(String source) {
     setState(() {
       _source = source;
@@ -121,6 +124,7 @@ class TagListViewState extends State<TagListView> {
     return _multiGroups == null ? tags : [for (final t in tags) if (filterGroupOf(t.id).isNotEmpty) t];
   }
 
+  // 把分类加入或移出首页分类（写入自定义列表）。
   void _toggleHome(String id, String name) {
     IosHaptics.selection();
     final home = _homeTags;
@@ -131,6 +135,7 @@ class TagListViewState extends State<TagListView> {
     setState(() => _editing = editing);
   }
 
+  // 当前排序下可见的分组，并按搜索词过滤（只保留名称包含搜索词的标签）。
   List<_Group> get _visibleGroups {
     final sortId = songlistActiveSortId.value;
     final groups = [for (final g in _groups) if (g.sortId == null || g.sortId == sortId) g];
@@ -162,7 +167,7 @@ class TagListViewState extends State<TagListView> {
     super.dispose();
   }
 
-  /// 第一组「首页分类」：浏览时是「默认」+ 首页标签，可直接选；编辑时每个标签带红色 −。
+  /// 第一组「首页分类」：浏览时是「默认」+ 首页标签，可直接选；编辑时每个标签带红色 −，自定义过还可恢复默认。
   Widget _homeGroup(BuildContext context) {
     final home = _homeTags;
     final customized = customTagsOf(_source) != null;
@@ -234,6 +239,7 @@ class TagListViewState extends State<TagListView> {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final searching = _query.trim().isNotEmpty;
+    // 没有自定义首页分类时，首页分类就是热门标签：浏览状态下不再重复显示「热门」组
     final dupHot = customTagsOf(_source) == null && !_editing && !searching;
     final groups = dupHot ? _visibleGroups.where((g) => !g.hot).toList() : _visibleGroups;
     Widget body;
@@ -284,6 +290,7 @@ class TagListViewState extends State<TagListView> {
   }
 }
 
+// 加载中 / 失败 / 无结果时的固定高度占位。
 class _Placeholder extends StatelessWidget {
   final Widget child;
   const _Placeholder({required this.child});

@@ -15,7 +15,9 @@ import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import 'history_search.dart' show SearchSectionHeader;
 
-/// 搜索页空白处的「搜索过的歌曲」：在搜索结果里播放过的歌曲，点按再次播放，× 移除，可整体清除。
+/// 搜索页空白处的「搜索过的歌曲」：在搜索结果中播放过的歌曲，点按再次播放，× 移除，可整体清除。
+///
+/// 默认只显示前 8 首，其余可展开。数据来自 core/search/music_history.dart 的 searchMusicHistory。
 class SearchMusicHistory extends StatefulWidget {
   const SearchMusicHistory({super.key});
   @override
@@ -45,6 +47,7 @@ class SearchMusicHistoryState extends State<SearchMusicHistory> {
     clearSearchMusicHistory();
   }
 
+  // 再次播放后把这首歌重新记入历史（排到最前）。
   void _play(Map<String, dynamic> info) {
     handlePlay(info);
     addSearchMusicHistory(info);

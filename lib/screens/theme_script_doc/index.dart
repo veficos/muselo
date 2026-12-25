@@ -6,7 +6,7 @@ import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import 'content.dart';
 
-/// 设置 › 外观 › 管理与导入主题 › 主题脚本编写说明：用 QuickJS 编写主题的阅读页，正文来自 [content.dart]。
+/// 主题脚本编写说明页（设置 › 外观 › 管理与导入主题 › 编写说明），以 [DocPage] 展示 content.dart 中的正文。
 class ThemeScriptDoc extends StatelessWidget {
   final String componentId;
   const ThemeScriptDoc({super.key, required this.componentId});

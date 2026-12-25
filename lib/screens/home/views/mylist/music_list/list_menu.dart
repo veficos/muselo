@@ -14,6 +14,7 @@ import '../../../../../models/types.dart';
 import '../../../../../utils/data.dart';
 import '../../../../../utils/fs.dart';
 
+/// 菜单操作的上下文：被操作的歌曲、当前多选列表、在列表中的下标和所属列表 id。
 class MusicSelectInfo {
   final MusicInfo musicInfo;
   final List<MusicInfo> selectedList;
@@ -22,9 +23,11 @@ class MusicSelectInfo {
   const MusicSelectInfo({required this.musicInfo, required this.selectedList, required this.index, required this.listId});
 }
 
-/// 单首歌的菜单：轻点行尾「⋯」是下拉菜单，长按歌曲是带预览的上下文菜单，两者内容相同。
-/// 分组：〔稍后播放、添加到、移动到〕〔下载、分享、换源、评论、编辑标签〕〔选择、调整位置、清理缓存〕〔不喜欢、移除〕；
-/// 做不了的操作直接隐藏。轻点歌曲本身就是播放，菜单里不再重复「播放」。
+/// 「我的列表」单首歌的菜单：轻点行尾「⋯」弹下拉菜单，长按歌曲弹带预览的上下文菜单，两者内容相同。
+///
+/// 分组：〔稍后播放、添加到、移动到〕〔下载、上传、复制歌名、换源、歌手、专辑、评论、编辑标签〕
+/// 〔选择、调整位置、清理缓存〕〔不喜欢、删除〕；当前歌曲不适用的项直接隐藏。
+/// 轻点歌曲本身即播放，所以菜单里没有「播放」。本组件不渲染任何内容，只通过 State 的 show 弹出菜单。
 class MusicListMenu extends StatefulWidget {
   final void Function(MusicSelectInfo) onPlayLater;
   final void Function(MusicSelectInfo) onAdd;
@@ -62,7 +65,8 @@ class MusicListMenu extends StatefulWidget {
 class MusicListMenuState extends State<MusicListMenu> {
   bool _showing = false;
 
-  /// [anchor] 为触发控件（「⋯」或整行）的屏幕矩形；给了 [preview] 时按上下文菜单展示。
+  /// 弹出菜单；[anchor] 为触发控件（「⋯」或整行）的屏幕矩形，同时给了 [preview] 时以上下文菜单展示。
+  /// 菜单正在显示时重复调用会被忽略。
   Future<void> show(MusicSelectInfo selectInfo, {Rect? anchor, Widget? preview}) async {
     if (_showing || !mounted) return;
     _showing = true;
@@ -79,7 +83,8 @@ class MusicListMenuState extends State<MusicListMenu> {
     }
   }
 
-  /// 「编辑标签」要本地文件存在、「清理缓存」要有缓存的播放地址：先查好再弹出菜单（最多等 300ms，查不到就不显示这两项）。
+  /// 「编辑标签」需要本地文件存在，「清理缓存」需要已缓存播放地址：弹出前先查询，
+  /// 最多等 300ms，超时或出错就不显示这两项。
   Future<List<IosMenuSection<String>>> _sections(MusicInfo musicInfo) async {
     final isLocal = musicInfo.source == 'local';
     final isCloud = musicInfo.source == 'cloud';
@@ -134,7 +139,7 @@ class MusicListMenuState extends State<MusicListMenu> {
       case 'download':
         handleSongDownload(s.musicInfo);
       case 'upload':
-        // 在线 / 网盘歌曲先下载到本机再上传
+        // 在线 / 网盘歌曲会先下载到本机再上传
         handleUploadSongs(context, [s.musicInfo]);
       case 'copyName':
         widget.onCopyName(s);

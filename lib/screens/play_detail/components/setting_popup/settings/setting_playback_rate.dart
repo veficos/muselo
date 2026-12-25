@@ -15,9 +15,11 @@ import '../../../../../theme/theme.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import 'setting_slider.dart';
 
+// 滑块以百分比表示倍速：60–200 对应 0.60x–2.00x，设置中存储的是倍数本身。
 const _minValue = 60.0;
 const _maxValue = 200.0;
 
+/// 播放速率滑块。拖动中实时改变播放速率，松手后再同步歌词速率、媒体元数据并写入设置。
 class SettingPlaybackRate extends StatefulWidget {
   const SettingPlaybackRate({super.key});
   @override
@@ -51,7 +53,7 @@ class _SettingPlaybackRateState extends State<SettingPlaybackRate> {
       step: 1,
       minIcon: const Icon(CupertinoIcons.tortoise_fill),
       maxIcon: const Icon(CupertinoIcons.hare_fill),
-      // 不是 1.00x 时才出现「重置」。
+      // 只有不是 1.00x 时才显示「重置」。
       accessory: (v) => v.round() == 100
           ? const SizedBox.shrink()
           : MuseloTouchableOpacity(

@@ -8,6 +8,7 @@ import '../../../../../utils/frame.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import 'list.dart';
 
+/// 「全部分类」弹出面板的容器：监听显示 / 隐藏事件，把选择结果以 songlistTagInfoChange 事件通知顶栏。
 class TagList extends StatefulWidget {
   const TagList({super.key});
   @override
@@ -19,6 +20,7 @@ class _TagListState extends State<TagList> {
   final _listKey = GlobalKey<TagListViewState>();
   bool _mounted = false;
 
+  // 响应 showSonglistTagList 事件；面板首次打开时才挂载。
   void _handleShow(String source, String id, [bool edit = false]) {
     void open() {
       _popupKey.currentState?.setVisible(true);
@@ -54,6 +56,7 @@ class _TagListState extends State<TagList> {
     super.dispose();
   }
 
+  // 单选分类：先关闭面板，下一帧再通知顶栏切换。
   void _handleTagChange(String name, String id) {
     IosHaptics.selection();
     appEvent.hideSonglistTagList();

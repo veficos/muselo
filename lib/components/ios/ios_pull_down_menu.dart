@@ -15,13 +15,17 @@ import '../common/modal_host.dart';
 import '../common/text.dart';
 import '../glass/glass.dart';
 import 'ios_theme.dart';
+// iOS 下拉菜单与上下文菜单的统一实现：二者都通过根 Overlay 插入一层 [_PullDownLayer]，
+// 手机上渲染玻璃大行菜单，桌面上改用紧凑、可键盘操作的 [_DesktopMenu]。
 
-/// 下拉菜单里的一项。[checked] 为 true 时前面显示对勾（单选：当前平台、当前排序）。
+/// 下拉菜单中的一项，[id] 是选中后返回给调用方的值。
+///
+/// [checked] 为 true 时行首显示对勾，用于单选场景（当前平台、当前排序等）。
 class IosMenuItem<T> {
   final T id;
   final String label;
 
-  /// 行尾的符号（iOS 菜单把图标放在文字右侧）。
+  /// 行尾图标；iOS 菜单把符号放在文字右侧。
   final IconData? icon;
   final bool checked;
   final bool destructive;
@@ -36,23 +40,24 @@ class IosMenuItem<T> {
   });
 }
 
-/// 一组菜单项；组与组之间用较粗的分隔带隔开，[title] 是组顶部的小标题。
+/// 一组菜单项。组与组之间以较粗的分隔带隔开，[title] 非空时显示为组顶部的小标题；空组不会渲染。
 class IosMenuSection<T> {
   final String title;
   final List<IosMenuItem<T>> items;
   const IosMenuSection(this.items, {this.title = ''});
 }
 
-/// 取 [context] 对应控件在屏幕上的矩形，作为 [showIosPullDownMenu] 的锚点。
+/// 返回 [context] 对应控件在屏幕坐标系中的矩形，作为 [showIosPullDownMenu] 的锚点；控件未布局时返回 null。
 Rect? iosMenuAnchorOf(BuildContext context) {
   final box = context.findRenderObject();
   if (box is! RenderBox || !box.attached || !box.hasSize) return null;
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
-/// iOS 下拉菜单（pull-down button / pop-up button 的菜单）：从锚点控件下方展开的玻璃菜单，
-/// 不遮暗背景，轻点菜单外关闭。锚点在屏幕右半边时菜单与锚点尾边对齐，否则与首边对齐；
-/// 下方放不下时向上展开。返回所选项的 id，取消时返回 null。
+/// 弹出 iOS 下拉菜单（pull-down / pop-up button 的菜单）：从锚点下方展开的玻璃菜单，不遮暗背景，轻点菜单外关闭。
+///
+/// [anchor] 缺省时取 [context] 控件的矩形。锚点在屏幕右半边时菜单与锚点尾边对齐，否则与首边对齐；
+/// 下方放不下时向上展开。返回所选项的 id，取消或无法弹出时返回 null。
 Future<T?> showIosPullDownMenu<T>({
   required BuildContext context,
   required List<IosMenuSection<T>> sections,
@@ -60,8 +65,9 @@ Future<T?> showIosPullDownMenu<T>({
 }) =>
     _showMenuLayer<T>(context: context, sections: sections, anchor: anchor);
 
-/// iOS 上下文菜单（长按一项内容）：背景遮暗模糊，[preview] 浮在原位置上方（略微放大），
-/// 菜单贴着预览展开；下方空间不够时预览上移。轻点预览或菜单外关闭。返回所选项的 id。
+/// 弹出 iOS 上下文菜单（长按内容）：背景遮暗，[preview] 浮在原位置上方并略微放大，菜单贴着预览展开。
+///
+/// 下方空间不够时预览会平移让出空间。轻点预览或菜单外关闭；返回所选项的 id，取消返回 null。弹出时触发中等触感反馈。
 Future<T?> showIosContextMenu<T>({
   required BuildContext context,
   required List<IosMenuSection<T>> sections,
@@ -72,9 +78,11 @@ Future<T?> showIosContextMenu<T>({
   return _showMenuLayer<T>(context: context, sections: sections, anchor: anchor, preview: preview);
 }
 
-/// 桌面菜单栏「歌曲」菜单借用各列表自己的右键菜单，行为才和右键一模一样（各页面的菜单项、
-/// 处理函数都不同）：[open] 照常让页面弹出它的菜单，这次弹出不显示，直接选中文字等于 [label] 的可用项。
-/// 页面的菜单里没有这一项、或 [open] 一秒内没有弹出菜单时什么也不做；返回是否选中了。
+/// 以「无界面」方式触发某个页面自己的菜单并选中文字为 [label] 的可用项。
+///
+/// 用于桌面菜单栏的「歌曲」菜单：各列表右键菜单的项和处理函数各不相同，直接借用它们，行为才与右键完全一致。
+/// 调用 [open] 让页面照常弹菜单，但这次弹出不会显示，而是在 [_showMenuLayer] 中直接按 label 匹配。
+/// 页面菜单里没有该项，或 [open] 在 1 秒内没有弹出菜单，则什么也不做。返回是否选中了某项。
 Future<bool> pickIosMenuItemByLabel(String label, VoidCallback open) {
   _finishPick(false);
   final done = Completer<bool>();
@@ -83,6 +91,7 @@ Future<bool> pickIosMenuItemByLabel(String label, VoidCallback open) {
   return done.future;
 }
 
+/// 正在进行的 [pickIosMenuItemByLabel] 请求；同一时间只有一个，新请求会先以 false 结束旧请求。
 ({String label, Completer<bool> done, Timer timer})? _pick;
 
 void _finishPick(bool hit) {
@@ -93,6 +102,7 @@ void _finishPick(bool hit) {
   if (!p.done.isCompleted) p.done.complete(hit);
 }
 
+/// 两种菜单的共同入口：有待处理的 [_pick] 时直接按 label 选中返回，不显示任何界面；否则插入根 Overlay 层。
 Future<T?> _showMenuLayer<T>({
   required BuildContext context,
   required List<IosMenuSection<T>> sections,
@@ -115,7 +125,7 @@ Future<T?> _showMenuLayer<T>({
   final rect = anchor ?? iosMenuAnchorOf(context);
   final visible = [for (final s in sections) if (s.items.isNotEmpty) s];
   if (overlay == null || rect == null || visible.isEmpty) return Future<T?>.value(null);
-  // 锚点是屏幕坐标，换算到根 Overlay 坐标（两者通常重合）。
+  // 锚点是屏幕坐标，需换算到根 Overlay 的坐标系（两者通常重合）。
   final overlayBox = overlay.context.findRenderObject() as RenderBox?;
   final local = overlayBox == null
       ? rect
@@ -138,6 +148,7 @@ Future<T?> _showMenuLayer<T>({
   return completer.future;
 }
 
+/// 菜单所在的 Overlay 层：负责定位、进出场动画，并注册到 [MuseloModalHost] 以响应全局关闭（如 Esc）。
 class _PullDownLayer<T> extends StatefulWidget {
   final Rect anchor;
   final List<IosMenuSection<T>> sections;
@@ -196,7 +207,7 @@ class _PullDownLayerState<T> extends State<_PullDownLayer<T>>
   @override
   Widget build(BuildContext context) => widget.preview == null ? _buildPullDown(context) : _buildContext(context);
 
-  /// 上下文菜单：预览在原位置（必要时上下平移让菜单放得下），菜单在预览下方或上方。
+  /// 上下文菜单布局：预览停在原位置（必要时上下平移让菜单放得下），菜单位于预览下方或上方。
   Widget _buildContext(BuildContext context) {
     final theme = context.theme;
     final size = MediaQuery.sizeOf(context);
@@ -209,7 +220,7 @@ class _PullDownLayerState<T> extends State<_PullDownLayer<T>>
     final menuWidth = math.min(scaleSizeW(250), size.width - margin * 2);
     final top = padding.top + margin;
     final bottom = size.height - padding.bottom - margin;
-    // 菜单至少要有这么高的空间，否则把预览往反方向挪
+    // 菜单期望的最小可用高度；剩余空间不足时把预览往反方向挪。
     final want = math.min(scaleSizeH(320), (bottom - top - a.height - gap) * 0.75);
     final below = bottom - a.bottom >= a.top - top;
     double previewTop = a.top;
@@ -295,13 +306,13 @@ class _PullDownLayerState<T> extends State<_PullDownLayer<T>>
     final padding = MediaQuery.paddingOf(context);
     final margin = IosMetrics.groupInset;
     final gap = scaleSizeH(6);
-    // 桌面版：紧凑的系统菜单尺寸（13pt 文字、28pt 行高），更窄。
+    // 桌面版用紧凑的系统菜单尺寸（13pt 文字、28pt 行高），宽度也更窄。
     final width = math.min(isDesktopPlatform ? 230.0 : scaleSizeW(250), size.width - margin * 2);
     final a = widget.anchor;
     final alignEnd = a.center.dx > size.width / 2;
     final spaceBelow = size.height - padding.bottom - margin - (a.bottom + gap);
     final spaceAbove = a.top - gap - padding.top - margin;
-    // 估算菜单完整高度：放得下就向下展开，放不下而上方放得下就向上展开，都放不下取空间大的一侧（菜单内滚动）
+    // 按估算的完整高度决定方向：下方放得下就向下；下方放不下而上方放得下就向上；都放不下取空间大的一侧，菜单内滚动。
     final estimate = _estimateMenuHeight(widget.sections);
     final below = spaceBelow >= estimate || (spaceAbove < estimate && spaceBelow >= spaceAbove);
     final maxHeight = math.max(scaleSizeH(88), below ? spaceBelow : spaceAbove);
@@ -340,7 +351,7 @@ class _PullDownLayerState<T> extends State<_PullDownLayer<T>>
   }
 }
 
-/// 菜单的大致高度：每行 44pt、组间 8pt、组标题约 32pt。
+/// 估算菜单完整高度，用于决定展开方向。手机：每行至少 44pt、组间 8pt、组标题约 32pt；桌面按 [_kDesktopRow] 计算。
 double _estimateMenuHeight<T>(List<IosMenuSection<T>> sections) {
   if (isDesktopPlatform) {
     var d = 10.0;
@@ -355,16 +366,17 @@ double _estimateMenuHeight<T>(List<IosMenuSection<T>> sections) {
   for (var i = 0; i < sections.length; i++) {
     if (i > 0) h += scaleSizeH(8);
     if (sections[i].title.isNotEmpty) h += scaleSizeH(32);
-    // 每行至少 44pt；放大的字号或宽屏缩放下，行高是上下内边距加一行正文，按两者较大者估算
+    // 行高取 44pt 与「上下内边距 + 一行正文」中的较大者，以覆盖放大字号或宽屏缩放的情况。
     final row = math.max(IosMetrics.touchTarget, scaleSizeH(22) + setSpText(IosType.ptBody) * 1.25);
     h += sections[i].items.length * row;
   }
   return h;
 }
 
-/// 桌面菜单行高（macOS 菜单约 22pt，留出一点给指针）。
+/// 桌面菜单行高（逻辑像素）。macOS 菜单约 22pt，这里略高一些方便指针点选。
 const double _kDesktopRow = 28;
 
+/// 手机版菜单主体：玻璃底板，组间粗分隔带，行间细线，内容过长时可滚动。
 class _PullDownMenu<T> extends StatelessWidget {
   final List<IosMenuSection<T>> sections;
   final void Function(T id) onSelect;
@@ -375,7 +387,7 @@ class _PullDownMenu<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final hair = IosMetrics.hairline(context);
-    // 只要有一项可以打勾，所有行都留出对勾列，文字才能对齐。
+    // 只要有任一项可打勾，所有行都留出对勾列，文字才能左对齐。
     final checkColumn = sections.any((s) => s.items.any((i) => i.checked));
     if (isDesktopPlatform) return _DesktopMenu<T>(sections: sections, checkColumn: checkColumn, onSelect: onSelect, onCancel: onCancel);
     final children = <Widget>[];
@@ -419,10 +431,11 @@ class _PullDownMenu<T> extends StatelessWidget {
   }
 }
 
-/// 桌面菜单：和系统右键菜单一样紧凑——行间没有分隔线，组之间一条细线，悬停整行强调色高亮。
-/// 键盘（menus.md、keyboards.md › 全键盘操作）：打开时没有高亮行，↑ / ↓ 移动高亮（跳过禁用项、首尾循环），
-/// 回车 / 空格选中高亮项，Esc 关闭，直接打字跳到第一个以这些字开头的项（一秒内连续打字累加）。
-/// 指针悬停与键盘共用同一个高亮，和 macOS 菜单一致。
+/// 桌面菜单：与系统右键菜单一样紧凑——行间无分隔线，组之间一条细线，高亮行整行铺强调色。
+///
+/// 键盘操作（对照 HIG 的 menus / keyboards 全键盘操作）：打开时没有高亮行；↑ / ↓ 移动高亮，跳过禁用项并首尾循环；
+/// Home/PageUp、End/PageDown 跳到首尾；回车 / 空格选中；Esc 关闭；直接打字跳到第一个以所输入文字开头的项，
+/// 1 秒内连续输入会累加。指针悬停与键盘共用同一个高亮，与 macOS 菜单一致。
 class _DesktopMenu<T> extends StatefulWidget {
   final List<IosMenuSection<T>> sections;
   final bool checkColumn;
@@ -437,7 +450,7 @@ class _DesktopMenu<T> extends StatefulWidget {
 class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
   final _focus = FocusNode(debugLabel: 'IosPullDownMenu');
 
-  /// 打开菜单前的焦点：关闭后还给它（键盘打开菜单的按钮、文本框）。
+  /// 菜单打开前持有焦点的节点（如用键盘打开菜单的按钮、文本框），关闭时把焦点还给它。
   FocusNode? _previousFocus;
   late List<IosMenuItem<T>> _items = _flatten();
   final _rowKeys = <int, GlobalKey>{};
@@ -451,7 +464,7 @@ class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
   void initState() {
     super.initState();
     _previousFocus = FocusManager.instance.primaryFocus;
-    // 菜单在根 Overlay 里，autofocus 抢不过已有焦点，下一帧主动要焦点。
+    // 菜单位于根 Overlay，autofocus 抢不过已有焦点，所以在下一帧主动请求焦点。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });
@@ -483,7 +496,7 @@ class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
     if (i == _highlight) return;
     final old = _highlight;
     setState(() => _highlight = i);
-    // 菜单太长在滚动时，把键盘移到的行滚进可见区（往下移贴底、往上移贴顶）。
+    // 菜单过长需要滚动时，把键盘移到的行滚进可见区：向下移贴底，向上移贴顶。
     final ctx = reveal && i != null ? _rowKeys[i]?.currentContext : null;
     if (ctx != null) {
       Scrollable.ensureVisible(
@@ -493,7 +506,7 @@ class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
     }
   }
 
-  /// 从当前高亮往 [step] 方向找下一个可用项；没有高亮时从头（↓）或尾（↑）开始。
+  /// 从当前高亮沿 [step] 方向找下一个可用项（首尾循环）；没有高亮时从头（↓）或从尾（↑）开始。
   void _move(int step) {
     final n = _items.length;
     if (n == 0) return;
@@ -505,6 +518,7 @@ class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
     }
   }
 
+  /// 打字选择：累加 1 秒内输入的字符做前缀匹配。
   void _typeSelect(String char) {
     _typedTimer?.cancel();
     _typedTimer = Timer(const Duration(seconds: 1), () => _typed = '');
@@ -516,7 +530,7 @@ class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
       return null;
     }
 
-    // 连打的字找不到时退回只按这一个字找（macOS 菜单的打字选择也是这样）。
+    // 累加的前缀找不到时，退回只用这一个字符匹配（与 macOS 菜单的打字选择一致）。
     final hit = find(_typed) ?? find(char.toLowerCase());
     if (hit != null) _setHighlight(hit, reveal: true);
   }
@@ -549,7 +563,7 @@ class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
-      // 通常已被 MuseloModalHost 的全局 Esc 处理；没有宿主时自己关。
+      // 通常已被 MuseloModalHost 的全局 Esc 处理；没有宿主时由菜单自己关闭。
       widget.onCancel();
       return KeyEventResult.handled;
     }
@@ -559,7 +573,7 @@ class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
       _typeSelect(char);
       return KeyEventResult.handled;
     }
-    // 菜单开着时其余按键不往下传（不触发窗口快捷键）。
+    // 菜单打开期间吞掉其余按键，避免触发窗口级快捷键。
     return KeyEventResult.handled;
   }
 
@@ -631,8 +645,9 @@ class _DesktopMenuState<T> extends State<_DesktopMenu<T>> {
   }
 }
 
-/// 桌面菜单行：高亮（悬停或键盘移到这一行）时强调色铺满整行、文字反白（macOS 菜单的高亮方式）。
-/// 指针是箭头：菜单项不是链接（HIG › Pointers）。文字 13pt（macOS 菜单正文），不再过手机→桌面字号曲线。
+/// 桌面菜单行：高亮（悬停或键盘移到此行）时强调色铺满整行、文字反白，与 macOS 菜单一致。
+///
+/// 指针保持箭头，因为菜单项不是链接（HIG › Pointers）。文字固定 13pt（macOS 菜单正文），不再经过手机→桌面的字号曲线。
 class _DesktopMenuRow<T> extends StatelessWidget {
   final IosMenuItem<T> item;
   final bool checkColumn;
@@ -704,6 +719,7 @@ class _DesktopMenuRow<T> extends StatelessWidget {
   }
 }
 
+/// 手机版菜单行：按下时显示行高亮，最小高度为触控目标高度，标签最多两行。
 class _MenuRow<T> extends StatefulWidget {
   final IosMenuItem<T> item;
   final bool checkColumn;
@@ -727,7 +743,7 @@ class _MenuRowState<T> extends State<_MenuRow<T>> {
       widget.onSelect(item.id);
     }
 
-    // excludeSemantics 会丢掉 GestureDetector 的点按动作，这里把它直接挂在语义节点上（VoiceOver 激活）。
+    // excludeSemantics 会丢掉 GestureDetector 的点按动作，因此把 onTap 直接挂在语义节点上，供 VoiceOver 激活。
     return Semantics(
       button: true,
       enabled: enabled,

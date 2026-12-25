@@ -18,8 +18,10 @@ import 'actions.dart' show cloudErrorText;
 
 typedef _PathItem = ({String id, String name});
 
-/// 选择上传到网盘的哪个文件夹：从上次选的文件夹（没有时为「Muselo/Music」，不存在则停在能到达的最深一层）开始，
-/// 可进入子文件夹、返回上一级、新建文件夹。确认后记住所选文件夹，返回它；取消返回 null。
+/// 弹框选择上传到网盘的哪个文件夹。
+///
+/// 从上次选的文件夹开始；没有记录或已失效时沿「Muselo/Music」走到能到达的最深一层。可进入子文件夹、
+/// 点路径返回上级、新建文件夹。确认后记住并返回所选文件夹；取消或仍在加载时返回 null。
 Future<CloudUploadTarget?> showCloudFolderPicker(BuildContext context, CloudAccount account) async {
   final drive = cloudDriveFor(account);
   if (drive == null) return null;
@@ -41,6 +43,7 @@ Future<CloudUploadTarget?> showCloudFolderPicker(BuildContext context, CloudAcco
   return target;
 }
 
+// 选择器的导航状态。_gen 标识最新一次加载，过期的加载结果直接丢弃。
 class _PickerState extends ChangeNotifier {
   _PickerState(this.drive);
   final CloudDrive drive;
@@ -65,7 +68,7 @@ class _PickerState extends ChangeNotifier {
     super.dispose();
   }
 
-  /// 打开时定位：上次的文件夹，否则沿「Muselo/Music」能走多深走多深。
+  // 打开时定位：优先上次的文件夹，否则沿「Muselo/Music」能走多深走多深。
   Future<void> start(CloudAccount account) async {
     final saved = await lastCloudUploadTarget(account, drive.rootId);
     if (saved != null) {
@@ -82,7 +85,7 @@ class _PickerState extends ChangeNotifier {
     }
   }
 
-  /// 列出当前文件夹里的子文件夹；失败时保留错误并返回 false。
+  // 列出当前文件夹的子文件夹；失败时记下错误并返回 false，被更新的加载取代时也返回 false。
   Future<bool> _load() async {
     final gen = ++_gen;
     loading = true;
@@ -110,11 +113,13 @@ class _PickerState extends ChangeNotifier {
     unawaited(_load());
   }
 
+  // 回到路径的第 [depth] 层，0 为根目录。
   void jump(int depth) {
     path = path.sublist(0, depth);
     unawaited(_load());
   }
 
+  // 新建子文件夹并进入；名称不能含文件系统非法字符。
   Future<void> create(BuildContext context) async {
     final name = (await showIosTextPrompt(
       context: context,
@@ -191,7 +196,7 @@ class _FolderPicker extends StatelessWidget {
           );
         }
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          // 路径短时靠左，过长时横向滚动并默认显示末尾（当前文件夹）
+          // 路径短时靠左；过长时可横向滚动，并默认显示末尾的当前文件夹（reverse + minWidth 实现）。
           LayoutBuilder(
             builder: (context, constraints) => SingleChildScrollView(
               scrollDirection: Axis.horizontal,

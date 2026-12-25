@@ -5,7 +5,7 @@ import '../../store/user_api/index.dart' as user_api_store;
 import '../../utils/data.dart' show getUserApiScript;
 import '../theme_script_view/script_source_page.dart';
 
-/// 音乐源脚本代码查看页：已导入的自定义音乐源（user_api）的 QuickJS 脚本源码，只读。
+/// 自定义源脚本（user_api，平台源 / 音乐源 / 音频源）的只读源码查看页；具体展示交给 [ScriptSourcePage]。
 class UserApiScriptView extends StatelessWidget {
   final String componentId;
   final String apiId;

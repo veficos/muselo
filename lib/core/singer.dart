@@ -7,25 +7,27 @@ import '../lang/i18n.dart';
 import '../navigation/navigation.dart' as navigations;
 import '../utils/music_sdk/index.dart' show musicSdk, sources, SingerApi;
 
-/// 歌手页：点歌手名后列出该歌手在对应平台上的全部歌曲（参考 listen1 的 artist 页）。
-///
-/// 歌手页复用歌单详情页：歌单 id 是 `singer__<歌手名>`，歌单详情取歌曲时（core/songlist.dart）
-/// 遇到这个前缀就改走 [getSingerListDetail]。歌曲里没有存歌手 id，所以按名字在平台上查找歌手；
-/// 用名字而不是平台 id 做歌单 id，收藏成「我的列表」后同步时也能重新查到。
+// 歌手页：点歌手名后列出该歌手在对应平台上的全部歌曲（参考 listen1 的 artist 页）。
+//
+// 歌手页复用歌单详情页：歌单 id 是 `singer__<歌手名>`，歌单详情取歌曲时（core/songlist.dart）遇到这个前缀
+// 就改走 getSingerListDetail。歌曲里没有存歌手 id，所以按名字在平台上查找歌手；用名字而不是平台 id 做
+// 歌单 id，收藏成「我的列表」后同步时也能重新查到。
 
+/// 歌手页歌单 id 的前缀。
 const singerListIdPrefix = 'singer__';
 
+/// 是否为歌手页的歌单 id。
 bool isSingerListId(String id) => id.startsWith(singerListIdPrefix);
 
 String _nameOf(String listId) => listId.substring(singerListIdPrefix.length);
 
-/// 歌曲的歌手字段拆成单个歌手。各平台的解析都用「、」连接多个歌手。
+/// 把歌曲的歌手字段拆成单个歌手。各平台解析时都用「、」连接多个歌手，这里也兼容 `；` 和 `;`。
 List<String> splitSingerNames(String? singer) => [
       for (final s in (singer ?? '').split(RegExp(r'[、；;]')))
         if (s.trim().isNotEmpty) s.trim(),
     ];
 
-/// 能查歌手的平台：歌曲来自支持歌手的在线平台就用它；本地、网盘等歌曲用第一个支持歌手的平台。
+/// 用哪个平台查歌手：歌曲来自支持歌手接口的在线平台就用它；本地、网盘等歌曲用第一个支持的平台。都不支持时为 null。
 String? singerSourceOf(Map musicInfo) {
   final source = musicInfo['source']?.toString() ?? '';
   if (musicSdk[source]?.singer != null) return source;
@@ -35,12 +37,13 @@ String? singerSourceOf(Map musicInfo) {
   return null;
 }
 
-/// 能否从这首歌打开歌手页。
+/// 能否从这首歌打开歌手页：有歌手名且有平台支持查歌手。
 bool canOpenSinger(Map musicInfo) => splitSingerNames(musicInfo['singer']?.toString()).isNotEmpty && singerSourceOf(musicInfo) != null;
 
-/// 按名字查到的歌手：source → 名字 → {id, name, img}。
+/// 按名字查歌手的结果缓存：source → 名字 → `{id, name, img}`。失败或查不到的不缓存。
 final Map<String, Map<String, Future<Map<String, dynamic>?>>> _found = {};
 
+/// 按名字查歌手（同名并发请求共享），查不到时抛「找不到歌手」。
 Future<Map<String, dynamic>> _resolve(String source, SingerApi api, String name) async {
   final cache = _found.putIfAbsent(source, () => {});
   final future = cache.putIfAbsent(name, () => api.find(name));
@@ -58,7 +61,7 @@ Future<Map<String, dynamic>> _resolve(String source, SingerApi api, String name)
   return singer;
 }
 
-/// 歌单详情格式的歌手歌曲第 [page] 页：{list: [旧格式], page, limit, total, source, info}
+/// 以歌单详情的格式返回歌手歌曲第 [page] 页：`{list: [旧格式歌曲], page, limit, total, source, info}`。
 Future<Map<String, dynamic>> getSingerListDetail(String source, String listId, int page) async {
   final api = musicSdk[source]?.singer;
   if (api == null) throw Exception('singer not supported: $source');
@@ -83,7 +86,7 @@ Future<Map<String, dynamic>> getSingerListDetail(String source, String listId, i
   };
 }
 
-/// 打开 [name] 在 [source] 上的歌手页。
+/// 打开 [name] 在 [source] 上的歌手页（复用歌单详情页）。
 void pushSingerScreen(String source, String name) {
   navigations.pushSonglistDetailScreenFor({
     'id': '$singerListIdPrefix$name',
@@ -96,8 +99,9 @@ void pushSingerScreen(String source, String name) {
   });
 }
 
-/// 点歌手名：只有一位歌手时直接打开；多位时先选一位。
-/// [closePlayDetail]：从「正在播放」点的，先收起它再打开歌手页（与 Apple Music 点歌手名一致）。
+/// 点歌手名：只有一位歌手时直接打开，多位时先弹出选择。
+///
+/// [closePlayDetail] 为 true 表示是从「正在播放」页点的，先收起该页再打开歌手页（与 Apple Music 的行为一致）。
 Future<void> openSingerOf(BuildContext context, Map musicInfo, {bool closePlayDetail = false}) async {
   final names = splitSingerNames(musicInfo['singer']?.toString());
   final source = singerSourceOf(musicInfo);

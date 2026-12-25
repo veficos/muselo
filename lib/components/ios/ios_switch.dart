@@ -6,10 +6,13 @@ import '../../utils/pixel_ratio.dart';
 import 'ios_theme.dart';
 import '../../theme/tokens/tokens.dart';
 
-/// iOS 原生开关的尺寸是 51x31。
+/// iOS 原生开关尺寸 51×31pt；先按原尺寸布局，再用 FittedBox 整体缩放到屏幕比例。
 const double _kSwitchWidth = 51;
 const double _kSwitchHeight = 31;
 
+/// iOS 风格开关：主色轨道，切换时给选择触感；[onChanged] 为 null 时禁用。
+///
+/// 内部 CupertinoSwitch 的语义被排除，改由外层以 [semanticLabel] + toggled 状态统一暴露。
 class IosSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;

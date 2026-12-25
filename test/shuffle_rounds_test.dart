@@ -43,7 +43,7 @@ void main() {
     expect(rounds.playedOf('B'), isEmpty);
     final list = songs(3);
     expect(list[await rounds.pick('A', list)]['id'], 's2');
-    // 一首新歌加入列表：本轮还没播过，可以被选中
+    // 新加入列表的歌本轮还没播过，应当可以被选中。
     final grown = [...list, {'id': 's9'}];
     await rounds.markPlayed('A', 's2');
     expect(grown[await rounds.pick('A', grown)]['id'], 's9');

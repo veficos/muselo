@@ -6,11 +6,11 @@ import 'dart:typed_data';
 import '../models.dart';
 import 'nfs_xdr.dart';
 
-/// ONC RPC（RFC 5531）认证方式。
+/// ONC RPC（RFC 5531）的认证方式编号。
 const int authNone = 0;
 const int authSys = 1;
 
-/// AUTH_SYS 凭据（RFC 5531 附录 A）。
+/// AUTH_SYS 凭据（RFC 5531 附录 A）。默认以 nobody（uid/gid 65534）身份访问。
 class RpcAuthSys {
   final String machineName;
   final int uid;
@@ -19,6 +19,7 @@ class RpcAuthSys {
   final int stamp;
   const RpcAuthSys({this.machineName = 'muselo', this.uid = 65534, this.gid = 65534, this.gids = const [], this.stamp = 0});
 
+  /// 编码为 AUTH_SYS 凭据体（不含认证方式与长度字）。
   Uint8List encode() {
     final w = XdrWriter()
       ..uint32(stamp)
@@ -38,8 +39,8 @@ class RpcAuthSys {
 Uint8List encodeRpcCall({required int xid, required int prog, required int vers, required int proc, RpcAuthSys? auth, List<int> args = const []}) {
   final w = XdrWriter()
     ..uint32(xid)
-    ..uint32(0) // CALL
-    ..uint32(2) // RPC 版本
+    ..uint32(0) // 消息类型 CALL
+    ..uint32(2) // RPC 协议版本
     ..uint32(prog)
     ..uint32(vers)
     ..uint32(proc);
@@ -59,7 +60,7 @@ Uint8List encodeRpcCall({required int xid, required int prog, required int vers,
   return w.takeBytes();
 }
 
-/// 解析 RPC REPLY 头，成功时返回定位到结果数据处的读取器；失败抛 [CloudException]。
+/// 解析 RPC REPLY 头，成功时返回定位到结果数据处的读取器；被拒绝或调用失败时抛 [CloudException]。
 XdrReader decodeRpcReply(Uint8List record, {int? expectXid}) {
   final r = XdrReader(record);
   final xid = r.uint32();
@@ -67,7 +68,7 @@ XdrReader decodeRpcReply(Uint8List record, {int? expectXid}) {
   if (r.uint32() != 1) throw const CloudException('RPC: not a reply');
   final replyStat = r.uint32();
   if (replyStat == 0) {
-    r.uint32(); // 校验器类型
+    r.uint32(); // 校验器类型，忽略
     r.opaque(400);
     final accept = r.uint32();
     switch (accept) {
@@ -104,6 +105,7 @@ XdrReader decodeRpcReply(Uint8List record, {int? expectXid}) {
       5: 'AUTH_TOOWEAK',
     };
     final name = names[stat] ?? 'auth error $stat';
+    // 这几类错误多半是服务器要求特权源端口（< 1024），而移动端应用无法使用，提示用户给导出加上 insecure 选项。
     if (stat == 5 || stat == 1 || stat == 2) {
       throw CloudException('RPC $name: server rejected credentials (the export may need the "insecure" option, '
           'since mobile apps cannot use privileged source ports)');
@@ -113,7 +115,7 @@ XdrReader decodeRpcReply(Uint8List record, {int? expectXid}) {
   throw CloudException('RPC: bad reply status $replyStat');
 }
 
-/// 记录标记（RFC 5531 §11）：每个片段前有 4 字节头，最高位表示最后一个片段，低 31 位为长度。
+/// 按记录标记（RFC 5531 §11）分片：每个片段前有 4 字节头，最高位表示最后一个片段，低 31 位为片段长度。
 Uint8List encodeRecord(List<int> payload, {int maxFragment = 0x7fffffff}) {
   if (maxFragment <= 0) throw ArgumentError.value(maxFragment, 'maxFragment');
   final out = BytesBuilder(copy: false);
@@ -129,19 +131,19 @@ Uint8List encodeRecord(List<int> payload, {int maxFragment = 0x7fffffff}) {
   return out.takeBytes();
 }
 
-/// 增量拆分记录标记字节流：喂入任意切分的 TCP 数据，取出完整记录。
+/// 增量拆分记录标记字节流：喂入任意切分的 TCP 数据，取出完整的记录。
 class RecordDecoder {
-  /// 单条记录上限，防止异常服务器耗尽内存。
+  /// 单条记录的字节上限（默认 16MB），防止异常服务器耗尽内存。
   final int maxRecord;
   RecordDecoder({this.maxRecord = 16 << 20});
 
   final List<Uint8List> _chunks = [];
   int _buffered = 0;
   final BytesBuilder _record = BytesBuilder(copy: false);
-  int _fragmentLeft = -1; // -1 表示等待片段头
+  int _fragmentLeft = -1; // 当前片段剩余字节数；-1 表示正在等待片段头
   bool _lastFragment = false;
 
-  /// 喂入数据，返回本次凑齐的所有记录。格式错误抛 [CloudException]。
+  /// 喂入数据，返回本次凑齐的所有记录；格式错误或记录过大时抛 [CloudException]。
   List<Uint8List> add(List<int> data) {
     if (data.isNotEmpty) {
       _chunks.add(data is Uint8List ? data : Uint8List.fromList(data));
@@ -169,6 +171,7 @@ class RecordDecoder {
     return records;
   }
 
+  /// 从缓冲的数据块中取出前 [n] 个字节（调用方保证已缓冲足够）。
   Uint8List _take(int n) {
     final out = Uint8List(n);
     var filled = 0;
@@ -189,6 +192,8 @@ class RecordDecoder {
 }
 
 /// 基于 TCP 的 ONC RPC 连接。调用在内部排队串行发送，按 XID 匹配应答。
+///
+/// 连接一旦出错、超时或被关闭即永久作废，之后的调用都抛出首次记录的错误。
 class RpcConnection {
   final Socket _socket;
   final Duration timeout;
@@ -202,10 +207,11 @@ class RpcConnection {
 
   RpcConnection._(this._socket, this.timeout, this.auth) : _xid = Random().nextInt(0x7fffffff) {
     _sub = _socket.listen(_onData, onError: (Object e) => _fail(CloudException('connection error: ${_short(e)}')), onDone: () => _fail(const CloudException('connection closed')), cancelOnError: true);
-    // 写入错误也会出现在 done 上，这里吞掉以免成为未处理异常；读取侧已负责报告。
+    // 写入错误也会出现在 done 上，这里吞掉以免成为未处理异常；错误由读取侧负责报告。
     _socket.done.then<void>((_) {}, onError: (_) {});
   }
 
+  /// 建立连接（关闭 Nagle 以降低小包延迟）；失败抛 [CloudException]。
   static Future<RpcConnection> connect(String host, int port, {required Duration timeout, RpcAuthSys? auth}) async {
     try {
       final s = await Socket.connect(host, port, timeout: timeout);
@@ -236,6 +242,7 @@ class RpcConnection {
     }
   }
 
+  /// 标记连接失效，并以 [error] 结束所有等待中的调用。
   void _fail(Object error) {
     _closedError ??= error;
     final waiting = _pending.values.toList();
@@ -245,7 +252,7 @@ class RpcConnection {
     }
   }
 
-  /// 发起一次调用，返回定位到结果数据的读取器。
+  /// 发起一次调用，返回定位到结果数据处的读取器。
   Future<XdrReader> call(int prog, int vers, int proc, [List<int> args = const []]) {
     final result = _queue.then((_) => _send(prog, vers, proc, args));
     _queue = result.then<void>((_) {}, onError: (_) {});
@@ -291,6 +298,7 @@ class RpcConnection {
   }
 }
 
+/// 提取简短的错误描述（优先使用操作系统错误信息）。
 String _short(Object e) {
   if (e is SocketException) {
     final os = e.osError?.message;

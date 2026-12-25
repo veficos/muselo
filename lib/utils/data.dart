@@ -15,6 +15,10 @@ import 'plugin_folders.dart';
 import 'legacy_undefined.dart';
 import 'legacy_string.dart' show legacyString, legacyJsonEqual;
 
+// 应用数据的持久化访问层（基于 plugins/storage 的键值存储）：列表与歌曲、搜索 / 歌单 / 排行榜设置、
+// 播放地址与歌词缓存、同步配置、自定义源及主题 / 均衡器脚本数据。
+// 频繁变化的数据先改内存缓存，再经节流（多为 1s）落盘；读取接口多返回副本。
+
 const _fontSizeKey = StorageDataPrefix.fontSize;
 const _playInfoStorageKey = StorageDataPrefix.playInfo;
 const _userListKey = StorageDataPrefix.userList;
@@ -70,6 +74,7 @@ final _saveViewPrevStateThrottle = throttle(
   1000,
 );
 
+/// 全局字号缩放，默认 1。
 Future<double> getFontSize() async =>
     ((await getData<num>(_fontSizeKey)) ?? 1).toDouble();
 Future<void> saveFontSize(double size) => saveData(_fontSizeKey, size);
@@ -78,6 +83,7 @@ Future<void> _initPosition() async {
   _listPosition ??= asMap(await getData<dynamic>(_listScrollPositionKey));
 }
 
+/// 列表 [id] 上次的滚动位置；没有记录时为 0。
 Future<double> getListPosition(dynamic id) async {
   await _initPosition();
   return ((_listPosition![legacyString(id)] as num?) ?? 0).toDouble();
@@ -95,6 +101,7 @@ Future<void> removeListPosition(dynamic id) async {
   _saveListPositionThrottle();
 }
 
+/// 只保留 [ids] 中列表的滚动位置，其余删除。
 Future<void> overwriteListPosition(List<dynamic> ids) async {
   await _initPosition();
   _listPosition!.removeWhere((k, v) => !ids.any((id) => legacySameValueZero(id, k)));
@@ -105,6 +112,7 @@ final _saveListPrevSelectIdThrottle = throttle(
   (_) => saveData(_listPrevSelectIdKey, _listPrevSelectId),
   200,
 );
+/// 上次选中的「我的列表」id；没有记录或为假值时为默认列表。
 Future<dynamic> getListPrevSelectId() async {
   if (legacyNullish(_listPrevSelectId)) {
     final stored = await getData<dynamic>(_listPrevSelectIdKey);
@@ -126,6 +134,7 @@ Future<void> _initListUpdateInfo() async {
   _listUpdateInfo ??= asMap(await getData<dynamic>(_listUpdateInfoKey));
 }
 
+/// 记录在线歌单 [id] 的最后更新时间（毫秒）。
 Future<void> setListUpdateTime(String id, int time) async {
   await _initListUpdateInfo();
   final targetInfo = asMap(
@@ -142,6 +151,7 @@ Future<void> removeListUpdateInfo(dynamic id) async {
   _saveListUpdateInfoThrottle();
 }
 
+/// 只保留 [ids] 中列表的更新信息，其余删除。
 Future<void> overwriteListUpdateInfo(List<dynamic> ids) async {
   await _initListUpdateInfo();
   _listUpdateInfo!.removeWhere((k, v) => !ids.any((id) => legacySameValueZero(id, k)));
@@ -150,6 +160,7 @@ Future<void> overwriteListUpdateInfo(List<dynamic> ids) async {
 
 bool _ignoreVersionLoaded = false;
 String? _ignoreVersion;
+/// 保存用户忽略的更新版本；null 表示清除。
 void saveIgnoreVersion(String? version) {
   _ignoreVersion = version;
   _ignoreVersionLoaded = true;
@@ -160,7 +171,7 @@ void saveIgnoreVersion(String? version) {
   }
 }
 
-/// 获取忽略更新的版本号
+/// 用户忽略的更新版本号，首次读取后缓存在内存。
 Future<String?> getIgnoreVersion() async {
   if (!_ignoreVersionLoaded) {
     _ignoreVersion = await getData<String>(_ignoreVersionKey);
@@ -171,6 +182,7 @@ Future<String?> getIgnoreVersion() async {
 
 bool _ignoreVersionFailTipTimeLoaded = false;
 int? _ignoreVersionFailTipTime;
+/// 保存「更新检查失败提示」被忽略的时间；null 表示清除。
 void saveIgnoreVersionFailTipTime(int? time) {
   _ignoreVersionFailTipTime = time;
   _ignoreVersionFailTipTimeLoaded = true;
@@ -191,7 +203,9 @@ Future<int?> getIgnoreVersionFailTipTime() async {
   return _ignoreVersionFailTipTime;
 }
 
+// '' 表示尚未从存储读取，null 表示没有记录。
 String? _openStoragePath = '';
+/// 保存上次打开的存储路径；传空串清除记录。
 Future<void> saveOpenStoragePath(String path) async {
   if (path.isNotEmpty) {
     _openStoragePath = path;
@@ -203,7 +217,7 @@ Future<void> saveOpenStoragePath(String path) async {
   }
 }
 
-/// 获取上次打开的存储路径
+/// 上次打开的存储路径；没有记录时为 null。
 Future<String?> getOpenStoragePath() async {
   if (_openStoragePath == '') {
     _openStoragePath = await getData<String>(_openStoragePathPrefix);
@@ -211,6 +225,7 @@ Future<String?> getOpenStoragePath() async {
   return _openStoragePath;
 }
 
+/// 搜索设置（副本），缺省为 DefaultSetting.search。
 Future<Map<String, dynamic>> getSearchSetting() async {
   if (_searchSetting == null) {
     final stored = await getData<dynamic>(_searchSettingKey);
@@ -219,6 +234,7 @@ Future<Map<String, dynamic>> getSearchSetting() async {
   return {..._searchSetting!};
 }
 
+/// 合并保存搜索设置；只有 source、type、temp_source 之一有实际变化时才落盘。
 Future<void> saveSearchSetting(Map<String, dynamic> setting) async {
   if (_searchSetting == null) await getSearchSetting();
   var requiredSave = false;
@@ -254,6 +270,7 @@ Future<void> saveSearchHistory(List<String> historyList) async {
   _saveSearchHistoryThrottle();
 }
 
+/// 歌单页设置（副本），缺省为 DefaultSetting.songList。
 Future<Map<String, dynamic>> getSongListSetting() async {
   if (_songListSetting == null) {
     final d = await getData<dynamic>(_songListSettingKey);
@@ -262,12 +279,14 @@ Future<Map<String, dynamic>> getSongListSetting() async {
   return {..._songListSetting!};
 }
 
+/// 把 [setting] 合并进歌单页设置并节流落盘。
 Future<void> saveSongListSetting(Map<String, dynamic> setting) async {
   if (_songListSetting == null) await getSongListSetting();
   _songListSetting!.addAll(setting);
   _saveSongListSettingThrottle();
 }
 
+/// 排行榜页设置（副本），缺省为 DefaultSetting.leaderboard。
 Future<Map<String, dynamic>> getLeaderboardSetting() async {
   if (_leaderboardSetting == null) {
     final d = await getData<dynamic>(_leaderboardSettingKey);
@@ -282,6 +301,7 @@ Future<void> saveLeaderboardSetting(Map<String, dynamic> setting) async {
   _saveLeaderboardSettingThrottle();
 }
 
+/// 上次所在的界面状态，用于启动时恢复。
 Future<Map<String, dynamic>> getViewPrevState() async {
   final d = await getData<dynamic>(_viewPrevStateKey);
   return d is Map ? asMap(d) : DefaultSetting.viewPrevState;
@@ -292,7 +312,7 @@ void saveViewPrevState(Map<String, dynamic> state) =>
 
 final _idFixRxp = RegExp(r'\.0$');
 
-/// 获取用户列表
+/// 读取「我的列表」信息。旧数据里数字 id 被存成了 '123.0' 形式的 sourceListId，读取时去掉 '.0'。
 Future<List<Map<String, dynamic>>> getUserLists() async {
   final list = asMapList(await getData<dynamic>(_userListKey));
   for (final info in list) {
@@ -304,15 +324,15 @@ Future<List<Map<String, dynamic>>> getUserLists() async {
   return list;
 }
 
-/// 保存用户列表
+/// 保存「我的列表」信息。
 Future<void> saveUserList(List<Map<String, dynamic>> listInfo) =>
     saveData(_userListKey, listInfo);
 
-/// 获取列表内歌曲
+/// 读取列表 [listId] 内的歌曲。
 Future<List<Map<String, dynamic>>> getListMusics(dynamic listId) async =>
     asMapList(await getData<dynamic>(_listPrefix + legacyString(listId)));
 
-/// 保存列表内歌曲
+/// 保存一个或多个列表的歌曲；多个时批量写入。
 Future<void> saveListMusics(
   List<({dynamic id, List<Map<String, dynamic>> musics})> listData,
 ) async {
@@ -326,7 +346,7 @@ Future<void> saveListMusics(
   }
 }
 
-/// 移除歌曲列表
+/// 删除一个或多个列表的歌曲数据。
 Future<void> removeListMusics(List<dynamic> ids) async {
   if (ids.length > 1) {
     await removeDataMultiple(ids.map((id) => _listPrefix + legacyString(id)).toList());
@@ -335,7 +355,9 @@ Future<void> removeListMusics(List<dynamic> ids) async {
   }
 }
 
+/// 播放地址缓存涉及的全部音质。
 const qualitys = ['128k', '320k', 'flac', 'flac24bit'];
+/// 歌曲是否缓存了任一音质的播放地址。
 Future<bool> hasMusicUrlByMusic(MusicInfo musicInfo) async {
   final urls = await getDataMultiple(
     qualitys
@@ -348,6 +370,7 @@ Future<bool> hasMusicUrlByMusic(MusicInfo musicInfo) async {
   return urls.any((u) => legacyTruthy(u.value));
 }
 
+/// 清除歌曲全部音质的播放地址缓存。
 Future<void> clearMusicUrlByMusic(MusicInfo musicInfo) => removeDataMultiple(
   qualitys
       .map(
@@ -360,7 +383,8 @@ Future<void> clearMusicUrlByMusic(MusicInfo musicInfo) => removeDataMultiple(
 String _musicUrlKey(MusicInfo musicInfo, String type) =>
     '${StorageDataPrefix.musicUrl}${legacyString(legacyProperty(musicInfo, 'id'))}_$type';
 
-/// 缓存的播放地址与保存时间（毫秒）。旧版本只存了地址字符串，没有保存时间（[savedAt] 为 null）。
+/// 缓存的播放地址与保存时间（毫秒时间戳）；没有缓存时为 null。
+/// 旧版本只存了地址字符串，此时 savedAt 为 null。
 Future<({String url, int? savedAt})?> getMusicUrlEntry(MusicInfo musicInfo, String type) async {
   final value = await getData<dynamic>(_musicUrlKey(musicInfo, type));
   if (value is Map) {
@@ -371,11 +395,11 @@ Future<({String url, int? savedAt})?> getMusicUrlEntry(MusicInfo musicInfo, Stri
   return (url: legacyString(value), savedAt: null);
 }
 
-/// 缓存的播放地址（不管是否过期）；没有时为空字符串。判断能否直接播放用 core/music/url_cache.dart。
+/// 缓存的播放地址（不判断是否过期）；没有时为空字符串。判断能否直接播放请用 core/music/url_cache.dart。
 Future<dynamic> getMusicUrl(MusicInfo musicInfo, String type) async =>
     (await getMusicUrlEntry(musicInfo, type))?.url ?? '';
 
-/// 保存播放地址，连同保存时间（据此判断地址是否已过期）。
+/// 保存播放地址及当前时间，后者用于判断地址是否过期。
 Future<void> saveMusicUrl(
   MusicInfo musicInfo,
   String type,
@@ -384,6 +408,7 @@ Future<void> saveMusicUrl(
   'url': legacyString(url),
   'time': DateTime.now().millisecondsSinceEpoch,
 });
+/// 清除播放地址缓存；[keys] 为空时清除全部。
 Future<void> clearMusicUrl([List<String>? keys]) async {
   keys ??= (await getAllKeys())
       .where((k) => k.startsWith(StorageDataPrefix.musicUrl))
@@ -391,6 +416,7 @@ Future<void> clearMusicUrl([List<String>? keys]) async {
   await removeDataMultiple(keys);
 }
 
+/// 保存歌曲的原始歌词。
 Future<void> saveLyric(
   MusicInfo musicInfo,
   Map<String, dynamic> lyricInfo,
@@ -398,6 +424,7 @@ Future<void> saveLyric(
   '${StorageDataPrefix.lyric}${legacyString(legacyProperty(musicInfo, 'id'))}',
   lyricInfo,
 );
+/// 清除歌词缓存；[keys] 为空时清除全部。
 Future<void> clearLyric([List<String>? keys]) async {
   keys ??= (await getAllKeys())
       .where((k) => k.startsWith(StorageDataPrefix.lyric))
@@ -405,7 +432,7 @@ Future<void> clearLyric([List<String>? keys]) async {
   await removeDataMultiple(keys);
 }
 
-/// 返回 Muselo.Player.LyricInfo
+/// 读取播放器用的歌词信息（LyricInfo 结构）：有用户编辑过的歌词时优先使用，`rawlrcInfo` 总是原始歌词。
 Future<Map<String, dynamic>> getPlayerLyric(MusicInfo musicInfo) async {
   final r = await getDataMultiple([
     '${StorageDataPrefix.lyric}${legacyString(legacyProperty(musicInfo, 'id'))}',
@@ -422,6 +449,7 @@ Future<Map<String, dynamic>> getPlayerLyric(MusicInfo musicInfo) async {
       : {...rawLyricInfo, 'rawlrcInfo': rawLyricInfo};
 }
 
+/// 清除换源结果缓存；[keys] 为空时清除全部。
 Future<void> clearOtherSource([List<String>? keys]) async {
   keys ??= (await getAllKeys())
       .where((k) => k.startsWith(StorageDataPrefix.musicOtherSource))
@@ -429,14 +457,15 @@ Future<void> clearOtherSource([List<String>? keys]) async {
   await removeDataMultiple(keys);
 }
 
-/// 获取不喜欢列表信息
+/// 读取「不喜欢」规则文本。
 Future<String> getDislikeListRules() async =>
     (await getData<String>(_dislikeListPrefix)) ?? '';
 
-/// 保存不喜欢列表信息
+/// 保存「不喜欢」规则文本。
 Future<void> saveDislikeListRules(String rules) =>
     saveData(_dislikeListPrefix, rules);
 
+/// 元数据缓存（换源结果、歌词）的存储键分类。
 class MetaCacheInfo {
   final List<String> otherSourceKeys = [];
   final List<String> lyricKeys = [];
@@ -455,15 +484,17 @@ Future<MetaCacheInfo> getMetaCache() async {
   return info;
 }
 
+/// 保存当前播放信息，供下次启动恢复。
 Future<void> savePlayInfo(Map<String, dynamic> playInfo) =>
     saveData(_playInfoStorageKey, playInfo);
 
-/// 获取上次关闭时的当前歌曲播放信息
+/// 上次退出时的播放信息。
 Future<dynamic> getPlayInfo() async {
   return getData<dynamic>(_playInfoStorageKey);
 }
 
 
+/// 同步服务器 [serverId] 的认证信息；没有时为 null。
 Future<dynamic> getSyncAuthKey(String serverId) async {
   final keys = await getData<dynamic>(_syncAuthKeyPrefix);
   if (!legacyTruthy(keys)) return null;
@@ -479,6 +510,7 @@ Future<void> setSyncAuthKey(String serverId, dynamic info) async {
 }
 
 dynamic _syncHostInfo = legacyUndefined;
+/// 当前同步服务器地址；存储里是对象 / 数组等异常值时视为空串。
 Future<dynamic> getSyncHost() async {
   if (_syncHostInfo is LegacyUndefined) {
     _syncHostInfo = await getData<dynamic>(_syncHostPrefix) ?? '';
@@ -493,6 +525,7 @@ Future<void> setSyncHost(dynamic host) async {
 }
 
 dynamic _syncHostHistory = legacyUndefined;
+/// 同步服务器地址历史；首项不是字符串的旧格式数据被丢弃。
 Future<dynamic> getSyncHostHistory() async {
   if (_syncHostHistory is LegacyUndefined) {
     _syncHostHistory =
@@ -505,6 +538,7 @@ Future<dynamic> getSyncHostHistory() async {
   return _syncHostHistory;
 }
 
+/// 把地址加到历史开头（已存在则忽略），最多保留 20 条。
 Future<void> addSyncHostHistory(dynamic host) async {
   final value = await getSyncHostHistory();
   if (value is! List) throw ArgumentError('History has no some method');
@@ -526,8 +560,8 @@ Future<void> removeSyncHostHistory(dynamic index) async {
 
 List<Map<String, dynamic>> _userApis = [];
 
-/// 源列表（元数据）。脚本正文存在插件文件夹 `Plugins/<种类>-source/*.js`，记录里的 `file` 为相对路径。
-/// 首次运行把旧版存在数据库里的脚本搬进文件夹；随后与文件夹同步（新放入的脚本、被删除或改过的文件）。
+/// 读取自定义源列表（只含元数据）。脚本正文存放在插件文件夹 `Plugins/<种类>-source/*.js`，记录的 `file` 为相对路径。
+/// 插件文件夹可用时，先把旧版存在数据库里的脚本迁进文件夹，再与文件夹同步（新放入、被删除或被修改的文件）。
 Future<List<Map<String, dynamic>>> getUserApiList() async {
   _userApis = asMapList(await getData<dynamic>(_userApiPrefix));
   var updated = false;
@@ -549,7 +583,7 @@ Future<List<Map<String, dynamic>>> getUserApiList() async {
         _userApis.remove(info);
         continue;
       }
-      // 旧版本保存的源没有种类：读脚本头补上 `type`（音频源脚本标有 `@type audio`）。
+      // 旧版本保存的源没有种类字段：从脚本头补上 `type`（音频源脚本标有 `@type audio`）。
       if (!info.containsKey('type')) {
         var type = '';
         try {
@@ -573,6 +607,7 @@ Future<List<Map<String, dynamic>>> getUserApiList() async {
 
 Set<String> _userApiFiles() => {for (final a in _userApis) if (a['file'] is String) a['file'] as String};
 
+// 用「大小:修改时间」做廉价的变更检测，只有它变了才读文件比哈希。
 Future<String> _fileStamp(File f) async {
   final s = await f.stat();
   return '${s.size}:${s.modified.millisecondsSinceEpoch}';
@@ -585,22 +620,23 @@ Future<void> _stampUserApiFile(Map<String, dynamic> info, String script) async {
   } catch (_) {}
 }
 
-/// 文件夹同步的结果。
+/// [syncUserApiFiles] 的结果。
 class UserApiFileSync {
-  /// 用户新放入文件夹的源 id。
+  /// 新放入文件夹而新增的源 id。
   final added = <String>[];
-  /// 文件被修改、脚本需要重新加载的源 id。
+  /// 文件内容变化、需要重新加载脚本的源 id。
   final changed = <String>[];
-  /// 文件被删除而移除的源记录。
+  /// 因文件被删除而移除的源记录。
   final removed = <Map<String, dynamic>>[];
   bool get isEmpty => added.isEmpty && changed.isEmpty && removed.isEmpty;
 }
 
-/// 头部无效、已经提示过的文件（路径+内容），避免每次扫描都写日志。
+// 脚本头无效且已记录过日志的文件（路径#内容哈希），避免每次扫描重复输出。
 final _rejectedUserApiFiles = <String>{};
 
-/// 让源列表与音乐源、音频源、平台源文件夹一致：新放入的 .js 加为源（文件夹决定缺省种类，脚本头 `@type` 优先），
-/// 删除的文件移除对应的源，改过的文件按新脚本头更新名称等信息。
+/// 让源列表与音乐源、音频源、平台源文件夹保持一致：新放入的 .js 加为源（种类以脚本头 `@type` 为准，缺省按所在文件夹），
+/// 文件被删除则移除对应的源，文件被修改则按新脚本头更新名称等信息。
+/// 正在写入（`pendingPluginWrites`）的文件跳过，避免把应用自己写了一半的文件当成用户改动。插件文件夹不可用时什么都不做。
 Future<UserApiFileSync> syncUserApiFiles() async {
   final result = UserApiFileSync();
   if (!pluginFoldersReady) return result;
@@ -679,7 +715,7 @@ String _folderType(String rel) => switch (rel.split('/').first) {
   _ => '',
 };
 
-/// 源 [id] 的脚本正文（读自插件文件夹）；找不到时为空串。
+/// 源 [id] 的脚本正文：优先读插件文件夹，否则读旧版数据库存储；找不到时为空串。
 Future<dynamic> getUserApiScript(String id) async {
   final info = _userApis.where((a) => a['id'] == id).firstOrNull;
   final rel = info?['file'];
@@ -687,13 +723,14 @@ Future<dynamic> getUserApiScript(String id) async {
   return (await getData<dynamic>('$_userApiPrefix$id')) ?? '';
 }
 
+// 脚本头允许的字段及其最大长度，超长部分截断并加 '...'。
 const _infoNames = {
   'name': 24,
   'description': 36,
   'author': 56,
   'homepage': 1024,
   'version': 36,
-  // 源种类：`audio` 为音频源（Bilibili、听友FM 等），缺省为音乐源。
+  // 源种类：`audio` 为音频源、`platform` 为平台源，缺省为音乐源。
   'type': 16,
 };
 
@@ -717,15 +754,18 @@ Map<String, String> _matchInfo(String scriptInfo) {
   return infos;
 }
 
+// 原版 JS 用对象查表判断字段名，Object 原型上的属性名也会通过检查，这里照搬该行为（__proto__ 除外）。
 const _userApiPrototypeNames = {'constructor', '__defineGetter__', '__defineSetter__', 'hasOwnProperty', '__lookupGetter__', '__lookupSetter__', 'isPrototypeOf', 'propertyIsEnumerable', 'toString', 'toLocaleString', 'valueOf', '__proto__'};
 final _userApiRandom = Random();
 
+// 解析脚本开头的 /* */ 注释头；没有注释头时抛异常（提示添加失败）。
 Map<String, String> _scriptHeaderInfo(String script) {
   final result = RegExp(r'^\/\*[\S|\s]+?\*\/').firstMatch(script);
   if (result == null) throw Exception(i18n.t('user_api_add_failed_tip'));
   return _matchInfo(result.group(0)!);
 }
 
+/// 添加一个自定义源：解析脚本头、写入插件文件并保存列表；保存失败时回滚已写入的文件。
 /// [extra] 合并进源信息，例如源仓库导入时的 repo / repoDir / repoHash。
 /// [defaultType] 用于脚本头没有声明 `@type` 的情况（例如从音频源页面导入）。
 Future<Map<String, dynamic>> addUserApi(String script, [Map<String, dynamic>? extra, String? defaultType]) async {
@@ -759,7 +799,8 @@ Future<Map<String, dynamic>> addUserApi(String script, [Map<String, dynamic>? ex
   return apiInfo;
 }
 
-/// 替换已有源的脚本并按新脚本头更新名称、版本等信息，id 不变。
+/// 替换已有源的脚本，并按新脚本头更新名称、版本等信息，id 不变；种类变化时文件移到新文件夹。
+/// 源不存在时返回 null。
 Future<Map<String, dynamic>?> updateUserApiScript(String id, String script, [Map<String, dynamic>? extra]) async {
   final idx = _userApis.indexWhere((a) => a['id'] == id);
   if (idx < 0) return null;
@@ -789,7 +830,7 @@ Future<Map<String, dynamic>?> updateUserApiScript(String id, String script, [Map
   return next;
 }
 
-/// 修改源的种类（`audio` 为音频源，空串为音乐源），脚本文件随之移到对应文件夹。
+/// 修改源的种类（`audio` 音频源、`platform` 平台源、空串音乐源），脚本文件随之移到对应文件夹。
 Future<void> setUserApiType(String id, String type) async {
   final idx = _userApis.indexWhere((a) => a['id'] == id);
   if (idx < 0) return;
@@ -815,16 +856,18 @@ Future<void> setUserApiType(String id, String type) async {
   await saveData(_userApiPrefix, _userApis);
 }
 
-/// 当前内存中的源列表副本（无需再读存储）。
+/// 内存中源列表的副本，不读存储。
 List<Map<String, dynamic>> currentUserApiList() => [for (final a in _userApis) {...a}];
 
 const _sourceRepoKey = StorageDataPrefix.sourceRepo;
 
+/// 已添加的源仓库列表。
 Future<List<Map<String, dynamic>>> getSourceRepoList() async => asMapList(await getData<dynamic>(_sourceRepoKey));
 
 Future<void> saveSourceRepoList(List<Map<String, dynamic>> list) => saveData(_sourceRepoKey, list);
 
-/// 源仓库引导已完成或跳过（值为官方仓库地址）；之后不再自动显示，用户删掉官方仓库也不会被加回来。
+/// 源仓库引导已完成或被跳过时的标记（值为官方仓库地址）。有标记后不再自动显示引导，
+/// 用户删掉官方仓库也不会被重新加回来。
 Future<String?> getSourceRepoGuideDone() async => (await getData<dynamic>(StorageDataPrefix.sourceRepoGuideDone))?.toString();
 
 Future<void> saveSourceRepoGuideDone(String url) => saveData(StorageDataPrefix.sourceRepoGuideDone, url);
@@ -871,6 +914,8 @@ Future<Map<String, dynamic>> getEqualizerCache() async =>
 Future<void> saveEqualizerCache(Map<String, dynamic> cache) =>
     saveData(StorageDataPrefix.equalizerCache, cache);
 
+/// 删除 [ids] 对应的源及其脚本文件，返回剩余列表。
+/// 注意：沿用原版逻辑，会按下标从 [ids] 中移除元素（会修改调用方传入的列表）。
 Future<List<Map<String, dynamic>>> removeUserApi(List<String> ids) async {
   final removeKeys = <String>[];
   final removeFiles = <String>[];
@@ -891,6 +936,7 @@ Future<List<Map<String, dynamic>>> removeUserApi(List<String> ids) async {
   return [..._userApis];
 }
 
+/// 设置源 [id] 是否允许弹出更新提醒并保存。
 Future<void> setUserApiAllowShowUpdateAlert(String id, bool enable) async {
   final idx = _userApis.indexWhere((a) => legacyJsonEqual(legacyProperty(a, 'id'), id));
   if (idx < 0) return;

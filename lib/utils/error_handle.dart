@@ -4,15 +4,16 @@ import '../lang/i18n.dart';
 import 'log.dart';
 import 'tools.dart';
 
+// 这些错误只弹 toast，不弹阻断式对话框。
 const _excludedErrors = ["Failed to construct 'Response'"];
 
-/// 致命错误可能发生在语言包加载之前，此时退回简体中文原文
+// 致命错误可能发生在语言包加载之前，此时退回简体中文原文。
 String _t(String key, String fallback) {
   final text = i18n.t(key);
   return text.isEmpty ? fallback : text;
 }
 
-/// 弹窗里附上调用栈前几帧（跳过 dart: 内部帧），截图即可定位出错位置。
+// 弹窗里附上调用栈前 8 帧（跳过 dart: 内部帧），用户截图即可定位出错位置。
 String _stackHead(StackTrace? stack) {
   if (stack == null) return '';
   final frames = stack.toString().split('\n')
@@ -23,6 +24,7 @@ String _stackHead(StackTrace? stack) {
   return frames.isEmpty ? '' : '\n  ${frames.join('\n  ')}\n';
 }
 
+// 只有致命错误（未捕获异常）提示用户；所有错误都写入错误日志。
 void _errorHandler(Object e, StackTrace? stack, bool isFatal) {
   if (isFatal) {
     final msg = e.toString();
@@ -41,7 +43,7 @@ void _errorHandler(Object e, StackTrace? stack, bool isFatal) {
   log.error('$e\n${stack ?? ''}');
 }
 
-/// 在 main() 中调用：接管 FlutterError 与未捕获异常（Debug 构建不接管）。
+/// 在 main() 中调用：接管 FlutterError 与未捕获异常。Debug 构建不接管，保留框架默认的报错输出。
 void initErrorHandle() {
   if (kDebugMode) return;
   FlutterError.onError = (details) {

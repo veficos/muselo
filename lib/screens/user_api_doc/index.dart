@@ -6,7 +6,7 @@ import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import 'content.dart';
 
-/// 设置 › 源管理 › 源编写说明：自定义源脚本 API 的阅读页，正文来自 [content.dart]。
+/// 自定义源脚本编写说明页（设置 › 源管理 › 源编写说明），以 [DocPage] 展示 content.dart 中的正文，页脚链接到原文。
 class UserApiDoc extends StatelessWidget {
   final String componentId;
   const UserApiDoc({super.key, required this.componentId});

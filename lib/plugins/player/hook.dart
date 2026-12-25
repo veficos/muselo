@@ -4,7 +4,10 @@ import 'package:flutter/widgets.dart';
 
 import 'track_player.dart';
 
-/// 缓冲进度（0~1）：进入缓冲时每秒轮询 getBufferedPosition，缓冲到时长末尾后停止轮询。
+/// 把播放器的缓冲进度（0~1）交给 [builder] 渲染。
+///
+/// 进入 buffering 状态时开始每秒轮询一次缓冲位置，缓冲到曲目末尾后停止；播放器回到 none 时进度归零。
+/// [player] 为空时使用全局 [trackPlayer]。
 class BufferProgressBuilder extends StatefulWidget {
   final Widget Function(BuildContext context, double buffered) builder;
   final TrackPlayerImpl? player;
@@ -17,6 +20,7 @@ class _BufferProgressBuilderState extends State<BufferProgressBuilder> {
   TrackPlayerImpl get _player => widget.player ?? trackPlayer;
   double progress = 0;
   double _previousBuffered = 0;
+  // 为 0 表示时长未知，下次轮询时与缓冲位置一起重新获取。
   double _duration = 0;
   Timer? _poll;
   void Function()? _remove;

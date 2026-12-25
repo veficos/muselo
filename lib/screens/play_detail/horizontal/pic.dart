@@ -8,6 +8,7 @@ import 'components/header.dart';
 import 'constant.dart';
 import 'more_btn/btn.dart';
 
+/// 横屏封面区：按窗口尺寸计算封面边长与区域高度，系统字号放大时相应缩小封面。
 class Pic extends StatelessWidget {
   final String componentId;
   const Pic({super.key, required this.componentId});
@@ -17,6 +18,7 @@ class Pic extends StatelessWidget {
     return WindowSizeBuilder(
       builder: (context, winSize) => StatusbarHeightBuilder(
         builder: (context, statusBarHeight) {
+          // 左栏占宽 45%，减去左边距与竖排按钮列后取 76%；与可用高度的 62% 比较取较小者。
           final a = (winSize.width * 0.45 - marginLeft - btnWidth) * 0.76;
           final b = (winSize.height - statusBarHeight - headerHeight) * 0.62;
           var imgWidth = a < b ? a : b;

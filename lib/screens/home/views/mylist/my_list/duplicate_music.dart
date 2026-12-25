@@ -19,6 +19,9 @@ import 'utils.dart';
 import '../../../../../utils/frame.dart';
 import '../../../../../theme/tokens/tokens.dart';
 
+/// 从按组排列的重复项 [list] 中移除 [index] 处的条目并返回被移除的条目（原地修改 [list]）。
+///
+/// 若移除后该组只剩一首，就不再算重复，连同剩下的那一首一起移除。
 List<DuplicateMusicItem> _handleRemoveList(
   List<DuplicateMusicItem> list,
   int index,
@@ -50,6 +53,7 @@ class _DuplicateList extends StatefulWidget {
   State<_DuplicateList> createState() => _DuplicateListState();
 }
 
+// 某个列表的重复歌曲清单。行组件按 id 缓存，只有数据、位置或选中状态变化时才重建。
 class _DuplicateListState extends State<_DuplicateList> {
   List<DuplicateMusicItem> _list = [], _selectedList = [], _selectedRef = [];
   final _selectionUpdates = <DuplicateMusicItem>[];
@@ -103,6 +107,8 @@ class _DuplicateListState extends State<_DuplicateList> {
     _selectedList = _selectedRef = selected;
   }
 
+  /// 移除：有多选时走批量确认并在完成后从展示列表剔除；否则立即从展示列表移除这一行（必要时连带落单项），
+  /// 并在下一帧删除列表中的这首歌。
   void _handleRemovePress(String listId, int index) {
     final list = _list, selected = _selectedRef;
     if (selected.isNotEmpty) {
@@ -133,6 +139,7 @@ class _DuplicateListState extends State<_DuplicateList> {
     if (mounted) setState(() {});
   }
 
+  // 选中切换：没有待处理的自身更新时立即生效；否则先入队，在下一次 build 中按顺序回放，避免连续点击丢失。
   void _handleSelect(DuplicateMusicItem info) {
     if (!mounted) return;
     if (_eagerSelection) {
@@ -204,6 +211,7 @@ class _DuplicateListState extends State<_DuplicateList> {
   }
 }
 
+// 重复歌曲的一行：歌名、歌手 · 专辑、来源徽标与时长，以及播放 / 移除按钮。
 class _DuplicateRow extends StatelessWidget {
   final DuplicateMusicItem info;
   final bool isSelected;
@@ -233,7 +241,7 @@ class _DuplicateRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme, m = info.musicInfo;
     final album = m['meta']?['albumName']?.toString() ?? '';
-    // iOS 列表行：按下整行高亮，选中项底色标记；右侧为播放 / 移除两个 44pt 图标按钮
+    // iOS 列表行：点按整行切换选中并以底色标记；右侧为播放 / 移除两个 44pt 图标按钮
     return Container(
       color: isSelected
           ? theme.tokens.selectedBackground
@@ -272,7 +280,7 @@ class _DuplicateRow extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        // 与歌曲列表行同一种来源徽标
+                        // 与歌曲列表行一致的来源徽标
                         MuseloSourceBadge('${m['source']}'),
                         MuseloText(
                           '${m['interval'] ?? ''}',
@@ -297,6 +305,7 @@ class _DuplicateRow extends StatelessWidget {
   }
 }
 
+// 重复歌曲弹窗；关闭后清空列表名以卸载内容。
 class _DuplicateModal extends StatefulWidget {
   const _DuplicateModal({super.key});
   @override
@@ -314,7 +323,7 @@ class _DuplicateModalState extends State<_DuplicateModal> {
   @override
   Widget build(BuildContext context) {
     final info = _info, name = _info['name']?.toString() ?? '';
-    // 不传 width：内容铺满 sheet 并贴顶排列（给了 width 时 MuseloDialog 会把内容整体垂直居中，上方空出一大块）
+    // 不传 width：内容铺满 sheet 并贴顶排列；传了 width 时 MuseloDialog 会把内容整体垂直居中，上方留出大片空白
     return MuseloDialog(
       key: _dialogKey,
       title: context.t('list_duplicate_title'),
@@ -327,7 +336,7 @@ class _DuplicateModalState extends State<_DuplicateModal> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // 标题是「重复歌曲」，列表名作副标题
+                // 弹窗标题为「重复歌曲」，列表名作副标题
                 Padding(
                   padding: EdgeInsets.only(bottom: scaleSizeH(10)),
                   child: MuseloText(name, size: IosType.ptFootnote, color: context.theme.tokens.labelSecondary, textAlign: TextAlign.center, numberOfLines: 1),
@@ -339,12 +348,14 @@ class _DuplicateModalState extends State<_DuplicateModal> {
   }
 }
 
+/// 「重复歌曲」入口组件：通过 State 的 show(listInfo) 打开指定列表的重复歌曲弹窗。
 class DuplicateMusic extends StatefulWidget {
   const DuplicateMusic({super.key});
   @override
   State<DuplicateMusic> createState() => DuplicateMusicState();
 }
 
+  // 懒挂载弹窗：首次 show 时才创建 [_DuplicateModal]。
 class DuplicateMusicState extends State<DuplicateMusic> {
   final _modalKey = GlobalKey<_DuplicateModalState>();
   bool _visible = false, _renderedVisible = false;

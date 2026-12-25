@@ -4,16 +4,17 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// Dropbox（API v2）。需要在 Dropbox App Console 创建应用的 App key；App secret 可选（不填时用 PKCE）。
-/// 文件 id 使用小写路径（根目录为空串），便于按路径建文件夹和上传。
+// Dropbox（API v2）。需要在 Dropbox App Console 创建应用并提供 App key；App secret 可选，不提供时走 PKCE。
+// 文件 id 直接用小写路径（根目录为空串），这样建文件夹和上传都能按路径拼接。
 const _envClientId = String.fromEnvironment('MUSELO_DROPBOX_CLIENT_ID');
 const _envClientSecret = String.fromEnvironment('MUSELO_DROPBOX_CLIENT_SECRET');
 const _envRedirect = String.fromEnvironment('MUSELO_DROPBOX_REDIRECT_URI', defaultValue: 'http://localhost');
 const _api = 'https://api.dropboxapi.com/2';
 
-/// 开发者应用参数，只来自编译时 --dart-define
+/// 开发者应用参数，只来自编译时 `--dart-define`。
 const _config = <String, String>{clientIdField: _envClientId, clientSecretField: _envClientSecret, redirectUriField: _envRedirect};
 
+/// Dropbox 的来源描述：OAuth 登录（`token_access_type=offline` 以获得 refresh token），支持备份。
 final dropboxProvider = CloudProviderInfo(
   id: 'dropbox',
   supportsBackup: true,
@@ -50,6 +51,7 @@ String _error(CloudResponse r) {
   return str(m['error_summary'] ?? m['error_description'] ?? (r.text.isNotEmpty && r.text.length < 200 ? r.text : 'HTTP ${r.status}'));
 }
 
+/// 换取或刷新令牌；没有 secret 时不发送 client_secret。刷新失败抛 [CloudAuthExpired]。
 Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String> form) async {
   final secret = cfg[clientSecretField] ?? '';
   final r = await cloudRequest('POST', 'https://api.dropboxapi.com/oauth2/token', form: {
@@ -69,6 +71,7 @@ Future<Map<String, dynamic>> _token(Map<String, String> cfg, Map<String, String>
   };
 }
 
+/// Dropbox 的 [CloudDrive] 实现，上传使用 overwrite 模式直接覆盖同名文件。
 class Dropbox extends CloudDrive {
   Dropbox(super.account, super.config);
 
@@ -130,7 +133,7 @@ class Dropbox extends CloudDrive {
     final r = await cloudRequest('POST', 'https://content.dropboxapi.com/2/files/upload',
         headers: {
           'Authorization': 'Bearer ${account.auth['accessToken']}',
-          // Dropbox-API-Arg 只能是 ASCII：非 ASCII 字符转为 \uXXXX
+          // Dropbox-API-Arg 请求头只接受 ASCII，中文等字符必须转成 \uXXXX 转义
           'Dropbox-API-Arg': _asciiJson({'path': '$parentId/$name', 'mode': 'overwrite', 'mute': true}),
         },
         bytes: bytes,

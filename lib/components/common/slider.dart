@@ -4,6 +4,7 @@ import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// iOS UISlider 风格的滑块。[step] 大于 0 时按步长分段；值会被夹在 [minimumValue]..[maximumValue] 内。
 class MuseloSlider extends StatelessWidget {
   final double value;
   final double minimumValue;

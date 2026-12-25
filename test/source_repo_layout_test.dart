@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/core/source_repo.dart';
 
+// 源仓库布局测试：按类型分目录与平铺两种布局的脚本挑选，以及仓库链接与脚本直链的区分。
+
 void main() {
   test('kind layout picks scripts by kind and strips the kind folder', () {
     final all = {'music/kw': 'a', 'audio/api.bilibili.com': 'b', 'platform/platform-kw': 'c', 'theme/dusk': 'd', 'equalizer/loudness': 'e'};

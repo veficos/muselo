@@ -12,8 +12,10 @@ import '../../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../components/section.dart';
 import 'desktop_dirs.dart';
 
-/// 设置 › 本地音乐：本机音乐的总数与所在文件夹。点「全部歌曲」（仅手机；PC 走侧边栏）或某个文件夹进入歌曲列表。
-/// PC 上另有音乐文件夹与下载目录的管理（desktop_dirs.dart）。首次进入时自动扫描；Android 没有「所有文件访问」权限时只列出应用内下载的歌曲，并提供授权入口。
+/// 设置 › 本地音乐：本机音乐的总数与所在文件夹。点「全部歌曲」（仅手机，PC 走侧边栏）或某个文件夹进入歌曲列表。
+///
+/// PC 另有音乐文件夹与下载目录的管理（desktop_dirs.dart）。首次进入时自动扫描；
+/// Android 没有「所有文件访问」权限时只列出应用内下载的歌曲，并提供授权入口。
 class LocalMusic extends StatefulWidget {
   const LocalMusic({super.key});
   @override
@@ -35,6 +37,7 @@ class _LocalMusicState extends State<LocalMusic> {
     if (await requestStoragePermission() == true) await _library.scan();
   }
 
+  // 「全部歌曲」行的状态文字：扫描中 / 读取标签中 / 歌曲总数。
   String _status(BuildContext context) {
     if (_library.scanning) return context.t('local_music_scanning');
     if (_library.pendingMetadata > 0) return context.t('local_music_reading', {'count': '${_library.pendingMetadata}'});
@@ -55,7 +58,7 @@ class _LocalMusicState extends State<LocalMusic> {
             title: context.t('local_music_all'),
             value: _status(context),
             leading: const IosIconTile(CupertinoIcons.music_note_list),
-            // PC：歌曲表格在侧边栏「本地音乐」里，这里只显示数量，不再是第二个入口
+            // PC：歌曲表格在侧边栏「本地音乐」里，这里只显示数量，不再作为第二个入口
             chevron: !isDesktopPlatform,
             onTap: !isDesktopPlatform && ready && _library.songCount > 0 ? () => navigations.pushLocalMusicScreen(_homeId) : null,
           ),
@@ -76,7 +79,7 @@ class _LocalMusicState extends State<LocalMusic> {
         if (!isDesktopPlatform) return main;
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [main, const DesktopMusicDirs()]);
       }
-      // 文件夹单独成组；放在 Section 里会吞掉上面一组的页脚
+      // 文件夹单独成组；放进 Section 会吞掉上面一组的页脚
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         main,
         if (isDesktopPlatform) const DesktopMusicDirs(),

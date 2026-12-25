@@ -12,7 +12,11 @@ import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.MethodCall;
 
-/** Batch collation keeps sorting off the platform thread and preserves equal-value order. */
+/**
+ * 通道 com.muselo.app/locale，只提供 sort：按 locale 的 Collator 对字符串批量排序，返回排序后的
+ * 原始下标列表。排序在 worker 线程执行，不占平台线程；List.sort 稳定，相等值保持原顺序，
+ * null 排在最前。
+ */
 public final class LocaleChannel {
   private static final java.util.Map<BinaryMessenger, java.lang.ref.WeakReference<LocaleChannel>> owners = new java.util.WeakHashMap<>();
   private final BinaryMessenger messenger;

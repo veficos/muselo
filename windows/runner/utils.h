@@ -4,16 +4,13 @@
 #include <string>
 #include <vector>
 
-// Creates a console for the process, and redirects stdout and stderr to
-// it for both the runner and the Flutter library.
+// 为进程新建控制台，并把 runner 与 Flutter 引擎的 stdout / stderr 重定向过去。
 void CreateAndAttachConsole();
 
-// Takes a null-terminated wchar_t* encoded in UTF-16 and returns a std::string
-// encoded in UTF-8. Returns an empty std::string on failure.
+// 把以 NUL 结尾的 UTF-16 字符串转成 UTF-8；失败时返回空串。
 std::string Utf8FromUtf16(const wchar_t* utf16_string);
 
-// Gets the command line arguments passed in as a std::vector<std::string>,
-// encoded in UTF-8. Returns an empty std::vector<std::string> on failure.
+// 取命令行参数（不含程序名），转成 UTF-8；失败时返回空列表。
 std::vector<std::string> GetCommandLineArguments();
 
 #endif  // RUNNER_UTILS_H_

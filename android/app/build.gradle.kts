@@ -3,7 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // Flutter Gradle 插件必须在 Android、Kotlin 插件之后应用。
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -14,7 +14,7 @@ val releaseKeys = Properties().apply {
 
 android {
     namespace = "com.muselo.app"
-    // Toolchain and min/target SDK changes are documented in docs/RELEASE.md.
+    // 工具链与 min/target SDK 的调整记录在 docs/RELEASE.md。
     compileSdk = 36
     ndkVersion = "27.0.12077973"
 
@@ -26,21 +26,19 @@ android {
 
     defaultConfig {
         applicationId = providers.gradleProperty("applicationIdOverride").orElse("com.muselo.app").get()
-        // Flutter 3.47 sets this to 24 (Android 7.0); the original API 21 minimum is no longer supported.
+        // Flutter 3.47 把下限定为 24（Android 7.0），原项目的 API 21 已不再支持。
         minSdk = flutter.minSdkVersion
-        // Flutter release engines exist for these ABIs. QuickJS also ships
-        // x86, but exposing that ABI alone would produce an unlaunchable APK.
-        // `flutter build apk --split-per-abi` sets splits.abi to the same three ABIs
-        // (and AGP rejects ndk.abiFilters alongside it), so only filter for the
-        // universal APK / app bundle.
+        // 只保留有 Flutter release 引擎的 ABI。QuickJS 虽然也带 x86，但单独暴露它会打出无法启动的 APK。
+        // `flutter build apk --split-per-abi` 会把 splits.abi 设成同样三个 ABI，且 AGP 不允许它与
+        // ndk.abiFilters 并存，所以只在通用 APK / app bundle 构建时加过滤。
         if (!providers.gradleProperty("split-per-abi").isPresent) {
             ndk {
                 abiFilters += setOf("armeabi-v7a", "arm64-v8a", "x86_64")
             }
         }
-        // 原项目为 29（requestLegacyExternalStorage）。targetSdk 过低时系统安装器会提示
-        // 「针对旧版 Android 开发，不包含隐私保护功能」，因此升到 35；Android 11+ 上的整盘
-        // 文件读写改由「所有文件访问权限」（MANAGE_EXTERNAL_STORAGE）保证。
+        // 原项目为 29（依赖 requestLegacyExternalStorage）。targetSdk 过低时系统安装器会提示
+        // 「针对旧版 Android 开发，不包含隐私保护功能」，故升到 35；Android 11+ 的整盘文件读写
+        // 改由「所有文件访问权限」（MANAGE_EXTERNAL_STORAGE）保证。
         targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -69,7 +67,7 @@ android {
     }
 
     lint {
-        // 非 Google Play 分发：targetSdk 不随 Play 要求滚动升级
+        // 不走 Google Play 分发，targetSdk 不必跟随 Play 的要求逐年升级。
         disable += "ExpiredTargetSdkVersion"
     }
 
@@ -77,7 +75,7 @@ android {
         resources {
             excludes += setOf(
                 "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*",
-                // 运行时不读的构建元数据：库版本号、Kotlin 模块与内建类型描述、协程调试探针。
+                // 运行时不读取的构建元数据：库版本号、Kotlin 模块与内建类型描述、协程调试探针。
                 "META-INF/*.version", "META-INF/*.kotlin_module", "META-INF/version-control-info.textproto",
                 "META-INF/com/android/build/gradle/app-metadata.properties", "kotlin/**", "DebugProbesKt.bin",
             )
@@ -112,8 +110,8 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 
-// file_picker only uses Tika to guess the MIME type in saveFile, which Android
-// replaces with the native createDocument picker (log viewer).
+// file_picker 只在 saveFile 里用 Tika 猜 MIME；Android 上该流程已换成原生 createDocument
+// 选择器（日志查看页），因此整体排除 Tika。
 configurations.configureEach {
     exclude(group = "org.apache.tika")
 }

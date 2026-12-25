@@ -9,6 +9,7 @@ import '../../components/check_box_item.dart';
 import '../../components/section.dart';
 import '../../components/sub_title.dart';
 
+/// 基本设置 › 语言：单选列表。
 class Language extends StatelessWidget with SettingSubSection {
   const Language({super.key});
 

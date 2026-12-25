@@ -11,7 +11,7 @@ import 'package:quickjs_engine/quickjs_engine.dart';
 
 import '../crypto_utils.dart';
 
-/// Message codes of the original Android HandlerWhat.java.
+// 线程间消息码，沿用原版 Android HandlerWhat.java 的取值。
 abstract final class _What {
   static const action = 1000;
   static const initFailed = 500;
@@ -20,11 +20,12 @@ abstract final class _What {
   static const log = 1001;
 }
 
+/// 接收引擎事件（`{action, data}` 或 `{action: 'log', type, log}`）的回调。
 typedef UserApiEventSink = void Function(Map<String, dynamic> event);
 
 String? _preloadScript;
 
-/// As the original QuickJS.getPreloadScript(): assets/script/user-api-preload.js.
+// 对应原版 QuickJS.getPreloadScript()：读取 assets/script/user-api-preload.js，缓存结果；读取失败返回 null。
 Future<String?> _loadPreloadScript() async {
   try {
     return _preloadScript ??= await rootBundle.loadString(
@@ -35,18 +36,20 @@ Future<String?> _loadPreloadScript() async {
   }
 }
 
-/// Port of the original Android UserApiModule + JsHandler: owns the JavaScript thread and converts its
-/// messages into `api-action` events.
+/// 移植自原版 Android UserApiModule + JsHandler：持有运行脚本的 JavaScript 线程（独立 isolate），
+/// 并把线程发回的消息转成 `api-action` 事件。
 class UserApiEngine {
   UserApiEngine(this._sink);
   final UserApiEventSink _sink;
   _JavaScriptThread? _thread;
 
+  /// 在新线程中加载脚本；已有线程会先被销毁。
   void loadScript(Map<String, dynamic> info) {
     if (_thread != null) destroy();
     _thread = _JavaScriptThread(info, _handleMessage)..start();
   }
 
+  /// 把动作（[info] 为 JSON 字符串）发给脚本线程；没有线程时返回 false。线程尚未就绪时消息先排队。
   bool sendAction(String action, String info) {
     final thread = _thread;
     if (thread == null) return false;
@@ -54,6 +57,7 @@ class UserApiEngine {
     return true;
   }
 
+  /// 停止脚本线程。
   void destroy() {
     final thread = _thread;
     if (thread == null) return;
@@ -85,6 +89,7 @@ class UserApiEngine {
   }
 }
 
+// 对应原版 JavaScriptThread：在独立 isolate 中运行 QuickJS，主 isolate 侧负责消息排队与转发。
 class _JavaScriptThread {
   _JavaScriptThread(this._info, this._onMessage);
   final Map<String, dynamic> _info;
@@ -94,10 +99,10 @@ class _JavaScriptThread {
   SendPort? _toJs;
   Isolate? _isolate;
   bool _stopped = false;
-  /// 是否已向上报告过 init（成功或失败）。
+  // 是否已向上报告过 init（成功或失败）。
   bool _initReported = false;
 
-  /// JavaScriptThread uncaught exception handler: report as a script log.
+  // 对应原版 JavaScriptThread 的未捕获异常处理：作为脚本错误日志上报。
   final _errors = ReceivePort('UserApi JavaScriptThread errors');
 
   void _report(List message) {
@@ -114,8 +119,8 @@ class _JavaScriptThread {
       final e = error as List;
       final text = 'Uncaught exception in JavaScriptThread: ${e[0]}\n${e[1]}';
       _onMessage([_What.log, 'error', text]);
-      // 线程在脚本 init 前崩溃（例如 iOS 上 QuickJS 桥接符号解析失败）时，原实现只记日志，
-      // apiInitPromise 永远不结束，取链一直停在「歌曲链接获取中」。按初始化失败上报。
+      // 线程在脚本 init 之前崩溃（例如 iOS 上 QuickJS 桥接符号解析失败）时，原实现只记日志，
+      // apiInitPromise 永远不结束，取链接一直停在「歌曲链接获取中」。所以这里补报一次初始化失败。
       if (!_initReported) _report([_What.initFailed, text]);
     });
     _fromJs.listen((message) {
@@ -160,8 +165,7 @@ class _JavaScriptThread {
     }
   }
 
-  /// JavaScriptThread.stopThread(): queued messages are discarded and the
-  /// executor is released on its own thread.
+  // 对应原版 JavaScriptThread.stopThread()：丢弃排队中的消息，由脚本线程自己释放引擎后退出。
   void stop() {
     _stopped = true;
     _pending.clear();
@@ -171,6 +175,7 @@ class _JavaScriptThread {
   }
 }
 
+// 脚本 isolate 入口：args 为 [主 isolate 的 SendPort, 脚本信息, 预加载脚本]。
 void _jsThreadMain(List args) {
   final toMain = args[0] as SendPort;
   final info = (args[1] as Map).cast<String, dynamic>();
@@ -201,9 +206,8 @@ void _jsThreadMain(List args) {
   });
 }
 
-/// Console polyfill installed by quickjs-wrapper 2.4.0 (console.js in
-/// libquickjs-android-wrapper.so), kept verbatim so script logs keep the
-/// original formatting. `stdout` is bound to the native console below.
+// quickjs-wrapper 2.4.0 内置的 console polyfill（libquickjs-android-wrapper.so 中的 console.js），逐字保留，
+// 使脚本日志格式与原版一致。其中的 `stdout` 在下面绑定到原生日志输出。
 const _consoleScript = r'''
 {
     const LINE = "\n"
@@ -479,7 +483,8 @@ String _errorMessage(Object? error) {
   return error.toString();
 }
 
-/// Port of the original Android QuickJS.java wrapper.
+// 移植自原版 Android QuickJS.java 封装：创建运行环境、注入原生函数、执行脚本与调用脚本入口。
+// 每次运行生成随机 key，脚本调用原生入口时必须带上它，防止其他代码冒用。
 class _QuickJS {
   _QuickJS(this._toMain);
   final SendPort _toMain;
@@ -514,10 +519,10 @@ class _QuickJS {
     }
   }
 
-  /// Runs Promise reactions queued by the last entry into the engine, as
-  /// quickjs-wrapper does after every evaluate/call.
+  // 执行上一次进入引擎时排队的 Promise 回调；quickjs-wrapper 在每次 evaluate / call 之后都会这样做。
   void _drainJobs() => _runtime?.executePendingJob();
 
+  // 注入预加载脚本依赖的原生函数：编码、哈希、加解密、压缩与定时器。工具函数出错时返回空串，不抛给脚本。
   void _createEnvObj() {
     _setGlobal('__muselo_native_call__', ([a0, a1, a2, a3, a4, a5, a6, a7]) {
       if (_key == a0) _callNative(a1 as String?, a2 as String?);
@@ -590,6 +595,7 @@ class _QuickJS {
     });
   }
 
+  // 创建运行环境：console → 原生函数 → 预加载脚本 → muselo_setup。没有预加载脚本时返回 false。
   bool _createJSEnv(Map<String, dynamic> info, String? preloadScript) {
     _runtime?.dispose();
     _nativeEntry = null;
@@ -642,6 +648,7 @@ class _QuickJS {
     return true;
   }
 
+  // 脚本发往原生的动作；init 只上报第一次。
   void _callNative(String? action, String? data) {
     if (action == 'init') {
       if (_inited) return;
@@ -650,6 +657,7 @@ class _QuickJS {
     _post([_What.action, action, data]);
   }
 
+  /// 创建环境并执行脚本；成功返回空串，失败返回错误信息。已上报过 init 时，之后的失败不再作为初始化错误返回。
   String loadScript(Map<String, dynamic> info, String? preloadScript) {
     final script = info['script'] is String ? info['script'] as String : '';
     final bool created;
@@ -674,6 +682,7 @@ class _QuickJS {
     return _errorMessage(result.rawResult ?? result.stringResult);
   }
 
+  /// 调用脚本入口 `__muselo_native__`。出错时记录日志（截断到 1024 字符），若尚未 init 则按初始化失败上报。
   Object? callJS(String action, List args) {
     try {
       final runtime = _runtime;
@@ -709,8 +718,8 @@ class _QuickJS {
 }
 
 
-/// 自定义源脚本的解压：[mode] 为 `zlib`、`raw` 或 `gzip`。与 pako 的 `finishFlush: Z_SYNC_FLUSH` 一致，
-/// 容忍尾部不完整的压缩流（部分平台的歌词数据就是这样）。
+/// 供自定义源脚本使用的解压；[mode] 为 `zlib`、`raw` 或 `gzip`。行为与 pako 的 `finishFlush: Z_SYNC_FLUSH` 一致，
+/// 容忍尾部不完整的压缩流（部分平台的歌词数据就是这样）。完全解不出数据时抛 [FormatException]。
 List<int> scriptInflate(List<int> data, String mode) {
   final filter = RawZLibFilter.inflateFilter(windowBits: mode == 'gzip' ? 31 : 15, raw: mode == 'raw', gzip: mode == 'gzip');
   filter.process(data, 0, data.length);

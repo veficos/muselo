@@ -2,6 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/desktop/song_row.dart';
 import 'package:muselo/desktop/song_table.dart';
 
+// 桌面歌曲表格的列宽、列顺序与多选逻辑测试。下面断言里的常量是表格固定列宽（逻辑像素）：
+// 序号 44、封面 42、时长 64，列间距 16。
+
 void main() {
   group('column widths', () {
     test('parse / serialize round trip, ignores junk', () {
@@ -20,7 +23,7 @@ void main() {
       expect(g.title, closeTo(avail * 5 / 11, 0.001));
       expect(g.widths[DesktopTrackField.artist], closeTo(avail * 3 / 11, 0.001));
       expect(g.title + g.widths.values.reduce((a, b) => a + b), closeTo(avail, 0.001));
-      // 封面固定在序号之后（42）。
+      // 封面列（宽 42）固定紧跟在序号列之后。
       expect(g.startOf(DesktopTrackField.artist), closeTo(44 + 42 + g.title + 16, 0.001));
     });
 
@@ -35,7 +38,7 @@ void main() {
       final avail = 900 - 44 - 42 - 64 - 40 - 32;
       expect(g.title, closeTo(120, 0.001));
       expect(g.title + g.widths.values.reduce((a, b) => a + b), closeTo(avail, 0.001));
-      // 极窄：整体缩小，不出现负宽度。
+      // 极窄时整体等比收缩，任何列都不能出现负宽度。
       final tiny = DesktopTrackGeometry.of(200, wide);
       expect(tiny.title, greaterThanOrEqualTo(0));
       expect(tiny.widths.values.every((w) => w >= 0), isTrue);
@@ -59,7 +62,7 @@ void main() {
     });
 
     test('move within visible columns keeps hidden ones in place', () {
-      // 文件名隐藏：把时长拖到最前，再把标题拖到最后。
+      // 文件名列处于隐藏状态时，先把时长拖到最前，再把标题拖到最后。
       final visible = [t, ar, al, tm];
       final a = moveDesktopTrackColumn(desktopTrackDefaultOrder, visible, tm, 0);
       expect(a, [tm, t, ar, al, fn]);
@@ -74,12 +77,12 @@ void main() {
       final b = DesktopTrackGeometry.of(1200, moved);
       expect(b.order, [tm, fn, t, al, ar]);
       expect(b.title, closeTo(a.title, 0.001));
-      // 时长列紧跟序号与封面，与右边的列之间不加间距；封面不随标题列移动。
+      // 时长列紧跟序号和封面，与右侧列之间不加间距；封面列不跟着标题列移动。
       expect(b.startOf(tm), 44 + 42);
       expect(b.startOf(fn), 44 + 42 + 64);
       expect(b.startOf(t), closeTo(44 + 42 + 64 + b.widthOf(fn) + 16, 0.001));
       expect(b.resizableEdges, [(fn, t), (t, al), (al, ar)]);
-      // 最后一列的右边缘与默认顺序相同（都铺满到「⋯」列）。
+      // 最后一列的右边缘与默认顺序一致，都铺满到「⋯」列为止。
       expect(b.startOf(ar) + b.widthOf(ar), closeTo(a.startOf(tm) + 64, 0.001));
     });
   });
@@ -99,7 +102,7 @@ void main() {
       expect(s.itemsInOrder(rows), [b, d]);
       s.toggle(b);
       expect(s.itemsInOrder(rows), [d]);
-      // 起点是最近一次 ⌘ 单击的 b；Shift 单击 a 选中 a..b，再 Shift 单击 c 替换为 b..c。
+      // 范围选择的锚点是最近一次 ⌘ 单击的 b：Shift 单击 a 选中 a..b，再 Shift 单击 c 则替换为 b..c。
       s.toggle(b);
       s.extendTo(a, rows);
       expect(s.itemsInOrder(rows), [a, b]);

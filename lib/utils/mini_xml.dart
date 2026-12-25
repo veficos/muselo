@@ -1,11 +1,15 @@
-/// 只够解析服务器响应（如 WebDAV PROPFIND）的极简 XML 读取：元素树、文本、实体、CDATA；
-/// 忽略声明、注释、处理指令与 DOCTYPE，按本地名（去掉命名空间前缀）匹配。
-/// 不引入 xml/petitparser 包（约 140 KB）。结构不完整时抛 [FormatException]。
+// 极简 XML 读取，只够解析服务器响应（如 WebDAV PROPFIND）：元素树、文本、实体、CDATA。
+// 忽略声明、注释、处理指令、DOCTYPE 与属性，元素按本地名（去掉命名空间前缀）匹配。
+// 刻意不引入 xml / petitparser 包（约 140 KB）。结构不完整时抛 [FormatException]。
+
+/// XML 元素节点。
 class MiniXmlElement {
   final String localName;
-  final List<Object> children = []; // MiniXmlElement 或 String
+  /// 子节点：[MiniXmlElement] 或文本 String（实体已解码）。
+  final List<Object> children = [];
   MiniXmlElement(this.localName);
 
+  /// 全部后代文本按顺序拼接。
   String get innerText {
     final b = StringBuffer();
     void walk(MiniXmlElement e) {
@@ -18,7 +22,7 @@ class MiniXmlElement {
     return b.toString();
   }
 
-  /// 全部后代元素（先序）。
+  /// 全部后代元素（先序遍历）。
   Iterable<MiniXmlElement> get descendants sync* {
     for (final c in children) {
       if (c is MiniXmlElement) {
@@ -28,6 +32,7 @@ class MiniXmlElement {
     }
   }
 
+  /// 本地名为 [localName] 的全部后代元素。
   Iterable<MiniXmlElement> named(String localName) => descendants.where((e) => e.localName == localName);
 }
 
@@ -42,7 +47,7 @@ String _unescape(String s) => !s.contains('&')
         return const {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'"}[v]!;
       });
 
-/// 解析文档，返回根元素。
+/// 解析文档并返回唯一的根元素。
 MiniXmlElement parseMiniXml(String text) {
   final root = MiniXmlElement('');
   final stack = [root];
@@ -75,7 +80,7 @@ MiniXmlElement parseMiniXml(String text) {
       stack.removeLast();
       i = j + 1;
     } else {
-      // 开始标签：跳过属性（属性值里可能有 '>'）。
+      // 开始标签：跳过属性时要识别引号，因为属性值里可能有 '>'。
       var j = lt + 1;
       String? quote;
       while (j < text.length) {

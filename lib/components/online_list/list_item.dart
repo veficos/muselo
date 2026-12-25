@@ -18,9 +18,12 @@ import '../../desktop/song_table.dart' show desktopTrackFileName, desktopTrackRo
 import '../../store/setting/hook.dart' show SettingValueBuilder;
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 
+/// 在线列表行高：桌面与表格行高一致，手机按 [listItemHeight] 缩放。
 double get onlineListItemHeight => isDesktopPlatform ? desktopTrackRowHeight : scaleSizeH(listItemHeight);
 
-/// 音质标签（对应 useQualityTag）：返回 (type, text)，type 为 null 时不显示
+/// 计算音质标签（对应旧版 useQualityTag），返回 (徽标类型, 文案)；类型为 null 表示不显示。
+///
+/// 按 24bit 无损 > 无损（flac / ape）> 320k 高品质的顺序取第一个可用音质。
 (String?, String) qualityTag(BuildContext context, Map<String, dynamic> musicInfo) {
   final meta = musicInfo['meta'];
   final q = meta is Map ? meta['_qualitys'] : null;
@@ -31,6 +34,10 @@ double get onlineListItemHeight => isDesktopPlatform ? desktopTrackRowHeight : s
   return (null, '');
 }
 
+/// 手机端在线列表的一行：可选勾选圈 / 名次、封面、两行文字、时长与行尾「⋯」。
+///
+/// 构建结果会缓存，只有影响显示的属性变化（或依赖变化）时才重建，以减轻长列表滚动的开销；
+/// 回调类属性的变化不会触发重建。
 class OnlineListItem extends StatefulWidget {
   final Map<String, dynamic> item;
   final int index;
@@ -40,14 +47,14 @@ class OnlineListItem extends StatefulWidget {
   final bool showRank;
   final void Function(Map<String, dynamic> item, int index) onPress;
 
-  /// 长按：参数是整行的屏幕矩形（上下文菜单的预览位置）。
+  /// 长按回调，参数为整行的屏幕矩形（上下文菜单的预览位置）。
   final void Function(Map<String, dynamic> item, int index, Rect? rowRect) onLongPress;
 
-  /// 行尾「⋯」：参数是按钮的屏幕矩形。
+  /// 行尾「⋯」回调，参数为按钮的屏幕矩形。
   final void Function(Map<String, dynamic> item, int index, Rect? anchor) onShowMenu;
   final bool isSelected;
 
-  /// 多选模式：行首显示勾选圆圈、隐藏行尾「⋯」，轻点切换选中。
+  /// 多选模式：行首显示勾选圆圈、隐藏行尾「⋯」，轻点切换选中，长按不响应。
   final bool selectMode;
   final bool isShowAlbumName;
   final bool isShowInterval;
@@ -107,7 +114,7 @@ class _OnlineListItemState extends State<OnlineListItem> {
   @override
   Widget build(BuildContext context) => _child ??= _build(context, _rendered);
 
-  /// 手机：点按播放、长按弹出带预览的菜单。桌面：单击选中、双击播放、右键在指针处弹出菜单（见 [DesktopSongRow]）。
+  /// 包上交互层。手机：点按播放、长按弹出带预览的菜单。桌面：单击选中、双击播放、右键在指针处弹出菜单（见 [DesktopSongRow]）。
   Widget _pressable(OnlineListItem props, Map<String, dynamic> item, Widget child) {
     if (isDesktopPlatform) {
       return DesktopSongRow(
@@ -142,7 +149,7 @@ class _OnlineListItemState extends State<OnlineListItem> {
       child: Row(children: [
         Expanded(
           // iOS 列表行：按下时整行底色高亮，而不是整行变淡。
-          // 选中状态同时用行首的勾选圆圈和语义 selected 表达，不只靠底色。
+          // 选中状态同时由行首勾选圆圈与语义 selected 表达，不只依赖底色。
           child: Semantics(
             selected: selectMode ? props.isSelected : null,
             child: _pressable(
@@ -203,7 +210,7 @@ class _OnlineListItemState extends State<OnlineListItem> {
   }
 }
 
-/// 排行榜名次：放在行首（名次 → 封面 → 歌名，与 Apple Music 排行榜一致），等宽数字让各行对齐，前三名加粗。
+/// 排行榜名次，位于行首（名次 → 封面 → 歌名，与 Apple Music 排行榜一致）；等宽数字保证各行对齐，前三名加粗。
 class OnlineListRank extends StatelessWidget {
   final int index;
   const OnlineListRank({super.key, required this.index});
@@ -227,7 +234,7 @@ class OnlineListRank extends StatelessWidget {
   }
 }
 
-/// 歌名与「音质 / 来源徽标 + 歌手 · 专辑」两行文字。
+/// 歌曲文字两行：歌名；音质 / 来源徽标 + 「歌手 · 专辑」（专辑受 [isShowAlbumName] 控制）。
 class OnlineListItemText extends StatelessWidget {
   final Map<String, dynamic> item;
   final bool isShowAlbumName;
@@ -251,7 +258,7 @@ class OnlineListItemText extends StatelessWidget {
             if (tagType != null) MuseloBadge(tagText, type: tagType),
             if (showSource) MuseloSourceBadge(item['source']?.toString(), type: 'tertiary'),
             Flexible(
-              // 「显示文件名」打开时，本地与网盘歌曲在歌手名后面接文件名。
+              // 「显示文件名」打开时，本地与网盘歌曲在歌手名后接上文件名。
               child: SettingValueBuilder<bool>(
                 settingKey: showFileNameSettingKey,
                 builder: (context, showFileName) {
@@ -267,7 +274,7 @@ class OnlineListItemText extends StatelessWidget {
   }
 }
 
-/// 上下文菜单里的歌曲预览：与列表行同样的名次、封面与文字，不带「⋯」。
+/// 上下文菜单中的歌曲预览：与列表行相同的名次、封面与文字，不带「⋯」。
 class OnlineListItemPreview extends StatelessWidget {
   final Map<String, dynamic> item;
   final int index;

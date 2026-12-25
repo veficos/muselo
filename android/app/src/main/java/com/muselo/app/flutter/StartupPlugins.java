@@ -2,7 +2,7 @@ package com.muselo.app.flutter;
 
 import io.flutter.embedding.engine.FlutterEngine;
 
-/** Channels used by main's pre-UI initialization belong to the cached engine. */
+/** main 在界面出现前初始化所需的通道，这些插件挂在缓存的 FlutterEngine 上，而不是某个 Activity。 */
 public final class StartupPlugins {
   private StartupPlugins() {}
 

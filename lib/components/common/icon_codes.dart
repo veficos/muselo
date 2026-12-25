@@ -1,3 +1,4 @@
+/// icomoon 图标字体中各图标名对应的码位，供 [MuseloIcon] 按名称取字形。
 const Map<String, int> iconCodes = {
   'share': 0xe933,
   'full_stop': 0xe92f,

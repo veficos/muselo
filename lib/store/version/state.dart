@@ -1,5 +1,6 @@
 import '../../config/global_data.dart';
 
+/// 下载进度（字节数）。
 class ProgressInfo {
   int total;
   int current;
@@ -7,17 +8,18 @@ class ProgressInfo {
   ProgressInfo copy() => ProgressInfo(total: total, current: current);
 }
 
-/// VersionInfo: {version, desc, history?: [{version, desc}]}
+/// 版本描述：{version, desc, history?: [{version, desc}]}。
 typedef VersionInfo = Map<String, dynamic>;
 
+/// 当前版本与更新检查结果。
 class VersionInfoState {
   String version;
   VersionInfo? newVersion;
   bool isUnknown;
   bool isLatest;
 
-  /// Muselo.UpdateStatus: 'unchecked' | 'downloaded' | 'downloading' | 'error' | 'checking' | 'idle'
-  /// （'unchecked'：本次运行还没有检查过更新，例如自动检查更新已关闭）
+  /// 更新状态：'unchecked' | 'downloaded' | 'downloading' | 'error' | 'checking' | 'idle'。
+  /// 'unchecked' 表示本次运行尚未检查过更新（例如关闭了自动检查）。
   String status;
   VersionInfoState({
     this.version = appVersionName,
@@ -30,6 +32,7 @@ class VersionInfoState {
       version: version, newVersion: newVersion, isUnknown: isUnknown, isLatest: isLatest, status: status);
 }
 
+/// 版本更新模块的全局状态。
 class VersionState {
   bool showModal = false;
   final VersionInfoState versionInfo = VersionInfoState();

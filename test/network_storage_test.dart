@@ -7,6 +7,8 @@ import 'package:muselo/core/cloud/providers/network_share.dart';
 import 'package:muselo/core/cloud/providers/webdav.dart';
 import 'package:muselo/core/cloud/relay.dart';
 
+// 网络存储的纯解析逻辑测试：服务器地址、共享路径、FTP 列表、WebDAV、AList 地址与中转 Range。
+
 void main() {
   group('parseServerAddress', () {
     test('host only uses default port', () {

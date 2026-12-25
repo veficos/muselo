@@ -10,28 +10,28 @@ import '../ios/ios_theme.dart';
 import 'dialog.dart';
 import 'text.dart';
 
-/// 多字段表单的 sheet（iOS 的写法）：标题栏左侧「取消」、右侧加粗的主要操作（完成 / 保存），
-/// 没有右上角的关闭叉，也没有底部并排的胶囊按钮——确认与取消都在标题栏上，内容区只放表单。
+/// 多字段表单 sheet（iOS 写法）：标题栏左侧「取消」、右侧加粗的主要操作（完成 / 保存）。
+/// 没有右上角关闭叉，也没有底部并排的胶囊按钮——确认与取消都在标题栏上，内容区只放表单。
 /// 外观（grabber、玻璃面板、PC 上的居中面板）沿用 [MuseloDialog]。
 ///
-/// 只用于真正的多字段表单；简单确认用 showIosAlert / confirmDialog，输入一个名称用 showIosTextPrompt。
+/// 只用于真正的多字段表单；简单确认用 showIosAlert / confirmDialog，输入单个名称用 showIosTextPrompt。
 class MuseloFormSheet extends StatefulWidget {
   final String title;
   final Widget child;
 
-  /// 主要操作的文字（写明具体动作，如「保存」「排序」）。
+  /// 主要操作的文字，应写明具体动作（如「保存」「排序」）。
   final String confirmText;
 
   /// 为 null 时主要操作不可用（例如必填项为空、正在保存）。
   final VoidCallback? onConfirm;
 
-  /// 点「取消」时调用（之后 sheet 自动关闭）。
+  /// 点「取消」时调用，之后 sheet 自动关闭。
   final VoidCallback? onCancel;
 
-  /// sheet 关闭（无论以何种方式）后调用。
+  /// sheet 关闭后调用（无论以何种方式关闭）。
   final VoidCallback? onHide;
 
-  /// 下拉 / 点遮罩能否关闭；有未保存的输入时应传 false，只能点「取消」放弃。
+  /// 能否下拉 / 点遮罩 / 按返回键关闭；有未保存输入时应传 false，只能点「取消」放弃。
   final bool bgHide;
 
   /// 表单内容宽度；为 null 时铺满 sheet。
@@ -77,7 +77,7 @@ class MuseloFormSheetState extends State<MuseloFormSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 标题栏：取消（前导）· 标题（居中，不随两侧按钮宽度偏移）· 主要操作（尾随、加粗）
+          // 标题栏：取消（前导）· 标题（居中，不随两侧按钮宽度偏移）· 主要操作（尾随、加粗）。
           SizedBox(
             height: IosSheetHeader.height,
             child: Stack(children: [

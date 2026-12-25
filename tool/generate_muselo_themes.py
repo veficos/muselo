@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
-"""Render the Muselo brand aurora backdrops (assets/theme_images/muselo_{light,dark}.jpg).
+"""渲染 Muselo 品牌主题的极光背景图（assets/theme_images/muselo_{light,dark}.jpg）。
 
-Theme colours now live in the theme scripts (assets/themes/muselo*.js, built on
-`muselo.palette` in assets/script/theme-runtime.js). The `*_theme()` functions below are
-kept only as the reference the original palettes were generated from; this script no
-longer writes any theme data. After editing a theme script, refresh the test fixture with
-`node tool/render_builtin_themes.mjs`.
+主题配色现在由主题脚本维护（assets/themes/muselo*.js，基于 assets/script/theme-runtime.js 的
+`muselo.palette`）。下面的 `*_theme()` 只作为最初调色板的推导参考保留，本脚本已不再写出任何主题数据。
+修改主题脚本后，用 `node tool/render_builtin_themes.mjs` 刷新测试基准。
 
-`muselo_white` is the pure-white theme: opaque white surfaces, neutral greys and
-no aurora backdrop, so the glass chrome reads as frosted white instead of tinted.
+`muselo_white` 是纯白主题：不透明白色表面、中性灰阶、没有极光背景，玻璃质感的界面呈现为磨砂白而不带色调。
 
-The colour ramps follow the formulas the bundled themes were generated with:
-  light theme: dark-N  = primary * 0.9^(N/100)
-               light-N = white - (white - primary) * 0.8^(N/100), light-1000 = white
-  dark theme:  dark-N  = white - (white - primary) * 0.8^(N/100)   (toward white)
-               light-N = primary * 0.9^(N/100), light-1000 = content background
-  alpha-N    = opacity 1 - N/1000
+色阶公式（内置主题最初就是按此推导的）：
+  浅色主题：dark-N  = primary * 0.9^(N/100)
+            light-N = white - (white - primary) * 0.8^(N/100)，light-1000 = white
+  深色主题：dark-N  = white - (white - primary) * 0.8^(N/100)   （趋向白色）
+            light-N = primary * 0.9^(N/100)，light-1000 = 内容背景色
+  alpha-N = 不透明度 1 - N/1000
 
-Run from the project root:
+在项目根目录运行：
     uv run --with pillow --with numpy python -I tool/generate_muselo_themes.py
 """
 import os
@@ -43,6 +40,7 @@ def rnd(v):
 
 
 def ramp(primary, dark_fn, light_fn, light_1000):
+    """生成主色的 dark/light 两条色阶及各级的 alpha 变体；light-1000 固定为 [light_1000]。"""
     colors = {'c-primary': rgb(primary)}
     for n in STEPS:
         colors['c-primary-alpha-%d' % n] = rgba(primary, 1 - n / 1000)
@@ -57,7 +55,7 @@ def ramp(primary, dark_fn, light_fn, light_1000):
 
 
 def greys(lo, hi, tint):
-    """c-000 .. c-1000 in steps of 50, lightly tinted toward the brand violet."""
+    """生成 c-000 到 c-1000（步长 50）的灰阶，由 lo 渐变到 hi，并按 tint 比例略微偏向品牌紫。"""
     out = {}
     for i, n in enumerate(range(0, 1001, 50)):
         t = i / 20
@@ -121,7 +119,7 @@ def dark_theme():
 
 
 def white_theme():
-    """纯白主题：白色底、中性灰阶，强调色仍是品牌紫。不使用极光背景图。"""
+    """纯白主题：白色底、中性灰阶，强调色仍为品牌紫，不使用极光背景图。"""
     primary = [99, 66, 226]
     colors = ramp(primary,
                   lambda p, k: p * 0.9 ** k,
@@ -148,6 +146,10 @@ def white_theme():
 
 
 def aurora(path, base_top, base_bottom, blobs, size=(1080, 2340)):
+    """在上下渐变的底色上叠加若干高斯色斑并轻微模糊，最后加固定种子的细噪点（避免色带），保存为 JPEG。
+
+    blobs 每项为 (cx, cy, r, color, strength)：中心与半径都按图宽高归一化，strength 是中心处的混合比例。
+    """
     w, h = size
     y = np.linspace(0, 1, h)[:, None, None]
     img = np.array(base_top, float) * (1 - y) + np.array(base_bottom, float) * y

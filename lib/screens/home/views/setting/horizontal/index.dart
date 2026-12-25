@@ -8,6 +8,7 @@ import '../main.dart';
 import 'nav_list.dart';
 import '../../../../../components/glass/chrome_inset.dart';
 
+/// 横屏设置页：左侧二级页导航，右侧可滚动的当前二级页内容。
 class Horizontal extends StatefulWidget {
   const Horizontal({super.key});
   @override
@@ -27,7 +28,7 @@ class _HorizontalState extends State<Horizontal> {
       child: LayoutBuilder(
         builder: (context, constraints) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
-            // 分页名不截断（sidebars.md：标签简短且完整显示）：按宽度比例，但不窄于能放下常见分页名的宽度。
+            // 分页名不截断（sidebars.md：标签简短且完整显示）：宽度按比例，但不窄于能放下常见分页名的宽度
             width: (constraints.maxWidth * 0.28).clamp(scaleSizeW(180), scaleSizeW(320)).clamp(0.0, constraints.maxWidth * 0.4),
             decoration: BoxDecoration(border: Border(right: BorderSide(color: borderColor, width: hairline))),
             child: NavList(onChangeId: (id) => _mainKey.currentState?.setActiveId(id)),

@@ -6,9 +6,10 @@ import 'dart:typed_data';
 import '../models.dart';
 import 'share_client.dart';
 
-/// 只读 FTP 客户端（RFC 959、RFC 3659 的 MLSD/SIZE/REST、RFC 2428 的 EPSV）。
-/// 被动模式，二进制传输，文件名按 UTF-8。路径相对于登录后的初始目录。
-/// 每个 [FtpClient] 一条控制连接，命令串行执行；播放流单独建立客户端，读完或取消时直接断开。
+/// 只读 FTP 客户端（RFC 959，以及 RFC 3659 的 MLSD/SIZE/REST、RFC 2428 的 EPSV）。
+///
+/// 被动模式、二进制传输，文件名按 UTF-8 处理；路径相对于登录后的初始目录。
+/// 每个 [FtpClient] 只有一条控制连接，命令串行执行；播放流单独建立客户端，读完或取消时直接断开。
 class FtpClient implements ShareClient {
   FtpClient._(this._host, this._socket, this._timeout) {
     _lines = StreamIterator(_socket.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()));
@@ -20,8 +21,10 @@ class FtpClient implements ShareClient {
   late final StreamIterator<String> _lines;
   Future<void> _queue = Future.value();
   bool _closed = false;
+  /// 服务器是否支持 MLSD/MLST（由 FEAT 应答判断）；不支持时退回 LIST 并解析其文本。
   bool? _mlsd;
 
+  /// 连接并登录。用户名为空时以 anonymous 匿名登录；密码错误抛 [CloudAuthExpired]，其他失败抛 [CloudException]。
   static Future<FtpClient> connect({
     required String host,
     int port = 21,
@@ -56,7 +59,7 @@ class FtpClient implements ShareClient {
     }
   }
 
-  /// 读取一条（可能多行的）应答
+  /// 读取一条应答（可能是 `123-` … `123 ` 形式的多行应答）；超时或连接关闭时抛 [CloudException]。
   Future<_Reply> _reply() async {
     final lines = <String>[];
     String? code;
@@ -78,6 +81,7 @@ class FtpClient implements ShareClient {
     return _Reply(int.parse(code), last.length > 4 ? last.substring(4) : '', lines);
   }
 
+  /// 让命令序列串行执行；前一个失败不影响后续排队的操作。
   Future<T> _locked<T>(Future<T> Function() action) {
     if (_closed) return Future.error(const CloudException('FTP: closed'));
     final next = _queue.then((_) => action());
@@ -90,7 +94,7 @@ class FtpClient implements ShareClient {
     return _reply();
   }
 
-  /// 打开被动数据连接
+  /// 打开被动数据连接：优先 EPSV，不支持时退回 PASV。
   Future<Socket> _data() async {
     var r = await _cmd('EPSV');
     int? port;
@@ -102,7 +106,7 @@ class FtpClient implements ShareClient {
       r = await _cmd('PASV');
       final m = RegExp(r'(\d+),(\d+),(\d+),(\d+),(\d+),(\d+)').firstMatch(r.text);
       if (r.code != 227 || m == null) throw CloudException('FTP: ${r.text}');
-      // 不使用应答里的地址（NAT 后常是内网地址），只取端口
+      // 不使用应答中的地址（服务器在 NAT 后时常是内网地址），只取端口，连到原主机。
       port = int.parse(m.group(5)!) * 256 + int.parse(m.group(6)!);
     }
     try {
@@ -118,6 +122,7 @@ class FtpClient implements ShareClient {
     return out.takeBytes();
   }
 
+  /// 空路径表示当前目录。
   static String _arg(String path) => path.isEmpty ? '.' : path;
 
   @override
@@ -162,7 +167,8 @@ class FtpClient implements ShareClient {
     throw CloudException('FTP: ${r.text}');
   });
 
-  /// 读取区间；FTP 的数据连接只能顺序读到结束，读够后直接断开整个会话，因此每个客户端只能读一次。
+  /// 读取 [start, end) 区间。FTP 数据连接只能从 REST 偏移顺序读到结束，读够后直接断开整个会话，
+  /// 所以每个客户端只能读一次，读完或取消后客户端即被关闭。
   @override
   Stream<List<int>> read(String path, int start, int end) {
     late StreamController<List<int>> controller;
@@ -231,6 +237,7 @@ class FtpClient implements ShareClient {
   }
 }
 
+/// FTP 应答：状态码、最后一行的文本与全部原始行。
 class _Reply {
   final int code;
   final String text;
@@ -238,7 +245,7 @@ class _Reply {
   const _Reply(this.code, this.text, this.lines);
 }
 
-/// 解析一行 MLSD/MLST 输出：`type=file;size=123;modify=...; name`
+/// 解析一行 MLSD/MLST 输出（`type=file;size=123;modify=...; name`）；当前 / 上级目录及不支持的类型返回 null。
 ShareEntry? parseMlsdLine(String line) {
   final sp = line.indexOf(' ');
   if (sp <= 0) return null;
@@ -251,15 +258,16 @@ ShareEntry? parseMlsdLine(String line) {
   final type = (facts['type'] ?? '').toLowerCase();
   if (type == 'cdir' || type == 'pdir') return null;
   final isDir = type == 'dir';
-  // 符号链接无法得知指向文件还是目录，按文件处理
+  // 符号链接无法得知指向文件还是目录，按文件处理。
   if (!isDir && type != 'file' && !type.startsWith('os.unix=symlink') && !type.startsWith('os.unix=slink')) return null;
   return ShareEntry(name, isDir: isDir, size: int.tryParse(facts['size'] ?? '') ?? 0);
 }
 
+/// Unix `ls -l` 风格与 IIS DOS 风格的 LIST 行。
 final _unixList = RegExp(r'^([\-dlbcps])[\w\-+@.]{9,10}\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4})\s(.+)$');
 final _dosList = RegExp(r'^\d{2}-\d{2}-\d{2,4}\s+\d{1,2}:\d{2}(?:[AP]M)?\s+(<DIR>|\d+)\s+(.+)$', caseSensitive: false);
 
-/// 解析一行 LIST 输出（Unix `ls -l` 或 IIS 的 DOS 格式）。
+/// 解析一行 LIST 输出（Unix `ls -l` 或 IIS 的 DOS 格式）；只保留普通文件、目录与符号链接（去掉 `-> 目标`）。
 ShareEntry? parseListLine(String line) {
   final u = _unixList.firstMatch(line);
   if (u != null) {

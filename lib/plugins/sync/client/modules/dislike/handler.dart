@@ -14,6 +14,10 @@ void _logInfo(String eventName, [bool success = false]) {
   );
 }
 
+/// 「不喜欢」同步模块供服务端远程调用的方法。
+///
+/// 服务端通过 get_md5、get_sync_mode、get/set_list_data 比对并合并数据，完成后调用 finished；
+/// 之后双方通过 onDislikeSyncAction 实时互推变更。第一个参数总是当前 [SyncSocket]。
 final Map<String, Function> handler = {
   'onDislikeSyncAction': (SyncSocket socket, dynamic action) async {
     if (socket.moduleReadys?.dislike != true) return legacyUndefined;

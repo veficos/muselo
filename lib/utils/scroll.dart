@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
 
+// 复刻原版 JS 的定时器滚动动画：每 10ms 用 easeInOutQuad 计算一次位置并 jumpTo（取整到像素）。
+
 double _easeInOutQuad(double t, double b, double c, double d) {
   t /= d / 2;
   if (t < 1) return (c / 2) * t * t + b;
@@ -28,6 +30,7 @@ class _ScrollState {
   }
 }
 
+// 每个 ScrollController 的动画状态。
 final _states = Expando<_ScrollState>();
 
 void Function() _start(
@@ -94,7 +97,8 @@ void Function() _start(
   return state.clean;
 }
 
-/// 设置滚动条位置；返回取消函数。
+/// 以 [duration] 毫秒动画滚动到 [to]（夹在可滚动范围内），完成后调用 [fn]；[duration] ≤ 0 时直接跳转。
+/// 同一控制器上已有动画时，新请求排在当前动画结束后执行（只保留最新一个）。返回取消函数。
 void Function() scrollTo(
   ScrollController controller,
   double to, {

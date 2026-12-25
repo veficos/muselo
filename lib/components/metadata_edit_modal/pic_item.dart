@@ -10,6 +10,7 @@ import '../common/image.dart';
 import '../common/text.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 封面编辑项：封面预览，以及移除、在线匹配、从本地选择图片（jpg / jpeg / png）三个操作。
 class MetadataPicItem extends StatefulWidget {
   final String value;
   final String label;

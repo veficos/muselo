@@ -7,13 +7,13 @@ import 'package:flutter/widgets.dart';
 import '../../utils/pixel_ratio.dart';
 import '../../utils/platform_features.dart';
 
-/// 系统的音频输出选择按钮（AirPlay、蓝牙耳机、扬声器），iOS 原生 AVRoutePickerView。
+/// 系统音频输出选择按钮（AirPlay、蓝牙耳机、扬声器），嵌入 iOS 原生 AVRoutePickerView。
 ///
-/// HIG playing-audio.md › Best practices：允许人们改选音频输出设备，并优先使用系统提供的控件。
-/// 原生视图自带无障碍名称（「AirPlay」）与弹出的系统路由菜单，这里不再包 Semantics，避免重复朗读。
-/// 非 iOS 平台不显示。
+/// 依据 HIG（playing audio › Best practices）：应允许用户改选音频输出设备，并优先使用系统控件。
+/// 原生视图自带无障碍名称（「AirPlay」）和系统路由菜单，所以这里不再包 Semantics，避免重复朗读。
+/// 平台不支持时（非 iOS）不显示。
 class RoutePickerButton extends StatelessWidget {
-  /// 视觉尺寸（pt，随 scaleSizeW 缩放），与相邻图标按钮一致。
+  /// 视觉尺寸（pt，经 scaleSizeW 缩放），与相邻图标按钮保持一致。
   final double size;
 
   /// 未连接外部设备时的图标色。
@@ -34,7 +34,7 @@ class RoutePickerButton extends StatelessWidget {
         dimension: d,
         child: UiKitView(
           viewType: 'muselo/routePicker',
-          // 主题色变化时重建原生视图，让图标色跟上
+          // 颜色是创建参数，原生视图不会自动更新；主题色变化时换 key 重建视图，让图标色跟上。
           key: ValueKey(Object.hash(color.toARGB32(), activeColor.toARGB32())),
           creationParams: {'tint': color.toARGB32(), 'activeTint': activeColor.toARGB32()},
           creationParamsCodec: const StandardMessageCodec(),

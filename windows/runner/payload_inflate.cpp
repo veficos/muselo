@@ -4,8 +4,8 @@
 #include <memory>
 #include <vector>
 
-// 解码思路与 zlib 的 contrib/puff 相同（规范哈夫曼码按长度计数 + 符号表），另加一张 10 位的速查表，
-// 绝大多数符号一次查表即可解出；更长的码再逐位走慢路径。
+// 解码方式与 zlib 的 contrib/puff 相同（规范哈夫曼码：按码长计数 + 符号表），另加一张 10 位速查表，
+// 绝大多数符号一次查表即可解出，更长的码才逐位走慢路径。
 namespace {
 
 constexpr int kMaxBits = 15;
@@ -17,11 +17,11 @@ constexpr size_t kOutputChunk = 1 << 20;
 struct Huffman {
   uint16_t count[kMaxBits + 1];
   uint16_t symbol[320];
-  // (码长 << 9) | 符号；码长为 0 表示该前缀要走慢路径。
+  // 每项为 (码长 << 9) | 符号；码长为 0 表示该前缀对应的码超过 10 位，需走慢路径。
   uint16_t fast[1 << kFastBits];
 };
 
-// 按各符号的码长建表。码长超额（over-subscribed）视为数据损坏；不完整的码允许（解到不存在的码时报错）。
+// 按各符号的码长建表。码长超额（over-subscribed）视为数据损坏；允许不完整的码，真解到不存在的码时再报错。
 bool BuildHuffman(Huffman& h, const uint8_t* lengths, int n) {
   std::memset(h.count, 0, sizeof(h.count));
   std::memset(h.fast, 0, sizeof(h.fast));
@@ -47,7 +47,7 @@ bool BuildHuffman(Huffman& h, const uint8_t* lengths, int n) {
     h.symbol[offs[len]++] = static_cast<uint16_t>(sym);
     const unsigned c = next_code[len]++;
     if (len > kFastBits) continue;
-    // DEFLATE 的码从高位开始写进位流（位流本身低位在前），速查表按位流顺序索引，所以把码反转。
+    // 哈夫曼码在 DEFLATE 位流中按高位在前写入（而位流整体是低位在前），速查表按位流顺序索引，所以要把码位反转。
     unsigned rev = 0;
     for (int i = 0; i < len; ++i) rev |= ((c >> i) & 1u) << (len - 1 - i);
     const uint16_t entry = static_cast<uint16_t>((len << 9) | sym);
@@ -68,6 +68,7 @@ class Inflater {
   Inflater(const InflateIo& io, uint64_t expected)
       : io_(io), expected_(expected), in_(kInputBuffer), out_(kWindow + kOutputChunk) {}
 
+  // 逐块解码直到末块，然后校验输入恰好用完、输出长度正确，并冲刷剩余输出。
   const char* Run() {
     bool last = false;
     while (!last && !err_) {
@@ -86,7 +87,7 @@ class Inflater {
       }
     }
     if (err_) return err_;
-    // 最后一个字节里只能剩填充位；补出来的零字节不能被用到。
+    // 末字节里只能剩下填充位；输入耗尽后补的零字节一旦被实际消费就说明数据截断。
     if (bitcnt_ < 8 * phantom_ || bitcnt_ - 8 * phantom_ >= 8) return "compressed data size mismatch";
     if (in_pos_ != in_len_) return "trailing compressed data";
     if (!in_eof_) {
@@ -101,7 +102,7 @@ class Inflater {
   }
 
  private:
-  // 把位缓冲补到至少 57 位。输入读完后补零字节并计数，结尾再检查是否真的用到了它们。
+  // 把位缓冲补到至少 57 位。输入读完后补零字节并记数（phantom_），结束时再检查这些零字节是否被用到。
   void Refill() {
     while (bitcnt_ <= 56) {
       if (in_pos_ == in_len_ && !in_eof_) {
@@ -117,7 +118,7 @@ class Inflater {
       if (in_pos_ < in_len_) {
         bitbuf_ |= static_cast<uint64_t>(in_[in_pos_++]) << bitcnt_;
       } else {
-        // 截断的数据：多补几个字节足够解完当前符号，再多就是损坏。
+        // 数据被截断：补几个零字节足以解完当前符号，补超过 16 个就判定为损坏。
         if (++phantom_ > 16 && !err_) err_ = "truncated compressed data";
       }
       bitcnt_ += 8;
@@ -158,7 +159,7 @@ class Inflater {
     return -1;
   }
 
-  // 把输出缓冲交给 write，只留最后 32 KiB 作为回溯窗口。
+  // 把已解出的数据交给 write，缓冲区里只保留最后 32 KiB 作为回溯窗口。
   bool Compact() {
     if (!Flush()) return false;
     const size_t keep = out_pos_ < kWindow ? out_pos_ : kWindow;
@@ -214,7 +215,7 @@ class Inflater {
       if (n > len) n = len;
       uint8_t* dst = out_.data() + out_pos_;
       const uint8_t* src = dst - dist;
-      // 距离可能小于长度（重复刚写出的内容），只能逐字节复制。
+      // 距离可能小于长度（重复刚写出的内容，区间重叠），不能用 memcpy，只能逐字节复制。
       for (size_t i = 0; i < n; ++i) dst[i] = src[i];
       out_pos_ += n;
       total_ += n;
@@ -365,7 +366,7 @@ struct CrcTable {
 }  // namespace
 
 const char* InflateRaw(const InflateIo& io, uint64_t expected_size) {
-  // 约 200 KiB 的哈夫曼表与状态，放堆上而不是栈上。
+  // Inflater 内含 4 张哈夫曼表等状态，放到堆上而不是调用方的栈上。
   auto inflater = std::make_unique<Inflater>(io, expected_size);
   return inflater->Run();
 }
@@ -374,7 +375,7 @@ uint32_t Crc32(uint32_t crc, const uint8_t* data, size_t size) {
   static const CrcTable table;
   const auto& t = table.t;
   crc = ~crc;
-  // slicing-by-8：每次处理 8 字节。
+  // slicing-by-8：用 8 张表每次处理 8 字节，剩余不足 8 字节的部分逐字节处理。
   while (size >= 8) {
     const uint32_t lo = crc ^ (static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
                                (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24));

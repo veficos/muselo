@@ -20,7 +20,9 @@ import '../../store/setting/hook.dart';
 import '../../theme/theme.dart';
 import '../../utils/pixel_ratio.dart';
 
-/// 均衡器页：开关、频响曲线、选择均衡器脚本、调节所选脚本的选项；导入与源仓库在「源管理 › 均衡器」。
+/// 均衡器页：总开关、频响曲线、选择均衡器脚本、调节所选脚本的选项。
+///
+/// 脚本的导入、源仓库、检查更新和删除都放在「源管理 › 均衡器」，本页只提供入口。
 class EqualizerScreen extends StatefulWidget {
   final String componentId;
   const EqualizerScreen({super.key, required this.componentId});
@@ -32,7 +34,7 @@ class EqualizerScreen extends StatefulWidget {
 class _EqualizerScreenState extends State<EqualizerScreen> {
   bool _loading = true;
 
-  /// 正在拖动的滑杆的值（未提交）。
+  // 正在拖动、尚未提交的滑杆值，按选项 key 存放；拖动期间只预览，松手才提交。
   final Map<String, double> _dragging = {};
 
   @override
@@ -64,7 +66,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
 
   void _pop() => navigations.pop(widget.componentId);
 
-  // ---------------------------------------------------------------- options
+  // ---------------------------------------------------------------- 选项
 
   Map<String, dynamic> _valuesOf(EqualizerScript s, EqualizerDescriptor d) => {...d.defaults, ...equalizerOptionValues(s.id)};
 
@@ -85,6 +87,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     unawaited(_commit(s, values));
   }
 
+  // 把值对齐到从 min 起的 step 网格，并按 step 的小数位数取整，避免浮点误差写进设置。
   double _snap(double v, double min, double? step) {
     if (step == null || step <= 0) return v;
     final n = ((v - min) / step).round();
@@ -132,7 +135,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     await _commit(s, {...d.defaults, ...values});
   }
 
-  // ---------------------------------------------------------------- build
+  // ---------------------------------------------------------------- 界面
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +164,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     final descriptor = selected == null ? null : cachedEqualizerDescriptor(selected);
     final error = equalizerError.value;
     final chain = currentEqualizerChain.value;
-    // 开着但没有任何滤波器（例如「平直」预设）：声音不会变，提示去选预设。
+    // 已开启但没有任何滤波器和前级增益（例如「平直」预设），声音不会变化，提示去选预设。
     final flat = enabled && error == null && chain.stages.isEmpty && chain.preamp == 0;
     return ListView(
       padding: EdgeInsets.only(top: scaleSizeH(8), bottom: scaleSizeH(40)),
@@ -187,7 +190,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         ),
         _listSection(context, selected),
         if (selected != null) ..._adjustSections(context, selected, descriptor),
-        // 导入、仓库、检查更新、删除统一在「源管理 › 均衡器」里
+        // 导入、仓库、检查更新、删除统一在「源管理 › 均衡器」里处理。
         IosSection(
           footer: i18n.t('equalizer_manage_sources_tip'),
           children: [
@@ -209,7 +212,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     );
   }
 
-  /// 提供了均衡器脚本的源仓库数。
+  // 提供了均衡器脚本的源仓库数。
   int get _repoCount => {for (final s in importedEqualizerScripts) if (sourceRepoOf(s.repo) != null) s.repo}.length;
 
   String _subtitleOf(EqualizerScript s) {
@@ -286,7 +289,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     ];
   }
 
-  /// 频段滑杆显示成一排竖向推子（与常见的图示均衡器一样，频率从低到高从左到右）。
+  // 标记为 band 的滑杆显示成一排竖向推子，与常见的图示均衡器一样，频率从左到右由低到高。
   Widget _faders(BuildContext context, EqualizerScript s, EqualizerDescriptor d, List<Map<String, dynamic>> bands, Map<String, dynamic> values) {
     final theme = context.theme;
     final height = scaleSizeH(170);
@@ -393,12 +396,14 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
   }
 }
 
-/// 频响曲线：横轴 20 Hz – 20 kHz（对数），纵轴 ±15 dB（超出时自动放大量程）。曲线不含前级增益。
+// 频响曲线：横轴 20 Hz ~ 20 kHz（对数刻度），纵轴 ±15 dB，超出时按 5 dB 向上取整放大量程。曲线不含前级增益。
+// 未生效（关闭或脚本出错）时画一条灰色的平线。
 class _ResponseCurve extends StatelessWidget {
   final EqualizerChain chain;
   final bool active;
   const _ResponseCurve({required this.chain, required this.active});
 
+  // 采样频率：20 Hz 到 20 kHz 之间按对数均匀取 161 个点。
   static final List<double> _freqs = List.generate(161, (i) => 20 * math.pow(1000, i / 160).toDouble());
 
   @override

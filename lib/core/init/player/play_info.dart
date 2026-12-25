@@ -9,6 +9,8 @@ import '../../../utils/data.dart' show getPlayInfo;
 import '../../list.dart';
 import '../../player/player.dart';
 
+/// 恢复上次的播放位置：列表与序号仍有效时载入那首歌（记录在 `muselo.restorePlayInfo` 供续播进度用），
+/// 开启「启动后自动播放」时随即播放。
 Future<void> init(Map<String, dynamic> setting) async {
   final info = await getPlayInfo();
   muselo.restorePlayInfo = null;

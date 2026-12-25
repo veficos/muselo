@@ -1,4 +1,4 @@
-/// Muselo.Sync.Status
+/// 同步连接状态：是否已连接及提示信息。
 class SyncStatus {
   bool status;
   String? message;
@@ -8,11 +8,12 @@ class SyncStatus {
   String toString() => 'SyncStatus(status: $status, message: $message)';
 }
 
+/// 同步模块的全局状态。
 class SyncState {
   final SyncStatus status = SyncStatus();
   dynamic serverName = '';
 
-  /// keyof Muselo.Sync.ModeTypes: 'list' | 'dislike'
+  /// 同步类型：'list' 或 'dislike'。
   String type = 'list';
   String syncModeComponentId = '';
 }

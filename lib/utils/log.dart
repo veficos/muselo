@@ -5,8 +5,11 @@ import 'dart:io';
 import 'fs.dart';
 import 'native_modules/utils.dart' as native;
 
+// 错误日志：写入临时目录的 error.log，「设置 › 错误日志」展示其内容。
+
 enum _LogArgument { omitted }
 
+/// 表示「未传该参数」的哨兵值，用来区分显式传入的 null。
 const Object omittedLogArgument = _LogArgument.omitted;
 
 String get _logPath => '$temporaryDirectoryPath/error.log';
@@ -18,26 +21,28 @@ class _LogItem {
   _LogItem(this.time, this.type, this.text);
 }
 
+// 启动早期的日志缓冲；日志文件就绪且开关已知后置为 null，之后直接写文件。
 List<_LogItem>? _tempLog = [];
 
-/// 是否记录日志（设置 common.isEnableLog，默认关闭）。读出设置前为 null，先缓冲；关闭时什么都不记。
+// 是否记录日志（设置项 common.isEnableLog，默认关闭）。读到设置前为 null，此时先缓冲；关闭后什么都不记。
 bool? _enabled;
 bool _fileReady = false;
 
-/// 读出设置或用户切换开关时调用。关闭会丢弃缓冲并清空已有日志文件。
+/// 读到设置或用户切换开关时调用。关闭时丢弃缓冲并清空已有日志文件。
 void setLogEnabled(bool enabled) {
   _enabled = enabled;
   if (!enabled) unawaited(clearLogs().catchError((_) {}));
   _flush();
 }
 
-/// 日志文件就绪且已知开关状态后，处理启动早期缓冲的日志：开启则写入，关闭则丢弃。
+// 日志文件就绪且开关状态已知后，处理启动早期缓冲的日志：开启则写入，关闭则丢弃。
 void _flush() {
   if (!_fileReady || _enabled == null) return;
   final pending = _tempLog;
   _tempLog = null;
   if (_enabled == true && pending != null && pending.isNotEmpty) _writeLog(pending);
 }
+// 所有文件操作串行执行；前一个失败不影响后续操作。
 Future<void> _fileOperations = Future<void>.value();
 
 Future<T> _fileOperation<T>(Future<T> Function(String path) action) {
@@ -63,6 +68,7 @@ void _writeLog(List<_LogItem> items) {
   }).catchError((_) {});
 }
 
+/// 确保日志文件存在，然后处理缓冲的日志。
 Future<void> init() async {
   try {
     await _fileOperation((path) async {
@@ -76,8 +82,10 @@ Future<void> init() async {
   }
 }
 
+/// 读取日志文件全文。
 Future<String> getLogs() => _fileOperation(readFile);
 
+/// 清空日志文件。
 Future<void> clearLogs() => _fileOperation((path) async {
   await unlink(path);
   await writeFile(path, '');
@@ -96,6 +104,7 @@ String _fmt(List<Object?> msgs) => msgs
     })
     .join(' ');
 
+// 时间戳：Android 由原生按系统格式输出，失败或其他平台用 y/M/d HH:mm:ss。
 Future<String> _now() async {
   final d = DateTime.now();
   if (Platform.isAndroid) {
@@ -107,10 +116,12 @@ Future<String> _now() async {
   return '${d.year}/${d.month}/${d.day} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}:${d.second.toString().padLeft(2, '0')}';
 }
 
+/// 日志记录器，最多接收 4 个任意类型的参数，按空格拼接（非字符串转 JSON）。
 class Log {
   void _add(String type, List<Object?> msgs) {
     if (_enabled == false) return;
     final msg = _fmt(msgs);
+    // 带 %c 样式占位符的是控制台彩色输出，不写入文件。
     if (type == 'LOG' && msg.startsWith('%c')) return;
     final time = _now();
     if (_tempLog != null) {
@@ -149,4 +160,5 @@ class Log {
   );
 }
 
+/// 全局日志记录器。
 final log = Log();

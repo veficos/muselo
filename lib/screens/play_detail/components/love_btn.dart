@@ -13,8 +13,8 @@ import '../../../utils/list_manage.dart' show getListMusicSync;
 import '../../../theme/tokens/tokens.dart';
 import '../../../utils/pixel_ratio.dart';
 
-/// 播放详情页歌名旁的心形：一键把正在播放的歌加入 / 移出「我的收藏」，在收藏里时为实心红心。
-/// 与 PC 底部播放条的心形相同（不必再经过「添加到…」选列表）。
+/// 播放详情页歌名旁的心形按钮：一键把正在播放的歌曲加入或移出「我的收藏」，已收藏时为实心。
+/// 行为与 PC 底部播放条的心形一致，不经过「添加到…」选列表。
 class PlayingLoveButton extends StatelessWidget {
   const PlayingLoveButton({super.key});
 
@@ -60,6 +60,7 @@ class _LoveState extends State<_Love> {
     super.dispose();
   }
 
+  // 先乐观更新图标；收藏列表变化事件到达后由 _onListUpdate 再校正。
   void _toggle() {
     if (widget.musicId == null) return;
     IosHaptics.selection();

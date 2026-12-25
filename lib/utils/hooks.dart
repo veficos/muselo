@@ -2,7 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import '../event/event.dart';
 
-/// 监听 event 中的某个事件，并用 [getValue] 取值重建（对应 useXxx hooks：useState + event.on）
+/// 监听 [event] 上的 [eventName]，事件触发时用 [getValue] 重新取值并重建（替代原版 useState + event.on 的 hook）。
+/// 事件参数被忽略，值总是从 [getValue] 读取；挂载时取一次初值，卸载时自动取消监听。
 /// 例：EventValueBuilder(event: stateEvent, eventName: 'playerMusicInfoChanged', getValue: () => playerState.musicInfo, builder: ...)
 class EventValueBuilder<T> extends StatefulWidget {
   final Event event;

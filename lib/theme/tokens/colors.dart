@@ -12,6 +12,8 @@ const double kNonTextContrast = 3.0;
 
 final Expando<MuseloColors> _cache = Expando<MuseloColors>('MuseloColors');
 
+/// 界面使用的语义色，由当前扁平主题表推导，并对文字类颜色做 WCAG 对比度兜底。
+/// 主题脚本的 `colors` 段可覆盖大部分键，未覆盖的按默认规则推导。
 class MuseloColors {
   /// 当前主题是否为深色。
   final bool isDark;
@@ -82,6 +84,7 @@ class MuseloColors {
   /// 破坏性 / 错误的小字文本（错误横幅、状态说明等 17pt 以下常规字重）：
   /// 保证 ≥4.5:1。实底红在浅色背景上只有 ~3.5:1，达不到正文对比度，故文本单独成色。
   final Color destructiveText;
+  /// 成功 / 警告状态色。
   final Color success;
   final Color warning;
 
@@ -207,7 +210,7 @@ class MuseloColors {
 
   static const Color transparent = Color(0x00000000);
 
-  /// 取某个主题的语义色（按主题实例缓存）。
+  /// 取 [theme] 的语义色，按主题实例缓存。
   static MuseloColors of(MuseloTheme theme) => _cache[theme] ??= _build(theme);
 
   static MuseloColors _build(MuseloTheme t) {
@@ -216,8 +219,8 @@ class MuseloColors {
     if (t.color('c-content-background').a == 0) {
       background = dark ? const Color(0xFF18152C) : const Color(0xFFFFFFFF);
     }
-    // 浅色主题没有壁纸时，页面底色就是不透明的 c-main-background（主色淡染的纯色）：对比度按它算，
-    // 弹窗、播放栏等实底面板也与页面同色。
+    // 浅色主题没有壁纸时，页面底色就是不透明的 c-main-background（主色淡染的纯色）：
+    // 对比度以它为参考，弹窗、播放栏等实底面板也与页面同色。
     final main = t.color('c-main-background');
     if (!dark && (t.bgImage ?? '').isEmpty && main.a >= 0.99) background = _opaque(main);
     final label = _ensureContrast(t.color('c-font'), t.color('c-font'), background, kTextContrast);
@@ -235,7 +238,7 @@ class MuseloColors {
     final appBg = t.color('c-app-background');
     final glassBase = dark || appBg.a == 0 ? background : _over(appBg, const Color(0xFFFFFFFF));
     final neutralBase = !dark && glassBase.computeLuminance() > 0.97;
-    // 主题脚本 colors 段可覆盖下列语义色；未给出的保持默认推导。
+    // 主题脚本 colors 段的覆盖值；空值或缺失时用默认推导。
     final overrides = t.raw['colors'];
     Color o(String key, Color def) {
       if (overrides is! Map) return def;
@@ -247,7 +250,7 @@ class MuseloColors {
 
     final glassTint = _mix(glassBase, solid, neutralBase ? 0 : (dark ? 0.16 : 0.10)).withValues(alpha: dark ? 0.42 : 0.40);
 
-    // 实底红只保证 ≥3:1（够大字 / 填充用）；文本红在同一背景上拉到 ≥4.5:1。两者都可被主题脚本覆盖。
+    // 实底红只保证 ≥3:1（够大字 / 填充用），文本红在同一背景上再拉到 ≥4.5:1；两者都可被主题覆盖。
     final destructive = o('destructive', dark ? const Color(0xFFFF453A) : const Color(0xFFFF3B30));
     final destructiveText = o('destructiveText', _ensureContrast(destructive, label, background, kTextContrast));
 
@@ -291,7 +294,7 @@ class MuseloColors {
       glassSelection: neutralBase ? const Color(0x14000000) : t.color(dark ? 'c-primary-alpha-700' : 'c-primary-alpha-800'),
       artworkShadow: o('artworkShadow', dark ? const Color(0x66000000) : (neutralBase ? const Color(0x33000000) : const Color(0x40221548))),
       pressHighlight: o('pressHighlight', dark ? const Color(0x29FFFFFF) : const Color(0x17000000)),
-      // iOS sheet 背后的变暗层：中性黑，深色模式更重才能把 sheet 与页面分开
+      // 中性黑；深色模式需要更重才能把 sheet 与页面分开。
       sheetScrim: o('sheetScrim', dark ? const Color(0x66000000) : const Color(0x33000000)),
       artworkScrim: o('artworkScrim', const Color(0x73000000)),
       onArtwork: o('onArtwork', const Color(0xFFFFFFFF)),
@@ -306,7 +309,7 @@ class MuseloColors {
       lyricActive: o('lyricActive', nonEmpty(t.color('c-primary'), accent)),
       lyricInactive: o('lyricInactive', nonEmpty(t.color('c-350'), label.withValues(alpha: 0.6))),
       textShadow: o('textShadow', nonEmpty(t.color('c-primary-dark-300-alpha-800'), const Color(0x33000000))),
-      // HUD：浅色模式深底白字，深色模式用抬高一级的灰底，避免融进黑色背景
+      // 浅色模式深底白字；深色模式用抬高一级的灰底，避免融进黑色背景。
       toastBackground: o('toast', dark ? const Color(0xF248484A) : const Color(0xEE2C2A33)),
       onToast: o('onToast', const Color(0xFFFFFFFF)),
       badgePrimary: badge('c-badge-primary', accent),
@@ -315,7 +318,7 @@ class MuseloColors {
     );
   }
 
-  /// 与参考底色的对比度（WCAG 2.x）。半透明前景先合成到底色上。
+  /// [fg] 相对 [bg] 的 WCAG 2.x 对比度；半透明颜色先合成（底色合成到白色上，前景合成到底色上）。
   static double contrast(Color fg, Color bg) {
     final b = _opaque(bg);
     final f = _over(fg, b);
@@ -339,8 +342,8 @@ class MuseloColors {
 
   static Color _mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
 
-  /// 文字用的主色：原色已达 4.5:1 时原样返回；不够时顺着主题自己的色阶找第一个够的（浅色主题往深、深色主题往浅），
-  /// 色相与饱和度不变——混向正文灰会把橙、粉之类的主色变成发灰的土色。色阶都不够时再退回混色。
+  /// 文字用的主色：原色已达 4.5:1 时原样返回；否则沿主题自己的色阶找第一个达标的（亮底往深、暗底往浅），
+  /// 保持色相与饱和度——直接混向正文灰会把橙、粉之类的主色变成发灰的土色。色阶都不达标才退回混色。
   static Color _readableAccent(MuseloTheme t, Color raw, Color label, Color bg) {
     if (contrast(raw, bg) >= kTextContrast) return raw;
     final dir = bg.computeLuminance() > 0.4 ? 'dark' : 'light';
@@ -352,8 +355,8 @@ class MuseloColors {
     return _ensureContrast(raw, label, bg, kTextContrast);
   }
 
-  /// 对比度不足时把 [c] 逐步混向 [toward]（通常是主文字色），直到达到 [ratio]。
-  /// 已达标的颜色原样返回，保留主题作者的选择。
+  /// 对比度不足时把 [c] 分 20 步混向 [toward]（通常是主文字色），直到达到 [ratio]；[toward] 本身不达标时改混向纯黑或纯白。
+  /// 已达标的颜色原样返回，尊重主题作者的选择。
   static Color _ensureContrast(Color c, Color toward, Color bg, double ratio) {
     if (contrast(c, bg) >= ratio) return c;
     final opaqueStart = _over(c, bg);

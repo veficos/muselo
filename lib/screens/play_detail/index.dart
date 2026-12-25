@@ -11,10 +11,11 @@ import 'vertical/index.dart';
 
 bool _openLyricPending = false;
 
-/// 请求下一次打开的播放详情页（竖屏）直接停在歌词页。一次性：被下一个详情页消费。
-/// 首页迷你播放器点击时调用；播放栏、启动恢复等其他入口仍默认打开封面页。
+/// 请求下一次打开的播放详情页（竖屏）直接显示歌词页。一次性标记，由下一个创建的详情页消费并清除。
+/// 首页迷你播放器点击时调用；其他入口（播放栏、启动恢复等）仍默认打开封面页。
 void requestPlayDetailLyricPage() => _openLyricPending = true;
 
+/// 播放详情页入口：按横竖屏选择 [Horizontal] 或 [Vertical]，并在首帧布局后登记组件 id。
 class PlayDetail extends StatefulWidget {
   final String componentId;
 

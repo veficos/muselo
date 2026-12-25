@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 
 const _channel = MethodChannel('com.muselo.app/locale');
 
-/// Platform ICU collation, matching the user's language rather than UTF-16 order.
+/// 按用户语言的排序规则（Android 平台 ICU collation，而非 UTF-16 顺序）对 [values] 排序，返回排序后的原下标。
+/// [locale] 缺省时用系统语言。
 Future<List<int>> sortOrder(
   List<String?> values, {
   String? locale,
@@ -18,7 +19,7 @@ Future<List<int>> sortOrder(
 }))!).cast<int>();
 }
 
-/// 非 Android 没有 ICU 通道：按 UTF-16 顺序稳定排序，null 在最前；降序只反转比较结果，相等项保持原顺序。
+// 非 Android 没有 ICU 通道：按 UTF-16 顺序稳定排序，null 在最前；降序只反转比较结果，相等项保持原顺序。
 List<int> _dartSortOrder(List<String?> values, bool descending) {
   final order = List<int>.generate(values.length, (i) => i);
   int cmp(int a, int b) {

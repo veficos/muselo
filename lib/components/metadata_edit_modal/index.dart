@@ -20,6 +20,9 @@ import '../../theme/tokens/tokens.dart';
 
 export 'metadata_form.dart' show Metadata;
 
+/// 本地音乐的元数据编辑 sheet：歌曲名、歌手、专辑、封面与内嵌歌词。
+///
+/// 外部通过 [MetadataEditModalState.show] 传入文件路径打开；保存时只写回有改动的部分，成功后调用 [onUpdate]。
 class MetadataEditModal extends StatefulWidget {
   final void Function(Metadata info) onUpdate;
   const MetadataEditModal({super.key, required this.onUpdate});
@@ -36,9 +39,10 @@ class MetadataEditModalState extends State<MetadataEditModal> {
   bool _renderedVisible = false;
   bool _processing = false;
 
-  /// 歌曲名为空：表单里就地显示红色说明，并禁用「保存」（不再弹提示）。
+  /// 歌曲名是否为空：为空时表单就地显示红色说明并禁用「保存」，不再另弹提示。
   bool _nameEmpty = false;
 
+  /// 打开 sheet 并并行读取元数据、封面和歌词，读完后填入表单。封面 / 歌词读取失败按空值处理。
   void _handleShow(String filePath) {
     _alertKey.currentState?.setVisible(true);
     Future.wait<dynamic>([
@@ -60,6 +64,9 @@ class MetadataEditModalState extends State<MetadataEditModal> {
     });
   }
 
+  /// 打开编辑器的入口，参数为音乐文件路径。
+  ///
+  /// 返回的闭包捕获的是上次 build 时的可见状态：已显示时直接重新加载，否则先挂载 sheet，下一帧再加载。
   void Function(String path) get show {
     final visible = _renderedVisible;
     return (path) {
@@ -73,6 +80,8 @@ class MetadataEditModalState extends State<MetadataEditModal> {
     };
   }
 
+  /// 保存表单：分别比较文本字段、封面、歌词，只写回变化的部分；临时目录里的封面写入后删除。
+  /// 歌曲名为空时不保存。
   Future<void> _handleUpdate(void Function(Metadata) onUpdate) async {
     final form = _formKey.currentState;
     if (form == null) return;
@@ -101,7 +110,7 @@ class MetadataEditModalState extends State<MetadataEditModal> {
               ? err.message
               : legacyProperty(err, 'message');
       log.error('save ($_filePath) metadata failed: \n${legacyString(message)}');
-      // sheet 保持打开、输入都还在：警告框说明没保存成功，重试只需再点一次
+      // 保存失败时 sheet 保持打开、输入全部保留：弹警告框说明未保存，用户再点一次即可重试。
       if (mounted) setState(() => _processing = false);
       await showFailureAlert(
         i18n.t('metadata_edit_modal_failed_title'),
@@ -127,7 +136,7 @@ class MetadataEditModalState extends State<MetadataEditModal> {
       title: context.t('metadata_edit_modal_title'),
       confirmText: _processing ? context.t('metadata_edit_modal_processing') : context.t('metadata_edit_modal_confirm'),
       onConfirm: _processing || _nameEmpty ? null : () => _handleUpdate(onUpdate),
-      // 表单里有输入：只能点「取消」放弃，避免下拉误关丢掉修改
+      // 表单含有输入，禁止点背景 / 下拉关闭，只能点「取消」放弃，避免误关丢失修改。
       bgHide: false,
       child: MuseloStopTap(
         child: SingleChildScrollView(

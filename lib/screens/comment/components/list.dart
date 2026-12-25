@@ -9,17 +9,21 @@ import '../../../components/common/list_end_reached.dart';
 import 'comment_floor.dart';
 import '../../../theme/tokens/tokens.dart';
 
+/// 评论列表视图：下拉刷新、滚到底部加载更多，以及底部的加载/结束/错误/空状态。
+///
+/// 数据和状态由父组件通过 [CommentListState.setList]、[CommentListState.setStatus] 推入；
+/// 状态取值为 idle、loading、refreshing、end、error，只有 idle 时才会触发加载更多。
 class CommentList extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onLoadMore;
 
-  /// 外部持有（评论页按它收起页头），本组件不负责释放。
+  /// 由外部持有（评论页根据它收起页头），本组件不负责释放。
   final ScrollController controller;
 
-  /// 顶部留白：页头叠在列表上方，内容从页头下方开始。
+  /// 顶部留白高度：页头叠在列表上方，内容从页头下方开始。
   final double topPadding;
 
-  /// 加载完一条评论都没有时显示的空状态标题（例如咪咕很多歌没有热门评论）。
+  /// 加载结束却一条评论都没有时显示的空状态标题（例如咪咕很多歌没有热门评论）。
   final String emptyText;
   const CommentList({
     super.key,
@@ -33,6 +37,7 @@ class CommentList extends StatefulWidget {
   State<CommentList> createState() => CommentListState();
 }
 
+/// [CommentList] 的状态，父组件通过 GlobalKey 调用其方法。
 class CommentListState extends State<CommentList> {
   List<Map<String, dynamic>> _list = [];
   String _status = 'idle';
@@ -48,6 +53,7 @@ class CommentListState extends State<CommentList> {
 
   List<Map<String, dynamic>> getList() => _list;
 
+  /// 设置列表状态；切到 refreshing 以外的状态时结束下拉刷新动画。
   void setStatus(String val) {
     if (!mounted) return;
     setState(() => _status = val);
@@ -55,6 +61,8 @@ class CommentListState extends State<CommentList> {
     _endReached.schedule();
   }
 
+  // 下拉刷新：刷新进行中时复用同一个 Future。onRefresh 返回后若状态仍是 refreshing，
+  // 要等到 setStatus 切走才结束刷新动画。
   Future<void> _handleRefresh() {
     final existing = _refreshCompletion;
     if (existing != null) return existing.future;
@@ -101,12 +109,12 @@ class CommentListState extends State<CommentList> {
   }
 
   Widget _footer(BuildContext context) {
-    // 首屏就加载失败：没有任何评论时用整块的错误状态，而不是一行小字；
-    // 重试走刷新（同时取回总数与页数）。
+    // 首屏就加载失败、没有任何评论时，用整块的错误状态而不是一行小字；
+    // 重试走刷新流程，以便同时取回总数和页数。
     if (_status == 'error' && _list.isEmpty) {
       return IosEmptyState.error(inline: true, onRetry: () => _handleRefresh().catchError((_) {}));
     }
-    // 已经到底却一条都没有：给出明确的空状态，而不是只有一行「没有更多」，免得像是没加载出来。
+    // 已到底却一条都没有时，给出明确的空状态而不是一行「没有更多」，免得看起来像没加载出来。
     if (_status == 'end' && _list.isEmpty) {
       return IosEmptyState(icon: CupertinoIcons.chat_bubble_2, title: widget.emptyText, inline: true);
     }

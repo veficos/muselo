@@ -31,9 +31,10 @@ import 'components/header.dart';
 import '../../components/glass/glass_segmented.dart';
 import '../../theme/tokens/tokens.dart';
 
-/// 最新在前、热门在后；默认打开「最新」。
+// 分段顺序：最新在前、热门在后，默认打开「最新」。
 const _tabs = ['new', 'hot'];
 
+// 下载任务（带 progress）的歌曲信息在 metadata.musicInfo 里，普通歌曲直接返回。
 MusicInfo? _getMusicInfo(Map<String, dynamic>? musicInfo) {
   if (musicInfo == null) return null;
   if (musicInfo.containsKey('progress'))
@@ -41,10 +42,13 @@ MusicInfo? _getMusicInfo(Map<String, dynamic>? musicInfo) {
   return musicInfo;
 }
 
+/// 歌曲评论页：歌曲卡片、最新/热门分段和两个评论列表。
+///
+/// 本地和网盘歌曲不支持评论，平台没有评论接口时直接显示空状态。
 class Comment extends StatefulWidget {
   final String componentId;
 
-  /// Muselo：从歌单菜单「歌曲评论」进入时携带目标歌曲；未携带时取正在播放的歌曲。
+  /// 从歌单菜单「歌曲评论」进入时携带的目标歌曲；为空时取正在播放的歌曲。
   final Map<String, dynamic>? musicInfo;
   const Comment({super.key, required this.componentId, this.musicInfo});
   @override
@@ -55,7 +59,7 @@ class _CommentState extends State<Comment> {
   final _pageController = PageController();
   final _controllers = [for (final _ in _tabs) ScrollController()];
 
-  /// 页头已上移的距离：0（完全展开）到歌曲卡片高度（卡片移出，分段控件吸顶）。
+  // 页头已上移的距离：从 0（完全展开）到歌曲卡片高度（卡片移出、分段控件吸顶）。
   final _collapse = ValueNotifier<double>(0);
   double _cardHeight = 0;
   double _tabsHeight = 0;
@@ -89,7 +93,7 @@ class _CommentState extends State<Comment> {
       c.dispose();
     }
     _collapse.dispose();
-    // 离开评论页时停下正在播的语音评论（歌曲因此暂停的会恢复）。
+    // 离开评论页时停掉正在播放的语音评论；因语音而暂停的歌曲会恢复播放。
     CommentVoicePlayer.instance.stop();
     super.dispose();
   }
@@ -101,7 +105,7 @@ class _CommentState extends State<Comment> {
     if (!c.hasClients || _cardHeight == 0) return;
     final collapse = c.offset.clamp(0.0, _cardHeight);
     _collapse.value = collapse;
-    // 另一个标签页还停在页头范围内时跟着对齐，切换标签时页头不跳。
+    // 另一个标签页仍停在页头范围内时让它跟着对齐，这样切换标签时页头不会跳动。
     for (final other in _controllers) {
       if (identical(other, c) || !other.hasClients) continue;
       final p = other.position;
@@ -125,6 +129,7 @@ class _CommentState extends State<Comment> {
     _handleScroll();
   }
 
+  // 把页头上的拖动转交给当前列表的滚动位置。
   void _handleHeaderDragStart(DragStartDetails details) {
     final c = _activeController;
     if (!c.hasClients) return;
@@ -147,6 +152,7 @@ class _CommentState extends State<Comment> {
     );
   }
 
+  // 切换到正在播放的歌曲；已经是同一首时只提示。
   void _refreshComment() {
     final playerMusicInfo = _getMusicInfo(playerState.playMusicInfoMusicInfo);
     if (playerMusicInfo == null) return;
@@ -165,7 +171,7 @@ class _CommentState extends State<Comment> {
   Widget build(BuildContext context) {
     final musicInfo = _musicInfo;
     if (musicInfo == null) {
-      // 没有可查看评论的歌曲：仍保留导航栏（可返回），正文给出说明。
+      // 没有可查看评论的歌曲时仍保留导航栏以便返回，正文给出说明。
       return PageContent(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const CommentHeader(),
@@ -182,7 +188,7 @@ class _CommentState extends State<Comment> {
         child: IosEmptyState(icon: CupertinoIcons.chat_bubble_2, title: context.t('comment_not support')),
       );
     } else if (musicSdk[musicInfo.source]?.comment == null) {
-      // 平台没有评论（例如听友FM）：直接显示没有评论，不去请求
+      // 平台没有评论接口（例如听友FM），直接显示没有评论，不发请求。
       body = Expanded(
         child: IosEmptyState(icon: CupertinoIcons.chat_bubble_2, title: context.t('comment_empty')),
       );
@@ -221,9 +227,9 @@ class _CommentState extends State<Comment> {
           height: 32,
         ),
       );
-      // 整页滚动：歌曲卡片与分段控件叠在列表上方，随当前标签页的滚动距离一起上移；
-      // 卡片完全移出后分段控件吸附在导航栏下方。列表的可见区域从页头底边开始裁剪，
-      // 滚到分段控件后面的评论被裁掉，不需要给页头铺底色（壁纸主题下也不突兀）。
+      // 整页滚动：歌曲卡片和分段控件叠在列表上方，随当前标签页的滚动距离一起上移，
+      // 卡片完全移出后分段控件吸附在导航栏下方。列表从页头底边开始裁剪，滚到分段控件后面的评论被裁掉，
+      // 因此页头不需要铺底色，在壁纸主题下也不突兀。
       body = Expanded(
         child: ValueListenableBuilder<double>(
           valueListenable: _collapse,
@@ -237,7 +243,7 @@ class _CommentState extends State<Comment> {
                     controller: _pageController,
                     allowImplicitScrolling: true,
                     onPageChanged: _handlePageChanged,
-                    // 两个标签页都在进入时加载，标签上直接显示各自的评论数。
+                    // allowImplicitScrolling 让两个标签页在进入时都加载，标签上直接显示各自的评论数。
                     children: [for (var i = 0; i < _tabs.length; i++) page(i)],
                   ),
                 ),
@@ -246,7 +252,7 @@ class _CommentState extends State<Comment> {
                 left: 0,
                 right: 0,
                 top: -collapse,
-                // 在页头上竖向拖动也滚动当前标签页的列表，整屏任意位置都能滑动。
+                // 在页头上竖向拖动也会滚动当前标签页的列表，整屏任意位置都能滑动。
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onVerticalDragStart: _handleHeaderDragStart,
@@ -290,7 +296,7 @@ class _CommentState extends State<Comment> {
   }
 }
 
-/// 评论页顶部的歌曲卡片：封面 + 歌名 / 歌手 + 刷新（切到正在播放的歌曲）。
+// 评论页顶部的歌曲卡片：封面、歌名和歌手，以及切换到正在播放歌曲的刷新按钮。
 class _SongCard extends StatelessWidget {
   final MusicInfo musicInfo;
   final VoidCallback onRefresh;
@@ -335,7 +341,7 @@ class _SongCard extends StatelessWidget {
   }
 }
 
-/// 只保留 [top] 以下的部分：滚到吸顶分段控件后面的评论不再显示。
+// 只保留 [top] 以下的部分，滚到吸顶分段控件后面的评论不再显示。
 class _TopClipper extends CustomClipper<Rect> {
   final double top;
   const _TopClipper(this.top);
@@ -345,7 +351,7 @@ class _TopClipper extends CustomClipper<Rect> {
   bool shouldReclip(_TopClipper oldClipper) => oldClipper.top != top;
 }
 
-/// 布局后报告子组件尺寸（页头高度决定列表顶部留白与收起距离）。
+// 尺寸变化后在下一帧回报子组件尺寸；页头高度决定列表顶部留白和可收起距离。
 class _SizeReporter extends SingleChildRenderObjectWidget {
   final ValueChanged<Size> onSize;
   const _SizeReporter({required this.onSize, required super.child});

@@ -12,6 +12,7 @@ void _setAddMusicLocationType(String type) {
   updateSetting({'list.addMusicLocationType': type});
 }
 
+/// 列表设置 › 添加歌曲的位置：列表顶部或底部。
 class AddMusicLocationType extends StatelessWidget with SettingSubSection {
   const AddMusicLocationType({super.key});
 

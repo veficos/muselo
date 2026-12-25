@@ -15,7 +15,9 @@ import 'glass/glass.dart';
 import '../theme/theme.dart';
 import '../theme/tokens/tokens.dart';
 
-/// Both upstream consumers interpolate the raw property in a template string.
+/// 读取设置 `common.sourceNameType`（平台名称风格）并交给 [builder]。
+///
+/// 设置值按旧 JS 语义转成字符串（缺失时为 'undefined'），因为调用方都把它直接拼进 i18n key 模板中。
 class SourceNameTypeBuilder extends StatelessWidget {
   const SourceNameTypeBuilder({super.key, required this.builder});
   final Widget Function(BuildContext, String) builder;
@@ -29,7 +31,7 @@ class SourceNameTypeBuilder extends StatelessWidget {
   );
 }
 
-/// 对应 useSourceListI18n
+/// 把平台 id 列表转成带本地化名称的菜单项（对应旧版 useSourceListI18n）。
 List<MuseloMenuItem> sourceListI18n(
   BuildContext context,
   List<String> list,
@@ -38,7 +40,9 @@ List<MuseloMenuItem> sourceListI18n(
   for (final s in list) MuseloMenuItem(s, context.t('source_${sourceNameType}_$s')),
 ];
 
-/// 平台选择器：默认是玻璃胶囊（文字 + 向下箭头），轻点在下方展开下拉菜单（iOS pop-up button）。
+/// 平台选择器：默认是玻璃胶囊（平台名 + 向下箭头），轻点在下方展开下拉菜单（iOS pop-up button）。
+///
+/// 平台列表与当前平台由父组件通过 [SourceSelectorState.setSourceList] 推送；用户切换时回调 [onSourceChange]。
 class SourceSelector extends StatefulWidget {
   final void Function(String source) onSourceChange;
 
@@ -56,6 +60,7 @@ class SourceSelectorState extends State<SourceSelector> {
   String? _translatedNameType, _translatedLocale;
   List<MuseloMenuItem> _menus = [];
 
+  /// 本地化后的菜单项缓存，平台列表、名称风格或语言变化时才重新生成。
   List<MuseloMenuItem> _translatedMenus(BuildContext context, String nameType) {
     final locale = I18nScope.of(context).locale;
     if (!identical(_translatedList, _list) ||
@@ -77,7 +82,7 @@ class SourceSelectorState extends State<SourceSelector> {
     });
   }
 
-  /// 从平台名（标题或玻璃胶囊）下方展开下拉菜单，当前平台打勾。
+  /// 从平台名（标题或玻璃胶囊）下方展开下拉菜单，当前平台打勾；选择了不同平台时回调并更新显示。
   Future<void> _showMenu(BuildContext context, String sourceNameType) async {
     final menus = _translatedMenus(context, sourceNameType);
     if (menus.isEmpty) return;
@@ -111,14 +116,14 @@ class SourceSelectorState extends State<SourceSelector> {
                   child: MuseloText(
                     context.t('source_${sourceNameType}_${legacyString(_source)}'),
                     numberOfLines: 1,
-                    // 桌面与其他一级页面的大标题同号（26pt）。
+                    // 桌面上与其他一级页面的大标题同号（26pt）。
                     size: isDesktopPlatform ? MuseloType.ptDisplay : MuseloType.ptTitle2,
                     fontWeight: MuseloType.bold,
                     color: theme.tokens.label,
                   ),
                 ),
                 SizedBox(width: MuseloSpace.xs + 1),
-                // 与 IosTabHeader 的标题菜单箭头一致：标题同色、略小，不着主题色
+                // 与 IosTabHeader 的标题菜单箭头一致：与标题同色、略小，不着主题色。
                 ExcludeSemantics(child: Icon(CupertinoIcons.chevron_down, size: scaleSizeW(13), color: theme.tokens.label)),
               ]),
             ),
@@ -140,8 +145,8 @@ class SourceSelectorState extends State<SourceSelector> {
   Widget _pill(BuildContext context, String sourceNameType, bool pressed) {
     final theme = context.theme;
     final h = scaleSizeH(34);
-    // 胶囊外观 34pt，点按区补到 44pt（HIG 最小点按目标）：外层 GlassPressable 是 opaque，
-    // 撑开的透明边距同样可点；桌面是鼠标操作，不补。
+    // 胶囊外观 34pt，点按区补到 44pt（HIG 最小点按目标）：外层 GlassPressable 是 opaque 的，
+    // 撑开的透明边距同样可点。桌面用鼠标操作，不补。
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: isDesktopPlatform ? 0 : MuseloSize.touchTarget),
       child: Center(

@@ -10,9 +10,10 @@ import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../utils/pixel_ratio.dart';
 import 'status.dart';
 
-/// 播放时间用等宽数字，走动时不左右跳动。
+/// 播放时间使用等宽数字，走秒时文字宽度不变、不会左右跳动。
 const _tabular = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 
+/// 竖屏进度区：进度条（含缓冲进度），下方左右两端为当前 / 总时长，中间为播放状态文字。
 class PlayInfo extends StatelessWidget {
   const PlayInfo({super.key});
 
@@ -28,7 +29,7 @@ class PlayInfo extends StatelessWidget {
             builder: (context, buffered) => MuseloProgressBar(progress: progress, duration: maxPlayTime, buffered: buffered),
           ),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            // 两侧时间已由进度条的滑块语义值（「1:23 / 4:05」）播报，这里排除掉免得读两遍
+            // 进度条的语义值已包含「1:23 / 4:05」这样的时间，这里排除语义，避免读屏重复朗读。
             ExcludeSemantics(child: MuseloText(p['nowPlayTimeStr']?.toString() ?? '00:00', color: theme.tokens.labelSecondary, style: _tabular)),
             Expanded(
               child: Padding(

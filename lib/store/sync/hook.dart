@@ -4,7 +4,7 @@ import '../../event/state_event.dart';
 import '../../utils/hooks.dart';
 import 'state.dart';
 
-/// 对应 useStatus：监听 stateEvent 'syncStatusUpdated'
+/// 监听 `syncStatusUpdated` 事件，用最新同步状态重建 [builder]。
 class SyncStatusBuilder extends StatelessWidget {
   final Widget Function(BuildContext context, SyncStatus status) builder;
   const SyncStatusBuilder({super.key, required this.builder});

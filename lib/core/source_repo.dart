@@ -22,34 +22,39 @@ import 'theme.dart' show removeRepoThemes, syncRepoThemes;
 import 'theme_engine/registry.dart' show repoThemeCount;
 import 'user_api.dart' show removeUserApi, scriptGroups, setUserApiList;
 
-/// 源仓库：订阅一个公开 Git 仓库，导入其中的 `latest.js` 脚本。五类源（平台源、音乐源、音频源、主题、均衡器）
-/// 的仓库都走这里，「源管理」各分类与首次启动引导共用同一份仓库列表。
-///
-/// 两种布局：
-/// - 分类布局：`<种类>/<目录>/latest.js`，种类为 [repoScriptKinds]，一个仓库就能提供五类脚本（官方 muselo-source 即此布局）；
-/// - 平铺布局：`<目录>/latest.js`，全部当作自定义源（种类看脚本头 @type），常见于只收录音乐源的第三方仓库。
-/// 仓库里只要有一个分类目录，就按分类布局处理，顶层的平铺目录忽略。
-///
-/// 仓库记录（存储键 `@music_repo`）：
-/// `{id, url, host, owner, name, branch, commit, addedAt, updatedAt, checkedAt, excluded: [dir]}`。
-/// `excluded` 里自定义源记目录名，主题与均衡器记 `theme/<目录>`、`equalizer/<目录>`。
-/// 从仓库导入的源在源信息里带 `repo`（仓库 id）、`repoDir`（目录名）与 `repoHash`（脚本 md5），
-/// 更新时据此原地替换脚本，源 id 不变，当前选中的源不受影响。
+// 源仓库：订阅公开 Git 仓库并导入其中的 `latest.js` 脚本。
+//
+// 平台源、音乐源、音频源、主题、均衡器五类脚本的仓库都走这里；「源管理」各分类与首次启动引导共用同一份仓库列表。
+//
+// 支持两种仓库布局：
+// - 分类布局：`<种类>/<目录>/latest.js`，种类取自 [repoScriptKinds]，一个仓库可同时提供五类脚本（官方 muselo-source 即此布局）；
+// - 平铺布局：`<目录>/latest.js`，全部按自定义源处理（具体种类看脚本头 @type），多见于只收录音乐源的第三方仓库。
+// 只要存在任一分类目录就按分类布局处理，顶层平铺目录被忽略。
+//
+// 仓库记录持久化在存储键 `@music_repo`：
+// `{id, url, host, owner, name, branch, commit, addedAt, updatedAt, checkedAt, excluded: [dir]}`。
+// `excluded` 中自定义源记目录名，主题和均衡器记 `theme/<目录>`、`equalizer/<目录>`。
+// 导入的源在源信息里带 `repo`（仓库 id）、`repoDir`（目录名）、`repoHash`（脚本 md5）；
+// 更新时据此原地替换脚本，源 id 保持不变，因此当前选中的源不会被切走。
 
+/// 单个脚本的字节上限与单仓库最多导入的脚本数，防止异常仓库撑爆内存。
 const _maxScriptLength = 9000000;
 const _maxSources = 200;
 
-/// 分类布局的种类文件夹。
+/// 分类布局下允许的种类目录名。
 const repoScriptKinds = {'music', 'audio', 'platform', 'theme', 'equalizer'};
 
-/// 自定义源（user_api）的三类。
+/// 属于自定义源（user_api）的三个种类。
 const _userApiKinds = {'music', 'audio', 'platform'};
+/// 后台自动检查更新的最短间隔。
 const _autoCheckInterval = Duration(hours: 12);
+/// 等待单个源初始化结果的超时。
 const _initTimeout = Duration(seconds: 20);
 
-/// 官方源仓库：首次启动引导里下载并导入，「源管理」里没订阅时提供一键订阅。
+/// 官方源仓库地址：首次启动引导会下载导入它；「源管理」在未订阅时提供一键订阅。
 const officialSourceRepoUrl = 'https://gitee.com/veficos/muselo-source.git';
 
+/// 仓库操作失败；[message] 是已本地化的说明，末尾可能带括号里的技术细节（见 [sourceRepoErrorText]）。
 class SourceRepoException implements Exception {
   final String message;
   const SourceRepoException(this.message);
@@ -57,6 +62,7 @@ class SourceRepoException implements Exception {
   String toString() => message;
 }
 
+/// 解析后的仓库坐标；[owner] 可能含多级路径（如 GitLab 子组）。
 class RepoRef {
   final String host;
   final String owner;
@@ -66,8 +72,8 @@ class RepoRef {
   String get fullName => '$owner/$name';
 }
 
-/// 解析仓库地址。接受 `https://host/owner/repo(.git)` 及其网页地址
-/// （如 `.../tree/main`、`.../-/tree/main`、`.../src/branch/main`）。
+/// 解析仓库地址，不合法时返回 null。
+/// 除 `https://host/owner/repo(.git)` 外，也接受带 `/tree/main`、`/-/tree/main`、`/src/branch/main` 等后缀的网页地址。
 RepoRef? parseRepoUrl(String input) {
   final text = input.trim();
   if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(text)) return null;
@@ -87,8 +93,8 @@ RepoRef? parseRepoUrl(String input) {
   return RepoRef(uri.host.toLowerCase(), owner, name);
 }
 
-/// 看起来是代码仓库地址（不是单个脚本链接）：常见托管平台的 `owner/repo` 地址或以 `.git` 结尾。
-/// 导入链接、粘贴剪贴板时据此转为添加源仓库；其他自建平台的仓库可以在「添加源仓库」里直接填写。
+/// 判断输入像代码仓库地址而不是单个脚本链接：常见托管平台上的 `owner/repo` 页面，或以 `.git` 结尾。
+/// 导入链接、粘贴剪贴板时据此改走「添加源仓库」；自建平台的仓库需用户在「添加源仓库」里手动填写。
 bool looksLikeRepoUrl(String input) {
   final text = input.trim();
   final uri = Uri.tryParse(text);
@@ -101,23 +107,25 @@ bool looksLikeRepoUrl(String input) {
   if (!hosts.contains(host) && !host.startsWith('gitlab.')) return false;
   final repoPart = segs.takeWhile((s) => !const {'-', 'tree', 'src', 'commits', 'releases'}.contains(s)).toList();
   if (repoPart.length < 2) return false;
-  // 带 /tree/main 等网页路径的仓库页面
+  // 带 /tree/main 之类网页路径的仓库页。
   if (repoPart.length < segs.length) return true;
-  // 文件链接（…/latest.js、…/x.json）不是仓库。
+  // 末段带扩展名（…/latest.js、…/x.json）说明是文件链接。
   return !repoPart.last.contains('.');
 }
 
+/// 从持久化的仓库记录还原 [RepoRef]。
 RepoRef refOf(Map<String, dynamic> repo) =>
     RepoRef(repo['host'].toString(), repo['owner'].toString(), repo['name'].toString());
 
-/// 已订阅的仓库。
+/// 已订阅的仓库列表，UI 监听它刷新。
 final sourceRepoList = ValueNotifier<List<Map<String, dynamic>>>(const []);
 
-/// 正在检查更新的仓库 id。
+/// 正在检查或应用更新的仓库 id 集合，用于防重入和显示进度。
 final sourceRepoBusy = ValueNotifier<Set<String>>(const {});
 
 bool _loaded = false;
 
+/// 从存储加载仓库列表，只执行一次；各公开入口调用前都会先 await 它。
 Future<void> initSourceRepos() async {
   if (_loaded) return;
   _loaded = true;
@@ -135,11 +143,12 @@ void _setBusy(String id, bool busy) {
   sourceRepoBusy.value = next;
 }
 
-/// smart HTTP 端点按 Git 客户端身份访问：部分托管平台（如 Gitee）会拦截浏览器 UA 访问 info/refs。
+/// 以 Git 客户端身份访问 smart HTTP 端点：部分平台（如 Gitee）会拦截浏览器 UA 访问 info/refs。
 const _gitHeaders = {'Accept': '*/*', 'User-Agent': 'git/2.47.0', 'Git-Protocol': 'version=1'};
 
-/// 取默认分支与最新提交。先走 Git smart HTTP 的 info/refs（各大托管平台都可匿名访问）；
-/// Gitee 的 info/refs 被拒（401/403/404，或返回的不是 refs 列表）时改用开放 API 查默认分支。
+/// 取默认分支和最新提交 sha。
+/// 优先走 Git smart HTTP 的 info/refs（主流平台均可匿名访问）；Gitee 的 info/refs 被拒
+/// （401/403/404、网络异常或返回内容不是 refs 列表）时改用开放 API 查询。
 Future<({String sha, String branch})> _fetchHead(RepoRef ref) async {
   int? status;
   try {
@@ -169,7 +178,7 @@ Future<({String sha, String branch})> _fetchHead(RepoRef ref) async {
   throw SourceRepoException('HTTP $status');
 }
 
-/// Gitee 开放 API：仓库信息里的默认分支 → 该分支的最新提交。
+/// Gitee 开放 API：先查仓库信息得到默认分支，再取该分支最新提交。
 Future<({String sha, String branch})> _fetchGiteeHead(RepoRef ref) async {
   final api = 'https://gitee.com/api/v5/repos/${ref.owner}/${ref.name}';
   final info = await httpFetch(api, RequestOptions(timeout: 30000)).promise;
@@ -186,10 +195,11 @@ Future<({String sha, String branch})> _fetchGiteeHead(RepoRef ref) async {
   return (sha: sha, branch: branch);
 }
 
-/// 仓库是分类布局（键形如 `<种类>/<目录>`）。
+/// [all] 是分类布局（存在 `<种类>/<目录>` 形式的键）。
 bool isKindLayout(Map<String, String> all) => all.keys.any((k) => k.contains('/'));
 
-/// 从 [_fetchSources] 的结果里挑出 [kinds] 类脚本，键为目录名。平铺布局的仓库只在 [flat] 时整体返回。
+/// 从 [_fetchSources] 的结果中挑出 [kinds] 类脚本，返回键为目录名的 map。
+/// 平铺布局的仓库只有 [flat] 为 true 时才整体返回，否则返回空。
 Map<String, String> repoScriptsOfKinds(Map<String, String> all, Set<String> kinds, {bool flat = false}) {
   if (!isKindLayout(all)) return flat ? Map.of(all) : <String, String>{};
   return {
@@ -199,13 +209,14 @@ Map<String, String> repoScriptsOfKinds(Map<String, String> all, Set<String> kind
   };
 }
 
-/// 有分类目录时丢掉顶层平铺目录。
+/// 存在分类目录时丢弃顶层平铺目录。
 List<String> _layoutKeys(Iterable<String> keys) {
   final list = keys.toList();
   return list.any((k) => k.contains('/')) ? [for (final k in list) if (k.contains('/')) k] : list;
 }
 
-/// `latest.js` 的路径（压缩包内去掉第一层之后，或 Gitee 目录树里）→ 脚本键：`<目录>` 或 `<种类>/<目录>`。
+/// 把 `latest.js` 的路径分段（压缩包内去掉第一层后，或 Gitee 目录树路径）转成脚本键 `<目录>` 或 `<种类>/<目录>`；
+/// 隐藏目录和其他层级返回 null。
 String? _scriptKeyOf(List<String> parts) {
   if (parts.isEmpty || parts.last != 'latest.js') return null;
   if (parts.length == 2) {
@@ -219,6 +230,7 @@ String? _scriptKeyOf(List<String> parts) {
   return null;
 }
 
+/// 按托管平台给出源码压缩包下载地址候选，依次尝试。
 List<String> _archiveUrls(RepoRef ref, String sha) {
   final o = ref.owner, n = ref.name;
   switch (ref.host) {
@@ -226,10 +238,11 @@ List<String> _archiveUrls(RepoRef ref, String sha) {
       return ['https://codeload.github.com/$o/$n/zip/$sha'];
   }
   if (ref.host.contains('gitlab')) return ['${ref.url}/-/archive/$sha/$n-$sha.zip'];
-  // Gitea / Forgejo / Codeberg，其次按 GitLab 自建实例的格式尝试。
+  // Gitea / Forgejo / Codeberg 的格式优先，其次按 GitLab 自建实例尝试。
   return ['${ref.url}/archive/$sha.zip', '${ref.url}/-/archive/$sha/$n-$sha.zip'];
 }
 
+/// 下载压缩包；通过 `PK` 魔数确认拿到的确实是 zip（而不是登录页等 HTML）。
 Future<Uint8List> _download(RepoRef ref, String sha) async {
   Object? lastError;
   for (final url in _archiveUrls(ref, sha)) {
@@ -245,13 +258,13 @@ Future<Uint8List> _download(RepoRef ref, String sha) async {
   throw SourceRepoException('${i18n.t('source_repo_err_download')} ($lastError)');
 }
 
-/// 解压并挑出 `<目录>/latest.js` 与 `<种类>/<目录>/latest.js`（隐藏目录除外），按键排序。
+/// 解压并收集所有脚本键对应的内容（跳过隐藏目录和超长文件），按键排序，最多 [_maxSources] 个。在 isolate 中运行。
 Map<String, String> _extractSources(Uint8List bytes) {
   final found = <String, ZipEntry>{};
   for (final file in readZipEntries(bytes)) {
     if (!file.isFile) continue;
     final parts = file.name.replaceAll('\\', '/').split('/');
-    // 压缩包里第一层是 <仓库名>-<提交> 目录。
+    // 压缩包第一层是 <仓库名>-<提交> 目录，需去掉。
     if (parts.length < 3) continue;
     final key = _scriptKeyOf(parts.sublist(1));
     if (key != null) found[key] = file;
@@ -266,8 +279,8 @@ Map<String, String> _extractSources(Uint8List bytes) {
   return out;
 }
 
-/// 取仓库在 [sha] 时全部 `<目录>/latest.js`。
-/// Gitee 的压缩包下载对非命令行客户端要求人机验证，所以改用开放 API 列目录树、再逐个取 raw 文件。
+/// 取仓库在 [sha] 时的全部脚本，键见 [_scriptKeyOf]。
+/// Gitee 的压缩包下载对非命令行客户端要求人机验证，因此改为用开放 API 列目录树、再逐个拉 raw 文件。
 Future<Map<String, String>> _fetchSources(RepoRef ref, String sha) async {
   if (ref.host != 'gitee.com') {
     final bytes = await _download(ref, sha);
@@ -292,7 +305,7 @@ Future<Map<String, String>> _fetchSources(RepoRef ref, String sha) async {
   }
   final picked = dirs.take(_maxSources).toList();
   final out = <String, String>{};
-  // 小并发逐个下载，任何一个失败都中止，避免把半个仓库当成完整状态同步（会误删源）。
+  // 每批 4 个并发下载，任一失败就整体中止：把半个仓库当成完整状态同步会误删源。
   for (var i = 0; i < picked.length; i += 4) {
     await Future.wait([
       for (final dir in picked.skip(i).take(4))
@@ -306,7 +319,7 @@ Future<Map<String, String>> _fetchSources(RepoRef ref, String sha) async {
             out[dir] = utf8.decode(bytes, allowMalformed: true);
             return;
           }
-          // raw 地址被拦（例如要求登录或人机验证）时，按目录树里的 blob sha 走开放 API 取内容。
+          // raw 地址被拦（要求登录或人机验证）时，用目录树里的 blob sha 走开放 API 取 base64 内容。
           final blob = blobs['$dir/latest.js'];
           final api = blob == null
               ? null
@@ -322,16 +335,18 @@ Future<Map<String, String>> _fetchSources(RepoRef ref, String sha) async {
   return {for (final dir in picked) if (out[dir] != null) dir: out[dir]!};
 }
 
+/// 脚本内容 md5，用于判断上游脚本是否变化。
 String _hash(String script) => md5.convert(utf8.encode(script)).toString();
 
+/// 一次仓库同步的结果，供提示文案统计。
 class RepoSyncResult {
-  /// 自定义源（音乐源、音频源、平台源）的 id。
+  /// 自定义源（音乐源、音频源、平台源）的 id 变化。
   final List<String> added = [];
   final List<String> updated = [];
   final List<String> removed = [];
   final List<String> failed = [];
 
-  /// 同一仓库里的主题与均衡器脚本 id（分类布局）。
+  /// 同一仓库中主题与均衡器的变化（仅分类布局）。
   final List<String> extraAdded = [];
   final List<String> extraUpdated = [];
   final List<String> extraRemoved = [];
@@ -341,8 +356,8 @@ class RepoSyncResult {
   bool get changed => addedCount > 0 || updatedCount > 0 || removedCount > 0;
 }
 
-/// 让该仓库的脚本与 [all]（[_fetchSources] 的结果）一致：新增、原地更新、移除上游已删除的目录。
-/// 分类布局时主题与均衡器也一并同步。
+/// 让该仓库导入的脚本与 [all]（[_fetchSources] 的结果）保持一致：新增、原地更新、移除上游已删除的目录。
+/// 分类布局时一并同步主题与均衡器。用户排除的目录不导入；单个脚本导入失败只记入 [RepoSyncResult.failed]。
 Future<RepoSyncResult> _sync(
   Map<String, dynamic> repo,
   Map<String, String> all, {
@@ -365,7 +380,7 @@ Future<RepoSyncResult> _sync(
     try {
       final prev = existing[dir];
       if (prev == null) {
-        // 仓库会自己推送更新，关闭脚本自带的更新提示。
+        // 更新由仓库统一推送，关掉脚本自带的更新提示。
         final info = await data.addUserApi(script, {...extra, 'allowShowUpdateAlert': false});
         result.added.add(info['id'] as String);
       } else if (prev['repoHash'] != hash) {
@@ -398,7 +413,8 @@ Set<String> _excludedOfKind(Set<String> excluded, String kind) => {
         if (e.startsWith('$kind/')) e.substring(kind.length + 1),
     };
 
-/// 分类布局仓库里的主题与均衡器；平铺布局的仓库不含这两类，跳过（仓库从分类改回平铺时也清掉已导入的）。
+/// 同步分类布局中的主题与均衡器。平铺布局不含这两类，传空集合，
+/// 这样仓库从分类布局改回平铺时也会清掉之前导入的。两类各自失败只记日志，互不影响。
 Future<void> _syncExtraKinds(String repoId, Map<String, String> all, Set<String> excluded, RepoSyncResult result) async {
   final kinded = isKindLayout(all);
   try {
@@ -429,7 +445,7 @@ Future<void> _syncExtraKinds(String repoId, Map<String, String> all, Set<String>
 
 String _kindOfId(String id) => userApiKindOf(user_api.state.list.where((a) => a['id'] == id).firstOrNull);
 
-/// 把音乐源切换到 [id] 并等待初始化结果；成功返回 true。
+/// 把音乐源切到 [id]，等待 `status_changed` 给出初始化结果；成功返回 true，失败或超时返回 false。
 Future<bool> _tryActivate(String id) async {
   final completer = Completer<bool>();
   void onStatus(user_api.UserApiStatus status, [String? _]) {
@@ -450,17 +466,19 @@ Future<bool> _tryActivate(String id) async {
   }
 }
 
-/// 当前选中的音乐源存在且初始化成功。
+/// 当前选中的音乐源存在且已初始化成功。
 bool activeUserApiWorks() {
   final active = settingState.setting['common.apiSource'];
   return user_api.state.list.any((a) => a['id'] == active && userApiKindOf(a) == 'music') && legacyTruthy(user_api.state.status.status);
 }
 
-/// 只保留 [kind] 类的源 id。
+/// 从 [ids] 中筛出 [kind] 类源的 id。
 List<String> userApiIdsOfKind(Iterable<String> ids, String kind) => [for (final id in ids) if (_kindOfId(id) == kind) id];
 
+/// 添加仓库的进度阶段：连接、下载、导入、初始化音乐源。
 enum SourceRepoStage { connect, download, import, init }
 
+/// [addSourceRepo] 的进度；[done]/[total] 用于导入阶段，[name] 是初始化阶段正在尝试的源名。
 class SourceRepoProgress {
   final SourceRepoStage stage;
   final int done;
@@ -469,19 +487,21 @@ class SourceRepoProgress {
   const SourceRepoProgress(this.stage, {this.done = 0, this.total = 0, this.name = ''});
 }
 
+/// [addSourceRepo] 的结果。
+/// [activeName] 为自动选中的音乐源名称；[hadWorkingSource] 表示添加前已有可用音乐源（此时不会自动切换）。
 class SourceRepoAddResult {
   final String repoId;
   final RepoSyncResult sync;
   final String? activeName;
   final bool hadWorkingSource;
 
-  /// 仓库里初始化成功的音频源、平台源名称（以、连接；没有时为 null）。
+  /// 本仓库中初始化成功的音频源、平台源名称（多个用「、」连接，没有时为 null）。
   final String? audioActiveName;
   final String? platformActiveName;
   const SourceRepoAddResult(this.repoId, this.sync, this.activeName, this.hadWorkingSource, [this.audioActiveName, this.platformActiveName]);
 }
 
-/// 仓库导入的各类脚本数（[repoScriptKinds] 顺序，只含数量大于 0 的）。
+/// 仓库导入的各类脚本数，按 [repoScriptKinds] 顺序，只包含数量大于 0 的种类。
 Map<String, int> repoKindCounts(String repoId) {
   final counts = <String, int>{};
   for (final a in user_api.state.list) {
@@ -495,7 +515,7 @@ Map<String, int> repoKindCounts(String repoId) {
   };
 }
 
-/// 「平台源 3 · 音乐源 5 · 主题 2」式的摘要。
+/// 形如「平台源 3 · 音乐源 5 · 主题 2」的摘要文案。
 String repoKindSummary(String repoId) => [
       for (final e in repoKindCounts(repoId).entries) '${i18n.t('source_name_${e.key}')} ${e.value}',
     ].join(' · ');
@@ -503,8 +523,8 @@ String repoKindSummary(String repoId) => [
 String? _nameOf(String? id) =>
     id == null ? null : user_api.state.list.where((a) => a['id'] == id).firstOrNull?['name']?.toString();
 
-/// [ids] 里有 [kind]（`audio` 或 `platform`）类脚本时重新加载这一类全部脚本并等它们初始化完；
-/// 返回 [ids] 中初始化成功的脚本名称。
+/// [ids] 中含 [kind]（`audio` 或 `platform`）类脚本时，重载这一类全部脚本并等待初始化完成（有超时）；
+/// 返回 [ids] 中初始化成功的脚本名称，用「、」连接，没有时返回 null。
 Future<String?> autoActivateScriptSources(Iterable<String> ids, String kind) async {
   final scripts = userApiIdsOfKind(ids, kind);
   if (scripts.isEmpty) return null;
@@ -517,9 +537,9 @@ Future<String?> autoActivateScriptSources(Iterable<String> ids, String kind) asy
   return names.isEmpty ? null : names.join('、');
 }
 
-/// 添加仓库：下载、导入全部 latest.js，按脚本种类分到音乐源、音频源与平台源；
-/// 音频源与平台源全部启动，音乐源自动挑出一个可用的。
-/// [autoActivate] 为 false 时不挑音乐源，由调用方（首次启动引导）让用户自己挑选。
+/// 添加仓库：下载并导入全部脚本，按种类归入音乐源、音频源、平台源。
+/// 音频源与平台源全部启动；音乐源在 [autoActivate] 为 true 且当前没有可用音乐源时，自动挑选第一个能初始化成功的。
+/// 首次启动引导传 false，由用户自己挑选音乐源。地址非法、已订阅或仓库为空时抛 [SourceRepoException]。
 Future<SourceRepoAddResult> addSourceRepo(
   String url, {
   void Function(SourceRepoProgress p)? onProgress,
@@ -567,7 +587,7 @@ Future<SourceRepoAddResult> addSourceRepo(
   if (!autoActivate || hadWorking || music.isEmpty) {
     return SourceRepoAddResult(repoId, sync, null, hadWorking, await audio, await platform);
   }
-  // 音乐源同时只运行一个脚本，逐个尝试；全部失败则停在第一个上，便于用户看到失败状态。
+  // 音乐源同一时刻只运行一个脚本，只能逐个尝试；全部失败时停在第一个上，让用户看到失败状态。
   final activeId = await autoActivateUserApi(
     music,
     onTry: (id) => onProgress?.call(SourceRepoProgress(SourceRepoStage.init, name: _nameOf(id) ?? '')),
@@ -576,7 +596,7 @@ Future<SourceRepoAddResult> addSourceRepo(
   return SourceRepoAddResult(repoId, sync, _nameOf(activeId), hadWorking, await audio, await platform);
 }
 
-/// 检查并应用仓库更新；已是最新返回 null。当前使用的源脚本被更新时会重新初始化。
+/// 检查并应用仓库更新；已是最新（或仓库不存在、正在更新）时返回 null。被更新的当前源会重新初始化。
 Future<RepoSyncResult?> updateSourceRepo(String repoId) async {
   await initSourceRepos();
   final repo = sourceRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
@@ -594,7 +614,7 @@ Future<RepoSyncResult?> updateSourceRepo(String repoId) async {
     if (sources.isEmpty) throw SourceRepoException(i18n.t('source_repo_err_empty'));
     final sync = await _sync(repo, sources);
     await _replaceRepo({...repo, 'commit': head.sha, 'branch': head.branch, 'updatedAt': now, 'checkedAt': now});
-    // 被更新的当前源重新初始化；脚本种类变化（例如旧版听友FM 被选成了音乐源）时归位。
+  // 当前源被更新时重新初始化；脚本种类变了（例如旧版听友FM 曾被选成音乐源）时归位到正确分类。
     reconcileApiSources(reload: sync.updated);
     return sync;
   } finally {
@@ -624,7 +644,7 @@ Future<void> removeSourceRepo(String repoId) async {
   await _saveRepos([for (final r in sourceRepoList.value) if (r['id'] != repoId) r]);
 }
 
-/// 用户删掉了仓库里的主题或均衡器（[key] 为 `theme/<目录>` 或 `equalizer/<目录>`）：之后更新不再导入。
+/// 用户删除了仓库中的主题或均衡器（[key] 为 `theme/<目录>` 或 `equalizer/<目录>`），之后更新不再导入它。
 Future<void> excludeRepoScript(String repoId, String key) async {
   await initSourceRepos();
   final repo = sourceRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
@@ -633,19 +653,19 @@ Future<void> excludeRepoScript(String repoId, String key) async {
   await _replaceRepo({...repo, 'excluded': excluded.toList()});
 }
 
-/// 仓库导入的全部脚本数（自定义源、主题与均衡器），删除仓库前的提示用。
+/// 仓库导入的脚本总数（自定义源 + 主题 + 均衡器），用于删除仓库前的确认提示。
 int repoScriptTotal(String repoId) => repoSourceCount(repoId) + repoThemeCount(repoId) + repoEqualizerCount(repoId);
 
 Map<String, dynamic>? sourceRepoOf(String? repoId) =>
     repoId == null ? null : sourceRepoList.value.where((r) => r['id'] == repoId).firstOrNull;
 
-/// 是否为官方仓库（muselo-source）。
+/// 是否为官方仓库 muselo-source。
 bool isOfficialSourceRepo(Map<String, dynamic> repo) =>
     refOf(repo).url.toLowerCase() == parseRepoUrl(officialSourceRepoUrl)!.url.toLowerCase();
 
 bool get officialSourceRepoSubscribed => sourceRepoList.value.any(isOfficialSourceRepo);
 
-/// 用户单独删除了仓库里的某个源：记下目录，之后更新时不再导入它。
+/// 用户单独删除了仓库中的某个源：记下其目录，之后更新时不再导入。
 Future<void> excludeRepoSource(Map<String, dynamic> api) async {
   final repoId = api['repo'];
   final dir = api['repoDir']?.toString();
@@ -658,20 +678,19 @@ Future<void> excludeRepoSource(Map<String, dynamic> api) async {
 
 int repoSourceCount(String repoId) => user_api.state.list.where((a) => a['repo'] == repoId).length;
 
-/// 是否显示首次启动的源仓库引导：还没有任何源和仓库，且引导从未完成或跳过。
-/// 已有源的用户不打扰。
+/// 是否显示首次启动的源仓库引导：尚无任何源和仓库，且引导从未完成或跳过过。已有源的用户不打扰。
 Future<bool> shouldShowSourceRepoGuide() async {
   await initSourceRepos();
   if (sourceRepoList.value.isNotEmpty || user_api.state.list.isNotEmpty) return false;
   return await data.getSourceRepoGuideDone() == null;
 }
 
-/// 引导完成或被跳过：记下来，之后不再显示，用户删除官方仓库后也不会被加回来。
+/// 标记引导已完成或已跳过，之后不再显示；因此用户删掉官方仓库后也不会被重新加回。
 Future<void> markSourceRepoGuideDone() => data.saveSourceRepoGuideDone(parseRepoUrl(officialSourceRepoUrl)!.url);
 
-/// 把音乐源切换到 [id] 并等待初始化结果；失败时带上源返回的错误信息。
+/// 把音乐源切到 [id] 并等待初始化结果；失败时附带源返回的错误信息。
 Future<({bool ok, String message})> tryActivateUserApi(String id) async {
-  // 已是当前源且初始化成功时，setApiSource 不会重新初始化，直接返回。
+  // 已是当前源且初始化成功时 setApiSource 不会重新初始化，等待会一直超时，所以直接返回。
   if (settingState.setting['common.apiSource'] == id && legacyTruthy(user_api.state.status.status)) {
     return (ok: true, message: '');
   }
@@ -681,7 +700,7 @@ Future<({bool ok, String message})> tryActivateUserApi(String id) async {
   return (ok: ok, message: message == 'initing' ? '' : message);
 }
 
-/// 依次初始化 [ids]，停在第一个成功的源上并返回它的 id；都失败返回 null。
+/// 依次初始化 [ids]，停在第一个成功的源上并返回其 id；全部失败返回 null。
 Future<String?> autoActivateUserApi(List<String> ids, {void Function(String id)? onTry}) async {
   for (final id in ids) {
     onTry?.call(id);
@@ -690,7 +709,7 @@ Future<String?> autoActivateUserApi(List<String> ids, {void Function(String id)?
   return null;
 }
 
-/// 检查更新后的提示：已是最新，或新增、更新、移除了多少个脚本。
+/// 检查更新后的提示文案：已是最新，或新增、更新、移除的脚本数。
 String repoSyncMessage(Map<String, dynamic> repo, RepoSyncResult? sync) {
   final name = refOf(repo).fullName;
   if (sync == null || !sync.changed) return i18n.t('source_repo_up_to_date', {'name': name});
@@ -702,14 +721,14 @@ String repoSyncMessage(Map<String, dynamic> repo, RepoSyncResult? sync) {
   });
 }
 
-/// 仓库操作失败时给用户看的原因：[SourceRepoException] 的本地化说明可以展示，
-/// 但去掉末尾括号里的 HTTP 状态码等技术细节（原文已写入日志）；其他异常给出通用说明。
+/// 给用户看的失败原因：[SourceRepoException] 展示其本地化说明，但去掉末尾括号里的 HTTP 状态码等技术细节；
+/// 其他异常给出通用说明。
 String sourceRepoErrorText(Object e) {
   if (e is SourceRepoException) return e.message.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
   return i18n.t('source_repo_err_generic');
 }
 
-/// 启动后在后台检查超过 12 小时未检查的仓库，有变化时静默更新并提示。
+/// 启动 3 秒后在后台检查超过 [_autoCheckInterval] 未检查的仓库，有变化时静默更新并 toast 提示。
 void scheduleSourceRepoAutoUpdate() {
   Timer(const Duration(seconds: 3), () async {
     await initSourceRepos();

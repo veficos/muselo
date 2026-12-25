@@ -10,6 +10,7 @@ import '../../../../../../theme/theme.dart';
 import '../../../../../../utils/pixel_ratio.dart';
 import '../../components/slider.dart';
 
+// 可选的字号缩放档位与对应的语言键。
 const _list = [
   (0.8, 'setting_basic_font_size_80'),
   (0.9, 'setting_basic_font_size_90'),
@@ -22,6 +23,7 @@ const _list = [
   (2.0, 'setting_basic_font_size_200'),
 ];
 
+// 与当前字号最接近的档位下标（兼容不在档位上的旧值）。
 int _indexOf(double size) {
   var best = 0;
   for (var i = 1; i < _list.length; i++) {
@@ -30,6 +32,7 @@ int _indexOf(double size) {
   return best;
 }
 
+/// 外观 › 文字大小：预览文字 + 分档滑块，拖动时有选择触感并立即应用。
 class FontSize extends StatelessWidget {
   const FontSize({super.key});
 

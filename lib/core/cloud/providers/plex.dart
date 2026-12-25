@@ -8,14 +8,17 @@ import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
 
-/// Plex 媒体服务器：plex.tv 的 PIN 授权（二维码或在本机浏览器打开授权页）取得账号令牌，
-/// 再从 plex.tv 的资源列表找到账号下的媒体服务器，按「局域网 › 远程 › 中继」顺序选第一个能连通的地址。
-/// 使用服务器自己的访问令牌（`X-Plex-Token` 请求头，不放进地址）；地址连不上时按保存的候选地址重新选择。
-/// 令牌失效（HTTP 401）只能重新授权。凭据只存本机。
-///
-/// 文件 id：
-/// - 文件夹：`''`（根）、`section:<库>`、`artists:<库>`、`albums:<库>`、`artist:<艺人>`、`album:<专辑>`、`playlists`、`playlist:<列表>`
-/// - 歌曲：文件分段路径（`/library/parts/...`）；封面：`cover:<thumb 路径>`
+// Plex 媒体服务器。
+// - 授权：plex.tv 的 PIN 流程（扫二维码或在本机浏览器打开授权页）拿到账号令牌，再从 plex.tv 资源列表
+//   找出账号下的媒体服务器，按「局域网 › 远程 › 中继」顺序选第一个能连通的地址。
+// - 访问：使用服务器自己的访问令牌，只放在 `X-Plex-Token` 请求头里，不进地址；当前地址连不上时
+//   从保存的候选地址中重新选择。
+// - 令牌失效（HTTP 401）无法静默续期，只能重新授权。凭据只存本机。
+//
+// 虚拟文件 id 约定：
+// - 文件夹：`''`（根）、`section:<库>`、`artists:<库>`、`albums:<库>`、`artist:<艺人>`、`album:<专辑>`、
+//   `playlists`、`playlist:<列表>`
+// - 歌曲：文件分段路径（`/library/parts/...`）；封面：`cover:<thumb 路径>`
 
 const _url = 'url';
 const _token = 'token';
@@ -24,9 +27,11 @@ const _machineId = 'machineId';
 const _connections = 'connections';
 
 const _plexTv = 'https://plex.tv/api/v2';
+// 分页大小，以及单个虚拟文件夹最多列出的条目数
 const _pageSize = 500;
 const _maxItems = 5000;
 
+/// Plex 客户端标识请求头；传入 [token] 时附带 `X-Plex-Token`。
 Map<String, String> plexHeaders(String clientId, [String token = '']) => {
   'Accept': 'application/json',
   'X-Plex-Product': 'Muselo',
@@ -37,7 +42,7 @@ Map<String, String> plexHeaders(String clientId, [String token = '']) => {
   if (token.isNotEmpty) 'X-Plex-Token': token,
 };
 
-/// 资源列表里的连接 → 按「局域网、远程、中继」排序的地址
+/// 把资源列表里的 connections 转成按「局域网、远程、中继」排序的地址列表（去掉末尾 `/`）。
 List<String> plexConnectionOrder(List connections) {
   int rank(Map c) => c['relay'] == true ? 2 : (c['local'] == true ? 0 : 1);
   final list = connections.whereType<Map>().where((c) => str(c['uri']).isNotEmpty).toList()
@@ -45,19 +50,20 @@ List<String> plexConnectionOrder(List connections) {
   return [for (final c in list) str(c['uri']).replaceAll(RegExp(r'/+$'), '')];
 }
 
-/// 依次试连 [uris]，返回第一个能访问的地址
+/// 依次请求各地址的 `/identity`（每个 6 秒超时），返回第一个能访问的；全部失败抛 [CloudException]。
 Future<String> _pickConnection(List<String> uris, String clientId, String token) async {
   for (final uri in uris) {
     try {
       final r = await cloudRequest('GET', '$uri/identity', headers: plexHeaders(clientId, token), timeout: const Duration(seconds: 6));
       if (r.ok) return uri;
     } on CloudException {
-      // 换下一个地址
+      // 连不上就试下一个地址
     }
   }
   throw const CloudException('Plex: server unreachable');
 }
 
+/// 一次 PIN 授权会话。每次登录生成新的 client id；二维码内容同时作为可直接打开的授权页链接。
 class _PlexPin extends QrSession {
   _PlexPin(this._clientId, this._id, this._code);
   final String _clientId;
@@ -93,6 +99,7 @@ class _PlexPin extends QrSession {
   }
 }
 
+/// 用账号令牌找到可用的媒体服务器，返回保存的凭据（地址、服务器令牌、候选地址等）。
 Future<CloudLoginResult> _finish(String clientId, String accountToken) async {
   final user = await cloudRequest('GET', '$_plexTv/user', headers: plexHeaders(clientId, accountToken));
   if (user.status == 401) throw const CloudAuthExpired();
@@ -105,7 +112,7 @@ Future<CloudLoginResult> _finish(String clientId, String accountToken) async {
       if (str(s['provides']).split(',').contains('server') && str(s['accessToken']).isNotEmpty && s['connections'] is List) s,
   ]..sort((a, b) => (b['owned'] == true ? 1 : 0).compareTo(a['owned'] == true ? 1 : 0));
   if (servers.isEmpty) throw CloudException(i18n.t('media_plex_no_server'));
-  // 账号下有多台服务器时取第一台能连通的（自己的服务器优先）
+  // 账号下有多台服务器时取第一台能连通的；上面已把自己拥有的服务器排在前面
   Object? lastError;
   for (final s in servers) {
     final token = str(s['accessToken']);
@@ -125,6 +132,7 @@ Future<CloudLoginResult> _finish(String clientId, String accountToken) async {
   throw lastError ?? const CloudException('Plex: server unreachable');
 }
 
+/// Plex 的来源描述：PIN 授权登录。
 final plexProvider = CloudProviderInfo(
   id: 'plex',
   network: true,
@@ -133,7 +141,10 @@ final plexProvider = CloudProviderInfo(
   create: PlexDrive.new,
 );
 
-/// Plex 条目 JSON → 歌曲文件
+/// 把一条 track 条目 JSON 转成带 [CloudTrack] 元数据的歌曲文件。
+///
+/// 文件 id 用第一个 Part 的路径；格式优先取 Part/Media 的 container，都没有时从路径扩展名推断，缺省 mp3。
+/// 封面依次取曲目、专辑、艺人的 thumb。
 CloudFile plexTrackFile(Map item) {
   final media = item['Media'];
   final m0 = media is List && media.isNotEmpty && media.first is Map ? media.first as Map : const {};
@@ -164,6 +175,7 @@ CloudFile plexTrackFile(Map item) {
   );
 }
 
+/// Plex 的只读 [CloudDrive] 实现，把媒体库映射成虚拟文件夹树（id 约定见文件开头）。
 class PlexDrive extends CloudDrive {
   PlexDrive(super.account);
 
@@ -175,7 +187,7 @@ class PlexDrive extends CloudDrive {
 
   Future<void>? _reconnecting;
 
-  /// 当前地址连不上时在候选地址中重新选择并保存
+  /// 当前地址连不上时从候选地址中重新选择并持久化。并发调用共享同一次重选。
   Future<void> _reconnect() => _reconnecting ??= () async {
     final list = account.auth[_connections];
     final uris = list is List ? list.map(str).where((u) => u.isNotEmpty).toList() : <String>[];
@@ -188,6 +200,7 @@ class PlexDrive extends CloudDrive {
     _reconnecting = null;
   });
 
+  /// GET 并返回 MediaContainer；网络异常时先重选地址再重试一次。
   Future<Map> _get(String path, [Map<String, String>? query]) async {
     CloudResponse r;
     try {
@@ -202,7 +215,7 @@ class PlexDrive extends CloudDrive {
     return c is Map ? c : const {};
   }
 
-  /// 分页取出 MediaContainer 里的 [field]（Metadata 或 Directory），至多 [_maxItems] 条
+  /// 分页取出 MediaContainer 里的 [field]（Metadata 或 Directory），最多 [_maxItems] 条。
   Future<List<Map>> _items(String path, {Map<String, String> query = const {}, String field = 'Metadata'}) async {
     final out = <Map>[];
     var start = 0;
@@ -218,7 +231,7 @@ class PlexDrive extends CloudDrive {
     return out;
   }
 
-  /// Plex 的认证无法静默续期，令牌失效时只能重新授权
+  /// Plex 令牌无法静默续期，失效后只能重新授权。
   @override
   Future<void> refreshRaw() async => throw const CloudAuthExpired();
 
@@ -229,6 +242,7 @@ class PlexDrive extends CloudDrive {
     final i = folderId.indexOf(':');
     final kind = i < 0 ? folderId : folderId.substring(0, i);
     final arg = i < 0 ? '' : Uri.encodeComponent(folderId.substring(i + 1));
+    // type 8 为艺人、9 为专辑
     switch (kind) {
       case '':
         final c = await _get('/library/sections');
@@ -283,7 +297,7 @@ class PlexDrive extends CloudDrive {
         'url': fileId.substring(6),
       }).toString();
     } else if (fileId.startsWith('/library/')) {
-      // 播放前确认服务器可达；当前地址连不上时在这里换到其他候选地址
+      // 播放前先确认服务器可达，当前地址连不上时借 [_get] 换到其他候选地址
       await _get('/identity');
       path = fileId;
     } else {

@@ -22,6 +22,7 @@ import '../../../../components/common/singer_link.dart';
 
 export 'btn.dart' show headerHeight;
 
+/// 页头标题区：歌名，下面一行歌手 · 专辑。
 class _Title extends StatelessWidget {
   const _Title();
   @override
@@ -34,9 +35,9 @@ class _Title extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 歌名：来自收藏里的列表时可点（尾部带 ›），在列表中查看并定位到这首（迷你播放器长按也是它）
+            // 歌曲来自「我的列表」时歌名可点（尾部带 ›），跳到列表并定位到这首，与迷你播放器长按相同。
             PlayingNameLink(name: musicInfo['name']?.toString() ?? ''),
-            // 歌手 · 专辑：两段分别可点（歌手页 / 专辑页），没有专辑时只有歌手。
+            // 歌手和专辑分别可点（打开歌手页 / 专辑页）；没有专辑时只显示歌手。
             Row(children: [
               Flexible(
                 child: SingerLink(
@@ -68,6 +69,7 @@ class _Title extends StatelessWidget {
   }
 }
 
+/// 竖屏播放详情页页头（含状态栏高度）：收起键、歌名歌手、收藏、定时停止与播放设置。
 class Header extends StatefulWidget {
   const Header({super.key});
   @override

@@ -6,6 +6,9 @@ import 'package:muselo/utils/plugin_folders.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show sqfliteFfiInit, databaseFactoryFfi;
 
+// 插件文件夹测试：目录布局与显示路径、旧目录改名，以及脚本文件与源列表之间的双向同步。
+// 数据库和插件根目录都放在临时目录里，与其他测试隔离。
+
 const _music = '/**\n * @name Drop In\n * @version 1.0.0\n */\nconsole.log(1)\n';
 
 void main() {
@@ -16,7 +19,7 @@ void main() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     tmp = await Directory.systemTemp.createTemp('muselo_plugins_');
-    // 数据库也放进临时目录，不与其他测试文件共用。
+    // 数据库也放进本测试的临时目录，避免与其他测试文件共用同一个库。
     await databaseFactoryFfi.setDatabasesPath('${tmp.path}/db');
     await initPluginFolders(root: '${tmp.path}/plugins');
   });
@@ -49,7 +52,7 @@ void main() {
           ios: false, android: true, storageLabel: '内部存储'),
       ['内部存储', 'Android', 'data', 'com.muselo.app', 'files', 'Plugins', 'theme-source'],
     );
-    // 不在已知位置时按路径分隔符拆开。
+    // 不在已知位置下的路径直接按分隔符逐级拆开。
     expect(pluginFolderDisplaySegments('/data/user/0/x/plugins/audio-source', ios: false, android: true), ['data', 'user', '0', 'x', 'plugins', 'audio-source']);
     expect(pluginFolderDisplaySegments(r'D:\Muselo\Plugins\music-source', ios: false, android: false), ['D:', 'Muselo', 'Plugins', 'music-source']);
   });
@@ -64,7 +67,7 @@ void main() {
     final names = parent.listSync().map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last).toList();
     expect(names, ['Plugins']);
     expect(File('${parent.path}/Plugins/music-source/a.js').readAsStringSync(), 'x');
-    // 已经是 Plugins 时不动；目录不存在也不报错。
+    // 已经叫 Plugins 时什么也不做；父目录不存在也不报错。
     await renameLegacyPluginsFolder(parent.path);
     await renameLegacyPluginsFolder('${parent.path}/missing');
     expect(Directory('${parent.path}/Plugins').existsSync(), isTrue);
@@ -73,7 +76,7 @@ void main() {
   test('a dropped-in script becomes a source; edits reload it; deleting the file removes it', () async {
     expect(await data.getUserApiList(), isEmpty);
 
-    // 放进音乐源文件夹。
+    // 往音乐源文件夹放入一个脚本。
     final file = File('${pluginFolderPath(PluginKind.music)}/drop.js')..writeAsStringSync(_music);
     var r = await data.syncUserApiFiles();
     expect(r.added, hasLength(1));
@@ -84,10 +87,10 @@ void main() {
     expect(info['file'], 'music-source/drop.js');
     expect(await data.getUserApiScript(id), _music);
 
-    // 再扫描一次没有变化。
+    // 再扫描一次应没有任何变化。
     expect((await data.syncUserApiFiles()).isEmpty, isTrue);
 
-    // 修改文件：名称跟着脚本头更新，id 不变。
+    // 修改文件后名称随脚本头更新，id 保持不变。
     file.writeAsStringSync(_music.replaceFirst('Drop In', 'Renamed').replaceFirst('console.log(1)', 'console.log(22)'));
     r = await data.syncUserApiFiles();
     expect(r.changed, [id]);
@@ -95,14 +98,14 @@ void main() {
     expect(info['name'], 'Renamed');
     expect(info['id'], id);
 
-    // 没有 /* */ 头的文件被忽略；音频源文件夹里的脚本缺省为音频源。
+    // 没有 /* */ 头部的文件被忽略；音频源文件夹里的脚本默认归为音频源。
     File('${pluginFolderPath(PluginKind.music)}/bad.js').writeAsStringSync('console.log(1)');
     File('${pluginFolderPath(PluginKind.audio)}/a.js').writeAsStringSync(_music.replaceFirst('Drop In', 'Audio'));
     r = await data.syncUserApiFiles();
     expect(r.added, hasLength(1));
     expect(data.currentUserApiList().firstWhere((a) => a['name'] == 'Audio')['type'], 'audio');
 
-    // 删除文件即移除。
+    // 删除文件即从源列表移除。
     file.deleteSync();
     r = await data.syncUserApiFiles();
     expect(r.removed.map((a) => a['id']), [id]);
@@ -116,7 +119,7 @@ void main() {
     expect(rel, startsWith('platform-source/'));
     expect(pluginFileOf(rel).readAsStringSync(), contains('Imported'));
     expect(info.containsKey('script'), isFalse);
-    // 自己写入的文件不算新放入的脚本。
+    // 应用自己写入的文件不应被当成用户新放入的脚本。
     expect((await data.syncUserApiFiles()).isEmpty, isTrue);
 
     await data.removeUserApi([info['id'] as String]);

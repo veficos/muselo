@@ -5,6 +5,8 @@ import '../../theme/theme.dart';
 import 'loading.dart';
 import '../../theme/tokens/tokens.dart';
 
+/// 铺满父级 Stack 的加载遮罩（背景色 + 「加载中」指示），显示 200ms 淡入、隐藏 300ms 淡出。
+/// 可通过 [visible] 声明式控制，也可调用 [MuseloLoadingMaskState.setVisible]；[visible] 为 null 时只受后者控制。
 class MuseloLoadingMask extends StatefulWidget {
   final bool? visible;
   const MuseloLoadingMask({super.key, this.visible});

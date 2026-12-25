@@ -13,7 +13,6 @@ import java.util.Map;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodCall;
 
-/** com.muselo.app/lyricDesktop: the floating desktop lyric window and lyric text events. */
 public class LyricModule extends ChannelModule {
   private final LyricEvent lyricEvent = new LyricEvent(this);
   private Lyric lyric;
@@ -26,7 +25,7 @@ public class LyricModule extends ChannelModule {
     super(messenger, host, "lyricDesktop");
   }
 
-  // A show in flight already keeps the playback service alive (see ModuleHost).
+  // 显示请求在途期间就已计入「桌面歌词会话」，让播放服务保持存活（见 ModuleHost）。
   @Override protected void beforeCall(MethodCall call) {
     if ("showDesktopLyric".equals(call.method)) host.beginDesktopLyricShow();
   }
@@ -48,6 +47,7 @@ public class LyricModule extends ChannelModule {
   }
 
   @Override
+  // 显隐与文本事件开关会按需创建 Lyric；其余方法在 Lyric 不存在时只记录状态或直接忽略。
   protected boolean handle(String method, List<?> args, Reply reply) {
     switch (method) {
       case "showDesktopLyric": {
