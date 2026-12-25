@@ -702,7 +702,15 @@ class TrackPlayerImpl {
 
   Future<void> _trimCache() async {
     if (_maxCacheSize <= 0) return;
-    final files = (await _cacheFiles()).where((f) => !f.path.endsWith('.part')).toList();
+    final all = await _cacheFiles();
+    // 中途退出留下的下载临时文件：一天前的直接清掉（正在下载的会话文件很新，不受影响）。
+    final stale = DateTime.now().subtract(const Duration(days: 1));
+    for (final f in all.where((f) => f.path.endsWith('.part'))) {
+      try {
+        if (f.statSync().modified.isBefore(stale)) f.deleteSync();
+      } catch (_) {}
+    }
+    final files = all.where((f) => !f.path.endsWith('.part')).toList();
     final stats = files.map((f) => (f, f.statSync())).toList()..sort((a, b) => a.$2.modified.compareTo(b.$2.modified));
     var total = stats.fold<int>(0, (s, e) => s + e.$2.size);
     for (final (f, st) in stats) {

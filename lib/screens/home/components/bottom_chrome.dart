@@ -451,21 +451,12 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
   }
 }
 
-/// 播放状态文字里属于「进行中」的那几种（取链、换源重试、加载、缓冲、刷新链接）；
-/// 其余（空、出错、播完）传 null。
+/// 播放状态文字为「缓冲中」时把它传给 [builder]（迷你播放器据此转圈）；其余（空、出错、播完、歌词提示）传 null。
 class _StatusBuilder extends StatelessWidget {
   final Widget Function(BuildContext context, String? busyStatus) builder;
   const _StatusBuilder({required this.builder});
 
-  static const _busyKeys = ['player__getting_url', 'player__loading', 'player__buffering', 'player__refresh_url', 'toggle_source_try'];
-
-  static String? _busy(String text) {
-    if (text.isEmpty) return null;
-    for (final k in _busyKeys) {
-      if (text == i18n.t(k)) return text;
-    }
-    return null;
-  }
+  static String? _busy(String text) => text.isNotEmpty && text == i18n.t('player__buffering') ? text : null;
 
   @override
   Widget build(BuildContext context) => EventArgBuilder<dynamic>(

@@ -359,7 +359,8 @@ class _Transport extends StatelessWidget {
           initialValue: () => playerState.statusText,
           builder: (context, status) {
             final playing = isPlay == true;
-            final loading = hasMusic && playing && (status?.toString() ?? '').isNotEmpty;
+            // 只有「缓冲中」才转圈；歌词加载失败等其他提示不算。
+            final loading = hasMusic && playing && status?.toString() == i18n.t('player__buffering');
             return DesktopIconButton(
               label: context.t(playing ? 'pause' : 'play'),
               shortcut: context.t('desktop_key_space'),
