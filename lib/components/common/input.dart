@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart' show MaxLengthEnforcement;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 
@@ -9,9 +8,7 @@ import '../../theme/theme.dart';
 import '../../theme/typography.dart';
 import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../utils/pixel_ratio.dart';
-import '../../utils/native_text.dart';
 import 'button.dart';
-import 'native_singleline_text_field.dart';
 import '../../theme/tokens/tokens.dart';
 
 class MuseloInput extends StatefulWidget {
@@ -89,12 +86,7 @@ class MuseloInput extends StatefulWidget {
 }
 
 class MuseloInputState extends State<MuseloInput> {
-  static const _clearFocusAction = CustomSemanticsAction(
-    label: 'muselo_input_clear_focus_v1',
-  );
-
   late TextEditingController _controller;
-  late _NativeDisplayController _displayController;
   late bool _ownsController;
   final FocusNode _focusNode = FocusNode();
   bool _wasFocused = false;
@@ -112,11 +104,6 @@ class MuseloInputState extends State<MuseloInput> {
         TextEditingController(
           text: widget.value is String ? widget.value as String : '',
         );
-    _displayController = _NativeDisplayController(
-      _controller,
-      singleLine:
-          !widget.multiline && defaultTargetPlatform == TargetPlatform.android,
-    );
     _focusNode.addListener(_handleFocus);
   }
 
@@ -136,20 +123,11 @@ class MuseloInputState extends State<MuseloInput> {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
       final previousValue = _controller.value;
-      _displayController.dispose();
       if (_ownsController) _controller.dispose();
       _ownsController = widget.controller == null;
       _controller =
           widget.controller ?? TextEditingController.fromValue(previousValue);
-      _displayController = _NativeDisplayController(
-        _controller,
-        singleLine:
-            !widget.multiline &&
-            defaultTargetPlatform == TargetPlatform.android,
-      );
     }
-    _displayController.singleLine =
-        !widget.multiline && defaultTargetPlatform == TargetPlatform.android;
     if (widget.value is String && widget.value != _controller.text) {
       final v = widget.value as String;
       _controller.value = TextEditingValue(
@@ -163,7 +141,6 @@ class MuseloInputState extends State<MuseloInput> {
   void dispose() {
     _focusNode.removeListener(_handleFocus);
     _focusNode.dispose();
-    _displayController.dispose();
     if (_ownsController) _controller.dispose();
     super.dispose();
   }
@@ -205,22 +182,6 @@ class MuseloInputState extends State<MuseloInput> {
     widget.onClearText?.call();
   }
 
-  bool get _supportsSemanticSetText =>
-      !widget.multiline &&
-      !widget.secureTextEntry &&
-      widget.maxLength == null &&
-      (widget.keyboardType == null || widget.keyboardType == TextInputType.text);
-
-  void _setSemanticText(String text) {
-    if (!widget.editable || !_supportsSemanticSetText) return;
-    final changed = _controller.text != text;
-    _controller.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-    if (changed) widget.onChangeText?.call(text);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -228,12 +189,8 @@ class MuseloInputState extends State<MuseloInput> {
     final h = widget.multiline
         ? widget.height
         : (widget.height ?? scaleSizeH(32));
-    final createTextField =
-        !widget.multiline && defaultTargetPlatform == TargetPlatform.android
-        ? NativeSingleLineTextField.new
-        : TextField.new;
-    final field = createTextField(
-      controller: _displayController,
+    final field = TextField(
+      controller: _controller,
       focusNode: _focusNode,
       autofocus: widget.autoFocus,
       enabled: widget.editable,
@@ -276,9 +233,7 @@ class MuseloInputState extends State<MuseloInput> {
         isDense: true,
         isCollapsed: true,
         counterText: '',
-        hintText: widget.placeholder == null
-            ? null
-            : nativeText(widget.placeholder!),
+        hintText: widget.placeholder,
         hintStyle: TextStyle(
           color: widget.placeholderColor ?? theme.tokens.labelTertiary,
           fontSize: fs,
@@ -314,18 +269,6 @@ class MuseloInputState extends State<MuseloInput> {
             : field,
       ),
     );
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      input = Semantics(
-        customSemanticsActions: _supportsSemanticSetText
-            ? {_clearFocusAction: blur}
-            : null,
-        onSetText: widget.editable && _supportsSemanticSetText
-            ? _setSemanticText
-            : null,
-        hint: widget.placeholder == null ? null : nativeText(widget.placeholder!),
-        child: input,
-      );
-    }
     input = MergeSemantics(
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -334,79 +277,5 @@ class MuseloInputState extends State<MuseloInput> {
       ),
     );
     return input;
-  }
-}
-
-class _NativeDisplayController extends TextEditingController {
-  final TextEditingController source;
-  bool _syncing = false;
-  bool singleLine;
-  _NativeDisplayController(this.source, {required this.singleLine})
-    : super.fromValue(source.value.copyWith(text: nativeText(source.text))) {
-    source.addListener(_fromSource);
-    addListener(_toSource);
-  }
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    final span = super.buildTextSpan(
-      context: context,
-      style: style,
-      withComposing: withComposing,
-    );
-    return singleLine ? _singleLineSpan(span) : span;
-  }
-
-  TextSpan _singleLineSpan(TextSpan span) => TextSpan(
-    text: span.text?.replaceAll('\n', ' ').replaceAll('\r', '\uFEFF'),
-    children: span.children
-        ?.map((child) => child is TextSpan ? _singleLineSpan(child) : child)
-        .toList(),
-    style: span.style,
-    recognizer: span.recognizer,
-    mouseCursor: span.mouseCursor,
-    onEnter: span.onEnter,
-    onExit: span.onExit,
-    semanticsLabel: span.semanticsLabel,
-    semanticsIdentifier: span.semanticsIdentifier,
-    locale: span.locale,
-    spellOut: span.spellOut,
-  );
-
-  void _fromSource() {
-    if (_syncing) return;
-    _syncing = true;
-    try {
-      value = source.value.copyWith(text: nativeText(source.text));
-    } finally {
-      _syncing = false;
-    }
-  }
-
-  void _toSource() {
-    if (_syncing) return;
-    _syncing = true;
-    try {
-      source.value = text == nativeText(source.text)
-          ? source.value.copyWith(
-              selection: selection,
-              composing: value.composing,
-            )
-          : value;
-    } finally {
-      _syncing = false;
-    }
-    _fromSource();
-  }
-
-  @override
-  void dispose() {
-    source.removeListener(_fromSource);
-    removeListener(_toSource);
-    super.dispose();
   }
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math';
 
 import '../config/legacy_values.dart' show legacyNumberString, legacyTruthy;
-import 'legacy_date.dart';
 import 'legacy_string.dart' show legacyJsonNumber;
 
 final _random = Random();
@@ -22,39 +21,18 @@ String sizeFormate(dynamic size) {
   return '${(value / pow(1024, number)).toStringAsFixed(2)} $unit';
 }
 
-/// Original toDateObj preserves both the empty result and Invalid Date.
-dynamic toDateObj(dynamic date) {
-  if (identical(date, legacyDateUndefined) || !legacyTruthy(date)) return '';
-  if (date is String) {
-    final text = date.contains('T')
-        ? date
-        : date.split('.')[0].replaceAll('-', '/');
-    return LegacyDate(text);
-  }
-  if (date is num) return LegacyDate(date);
-  if (date is DateTime || date is LegacyDate || date is Map || date is List) {
-    return date;
-  }
-  return '';
-}
+String _two(int n) => n.toString().padLeft(2, '0');
 
-String _dateNumFix(num n) =>
-    n < 10 ? '0${legacyNumberString(n)}' : legacyNumberString(n);
-
-/// 时间格式化 Y-M-D h:m:s, including the original Invalid Date fields.
-String dateFormat(dynamic date, [String format = 'Y-M-D h:m:s']) {
-  final object = toDateObj(date);
-  if (!legacyTruthy(object)) return '';
-  final fields =
-      (object is DateTime ? LegacyDate(object) : object as LegacyDate)
-          .localFields;
+/// 时间格式化 Y-M-D h:m:s（本地时间）。
+String dateFormat(DateTime date, [String format = 'Y-M-D h:m:s']) {
+  final d = date.toLocal();
   return format
-      .replaceFirst('Y', legacyNumberString(fields[0]))
-      .replaceFirst('M', _dateNumFix(fields[1]))
-      .replaceFirst('D', _dateNumFix(fields[2]))
-      .replaceFirst('h', _dateNumFix(fields[3]))
-      .replaceFirst('m', _dateNumFix(fields[4]))
-      .replaceFirst('s', _dateNumFix(fields[5]));
+      .replaceFirst('Y', d.year.toString())
+      .replaceFirst('M', _two(d.month))
+      .replaceFirst('D', _two(d.day))
+      .replaceFirst('h', _two(d.hour))
+      .replaceFirst('m', _two(d.minute))
+      .replaceFirst('s', _two(d.second));
 }
 
 String _playNumFix(num value) =>

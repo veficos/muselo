@@ -1,12 +1,13 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:vector_graphics/vector_graphics.dart';
 
 import '../../components/ios/ios_list.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import '../../utils/pixel_ratio.dart';
 
-/// 网盘、网络存储与媒体服务器的品牌图标（assets/images/cloud/<网盘 id>）。
+/// 网盘、网络存储与媒体服务器的品牌图标（assets/images/cloud/<网盘 id>.png，矢量图标在 vector/ 下，
+/// 构建时预编译，用 [VectorGraphic] 显示）。
 /// 图标文件取自 boxplayer 的 source-icons，品牌标识归各服务商所有，仅用于标示对应服务。
 const _svg = {
   'aliyunweb', 'quark', 'guangya', 'cloud139', 'cloud189', 'cloud115', 'cloud123', 'baidu', 'pikpak', //
@@ -34,7 +35,7 @@ class CloudProviderIcon extends StatelessWidget {
     final radius = BorderRadius.circular(MuseloRadius.scaled(d * 0.24));
     final full = _fullBleed.contains(providerId);
     final pad = full ? 0.0 : d * 0.14;
-    final path = 'assets/images/cloud/$providerId.${_png.contains(providerId) ? 'png' : 'svg'}';
+    final path = _png.contains(providerId) ? 'assets/images/cloud/$providerId.png' : 'assets/images/cloud/vector/$providerId.svg';
     final inner = d - pad * 2;
     final image = SizedBox(
       width: inner,
@@ -43,7 +44,7 @@ class CloudProviderIcon extends StatelessWidget {
         fit: BoxFit.contain,
         child: _png.contains(providerId)
             ? Image.asset(path, width: inner, height: inner, filterQuality: FilterQuality.medium)
-            : SvgPicture.asset(path, width: inner),
+            : VectorGraphic(loader: AssetBytesLoader(path), width: inner),
       ),
     );
     final tile = DecoratedBox(

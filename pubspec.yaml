@@ -30,8 +30,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_localizations:
-    sdk: flutter
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -45,8 +43,6 @@ dependencies:
   crypto: ^3.0.6
   pointycastle: ^4.0.0
   # WebDAV PROPFIND 响应解析
-  xml: ^6.6.1
-  archive: ^4.0.7
   # Pinned upstream 0.18.19 with ordered Android metadata publication.
   audio_service:
     path: vendor/audio_service
@@ -60,13 +56,13 @@ dependencies:
   flutter_inappwebview: 6.2.0-beta.3
   qr_flutter: ^4.1.0
   cached_network_image: ^3.4.1
-  fast_gbk: ^1.0.0
   # User API script sandbox (replaces the Android-only QuickJS Java module).
   quickjs_engine: ^0.1.7
   # iOS counterparts of the Android native modules (same channel names).
   muselo_native_ios:
     path: packages/muselo_native_ios
-  flutter_svg: ^2.3.3
+  # 网盘图标：SVG 在构建时由 vector_graphics_compiler 预编译（见下方 assets），运行时只需轻量的解码器
+  vector_graphics: ^1.1.19
   # 桌面端（Linux/Windows）的 sqflite 实现；Android/iOS 仍走原生 sqflite。
   sqflite_common_ffi: ^2.4.8
   # 桌面端窗口：隐藏系统标题栏后由应用绘制标题栏（拖动、最小化/最大化/关闭、记住窗口位置）。
@@ -94,6 +90,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  # 构建时把 assets/images/cloud/vector/*.svg 编译成矢量二进制（不进应用二进制）
+  vector_graphics_compiler: ^1.1.19
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -104,6 +102,9 @@ flutter:
     - assets/lang/
     - assets/images/
     - assets/images/cloud/
+    - path: assets/images/cloud/vector/
+      transformers:
+        - package: vector_graphics_compiler
     - assets/theme_images/
     - assets/script/
     - assets/medias/

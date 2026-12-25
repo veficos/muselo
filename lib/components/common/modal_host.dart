@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../../lang/i18n.dart';
+import 'overlay_localizations.dart';
 
 /// 根 Overlay 在 MaterialApp 之上，取不到 MaterialApp 提供的 Localizations。
 /// 输入框的文字选择菜单（拷贝/粘贴）插在根 Overlay 里，iOS 上按 CupertinoLocalizations 取按钮文字，
@@ -115,11 +115,7 @@ class MuseloModalHostState extends State<MuseloModalHost> with WidgetsBindingObs
     host: this,
     child: Localizations(
       locale: _overlayLocale(I18nScope.of(context).locale),
-      delegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ],
+      delegates: OverlayLocalizations.delegates,
       // 保持原来的 LTR，避免本地化改变整体布局方向。
       child: Directionality(
         textDirection: TextDirection.ltr,

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:fast_gbk/fast_gbk.dart';
+import 'package:muselo/utils/gbk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muselo/core/local_folder_lists.dart';
 import 'package:muselo/utils/audio_tags.dart';
@@ -85,7 +85,7 @@ void main() {
       ..._id3v23([
         _id3Frame('TIT2', [3, ...utf8.encode('晴天')]),
         _id3Frame('TPE1', [1, 0xFF, 0xFE, 0x68, 0x54, 0x70, 0x67, 0, 0, 0x4E, 0x00]), // UTF-16LE "周杰\0N"
-        _id3Frame('TALB', [0, ...gbk.encode('叶惠美')]),
+        _id3Frame('TALB', [0, ...gbkEncode('叶惠美')]),
         _id3Frame('USLT', [3, ...ascii.encode('chi'), 0, ...utf8.encode('[00:01.00]歌词')]),
         _id3Frame('APIC', [0, ...ascii.encode('image/png'), 0, 3, 0, 1, 2, 3]),
       ]),
@@ -199,7 +199,7 @@ void main() {
 
   test('decodeUnknownText: UTF-8、GBK 与 BOM', () {
     expect(decodeUnknownText(utf8.encode('歌词')), '歌词');
-    expect(decodeUnknownText(gbk.encode('歌词')), '歌词');
+    expect(decodeUnknownText(gbkEncode('歌词')), '歌词');
     expect(decodeUnknownText([0xEF, 0xBB, 0xBF, ...utf8.encode('x')]), 'x');
   });
 

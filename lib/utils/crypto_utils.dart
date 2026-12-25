@@ -3,8 +3,18 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as c;
-import 'package:pointycastle/export.dart';
+// 只引入用到的算法：引入 export.dart 会经由算法注册表把所有摘要 / 加密算法都编进二进制（约 900 KB）
+import 'package:pointycastle/api.dart';
 import 'package:pointycastle/asn1.dart';
+import 'package:pointycastle/asymmetric/api.dart';
+import 'package:pointycastle/asymmetric/oaep.dart';
+import 'package:pointycastle/asymmetric/rsa.dart';
+import 'package:pointycastle/block/aes.dart';
+import 'package:pointycastle/block/modes/cbc.dart';
+import 'package:pointycastle/block/modes/ecb.dart';
+import 'package:pointycastle/key_generators/api.dart';
+import 'package:pointycastle/key_generators/rsa_key_generator.dart';
+import 'package:pointycastle/random/fortuna_random.dart';
 
 const _publicKeyStart = '-----BEGIN PUBLIC KEY-----';
 const _publicKeyEnd = '-----END PUBLIC KEY-----';
@@ -25,7 +35,6 @@ class AesMode {
 }
 
 String toMD5(String str) => c.md5.convert(utf8.encode(str)).toString();
-String sha1Hex(String text) => c.sha1.convert(utf8.encode(text)).toString();
 
 Uint8List b64Decode(String s) =>
     base64.decode(base64.normalize(s.replaceAll(RegExp(r'\s'), '')));

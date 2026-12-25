@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:fast_gbk/fast_gbk.dart';
+import 'gbk.dart';
 
 /// 纯 Dart 音频标签读取：供没有原生元数据通道的平台（iOS）读取本地歌曲的
 /// 标题、歌手、专辑、时长、内嵌封面与歌词。
@@ -109,7 +109,7 @@ String decodeUnknownText(List<int> bytes) {
   } on FormatException {
     if (b.any((c) => c >= 0x80)) {
       try {
-        return gbk.decode(b);
+        return gbkDecode(b);
       } catch (_) {}
     }
     return latin1.decode(b);

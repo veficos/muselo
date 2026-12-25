@@ -3,11 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 
-import '../config/legacy_values.dart' show legacyNumberString, legacyTruthy, legacyNumber;
-import '../lang/i18n.dart';
+import '../config/legacy_values.dart' show legacyTruthy, legacyNumber;
 import '../models/types.dart';
-import 'common.dart';
-import 'legacy_date.dart';
 import 'legacy_undefined.dart';
 import 'legacy_type_error.dart';
 import 'legacy_string.dart' show legacyString, legacyJsonEqual;
@@ -212,20 +209,6 @@ List<T> deduplicationList<T extends Map<String, dynamic>>(List<T> list) {
     ids.add(id);
     return true;
   }).toList();
-}
-
-/// 时间格式化
-String dateFormat2(dynamic time) {
-  final differ = ((DateTime.now().millisecondsSinceEpoch.toDouble() - legacyDateNumber(time).toDouble()) / 1000).truncateToDouble();
-  if (differ < 60) {
-    return i18n.t('date_format_second', {'num': legacyNumberString(differ)});
-  } else if (differ < 3600) {
-    return i18n.t('date_format_minute', {'num': legacyNumberString((differ / 60).truncateToDouble())});
-  } else if (differ < 86400) {
-    return i18n.t('date_format_hour', {'num': legacyNumberString((differ / 3600).truncateToDouble())});
-  } else {
-    return dateFormat(time);
-  }
 }
 
 /// 歌名里常见的命名实体；平台脚本返回的一般已是纯文本，不再带完整 HTML 实体表。

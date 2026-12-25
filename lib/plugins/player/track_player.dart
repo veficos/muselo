@@ -9,7 +9,7 @@ import '../../utils/android_file_uri.dart';
 import '../../utils/fs.dart';
 import '../../utils/log.dart' show log;
 import '../../config/legacy_values.dart' show legacyTruthy;
-import '../../utils/native_bridge_text.dart';
+import '../../utils/native_text.dart';
 import 'mpv_engine.dart';
 import 'seek_position.dart';
 import '../../utils/portable_storage.dart' show portableLayout;
@@ -508,7 +508,7 @@ class TrackPlayerImpl {
   }
 
   String? _metadataText(Object? value) =>
-      value is String ? nativeBridgeText(value) : null;
+      value is String ? nativeText(value) : null;
 
   String? _metadataArtwork(dynamic value) {
     if (!legacyTruthy(value)) return null;
@@ -516,12 +516,12 @@ class TrackPlayerImpl {
       if (value.replaceAll(RegExp(r'^[\x00-\x20]+|[\x00-\x20]+$'), '').isEmpty) {
         throw ArgumentError('The URL cannot be empty');
       }
-      return nativeBridgeText(value);
+      return nativeText(value);
     }
     if (value is Map) {
       final uri = value['uri'];
       if (uri is! String) throw ArgumentError('Invalid artwork URI');
-      return nativeBridgeText(uri);
+      return nativeText(uri);
     }
     return null;
   }

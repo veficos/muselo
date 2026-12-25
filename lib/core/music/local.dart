@@ -1,5 +1,6 @@
+import 'dart:convert';
+
 import '../../config/legacy_values.dart';
-import '../../utils/legacy_buffer.dart';
 import '../../utils/legacy_undefined.dart';
 import '../../utils/legacy_string.dart' show legacyJsonEqual;
 
@@ -172,7 +173,7 @@ Map<String, dynamic> parseLyric(String lrc) {
       if (result == null) continue;
       final target = lrcTags[result[1]!.toLowerCase()];
       if (target == null) continue;
-      final d = legacyTrim(legacyBufferUtf8(legacyBufferBase64(result[2]!)));
+      final d = legacyTrim(_base64Text(result[2]!));
       if (target.$2(d)) lyricInfo[target.$1] = d;
     }
     return lyricInfo;
@@ -225,4 +226,15 @@ Future<Map<String, dynamic>> getLyricInfo({
     data.saveLyric(r.musicInfo, r.lyricInfo);
     return buildLyricInfo(r.lyricInfo);
   });
+}
+
+/// 标签里的 base64 文本：容忍 URL 安全字符、缺失补位和夹杂的空白；坏数据得到空串。
+String _base64Text(String text) {
+  var clean = text.split('=').first.replaceAll(RegExp(r'[^+/0-9A-Za-z_-]'), '').replaceAll('-', '+').replaceAll('_', '/');
+  if (clean.length % 4 == 1) clean = clean.substring(0, clean.length - 1);
+  try {
+    return utf8.decode(base64.decode(base64.normalize(clean)), allowMalformed: true);
+  } on FormatException {
+    return '';
+  }
 }

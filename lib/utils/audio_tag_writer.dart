@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:fast_gbk/fast_gbk.dart';
+import 'gbk.dart';
 
 import 'audio_tags.dart' show decodeUnknownText;
 
@@ -603,7 +603,7 @@ List<int> _id3v1Bytes(String value) {
       b = latin1.encode(s);
     } else {
       try {
-        b = gbk.encode(s);
+        b = gbkEncode(s);
       } catch (_) {
         b = utf8.encode(s);
       }

@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:xml/xml.dart';
 
+import '../../../utils/mini_xml.dart';
 import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
@@ -40,17 +40,17 @@ const _propfindBody =
 
 /// 解析 PROPFIND 多状态响应，返回目录下的条目（排除目录自身）。[folderPath] 为请求目录的绝对路径（已解码）。
 List<CloudFile> parsePropfind(String xmlText, Uri base, String folderId) {
-  final XmlDocument doc;
+  final MiniXmlElement doc;
   try {
-    doc = XmlDocument.parse(xmlText);
-  } on XmlException {
+    doc = parseMiniXml(xmlText);
+  } on FormatException {
     throw const CloudException('invalid WebDAV response');
   }
   final basePath = Uri.decodeFull(base.path);
   final out = <CloudFile>[];
   final seen = <String>{};
-  for (final resp in doc.descendants.whereType<XmlElement>().where((e) => e.localName == 'response')) {
-    final hrefEl = resp.descendants.whereType<XmlElement>().where((e) => e.localName == 'href').firstOrNull;
+  for (final resp in [if (doc.localName == 'response') doc, ...doc.named('response')]) {
+    final hrefEl = resp.named('href').firstOrNull;
     if (hrefEl == null) continue;
     var href = hrefEl.innerText.trim();
     final abs = Uri.tryParse(href);
@@ -70,14 +70,14 @@ List<CloudFile> parsePropfind(String xmlText, Uri base, String folderId) {
     // 只取直接子项
     final parent = rel.contains('/') ? rel.substring(0, rel.lastIndexOf('/')) : '';
     if (parent != folderId || !seen.add(rel)) continue;
-    final ok = resp.descendants.whereType<XmlElement>().where((e) => e.localName == 'propstat').where((ps) {
-      final status = ps.descendants.whereType<XmlElement>().where((e) => e.localName == 'status').firstOrNull?.innerText ?? '';
+    final ok = resp.named('propstat').where((ps) {
+      final status = ps.named('status').firstOrNull?.innerText ?? '';
       return status.isEmpty || status.contains(' 200');
     });
     var isDir = false;
     var size = 0;
     for (final ps in ok) {
-      for (final e in ps.descendants.whereType<XmlElement>()) {
+      for (final e in ps.descendants) {
         if (e.localName == 'collection') isDir = true;
         if (e.localName == 'getcontentlength') size = int.tryParse(e.innerText.trim()) ?? size;
       }

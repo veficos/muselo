@@ -4,10 +4,6 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 
 const appVersionName = '1.0.0';
 
-/// 部分音源接口的签名请求头按上游客户端版本号计算（见 utils/request.dart）。
-/// 应用自身版本号改为 Muselo 独立编号后，签名仍固定使用上游协议版本，避免接口校验失败。
-const legacyProtocolVersion = '1.9.4';
-
 class PlayerStatus {
   bool isInitialized = false;
   bool isRegisteredService = false;

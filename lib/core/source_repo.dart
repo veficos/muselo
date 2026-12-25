@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
-import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart' show md5;
 import 'package:flutter/foundation.dart';
 
+import '../utils/zip_reader.dart';
 import '../config/legacy_values.dart' show legacyTruthy;
 import '../lang/i18n.dart';
 import '../store/setting/state.dart';
@@ -247,9 +247,8 @@ Future<Uint8List> _download(RepoRef ref, String sha) async {
 
 /// 解压并挑出 `<目录>/latest.js` 与 `<种类>/<目录>/latest.js`（隐藏目录除外），按键排序。
 Map<String, String> _extractSources(Uint8List bytes) {
-  final archive = ZipDecoder().decodeBytes(bytes);
-  final found = <String, ArchiveFile>{};
-  for (final file in archive.files) {
+  final found = <String, ZipEntry>{};
+  for (final file in readZipEntries(bytes)) {
     if (!file.isFile) continue;
     final parts = file.name.replaceAll('\\', '/').split('/');
     // 压缩包里第一层是 <仓库名>-<提交> 目录。
@@ -259,7 +258,7 @@ Map<String, String> _extractSources(Uint8List bytes) {
   }
   final out = <String, String>{};
   for (final key in _layoutKeys(found.keys)..sort()) {
-    final content = found[key]!.readBytes();
+    final content = found[key]!.read();
     if (content == null || content.length > _maxScriptLength) continue;
     out[key] = utf8.decode(content, allowMalformed: true);
     if (out.length >= _maxSources) break;

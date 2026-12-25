@@ -3,8 +3,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
-import 'package:pointycastle/export.dart';
 
+import '../../../utils/secp256k1.dart';
 import '../drive.dart';
 import '../http.dart';
 import '../models.dart';
@@ -296,34 +296,31 @@ class AliyunDevice {
   AliyunDevice._(this._d);
   final BigInt _d;
 
-  static final _curve = ECCurve_secp256k1();
-
   factory AliyunDevice.create() {
     final random = Random.secure();
     while (true) {
       final bytes = List<int>.generate(32, (_) => random.nextInt(256));
       final d = _toBigInt(bytes);
-      if (d > BigInt.zero && d < _curve.n) return AliyunDevice._(d);
+      if (d > BigInt.zero && d < Secp256k1.n) return AliyunDevice._(d);
     }
   }
 
   factory AliyunDevice.fromHex(String hex) {
     final d = BigInt.tryParse(hex, radix: 16);
-    if (d == null || d <= BigInt.zero || d >= _curve.n) throw const CloudAuthExpired();
+    if (d == null || d <= BigInt.zero || d >= Secp256k1.n) throw const CloudAuthExpired();
     return AliyunDevice._(d);
   }
 
   String get privateHex => _d.toRadixString(16).padLeft(64, '0');
 
   /// 未压缩公钥（04‖x‖y）的十六进制
-  String get publicHex => _hex((_curve.G * _d)!.getEncoded(false));
+  String get publicHex => _hex(Secp256k1.publicKey(_d));
 
   String sign(String deviceId, String userId) {
     final digest = Uint8List.fromList(sha256.convert(utf8.encode(':$deviceId:$userId:0')).bytes);
-    // 摘要已算好：不再哈希；k 按 RFC 6979 确定性生成
-    final signer = ECDSASigner(null, HMac(SHA256Digest(), 64))..init(true, PrivateKeyParameter(ECPrivateKey(_d, _curve)));
-    final sig = (signer.generateSignature(digest) as ECSignature).normalize(_curve);
-    return '${sig.r.toRadixString(16).padLeft(64, '0')}${sig.s.toRadixString(16).padLeft(64, '0')}01';
+    // 摘要已算好：不再哈希；k 按 RFC 6979 确定性生成，s 取低 S
+    final (r, s) = Secp256k1.sign(_d, digest);
+    return '${r.toRadixString(16).padLeft(64, '0')}${s.toRadixString(16).padLeft(64, '0')}01';
   }
 
   static BigInt _toBigInt(List<int> bytes) => bytes.fold(BigInt.zero, (v, b) => (v << 8) | BigInt.from(b));
