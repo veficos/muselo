@@ -1301,9 +1301,11 @@
   "local_music_tip@desktop": "包括音乐文件夹里的音乐文件和下载到本机的歌曲，在侧边栏「本地音乐」中查看：双击播放，右键添加到列表。",
   "player_show_in_list": "在列表中查看",
   "desktop_song_unsupported_tip": "当前的音乐源不支持这首歌所在的平台，暂时无法播放。可以在「设置 › 音乐源」中添加或更换音乐源。",
-  "play_queue_replaced_tip": "已替换播放列表",
   "desktop_row_play_hint": "播放（双击行或按回车也可以）",
   "play_later_clear": "清空",
   "setting_basic_home_page_scroll_tip": "开启后，在首页左右滑动可以切换标签页；为避免误触，列表中的「左滑移除」会关闭，可在歌曲菜单中移除。",
-  "downloads_done_in_local": "已下载 {count} 首 · 在本地音乐中查看"
+  "downloads_done_in_local": "已下载 {count} 首 · 在本地音乐中查看",
+  "list_hide": "隐藏",
+  "mylist_show_hidden": "显示已隐藏的列表（{count}）",
+  "mylist_unhide": "显示「{name}」"
 }

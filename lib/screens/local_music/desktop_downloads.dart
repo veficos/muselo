@@ -51,9 +51,13 @@ bool isDownloadedSong(MusicInfo song, List<String> roots) {
 }
 
 /// 在系统文件管理器中显示 [path]：Windows 用 explorer 选中该文件，其他平台只能打开所在文件夹。
+///
+/// 下载路径常是「目录 + '/' + 文件名」拼出来的，Windows 上混有正斜杠；explorer 认不出这种路径时
+/// 会静默打开「文档」，所以先统一成反斜杠，并把 `/select,路径` 作为一个参数传入。
 Future<void> revealDesktopFile(String path) async {
   if (Platform.isWindows) {
-    await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
+    final winPath = File(path).absolute.path.replaceAll('/', r'\');
+    await Process.start('explorer.exe', ['/select,$winPath'], mode: ProcessStartMode.detached);
     return;
   }
   await launchUrl(Uri.file(File(path).parent.path));
@@ -111,8 +115,10 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
       builder: (context, tasks, _) => ListenableBuilder(
         listenable: Listenable.merge([downloads.activeCount, ...tasks]),
         builder: (context, _) {
-          final active = tasks.where((t) => t.active).length;
-          final finished = tasks.length - active;
+          // 已完成的任务不再列在任务区（歌曲出现在下方的已下载表格里）；任务区只留进行中、失败与已取消的。
+          final shown = [for (final t in tasks) if (t.status != DownloadStatus.done) t];
+          final active = shown.where((t) => t.active).length;
+          final finished = shown.length - active;
           return LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
             final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, table: 'downloads');
             return CustomScrollView(controller: _controller, slivers: [
@@ -138,7 +144,7 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
                   finished == 0 ? null : DesktopButton(label: context.t('desktop_downloads_clear_finished'), icon: CupertinoIcons.clear_circled, onTap: downloads.clearFinished),
                 ),
               ),
-              if (tasks.isEmpty)
+              if (shown.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(desktopTableInset, 0, desktopTableInset, 4),
@@ -147,8 +153,8 @@ class _DesktopDownloadsViewState extends State<DesktopDownloadsView> {
                 )
               else
                 SliverList.builder(
-                  itemCount: tasks.length,
-                  itemBuilder: (context, i) => _TaskRow(key: ValueKey(tasks[i].key), task: tasks[i]),
+                  itemCount: shown.length,
+                  itemBuilder: (context, i) => _TaskRow(key: ValueKey(shown[i].key), task: shown[i]),
                 ),
               SliverToBoxAdapter(child: _sectionTitle(context, '${context.t('downloads_done')} · ${context.t('local_music_count', {'count': '${songs.length}'})}')),
               if (songs.isEmpty)
@@ -275,12 +281,6 @@ class _TaskRow extends StatelessWidget {
               label: context.t('downloads_retry'),
               onTap: () => CloudDownloads.instance.retry(task),
               child: Icon(CupertinoIcons.arrow_clockwise, size: 17, color: tokens.labelSecondary),
-            ),
-          if (task.status == DownloadStatus.done && task.path != null)
-            DesktopIconButton(
-              label: context.t('desktop_show_in_folder'),
-              onTap: () => unawaited(revealDesktopFile(task.path!)),
-              child: Icon(CupertinoIcons.folder, size: 17, color: tokens.labelSecondary),
             ),
           if (task.finished)
             DesktopIconButton(

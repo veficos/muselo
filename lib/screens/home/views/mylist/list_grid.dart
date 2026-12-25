@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -8,19 +9,19 @@ import '../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../../components/common/button.dart';
 import '../../../../components/common/drag_reorder.dart';
 import '../../../../components/common/my_list_icon.dart';
-import '../../../../core/list.dart' show moveUserList;
+import '../../../../core/my_list_layout.dart';
+import '../../../../store/list/state.dart' show listState;
 import '../../../../utils/list_manage.dart' show getListMusicSync;
 import '../../../../components/common/song_artwork.dart';
 import '../../../../components/common/text.dart';
 import '../../../../components/glass/chrome_inset.dart';
 import '../../../../components/glass/glass.dart';
 import '../../../../components/ios/ios_list.dart' show IosSeparator;
-import '../../../../components/ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
+import '../../../../components/ios/ios_pull_down_menu.dart';
 import '../../../../core/common.dart' show updateSetting;
 import '../../../../store/setting/hook.dart' show SettingValueBuilder;
 import '../../../../components/ios/ios_tab_header.dart';
 import '../../../../config/constant.dart';
-import '../../../../core/local_music.dart' show LocalMusicLibrary;
 import '../../../../core/list_cover.dart';
 import '../../../../lang/i18n.dart';
 import '../../../../models/types.dart';
@@ -38,7 +39,8 @@ const myListLayoutSetting = 'list.myListLayout';
 
 /// 收藏页首屏：用与首页歌单相同的网格布局展示我的列表，手机可切换为列表布局，PC 固定为网格。
 ///
-/// 系统列表固定在最前，手机上其后是「本地音乐」入口，再后是可拖拽排序的用户列表。
+/// 全部列表（含「播放列表」「我的收藏」）都可拖动排序，两个系统列表还可以从菜单隐藏，
+/// 隐藏后在列表末尾出现「显示已隐藏的列表」。顶栏右侧是本地音乐、下载 / 上传等入口。
 class MyListGrid extends StatefulWidget {
   final void Function(Map<String, dynamic> listInfo) onOpen;
 
@@ -55,8 +57,8 @@ class _MyListGridState extends State<MyListGrid> {
   final _scroll = ScrollController();
   final _edge = ScrollEdgeController();
 
-  // 用户列表可拖拽排序（触屏长按后拖动，PC 按住拖动）；「试听列表」「我的收藏」等系统列表固定在最前。
-  final _reorder = DragReorderGroup(onReorder: (id, index) => moveUserList(id, index));
+  // 全部列表都可拖动排序（触屏长按后拖动，PC 按住拖动），顺序规则见 core/my_list_layout.dart。
+  final _reorder = DragReorderGroup(onReorder: (id, index) => unawaited(reorderMyList(listState.allList, id, index)));
 
   // 按列表 id 固定的 GlobalKey：卡片位置变化（换行）时仍保住拖动中的控件和长按菜单的定位。
   final _itemKeys = <String, GlobalKey>{};
@@ -92,6 +94,76 @@ class _MyListGridState extends State<MyListGrid> {
     );
   }
 
+  // 顶栏右侧的入口。PC：本地音乐、下载、上传各一个按钮（都打开本地音乐页的对应分页，侧边栏不再单独放本地音乐）；
+  // 手机：本地音乐、传输（下载与上传）、布局切换。
+  List<IosHeaderAction> _actions(BuildContext context, bool asList) => [
+        if (isDesktopPlatform) ...[
+          IosHeaderAction(CupertinoIcons.music_albums, context.t('local_music_nav'), () => unawaited(openDesktopLocalMusic(DesktopLocalTab.songs))),
+          IosHeaderAction(
+            CupertinoIcons.arrow_down_circle,
+            context.t('downloads_title'),
+            () => unawaited(openDesktopLocalMusic(DesktopLocalTab.downloads)),
+            badge: const DownloadsBadge(),
+          ),
+          IosHeaderAction(CupertinoIcons.arrow_up_circle, context.t('uploads_tab'), () => unawaited(openDesktopLocalMusic(DesktopLocalTab.uploads))),
+        ] else ...[
+          IosHeaderAction(
+            CupertinoIcons.music_albums,
+            context.t('local_music_nav'),
+            () => navigations.pushLocalMusicScreen(commonState.componentIds[ComponentIds.home]),
+          ),
+          IosHeaderAction(
+            CupertinoIcons.arrow_up_arrow_down,
+            context.t('transfers_title'),
+            () => navigations.pushDownloadsScreen(commonState.componentIds[ComponentIds.home]),
+            badge: const DownloadsBadge(),
+          ),
+          IosHeaderAction(
+              asList ? CupertinoIcons.square_grid_2x2 : CupertinoIcons.list_bullet,
+              context.t(asList ? 'mylist_layout_grid' : 'mylist_layout_list'),
+            () => updateSetting({myListLayoutSetting: asList ? 'grid' : 'list'}),
+          ),
+        ],
+        IosHeaderAction(CupertinoIcons.add, context.t('list_create'), widget.onCreate),
+      ];
+
+  // 有隐藏的系统列表时排在最后的一行：点按弹出菜单，逐个恢复显示。
+  Widget _hiddenFooter(BuildContext context, List<Map<String, dynamic>> allLists, List<String> hidden) {
+    final tokens = context.theme.tokens;
+    final label = context.t('mylist_show_hidden', {'count': '${hidden.length}'});
+    // 只让文字这一小块可点，菜单从它下方弹出（整行可点时菜单会贴到行的最右端）。
+    return Center(child: Builder(builder: (context) => Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: MuseloTouchableOpacity(
+        activeOpacity: 0.6,
+        onPress: () async {
+          final id = await showIosPullDownMenu<String>(
+            context: context,
+            anchor: iosMenuAnchorOf(context),
+            sections: [
+              IosMenuSection([
+                for (final l in allLists)
+                  if (hidden.contains(l['id']))
+                    IosMenuItem(l['id'].toString(), context.t('mylist_unhide', {'name': myListName(context, l)}), icon: CupertinoIcons.eye),
+              ]),
+            ],
+          );
+          if (id != null) setSystemListHidden(id, false);
+        },
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: scaleSizeH(16), horizontal: MuseloSpace.md),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(CupertinoIcons.eye_slash, size: scaleSizeW(15), color: tokens.labelSecondary),
+            SizedBox(width: MuseloSpace.xs),
+            MuseloText(label, size: MuseloType.ptSubhead, color: tokens.labelSecondary, numberOfLines: 1),
+          ]),
+        ),
+      ),
+    )));
+  }
+
   Widget _build(BuildContext context, bool asList) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ScrollEdgeHeader(controller: _edge, child: IosTabHeader(
@@ -99,46 +171,24 @@ class _MyListGridState extends State<MyListGrid> {
         semanticLabel: context.t('nav_love'),
         onTitlePress: _scrollToTop,
         indicator: const SizedBox.shrink(),
-        actions: [
-          IosHeaderAction(
-            CupertinoIcons.arrow_up_arrow_down,
-            context.t('transfers_title'),
-            // PC 的下载与上传在「本地音乐」页的分页里管理，不另开传输页。
-            () => isDesktopPlatform
-                ? openDesktopLocalMusic(DesktopLocalTab.downloads)
-                : navigations.pushDownloadsScreen(commonState.componentIds[ComponentIds.home]),
-            badge: const DownloadsBadge(),
-          ),
-          if (!isDesktopPlatform)
-            IosHeaderAction(
-              asList ? CupertinoIcons.square_grid_2x2 : CupertinoIcons.list_bullet,
-              context.t(asList ? 'mylist_layout_grid' : 'mylist_layout_list'),
-              () => updateSetting({myListLayoutSetting: asList ? 'grid' : 'list'}),
-            ),
-          IosHeaderAction(CupertinoIcons.add, context.t('list_create'), widget.onCreate),
-        ],
+        actions: _actions(context, asList),
       )),
       Expanded(
         child: ScrollEdgeBody(controller: _edge, child: MyListsBuilder(
-          builder: (context, allLists) => ListenableBuilder(listenable: _reorder, builder: (context, _) => LayoutBuilder(builder: (context, constraints) {
-            final lists = _ordered(allLists);
-            // 手机上「本地音乐」入口（以 null 表示）排在系统列表之后，不参与拖动排序；PC 的入口在侧边栏里。
-            final entries = <Map<String, dynamic>?>[
-              for (final l in lists) if (isSystemListId(l['id'])) l,
-              if (!isDesktopPlatform) null,
-              for (final l in lists) if (!isSystemListId(l['id'])) l,
-            ];
-            Widget entry(Map<String, dynamic>? info, double width, {required bool asList}) => info == null
-                ? KeyedSubtree(key: const ValueKey('local_music'), child: LocalMusicEntry(width: width, asList: asList))
-                : _item(info, allLists.indexOf(info), width, asList: asList);
+          builder: (context, allLists) => MyListLayoutBuilder(builder: (context, hidden, positions) => ListenableBuilder(listenable: _reorder, builder: (context, _) => LayoutBuilder(builder: (context, constraints) {
+            final visible = visibleMyLists(allLists, hidden: hidden.join(','), positions: positions);
+            final byId = {for (final l in visible) l['id'].toString(): l};
+            final entries = [for (final id in _reorder.order(byId.keys.toList())) byId[id]!];
+            Widget entry(Map<String, dynamic> info, double width, {required bool asList}) => _item(info, allLists.indexOf(info), width, asList: asList);
+            final footer = hidden.isEmpty ? null : _hiddenFooter(context, allLists, hidden);
             if (asList) {
               return ValueListenableBuilder<int>(
                 valueListenable: listCoverRevision,
                 builder: (context, _, _) => ListView.builder(
                   controller: _scroll,
                   padding: EdgeInsets.only(bottom: ChromeInset.bottomOf(context)),
-                  itemCount: entries.length,
-                  itemBuilder: (context, i) => entry(entries[i], constraints.maxWidth, asList: true),
+                  itemCount: entries.length + (footer == null ? 0 : 1),
+                  itemBuilder: (context, i) => i < entries.length ? entry(entries[i], constraints.maxWidth, asList: true) : footer!,
                 ),
               );
             }
@@ -154,27 +204,22 @@ class _MyListGridState extends State<MyListGrid> {
               builder: (context, _, _) => ListView.builder(
                 controller: _scroll,
                 padding: EdgeInsetsDirectional.only(start: gap / 2, end: gap / 2, bottom: ChromeInset.bottomOf(context)),
-                itemCount: (entries.length / columns).ceil(),
-                itemBuilder: (context, row) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  for (var c = 0; c < columns; c++)
-                    if (row * columns + c < entries.length)
-                      entry(entries[row * columns + c], itemWidth, asList: false)
-                    else
-                      SizedBox(width: itemWidth),
-                ]),
+                itemCount: (entries.length / columns).ceil() + (footer == null ? 0 : 1),
+                itemBuilder: (context, row) => row * columns >= entries.length
+                    ? footer!
+                    : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        for (var c = 0; c < columns; c++)
+                          if (row * columns + c < entries.length)
+                            entry(entries[row * columns + c], itemWidth, asList: false)
+                          else
+                            SizedBox(width: itemWidth),
+                      ]),
               ),
             );
-          })),
+          }))),
         )),
       ),
     ]);
-  }
-
-  // 显示顺序：系统列表在前，用户列表按拖动中的预览顺序。
-  List<Map<String, dynamic>> _ordered(List<Map<String, dynamic>> lists) {
-    final system = [for (final l in lists) if (isSystemListId(l['id'])) l];
-    final byId = {for (final l in lists) if (!isSystemListId(l['id'])) l['id'].toString(): l};
-    return [...system, for (final id in _reorder.order(byId.keys.toList())) byId[id]!];
   }
 
   // 网格里的卡片或列表里的一行；[width] 为卡片宽度或整行宽度。
@@ -198,9 +243,6 @@ class _MyListGridState extends State<MyListGrid> {
             onPress: interactive ? () => widget.onOpen(info) : () {},
             onMenu: interactive ? showMenu : (_, _) {},
           );
-    if (isSystemListId(info['id'])) {
-      return KeyedSubtree(key: ValueKey(id), child: card(longPressMenu: true, coverKey: coverKey));
-    }
     return DragReorderItem(
       // 网格与列表各用一组 key，切换布局时不会把同一个 GlobalKey 挂到两种控件上。
       key: _itemKeys.putIfAbsent('${asList ? 'l' : 'g'}:$id', GlobalKey.new),
@@ -216,96 +258,6 @@ class _MyListGridState extends State<MyListGrid> {
         showMenu(rect, MyListCover(listId: info['id'], musics: getListMusicSync(info['id']), size: rect.width));
       },
       child: card(longPressMenu: false, coverKey: coverKey),
-    );
-  }
-}
-
-/// 手机收藏页里的「本地音乐」入口：样式与列表卡片/列表行一致，封面是文件夹图标，点击打开本地音乐页。
-///
-/// 以前要经「设置 › 本地音乐 › 全部歌曲」进入。歌曲数在本地音乐加载过之后才显示，这里不主动扫描、不申请权限。
-class LocalMusicEntry extends StatelessWidget {
-  final double width;
-  final bool asList;
-  const LocalMusicEntry({super.key, required this.width, required this.asList});
-
-  void _open() => navigations.pushLocalMusicScreen(commonState.componentIds[ComponentIds.home]);
-
-  Widget _cover(BuildContext context, double size) {
-    final tokens = context.theme.tokens;
-    return Container(
-      width: size,
-      height: size,
-      color: tokens.accent.withValues(alpha: 0.14),
-      alignment: Alignment.center,
-      child: Icon(CupertinoIcons.folder_fill, size: size * 0.42, color: tokens.accent),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final library = LocalMusicLibrary.instance;
-    final name = context.t('local_music_nav');
-    return ListenableBuilder(
-      listenable: library,
-      builder: (context, _) {
-        final count = library.loaded ? context.t('mylist_song_count', {'count': library.songCount}) : '';
-        if (asList) {
-          final coverSize = scaleSizeW(56);
-          final gutter = MuseloSpace.gutter;
-          return Semantics(
-            button: true,
-            label: name,
-            child: MuseloTouchableOpacity(
-              activeOpacity: 0.7,
-              onPress: _open,
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Padding(
-                  padding: EdgeInsetsDirectional.only(start: gutter, end: gutter, top: scaleSizeH(8), bottom: scaleSizeH(8)),
-                  child: Row(children: [
-                    ClipRSuperellipse(borderRadius: BorderRadius.circular(MuseloRadius.scaled(scaleSizeW(8))), child: _cover(context, coverSize)),
-                    SizedBox(width: MuseloSpace.md),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        MuseloText(name, size: MuseloType.ptBody, color: theme.tokens.label, numberOfLines: 1),
-                        if (count.isNotEmpty) ...[
-                          SizedBox(height: scaleSizeH(2)),
-                          MuseloText(count, size: MuseloType.ptSubhead, color: theme.tokens.labelSecondary, numberOfLines: 1),
-                        ],
-                      ]),
-                    ),
-                    Icon(CupertinoIcons.chevron_right, size: scaleSizeW(14), color: theme.tokens.labelTertiary),
-                  ]),
-                ),
-                IosSeparator(indent: gutter + coverSize + MuseloSpace.md),
-              ]),
-            ),
-          );
-        }
-        final coverSize = width - scaleSizeW(15);
-        final radius = BorderRadius.circular(MuseloRadius.scaled(scaleSizeW(10)));
-        return SizedBox(
-          width: width,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: scaleSizeW(7.5), vertical: scaleSizeH(10)),
-            child: Semantics(
-              button: true,
-              label: name,
-              child: MuseloTouchableOpacity(
-                activeOpacity: 0.7,
-                onPress: _open,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-                  ClipRSuperellipse(borderRadius: radius, child: _cover(context, coverSize)),
-                  SizedBox(height: MuseloSpace.sm),
-                  MuseloText(name, size: MuseloType.ptLabel, color: theme.tokens.label, numberOfLines: 2),
-                  SizedBox(height: scaleSizeH(2)),
-                  MuseloText(count, size: MuseloType.ptCaption2, color: theme.tokens.labelSecondary, numberOfLines: 1),
-                ]),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

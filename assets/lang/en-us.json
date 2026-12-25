@@ -1302,9 +1302,11 @@
   "local_music_tip@desktop": "Includes music files in your music folders and songs you downloaded. Find them under Local Music in the sidebar: double-click to play, right-click to add to a playlist.",
   "player_show_in_list": "Show in List",
   "desktop_song_unsupported_tip": "None of your music sources support this song's platform, so it can't be played. Add or change music sources in Settings › Music Source.",
-  "play_queue_replaced_tip": "Play List replaced",
   "desktop_row_play_hint": "Play (or double-click the row, or press Return)",
   "play_later_clear": "Clear",
   "setting_basic_home_page_scroll_tip": "When on, swipe left or right on the home screen to switch tabs. To avoid accidental swipes, swipe-to-remove in lists is turned off; remove songs from the song menu instead.",
-  "downloads_done_in_local": "{count} downloaded · View in Local Music"
+  "downloads_done_in_local": "{count} downloaded · View in Local Music",
+  "list_hide": "Hide",
+  "mylist_show_hidden": "Show Hidden Lists ({count})",
+  "mylist_unhide": "Show “{name}”"
 }

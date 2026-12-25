@@ -5,6 +5,7 @@ import '../../../../../components/ios/ios_pull_down_menu.dart';
 import '../../../../../config/constant.dart';
 import '../../../../../core/list_cover.dart';
 import '../../../../../core/local_folder_lists.dart';
+import '../../../../../core/my_list_layout.dart' show setSystemListHidden;
 import '../../../../../lang/i18n.dart';
 import '../../../../../store/list/state.dart';
 import '../../../../../utils/music_sdk/index.dart';
@@ -19,7 +20,8 @@ class MyListSelectInfo {
 /// 列表的「⋯」菜单（iOS 下拉菜单 / 长按时的上下文菜单）。
 ///
 /// 分组：〔选择〕（仅歌曲列表页）〔编辑：重命名、封面、排序、查找重复〕〔歌曲来源：本地、扫描、同步、导入导出〕〔删除列表〕。
-/// 当前列表不适用的操作直接隐藏，不显示为灰色；默认列表与「我喜欢」不能重命名、同步或删除。
+/// 当前列表不适用的操作直接隐藏，不显示为灰色；默认列表与「我喜欢」不能重命名、同步或删除，
+/// 最后一组换成〔隐藏〕：从收藏页与 PC 侧边栏隐藏，可在列表末尾恢复显示（core/my_list_layout.dart）。
 class MyListMenu extends StatefulWidget {
   final void Function(Map<String, dynamic> listInfo) onRename;
   final void Function(Map<String, dynamic> listInfo) onSort;
@@ -98,7 +100,9 @@ class MyListMenuState extends State<MyListMenu> {
         IosMenuItem('export', i18n.t('list_export'), icon: CupertinoIcons.square_arrow_up),
       ]),
       if (!builtIn)
-        IosMenuSection([IosMenuItem('remove', i18n.t('list_delete'), icon: CupertinoIcons.trash, destructive: true)]),
+        IosMenuSection([IosMenuItem('remove', i18n.t('list_delete'), icon: CupertinoIcons.trash, destructive: true)])
+      else
+        IosMenuSection([IosMenuItem('hide', i18n.t('list_hide'), icon: CupertinoIcons.eye_slash)]),
     ];
   }
 
@@ -127,6 +131,8 @@ class MyListMenuState extends State<MyListMenu> {
         callbacks.onScanLocalFolders();
       case 'remove':
         callbacks.onRemove(s.listInfo);
+      case 'hide':
+        setSystemListHidden(s.listInfo['id'].toString(), true);
     }
   }
 

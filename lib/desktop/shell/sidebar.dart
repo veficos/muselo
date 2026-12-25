@@ -1,4 +1,4 @@
-import '../../core/platform_availability.dart' show platformSourceInstalled, visibleNavMenus, desktopNavMenus;
+import '../../core/platform_availability.dart' show platformSourceInstalled, desktopNavMenus;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -6,13 +6,13 @@ import 'package:flutter/widgets.dart';
 
 import '../../components/common/icon.dart' show styledIcon;
 import '../../components/common/drag_reorder.dart';
-import '../../components/common/my_list_icon.dart' show isSystemListId, myListIcon, myListName;
-import '../../core/list.dart' show moveUserList;
+import '../../components/common/my_list_icon.dart' show myListIcon, myListName;
+import '../../core/my_list_layout.dart';
 import '../../components/common/user_list_prompt.dart' show promptCreateUserList;
 import '../../core/common.dart' show setNavActiveId;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' show popToHomeScreen;
-import '../../screens/local_music/desktop.dart' show DesktopLocalTab, desktopLocalMusicOpen, openDesktopLocalMusic;
+import '../../screens/local_music/desktop.dart' show desktopLocalMusicOpen;
 import '../../screens/home/views/mylist/my_list/index.dart' show MyList, MyListState;
 import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
 import '../../store/common/hook.dart';
@@ -33,9 +33,10 @@ const _navIcons = <String, (IconData, IconData)>{
 /// 桌面侧边栏：贴着窗口左缘、从顶部一直到播放条的整列（网易云音乐 / Apple Music 的侧栏布局）。
 ///
 /// 自上而下：与顶栏同高的拖动区（macOS 留给红绿灯按钮，Windows / Linux 放应用图标与名称）、
-/// 页面入口（首页、排行榜、本地音乐）、「我的列表」分组（标题右侧「＋」新建列表，可折叠；点按列表直接打开）。
+/// 页面入口（首页、排行榜、收藏）、「我的列表」分组（标题右侧「＋」新建列表，可折叠；点按列表直接打开）。
+/// 本地音乐、下载与上传的入口在「收藏」页顶栏，不在侧边栏单独占一行。
 /// 搜索框与设置在顶栏，播放控制在底部播放条；侧边栏底部不放关键操作（sidebars.md › Best practices）。
-/// 收起时变成只有图标的窄栏，不显示列表而改为显示「收藏」入口，名称由悬停提示给出；窗口变窄时自动收起。
+/// 收起时变成只有图标的窄栏，不显示列表，名称由悬停提示给出；窗口变窄时自动收起。
 class DesktopSidebar extends StatefulWidget {
   final bool collapsed;
   final VoidCallback onToggle;
@@ -51,8 +52,8 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
   /// 承载侧边栏列表的右键菜单及其弹窗（导入、导出、重命名、删除等）的隐藏 [MyList]；弹窗画在根 Overlay 上，自身不占位置。
   final _listMenuHost = GlobalKey<MyListState>();
 
-  /// 自建列表可按住拖动调整顺序；「播放列表」「我的收藏」等系统列表固定在最前，不参与排序。
-  final _reorder = DragReorderGroup(onReorder: (id, index) => unawaited(moveUserList(id, index)));
+  /// 全部列表（含「播放列表」「我的收藏」）可按住拖动调整顺序，与收藏页共用同一顺序（core/my_list_layout.dart）。
+  final _reorder = DragReorderGroup(onReorder: (id, index) => unawaited(reorderMyList(listState.allList, id, index)));
   final _rowKeys = <String, GlobalKey>{};
 
   @override
@@ -61,8 +62,8 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
     super.dispose();
   }
 
-  /// 侧边栏中的一个列表行；[reorderable] 时可拖动排序，拖动预览用不可交互的副本。
-  Widget _listRow(BuildContext context, Map<String, dynamic> list, {required bool active, required bool reorderable}) {
+  /// 侧边栏中的一个可拖动排序的列表行，拖动预览用不可交互的副本。
+  Widget _listRow(BuildContext context, Map<String, dynamic> list, {required bool active}) {
     final String id = list['id'];
     Widget row({required bool interactive}) => _SidebarRow(
           icon: (myListIcon(context, id).$1, myListIcon(context, id).$1),
@@ -85,7 +86,6 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                   if (index >= 0) _listMenuHost.currentState?.showMenu(list, index, anchor: pos & Size.zero);
                 },
         );
-    if (!reorderable) return KeyedSubtree(key: ValueKey(id), child: row(interactive: true));
     return LayoutBuilder(
       key: _rowKeys.putIfAbsent(id, GlobalKey.new),
       builder: (context, constraints) => DragReorderItem(
@@ -121,13 +121,13 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(collapsed ? 10 : 12, 4, collapsed ? 10 : 12, 16),
                   children: [
-                    // 「收藏」不单独占一行，歌单直接列在下面；只有收起成图标栏（不显示歌单）时才保留它作为歌单入口。
-                    for (final (i, m) in [...desktopNavMenus, if (collapsed) ...visibleNavMenus.where((m) => m.id == 'nav_love')].indexed)
+                    for (final (i, m) in desktopNavMenus.indexed)
                       _SidebarRow(
                         icon: _navIcons[m.id]!,
                         label: context.t(m.id),
-                        shortcut: m.id == 'nav_love' ? null : shortcutLabel('${i + 1}'),
-                        active: !localOpen && m.id == activeId && !(m.id == 'nav_love' && listOpen),
+                        shortcut: shortcutLabel('${i + 1}'),
+                        // 本地音乐页是从「收藏」页打开的，盖在上面时仍高亮「收藏」。
+                        active: m.id == 'nav_love' ? (localOpen || (activeId == 'nav_love' && !listOpen)) : !localOpen && m.id == activeId,
                         collapsed: collapsed,
                         onTap: () {
                           // 本地音乐页盖在上面时先关闭它。
@@ -137,17 +137,9 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                           setNavActiveId(m.id);
                         },
                       ),
-                    // 本地音乐：PC 上扫描音乐文件夹与下载目录（core/local_music.dart），推入歌曲表格页。
-                    _SidebarRow(
-                      icon: (CupertinoIcons.music_albums, CupertinoIcons.music_albums_fill),
-                      label: context.t('local_music_nav'),
-                      active: localOpen,
-                      collapsed: collapsed,
-                      onTap: () => unawaited(openDesktopLocalMusic(DesktopLocalTab.songs)),
-                    ),
                     if (!collapsed)
                       MyListsBuilder(
-                        builder: (context, lists) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        builder: (context, lists) => MyListLayoutBuilder(builder: (context, hidden, positions) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                           _SectionHeader(
                             title: context.t('desktop_sidebar_lists'),
                             expanded: _listsExpanded,
@@ -158,17 +150,16 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                             ListenableBuilder(
                               listenable: _reorder,
                               builder: (context, _) {
-                                final system = [for (final l in lists) if (isSystemListId(l['id'])) l];
-                                final byId = {for (final l in lists) if (!isSystemListId(l['id'])) l['id'] as String: l};
-                                final user = [for (final id in _reorder.order(byId.keys.toList())) byId[id]!];
+                                // 隐藏的系统列表不显示，可在「收藏」页末尾恢复。
+                                final visible = visibleMyLists(lists, hidden: hidden.join(','), positions: positions);
+                                final byId = {for (final l in visible) l['id'] as String: l};
                                 bool active(Map<String, dynamic> l) => !localOpen && listOpen && openedListId == l['id'];
                                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                  for (final l in system) _listRow(context, l, active: active(l), reorderable: false),
-                                  for (final l in user) _listRow(context, l, active: active(l), reorderable: true),
+                                  for (final id in _reorder.order(byId.keys.toList())) _listRow(context, byId[id]!, active: active(byId[id]!)),
                                 ]);
                               },
                             ),
-                        ]),
+                        ])),
                       ),
                   ],
                 ),

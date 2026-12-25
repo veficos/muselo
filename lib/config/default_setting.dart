@@ -91,6 +91,11 @@ Map<String, dynamic> _build() {
     'list.addMusicLocationType': 'top',
     // 手机收藏页的列表布局：grid 为封面网格，list 为一行一个。
     'list.myListLayout': 'grid',
+    // 收藏页与 PC 侧边栏里隐藏的系统列表（播放列表、我的收藏）的 id，逗号分隔；见 lib/core/my_list_layout.dart。
+    // 设置只保存基本类型，所以列表值都存成字符串。
+    'list.hiddenSystemLists': '',
+    // 播放列表、我的收藏在「我的列表」显示顺序中的下标，逗号分隔（可与自建列表一起拖动排序）。
+    'list.systemListPositions': '0,1',
     'download.fileName': '歌名 - 歌手',
     // PC 版下载目录；空值为默认的「音乐/Muselo」（见 lib/core/desktop_music_dirs.dart）。
     'download.dir': '',

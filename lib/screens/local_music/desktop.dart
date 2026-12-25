@@ -59,7 +59,7 @@ enum DesktopLocalTab { songs, downloads, uploads }
 final ValueNotifier<DesktopLocalTab> desktopLocalTab = ValueNotifier(DesktopLocalTab.songs);
 
 /// 打开（或回到）本地音乐页，[tab] 非空时同时切到该分页；页面出栈后返回。
-/// 侧边栏「本地音乐」和收藏页的「下载 / 上传」入口共用此函数——PC 上下载与上传只在这一页管理。
+/// 收藏页顶栏的「本地音乐」「下载」「上传」按钮共用此函数——PC 上下载与上传只在这一页管理。
 Future<void> openDesktopLocalMusic([DesktopLocalTab? tab]) async {
   if (tab != null) desktopLocalTab.value = tab;
   // 高亮随路由出栈立即取消，而不是等页面 dispose：dispose 要等退出转场结束，

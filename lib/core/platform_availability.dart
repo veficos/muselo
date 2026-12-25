@@ -31,8 +31,8 @@ void initPlatformAvailability() {
 /// 可见的导航页面（桌面侧边栏、快捷键用）。不再按平台源过滤，标签不会因内容不可用而消失。
 List<NavMenu> get visibleNavMenus => navMenus;
 
-/// PC 侧边栏顶部、以及 ⌘1… / Ctrl+1… 对应的页面：不含设置（用 ⌘,）和「收藏」（歌单直接列在侧边栏里）。
+/// PC 侧边栏顶部、以及 ⌘1… / Ctrl+1… 对应的页面：首页、排行榜、收藏；不含设置（用 ⌘,）。
 List<NavMenu> get desktopNavMenus => [
   for (final m in visibleNavMenus)
-    if (m.id != 'nav_setting' && m.id != 'nav_love') m,
+    if (m.id != 'nav_setting') m,
 ];
