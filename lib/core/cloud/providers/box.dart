@@ -148,4 +148,37 @@ class BoxDrive extends CloudDrive {
         : 'https://upload.box.com/api/2.0/files/${existing.id}/content';
     _check(await cloudRequest('POST', url, headers: _auth, bytes: part.body, contentType: part.contentType));
   }
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 更新文件信息；同名冲突时 Box 返回 409（item_name_in_use），不会覆盖。改名和移动后 id 不变。
+  Future<String> _update(String fileId, Map<String, Object> body) async {
+    final r = await cloudRequest('PUT', '$_api/files/$fileId', headers: _auth, query: {'fields': 'id'}, json: body);
+    if (r.status == 409) throw CloudException('file already exists: ${_error(r)}');
+    final id = str(_check(r).map['id']);
+    return id.isEmpty ? fileId : id;
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) => _update(fileId, {'name': newName});
+
+  /// 删除后进入 Box 回收站。
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    _check(await cloudRequest('DELETE', '$_api/files/$fileId', headers: _auth));
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    final m = _check(await cloudRequest('GET', '$_api/files/$fileId', headers: _auth, query: {'fields': 'parent'})).map;
+    if (str(dig(m, ['parent', 'id'])) == folderId) return fileId;
+    return _update(fileId, {'parent': {'id': folderId}});
+  }
 }

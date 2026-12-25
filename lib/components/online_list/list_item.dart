@@ -251,7 +251,10 @@ class OnlineListItemText extends StatelessWidget {
     return Padding(
       padding: EdgeInsetsDirectional.only(end: scaleSizeW(2)),
       child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        MuseloText(item['name']?.toString() ?? '', numberOfLines: 1, color: theme.tokens.label),
+        MuseloTitleWithOrigin(
+          source: item['source']?.toString(),
+          title: MuseloText(item['name']?.toString() ?? '', numberOfLines: 1, color: theme.tokens.label),
+        ),
         Padding(
           padding: EdgeInsets.only(top: scaleSizeH(2)),
           child: Row(children: [

@@ -209,4 +209,67 @@ class Cloud123 extends CloudDrive {
     }
     throw const CloudException('upload not completed');
   }
+
+  // ---- 文件管理。改名、移动前先列出目标文件夹检查重名；删除进回收站。接口要求数字 id。
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  static int _num(String id) => int.tryParse(id) ?? (throw CloudException('bad file id $id'));
+
+  /// 查询文件名与所在文件夹 id。
+  Future<(String, String)> _info(String fileId) async {
+    final d = _data(await cloudRequest('GET', '$_api/api/v1/file/detail', headers: _h, query: {'fileID': fileId}));
+    return (str(dig(d, ['filename'])), str(dig(d, ['parentFileID'])));
+  }
+
+  /// 列出文件夹 [folderId]，返回（[fileId] 是否在其中, 除它外是否已有名为 [name] 的项）。
+  Future<(bool, bool)> _scan(String folderId, String name, String fileId) async {
+    var inside = false, taken = false;
+    for (final f in await listRaw(folderId)) {
+      if (f.id == fileId) {
+        inside = true;
+      } else if (name.isNotEmpty && f.name == name) {
+        taken = true;
+      }
+    }
+    return (inside, taken);
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    final (_, parent) = await _info(fileId);
+    if (parent.isNotEmpty) {
+      final (inside, taken) = await _scan(parent, newName, fileId);
+      if (inside && taken) throw CloudException('$newName already exists');
+    }
+    _data(await cloudRequest('PUT', '$_api/api/v1/file/name', headers: _h, json: {'fileId': _num(fileId), 'fileName': newName}));
+    return fileId;
+  }
+
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    _data(await cloudRequest('POST', '$_api/api/v1/file/trash', headers: _h, json: {
+      'fileIDs': [_num(fileId)],
+    }));
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    final (name, _) = await _info(fileId);
+    final (inside, taken) = await _scan(folderId, name, fileId);
+    if (inside) return fileId;
+    if (taken) throw CloudException('$name already exists');
+    _data(await cloudRequest('POST', '$_api/api/v1/file/move', headers: _h, json: {
+      'fileIDs': [_num(fileId)],
+      'toParentFileID': _num(folderId),
+    }));
+    return fileId;
+  }
 }

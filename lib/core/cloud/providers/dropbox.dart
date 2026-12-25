@@ -141,6 +141,46 @@ class Dropbox extends CloudDrive {
     if (r.status == 401) throw const CloudAuthExpired();
     if (!r.ok) throw CloudException(_error(r));
   }
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 小写路径的父目录部分（根目录为空串）。
+  static String _parent(String path) {
+    final i = path.lastIndexOf('/');
+    return i <= 0 ? '' : path.substring(0, i);
+  }
+
+  /// 改名和移动都用 move_v2；autorename=false 时目标已存在会返回 409（to/conflict），不会覆盖。
+  Future<String> _move(String from, String to) async {
+    final m = (await _rpc('/files/move_v2', {'from_path': from, 'to_path': to, 'autorename': false})).map;
+    final id = str(dig(m, ['metadata', 'path_lower']));
+    return id.isEmpty ? to.toLowerCase() : id;
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) => _move(fileId, '${_parent(fileId)}/$newName');
+
+  /// 删除的文件可在 Dropbox 网页的「已删除文件」中恢复。
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    await _rpc('/files/delete_v2', {'path': fileId});
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    if (_parent(fileId) == folderId.toLowerCase()) return fileId;
+    // id 是小写路径，要先取原始大小写的文件名，否则移动后文件名会变成小写
+    final name = str((await _rpc('/files/get_metadata', {'path': fileId})).map['name']);
+    if (name.isEmpty) throw const CloudException('no file name');
+    return _move(fileId, '$folderId/$name');
+  }
 }
 
 String _asciiJson(Object value) => jsonEncode(value).replaceAllMapped(

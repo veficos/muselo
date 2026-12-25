@@ -57,6 +57,19 @@ Future<String?> onlineDownloadedPath(MusicInfo musicInfo) async {
   return null;
 }
 
+/// 本机文件改名后，把指向旧路径的下载记录改指新路径。
+Future<void> retargetOnlineDownloadPath(String oldPath, String newPath) async {
+  final map = await _loadDownloads();
+  var changed = false;
+  for (final e in map.entries.toList()) {
+    if (e.value == oldPath) {
+      map[e.key] = newPath;
+      changed = true;
+    }
+  }
+  if (changed) await saveData(_downloadsKey, map);
+}
+
 /// 按文件开头的魔数判断音频格式（至少需要前 12 字节）；认不出时返回 null。
 String? sniffAudioExt(List<int> head) {
   bool at(int offset, String sig) {

@@ -8,7 +8,7 @@ import 'share_client.dart';
 import 'smb_ntlm.dart';
 import 'smb_proto.dart';
 
-/// 只读的 SMB2/3 客户端（纯 Dart）：直连 TCP 445，NTLMv2 认证（SPNEGO 包装），
+/// SMB2/3 客户端（纯 Dart），支持读取、改名移动与删除：直连 TCP 445，NTLMv2 认证（SPNEGO 包装），
 /// 支持方言 2.0.2 / 2.1 / 3.0 / 3.0.2，服务器要求时对请求签名；不支持 SMB1 与加密。
 ///
 /// 同一连接上的请求由内部队列串行执行；播放时调用方为每个流单独建立连接。
@@ -344,8 +344,9 @@ class SmbClient implements ShareClient {
 
   // ---- 文件操作 ----
 
-  /// 以只读方式 CREATE 打开路径，返回文件 id、文件大小与属性。[dir] 为 true 要求是目录，为 false 要求不是目录。
-  Future<_Handle> _open(String path, {required bool dir}) async {
+  /// CREATE 打开已有路径，返回文件 id、文件大小与属性。[dir] 为 true 要求是目录，为 false 要求不是目录。
+  /// 默认只读；[access] 与 [options] 用于申请删除权限或附加 FILE_DELETE_ON_CLOSE 等创建选项。
+  Future<_Handle> _open(String path, {required bool dir, int access = _readAccess, int options = 0}) async {
     final name = utf16le(path.replaceAll('/', '\\'));
     final w = LeWriter()
       ..u16(57)
@@ -354,11 +355,11 @@ class SmbClient implements ShareClient {
       ..u32(2) // ImpersonationLevel: Impersonation
       ..u64(0) // SmbCreateFlags
       ..u64(0) // Reserved
-      ..u32(0x00120089) // FILE_READ_DATA|FILE_READ_EA|FILE_READ_ATTRIBUTES|READ_CONTROL|SYNCHRONIZE
+      ..u32(access)
       ..u32(0) // FileAttributes
       ..u32(7) // ShareAccess: read|write|delete
       ..u32(1) // CreateDisposition: FILE_OPEN
-      ..u32(dir ? 0x00000001 : 0x00000040) // FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE
+      ..u32((dir ? 0x00000001 : 0x00000040) | options) // FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE
       ..u16(smb2HeaderSize + 56)
       ..u16(name.length)
       ..u32(0)
@@ -486,6 +487,59 @@ class SmbClient implements ShareClient {
     }
   }
 
+  @override
+  // 带 DELETE 权限打开源文件，再 SET_INFO FileRenameInformation；ReplaceIfExists 为 0，目标已存在时服务器返回 NAME_COLLISION。
+  Future<void> rename(String from, String to) async {
+    final _Handle h;
+    try {
+      h = await _open(from, dir: false, access: _deleteAccess);
+    } on _StatusException catch (e) {
+      throw CloudException(e.message);
+    }
+    try {
+      final name = utf16le(to.replaceAll('/', '\\'));
+      final info = LeWriter()
+        ..u8(0) // ReplaceIfExists
+        ..zeros(7)
+        ..u64(0) // RootDirectory：SMB2 中必须为 0，FileName 是相对共享根的完整路径
+        ..u32(name.length)
+        ..bytes(name);
+      final buf = info.take();
+      final w = LeWriter()
+        ..u16(33)
+        ..u8(1) // InfoType: SMB2_0_INFO_FILE
+        ..u8(10) // FileInfoClass: FileRenameInformation
+        ..u32(buf.length)
+        ..u16(smb2HeaderSize + 32)
+        ..u16(0)
+        ..u32(0) // AdditionalInformation
+        ..bytes(h.fileId)
+        ..bytes(buf);
+      final r = await _call(smb2SetInfo, w.take());
+      if (r.status == statusObjectNameCollision) throw const CloudException('file already exists');
+      if (r.status != statusSuccess) throw CloudException(_StatusException('SMB rename "$from"', r.status).message);
+    } finally {
+      await _closeQuietly(h);
+    }
+  }
+
+  @override
+  // 以 FILE_DELETE_ON_CLOSE 打开再关闭，句柄全部关闭时服务器删除文件。
+  Future<void> delete(String path) async {
+    try {
+      final h = await _open(path, dir: false, access: _deleteAccess, options: 0x00001000);
+      final w = LeWriter()
+        ..u16(24)
+        ..u16(0)
+        ..u32(0)
+        ..bytes(h.fileId);
+      final r = await _call(smb2Close, w.take());
+      if (r.status != statusSuccess) throw _StatusException('SMB delete "$path"', r.status);
+    } on _StatusException catch (e) {
+      throw CloudException(e.message);
+    }
+  }
+
   /// 单次 READ 的字节数：支持多信用时最多 1 MiB（且不超过可用信用 × 64 KiB），否则 64 KiB；均不超过服务器的 MaxRead。
   int _chunkSize() {
     if (!_multiCredit) return min(_maxRead, 65536);
@@ -521,6 +575,12 @@ class SmbClient implements ShareClient {
     await _sub.cancel();
   }
 }
+
+/// 只读打开：FILE_READ_DATA | FILE_READ_EA | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE。
+const _readAccess = 0x00120089;
+
+/// 改名 / 删除用：DELETE | SYNCHRONIZE | FILE_READ_ATTRIBUTES。
+const _deleteAccess = 0x00110080;
 
 /// 已打开的文件句柄：16 字节文件 id、文件大小与属性。
 class _Handle {

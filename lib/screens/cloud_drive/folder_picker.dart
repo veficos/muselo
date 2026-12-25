@@ -18,28 +18,35 @@ import 'actions.dart' show cloudErrorText;
 
 typedef _PathItem = ({String id, String name});
 
-/// 弹框选择上传到网盘的哪个文件夹。
+/// 弹框选择网盘里的一个文件夹（默认用于上传，[title] / [confirmLabel] 可改成别的用途，如移动歌曲）。
 ///
-/// 从上次选的文件夹开始；没有记录或已失效时沿「Muselo/Music」走到能到达的最深一层。可进入子文件夹、
-/// 点路径返回上级、新建文件夹。确认后记住并返回所选文件夹；取消或仍在加载时返回 null。
-Future<CloudUploadTarget?> showCloudFolderPicker(BuildContext context, CloudAccount account) async {
+/// 从上次上传选的文件夹开始；没有记录或已失效时沿「Muselo/Music」走到能到达的最深一层。可进入子文件夹、
+/// 点路径返回上级、新建文件夹。确认后返回所选文件夹，[remember] 时记作下次上传的默认位置；
+/// 取消或仍在加载时返回 null。
+Future<CloudUploadTarget?> showCloudFolderPicker(
+  BuildContext context,
+  CloudAccount account, {
+  String? title,
+  String? confirmLabel,
+  bool remember = true,
+}) async {
   final drive = cloudDriveFor(account);
   if (drive == null) return null;
   final state = _PickerState(drive);
   unawaited(state.start(account));
   final r = await showIosAlert(
     context: context,
-    title: i18n.t('cloud_upload_pick_folder'),
+    title: title ?? i18n.t('cloud_upload_pick_folder'),
     message: account.name,
     content: _FolderPicker(state: state),
     actions: [
       IosAlertAction(i18n.t('cancel'), cancel: true),
-      IosAlertAction(i18n.t('cloud_upload_here'), preferred: true),
+      IosAlertAction(confirmLabel ?? i18n.t('cloud_upload_here'), preferred: true),
     ],
   );
   final target = r == 1 && !state.loading ? state.target : null;
   state.dispose();
-  if (target != null) unawaited(saveCloudUploadTarget(account, target));
+  if (target != null && remember) unawaited(saveCloudUploadTarget(account, target));
   return target;
 }
 

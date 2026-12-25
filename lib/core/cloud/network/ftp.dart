@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import '../models.dart';
 import 'share_client.dart';
 
-/// 只读 FTP 客户端（RFC 959，以及 RFC 3659 的 MLSD/SIZE/REST、RFC 2428 的 EPSV）。
+/// FTP 客户端（RFC 959，以及 RFC 3659 的 MLSD/SIZE/REST、RFC 2428 的 EPSV）：读取、改名移动（RNFR/RNTO）与删除（DELE）。
 ///
 /// 被动模式、二进制传输，文件名按 UTF-8 处理；路径相对于登录后的初始目录。
 /// 每个 [FtpClient] 只有一条控制连接，命令串行执行；播放流单独建立客户端，读完或取消时直接断开。
@@ -165,6 +165,28 @@ class FtpClient implements ShareClient {
       }
     }
     throw CloudException('FTP: ${r.text}');
+  });
+
+  /// [path] 是否已存在：支持 MLST 时以其 250 应答为准，否则看 SIZE 是否成功（这种情况下查不出同名目录）。
+  Future<bool> _exists(String path) async {
+    if (_mlsd ?? false) return (await _cmd('MLST $path')).code == 250;
+    return (await _cmd('SIZE $path')).code == 213;
+  }
+
+  // RNTO 在多数服务器上会直接覆盖已有文件，所以先检查目标是否存在。
+  @override
+  Future<void> rename(String from, String to) => _locked(() async {
+    if (await _exists(to)) throw const CloudException('file already exists');
+    final r1 = await _cmd('RNFR $from');
+    if (r1.code != 350) throw CloudException('FTP: ${r1.text}');
+    final r2 = await _cmd('RNTO $to');
+    if (r2.code ~/ 100 != 2) throw CloudException('FTP: ${r2.text}');
+  });
+
+  @override
+  Future<void> delete(String path) => _locked(() async {
+    final r = await _cmd('DELE $path');
+    if (r.code ~/ 100 != 2) throw CloudException('FTP: ${r.text}');
   });
 
   /// 读取 [start, end) 区间。FTP 数据连接只能从 REST 偏移顺序读到结束，读够后直接断开整个会话，

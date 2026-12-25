@@ -3,7 +3,8 @@ import '../http.dart';
 import '../models.dart';
 
 // AList（以及 API 兼容的 OpenList）：用户名密码登录取令牌，/api/fs/list 列目录，/api/fs/get 取 raw_url 播放，
-// /api/fs/put 与 /api/fs/mkdir 上传歌单备份。用户名留空时以游客身份访问。文件 id 为 AList 内的绝对路径。
+// /api/fs/put 与 /api/fs/mkdir 上传歌单备份，/api/fs/rename、/api/fs/move、/api/fs/remove 改名、移动和删除。
+// 用户名留空时以游客身份访问。文件 id 为 AList 内的绝对路径。
 // 令牌过期（code 401）时用保存的用户名密码重新登录。凭据只保存在本机。
 
 // 凭据（account.auth）中的字段名。
@@ -128,6 +129,49 @@ class AlistDrive extends CloudDrive {
     await _post('/api/fs/mkdir', {'path': path});
     return path;
   }
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  String _parent(String id) {
+    final i = id.lastIndexOf('/');
+    return i <= 0 ? '/' : id.substring(0, i);
+  }
+
+  String _name(String id) => id.substring(id.lastIndexOf('/') + 1);
+
+  /// 目标文件夹里已有同名项时抛异常。部分存储驱动改名 / 移动时会直接覆盖，所以先列一次目录检查。
+  Future<void> _ensureFree(String folderId, String name) async {
+    if ((await listRaw(folderId)).any((f) => f.name == name)) throw const CloudException('file already exists');
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    if (newName.isEmpty || newName.contains('/') || newName == '.' || newName == '..') throw const CloudException('invalid name');
+    if (newName == _name(fileId)) return fileId;
+    final parent = _parent(fileId);
+    await _ensureFree(parent, newName);
+    await _post('/api/fs/rename', {'path': fileId, 'name': newName});
+    return _join(parent, newName);
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    final parent = _parent(fileId), name = _name(fileId);
+    if (folderId == parent) return fileId;
+    await _ensureFree(folderId, name);
+    await _post('/api/fs/move', {'src_dir': parent, 'dst_dir': folderId, 'names': [name], 'overwrite': false});
+    return _join(folderId, name);
+  }
+
+  @override
+  Future<void> deleteRaw(String fileId) => _post('/api/fs/remove', {'dir': _parent(fileId), 'names': [_name(fileId)]});
 
   @override
   Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) async {

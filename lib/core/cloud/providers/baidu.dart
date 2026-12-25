@@ -218,4 +218,60 @@ class BaiduDrive extends CloudDrive {
       'block_list': blockList,
     });
   }
+
+  // ---- 文件管理：filemanager 接口按路径操作，文件 id（fs_id）在改名、移动后保持不变。
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 用 filemetas 由 fs_id 查出文件的完整路径。
+  Future<String> _pathOf(String fileId) async {
+    final m = await _get('/multimedia', {'method': 'filemetas', 'fsids': '[$fileId]'});
+    final list = m['list'];
+    final meta = list is List ? list.firstWhere((e) => e is Map && str(e['fs_id']) == fileId, orElse: () => null) : null;
+    final path = str(dig(meta, ['path']));
+    if (path.isEmpty) throw const CloudException('file not found');
+    return path;
+  }
+
+  /// 调用 filemanager（同步执行，重名时失败而不是覆盖）；批量结果里单项出错也视为失败。
+  Future<void> _manage(String opera, List<Object> filelist) async {
+    final m = await _post('$_api/file', {'method': 'filemanager', 'opera': opera},
+        {'async': '0', 'ondup': 'fail', 'filelist': jsonEncode(filelist)});
+    for (final e in (m['info'] as List? ?? const [])) {
+      if (e is Map && intOf(e['errno']) != 0) throw CloudException(_error(Map<String, dynamic>.from(e)));
+    }
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    final path = await _pathOf(fileId);
+    await _manage('rename', [
+      {'path': path, 'newname': newName},
+    ]);
+    return fileId;
+  }
+
+  // 百度删除默认进回收站。
+  @override
+  Future<void> deleteRaw(String fileId) async => _manage('delete', [await _pathOf(fileId)]);
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    final path = await _pathOf(fileId);
+    final slash = path.lastIndexOf('/');
+    final dir = slash <= 0 ? '/' : path.substring(0, slash);
+    final target = folderId.length > 1 && folderId.endsWith('/') ? folderId.substring(0, folderId.length - 1) : folderId;
+    if (dir == target) return fileId;
+    await _manage('move', [
+      {'path': path, 'dest': target, 'newname': path.substring(slash + 1)},
+    ]);
+    return fileId;
+  }
 }

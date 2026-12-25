@@ -261,6 +261,80 @@ class AliyunWebDrive extends CloudDrive {
     await _post('/v2/file/complete', {'drive_id': driveId, 'file_id': created['file_id'], 'upload_id': created['upload_id']});
   }
 
+  // ---- 文件管理。阿里云盘允许同一文件夹下重名，所以改名、移动前先列出目标文件夹自行检查重名。
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 查询文件的名称与所在文件夹（返回文件夹 id 已带上盘 id 前缀）。
+  Future<(String, String)> _info(String fileId) async {
+    final (driveId, id) = _split(fileId);
+    final m = await _post('/v2/file/get', {'drive_id': driveId, 'file_id': id});
+    final parent = str(m['parent_file_id']);
+    if (parent.isEmpty) throw const CloudException('file not found');
+    return (str(m['name']), '$driveId:$parent');
+  }
+
+  /// 文件夹 [folderId] 中除 [fileId] 外已有名为 [name] 的项时抛 [CloudException]。
+  Future<void> _refuseDuplicate(String folderId, String name, String fileId) async {
+    final (_, self) = _split(fileId);
+    for (final f in await listRaw(folderId)) {
+      if (f.name == name && _split(f.id).$2 != self) throw CloudException('$name already exists');
+    }
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    final (driveId, id) = _split(fileId);
+    final (_, parent) = await _info(fileId);
+    await _refuseDuplicate(parent, newName, fileId);
+    await _post('/v3/file/update', {'drive_id': driveId, 'file_id': id, 'name': newName, 'check_name_mode': 'refuse'});
+    return fileId;
+  }
+
+  // 放进回收站，成功时返回空响应。
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    final (driveId, id) = _split(fileId);
+    await _post('/v2/recyclebin/trash', {'drive_id': driveId, 'file_id': id});
+  }
+
+  // 通过 batch 接口移动；只支持同一个盘内移动（默认盘与资源库之间不行）。
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    final (driveId, id) = _split(fileId);
+    final (toDrive, toParent) = _split(folderId);
+    if (toDrive != driveId) throw const CloudException('cannot move between drives');
+    final (name, parent) = await _info(fileId);
+    if (_split(parent).$2 == toParent) return fileId;
+    await _refuseDuplicate(folderId, name, fileId);
+    final m = await _post('/v3/batch', {
+      'resource': 'file',
+      'requests': [
+        {
+          'id': id,
+          'method': 'POST',
+          'url': '/file/move',
+          'headers': {'Content-Type': 'application/json'},
+          'body': {'drive_id': driveId, 'file_id': id, 'to_drive_id': driveId, 'to_parent_file_id': toParent},
+        },
+      ],
+    });
+    // 每个子请求有自己的 HTTP 状态码，4xx/5xx 表示移动失败。
+    final status = intOf(dig(m, ['responses', 0, 'status']));
+    if (status < 100 || status >= 400) {
+      final body = dig(m, ['responses', 0, 'body']);
+      throw CloudException(str(dig(body, ['message']) ?? dig(body, ['code']) ?? 'move failed ($status)'));
+    }
+    return fileId;
+  }
+
   /// 确保设备会话有效；[force] 为 true 时无条件重新创建。
   Future<void> _ensureSession({bool force = false}) async {
     final until = _sessionUntil;

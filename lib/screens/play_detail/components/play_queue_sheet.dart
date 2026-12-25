@@ -250,7 +250,10 @@ class _Row extends StatelessWidget {
             SizedBox(width: MuseloSpace.md),
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                MuseloText(name, size: IosType.ptBody, fontWeight: current ? MuseloType.semibold : MuseloType.regular, color: fg, numberOfLines: 1),
+                MuseloTitleWithOrigin(
+                  source: source,
+                  title: MuseloText(name, size: IosType.ptBody, fontWeight: current ? MuseloType.semibold : MuseloType.regular, color: fg, numberOfLines: 1),
+                ),
                 SizedBox(height: scaleSizeH(3)),
                 Row(children: [
                   if (tagType != null) MuseloBadge(tagText, type: tagType),

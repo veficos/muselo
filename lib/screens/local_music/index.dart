@@ -26,6 +26,8 @@ import '../../utils/platform_features.dart' show isDesktopPlatform;
 import '../cloud_drive/actions.dart' show handleUploadLocalSong, handleUploadSongs;
 import 'desktop.dart';
 import 'desktop_downloads.dart' show revealDesktopFile;
+import '../../components/song_file_actions.dart' show handleSongFileAction;
+import '../../core/song_file_ops.dart' show canRenameLocalFile, canRenameLocalTitle;
 import '../home/components/bottom_chrome.dart' show FloatingMiniPlayerOverlay, floatingMiniPlayerInset;
 
 /// 手机端每张分组卡片的歌曲数。列表按卡片懒加载，几千首歌也只会构建屏幕内的几张卡片。
@@ -82,14 +84,26 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
 
   Future<void> _menu(List<MusicInfo> songs, int index, [Rect? anchor, bool downloaded = false]) async {
     final song = songs[index];
-    final r = isDesktopPlatform ? await showDesktopLocalSongMenu(context, anchor, downloaded: downloaded) : await showIosActionSheet(context: context, title: song.name, message: song.meta['filePath']?.toString() ?? '', actions: [
-      IosAlertAction(i18n.t('play')),
-      IosAlertAction(i18n.t('play_later')),
-      IosAlertAction(i18n.t('add_to')),
-      IosAlertAction(i18n.t('cloud_upload_song')),
-      IosAlertAction(i18n.t('copy_name')),
-      IosAlertAction(i18n.t('cancel'), cancel: true),
-    ]);
+    final renameTitle = canRenameLocalTitle(song), renameFile = canRenameLocalFile(song);
+    final int? r;
+    if (isDesktopPlatform) {
+      r = await showDesktopLocalSongMenu(context, anchor, downloaded: downloaded, renameTitle: renameTitle, renameFile: renameFile);
+    } else {
+      // 操作表按显示顺序返回下标，重命名两项可能不显示，这里换算回与 PC 菜单一致的序号。
+      final codes = [0, 1, 2, 3, 4, if (renameTitle) 7, if (renameFile) 8];
+      final i = await showIosActionSheet(context: context, title: song.name, message: song.meta['filePath']?.toString() ?? '', actions: [
+        IosAlertAction(i18n.t('play')),
+        IosAlertAction(i18n.t('play_later')),
+        IosAlertAction(i18n.t('add_to')),
+        IosAlertAction(i18n.t('cloud_upload_song')),
+        IosAlertAction(i18n.t('copy_name')),
+        if (renameTitle) IosAlertAction(i18n.t('song_rename_title')),
+        if (renameFile) IosAlertAction(i18n.t('song_rename_file')),
+        IosAlertAction(i18n.t('cancel'), cancel: true),
+      ]);
+      r = i != null && i >= 0 && i < codes.length ? codes[i] : null;
+    }
+    if (!mounted) return;
     switch (r) {
       case 0:
         // 菜单「播放」只播这一首，不像轻点行那样替换为整个列表。
@@ -107,6 +121,10 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
         if (path != null) await revealDesktopFile(path);
       case 6:
         if (mounted) await _deleteFiles([song]);
+      case 7:
+        await handleSongFileAction(context, 'renameTitle', song);
+      case 8:
+        await handleSongFileAction(context, 'renameFile', song);
     }
   }
 

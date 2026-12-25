@@ -5,6 +5,7 @@ import '../models.dart';
 // 天翼云盘。
 // 在应用内打开网页版登录并保存 Cookie，之后按网页版接口浏览和下载。不需要开发者密钥，Cookie 失效后
 // 只能重新登录。网页版上传需要加密参数与签名，目前未实现，所以不支持备份。
+// 删除、移动走网页版的异步批量任务（需文件名并轮询任务、处理冲突状态），未经实测，暂不支持；只支持改名。
 const _web = 'https://cloud.189.cn';
 
 /// 天翼云盘的来源描述：网页登录，出现 `COOKIE_LOGIN_USER` 后用 Cookie 换取 sessionKey 即视为登录完成。
@@ -38,7 +39,7 @@ Map<String, String> _headers(String cookie) => {
   'User-Agent': desktopUserAgent,
 };
 
-/// 天翼云盘的 [CloudDrive] 实现。根目录 id 为 `-11`，只读。
+/// 天翼云盘的 [CloudDrive] 实现。根目录 id 为 `-11`，只支持浏览、下载和改名。
 class Cloud189 extends CloudDrive {
   Cloud189(super.account);
 
@@ -48,8 +49,13 @@ class Cloud189 extends CloudDrive {
   String get _cookie => str(account.auth['cookie']);
 
   /// 带 sessionKey 的 GET；`noCache` 用于绕过缓存。会话失效（InvalidSessionKey 等）抛 [CloudAuthExpired]。
-  Future<Map<String, dynamic>> _get(String path, Map<String, String> query) async {
-    final r = await cloudRequest('GET', '$_web$path', headers: _headers(_cookie), query: {
+  Future<Map<String, dynamic>> _get(String path, Map<String, String> query) => _send('GET', path, query: query);
+
+  /// 带 sessionKey 的表单 POST，错误处理同 [_get]。
+  Future<Map<String, dynamic>> _post(String path, Map<String, String> form) => _send('POST', path, form: form);
+
+  Future<Map<String, dynamic>> _send(String method, String path, {Map<String, String> query = const {}, Map<String, String>? form}) async {
+    final r = await cloudRequest(method, '$_web$path', headers: _headers(_cookie), form: form, query: {
       ...query,
       'sessionKey': str(account.auth['sessionKey']),
       'noCache': '${DateTime.now().microsecondsSinceEpoch}',
@@ -98,6 +104,16 @@ class Cloud189 extends CloudDrive {
       if (folders.length + files.length < 200 || (count > 0 && page * 200 >= count)) break;
     }
     return out;
+  }
+
+  @override
+  bool get canRename => true;
+
+  /// 文件改名，fileId 不变。
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    await _post('/api/open/file/renameFile.action', {'fileId': fileId, 'destFileName': newName});
+    return fileId;
   }
 
   @override

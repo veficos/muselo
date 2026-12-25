@@ -24,6 +24,12 @@ abstract class ShareClient {
   /// 按块读取 [start, end) 区间的字节；取消订阅时停止读取。
   Stream<List<int>> read(String path, int start, int end);
 
+  /// 改名或移动文件：[from] → [to]，两者都是完整相对路径。[to] 已存在时抛 [CloudException]，不覆盖。
+  Future<void> rename(String from, String to);
+
+  /// 删除文件。
+  Future<void> delete(String path);
+
   /// 断开连接；可重复调用。
   Future<void> close();
 }

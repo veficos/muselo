@@ -48,7 +48,7 @@ Map<String, String> _headers(String cookie, {String userAgent = desktopUserAgent
   'User-Agent': userAgent,
 };
 
-/// 夸克网盘的只读 [CloudDrive] 实现，根目录 id 为 `0`。
+/// 夸克网盘的 [CloudDrive] 实现（不支持上传），根目录 id 为 `0`。
 class QuarkDrive extends CloudDrive {
   QuarkDrive(super.account);
 
@@ -123,5 +123,63 @@ class QuarkDrive extends CloudDrive {
     final fid = str(dig(m, ['data', 'fid']));
     if (fid.isEmpty) throw const CloudException('no folder id');
     return fid;
+  }
+
+  // ---- 文件管理。删除进回收站；移动、删除是服务端异步任务，提交后短暂轮询任务状态。
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  // 重名由服务端拒绝（返回非 0 业务码），不会覆盖已有文件。
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    await _call('POST', '/file/rename', json: {'fid': fileId, 'file_name': newName});
+    return fileId;
+  }
+
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    final m = await _call('POST', '/file/delete', json: {
+      'action_type': 1,
+      'filelist': [fileId],
+      'exclude_fids': const [],
+    });
+    await _waitTask(str(dig(m, ['data', 'task_id'])));
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    // 接口只给 fid，取不到所在文件夹；目标文件夹里已有这个 fid 就说明无需移动。
+    if ((await listRaw(folderId)).any((f) => f.id == fileId)) return fileId;
+    final m = await _call('POST', '/file/move', json: {
+      'action_type': 1,
+      'to_pdir_fid': folderId,
+      'filelist': [fileId],
+      'exclude_fids': const [],
+    });
+    await _waitTask(str(dig(m, ['data', 'task_id'])));
+    return fileId;
+  }
+
+  /// 轮询异步任务直到完成（status 2），最多约 10 秒；查询失败或超时不报错，操作已被受理。
+  Future<void> _waitTask(String taskId) async {
+    if (taskId.isEmpty) return;
+    for (var i = 0; i < 20; i++) {
+      try {
+        final m = await _call('GET', '/task', query: {'task_id': taskId, 'retry_index': '$i'});
+        if (intOf(dig(m, ['data', 'status'])) == 2) return;
+      } on CloudAuthExpired {
+        rethrow;
+      } on CloudException {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
   }
 }

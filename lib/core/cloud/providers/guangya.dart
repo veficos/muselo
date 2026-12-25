@@ -64,7 +64,7 @@ const _userScript =
 })();
 ''';
 
-/// 光鸭云盘的来源描述：网页登录，只读。
+/// 光鸭云盘的来源描述：网页登录，不支持备份。
 final guangyaProvider = CloudProviderInfo(
   id: 'guangya',
   login: WebLogin(startUrl: '$_web/', userAgent: desktopUserAgent, userScript: _userScript, check: _check),
@@ -155,7 +155,7 @@ class _GuangyaError extends CloudException {
   const _GuangyaError(this.code, super.message);
 }
 
-/// 光鸭云盘的只读 [CloudDrive] 实现，根目录 id 为空串。
+/// 光鸭云盘的 [CloudDrive] 实现（不支持上传），根目录 id 为空串。
 class GuangyaDrive extends CloudDrive {
   GuangyaDrive(super.account);
 
@@ -277,6 +277,61 @@ class GuangyaDrive extends CloudDrive {
       headers: const {'Referer': '$_web/', 'Origin': _web, 'User-Agent': desktopUserAgent},
       expires: DateTime.now().add(const Duration(minutes: 30)),
     );
+  }
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 移动、删除可能以后台任务执行：响应带 taskId 时轮询任务状态直到完成。
+  /// 状态 2 为成功，-1 / 3 为失败；约 30 秒仍未完成按失败处理。
+  Future<void> _waitTask(Map d) async {
+    final taskId = str(d['taskId'] ?? d['task_id']).trim();
+    if (taskId.isEmpty) return;
+    var path = '/nd.bizuserres.s/v1/get_task_status';
+    for (var i = 0; i < 60; i++) {
+      final Map t;
+      try {
+        t = await _post(path, {'taskId': taskId});
+      } on _GuangyaError catch (e) {
+        // 部分环境没有业务网关路径，退回 userres 路径再查一次
+        if (path.startsWith('/userres') || !e.message.contains('404')) rethrow;
+        path = '/userres/v1/get_task_status';
+        continue;
+      }
+      final status = intOf(t['status']);
+      if (status == 2) return;
+      if (status == -1 || status == 3) throw CloudException('task failed (status $status)');
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    throw const CloudException('task timeout');
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    await _post('/nd.bizuserres.s/v1/file/rename', {'fileId': fileId, 'newName': newName});
+    return fileId;
+  }
+
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    await _waitTask(await _post('/nd.bizuserres.s/v1/file/delete_file', {
+      'fileIds': [fileId],
+    }));
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    await _waitTask(await _post('/nd.bizuserres.s/v1/file/move_file', {
+      'fileIds': [fileId],
+      'parentId': folderId,
+    }));
+    return fileId;
   }
 
   @override

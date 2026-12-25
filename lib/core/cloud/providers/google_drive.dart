@@ -272,4 +272,74 @@ class GoogleDrive extends CloudDrive {
     if (r.status == 401) throw const CloudAuthExpired();
     if (!r.ok) throw CloudException(_error(r));
   }
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 取文件的名称、父目录与所在共享云端硬盘（不在共享盘中时 driveId 为空）。
+  Future<Map<String, dynamic>> _meta(String fileId) =>
+      _get('/files/${Uri.encodeComponent(fileId)}', {'fields': 'id,name,parents,driveId', 'supportsAllDrives': 'true'});
+
+  /// 更新文件元数据；[query] 用于 addParents / removeParents。改名、移动、放进回收站后 id 都不变。
+  Future<void> _patch(String fileId, Map<String, Object> body, [Map<String, String> query = const {}]) async {
+    final r = await cloudRequest(
+      'PATCH',
+      '$_api/files/${Uri.encodeComponent(fileId)}',
+      query: {'supportsAllDrives': 'true', 'fields': 'id', ...query},
+      headers: _auth,
+      json: body,
+    );
+    if (r.status == 401) throw const CloudAuthExpired();
+    if (!r.ok) throw CloudException(_error(r));
+  }
+
+  /// Drive 允许同一文件夹里有同名文件，所以改名、移动前自己检查 [parent] 中是否已有名为 [name] 的其他文件。
+  Future<void> _checkConflict(String parent, String name, String driveId, String fileId) async {
+    final m = await _get('/files', {
+      'q': '${_quote(parent)} in parents and name = ${_quote(name)} and trashed = false',
+      'pageSize': '10',
+      'fields': 'files(id)',
+      'supportsAllDrives': 'true',
+      'includeItemsFromAllDrives': 'true',
+      if (driveId.isNotEmpty) ...{'corpora': 'drive', 'driveId': driveId},
+    });
+    final files = m['files'] as List? ?? const [];
+    if (files.any((f) => f is Map && str(f['id']) != fileId)) throw CloudException('file already exists: $name');
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    final meta = await _meta(fileId);
+    final driveId = str(meta['driveId']);
+    // 「与我共享」里的文件可能看不到父目录，此时无法检查，直接交给接口
+    for (final p in (meta['parents'] as List? ?? const [])) {
+      await _checkConflict(str(p), newName, driveId, fileId);
+    }
+    await _patch(fileId, {'name': newName});
+    return fileId;
+  }
+
+  /// 放进回收站而不是永久删除；共享云端硬盘中需要管理员或内容管理员权限。
+  @override
+  Future<void> deleteRaw(String fileId) => _patch(fileId, {'trashed': true});
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    final meta = await _meta(fileId);
+    var target = _parentOf(folderId);
+    // `root` 只是别名，parents 里是真实 id，换成真实 id 再比较
+    if (target == rootId) target = str((await _get('/files/root', {'fields': 'id'}))['id']);
+    final parents = [for (final p in (meta['parents'] as List? ?? const [])) str(p)];
+    if (parents.contains(target)) return fileId;
+    final driveId = _split(folderId).$1;
+    await _checkConflict(target, str(meta['name']), driveId, fileId);
+    await _patch(fileId, {}, {'addParents': target, if (parents.isNotEmpty) 'removeParents': parents.join(',')});
+    return fileId;
+  }
 }

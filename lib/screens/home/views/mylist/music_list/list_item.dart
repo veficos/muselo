@@ -241,10 +241,13 @@ class MusicListItemText extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          MuseloText(
-            item.name,
-            numberOfLines: 1,
-            color: active ? theme.tokens.accent : theme.tokens.label,
+          MuseloTitleWithOrigin(
+            source: item.source,
+            title: MuseloText(
+              item.name,
+              numberOfLines: 1,
+              color: active ? theme.tokens.accent : theme.tokens.label,
+            ),
           ),
           Padding(
             padding: EdgeInsets.only(top: scaleSizeH(3)),

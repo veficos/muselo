@@ -17,6 +17,8 @@ const int _nfsGetattr = 1;
 const int _nfsLookup = 3;
 const int _nfsReadlink = 5;
 const int _nfsRead = 6;
+const int _nfsRemove = 12;
+const int _nfsRename = 14;
 const int _nfsReaddir = 16;
 const int _nfsReaddirplus = 17;
 const int _nfsFsinfo = 19;
@@ -217,7 +219,9 @@ class _ReadResult {
   const _ReadResult(this.data, this.eof);
 }
 
-/// 只读 NFSv3 客户端（TCP，AUTH_SYS），路径相对于导出目录。
+/// NFSv3 客户端（TCP，AUTH_SYS），路径相对于导出目录；支持读取、改名移动（RENAME）与删除（REMOVE）。
+///
+/// 写操作是否被允许取决于导出选项与 AUTH_SYS 身份（默认 uid/gid 65534）。
 ///
 /// 挂载流程：未指定 [mountPort] 时先向端口映射器（TCP 111）查询 mountd 端口；
 /// 端口映射器不可用时（如 rclone 等用户态服务器）退而直接在 NFS 端口上执行 MOUNT。
@@ -598,6 +602,55 @@ class NfsClient implements ShareClient {
       if (data.isEmpty) throw const CloudException('NFS: empty read before eof');
     }
   }
+
+  /// 拆成（父目录, 文件名）。
+  static (String, String) _split(String path) {
+    final p = normalizeSharePath(path);
+    final i = p.lastIndexOf('/');
+    return i < 0 ? ('', p) : (p.substring(0, i), p.substring(i + 1));
+  }
+
+  /// 丢弃 [path] 及其下级的缓存句柄。
+  void _forget(String path) {
+    final p = normalizeSharePath(path);
+    _cache.removeWhere((k, _) => k == p || k.startsWith('$p/'));
+  }
+
+  // NFS 的 RENAME 会直接替换已有目标，所以先 LOOKUP 确认目标不存在。
+  @override
+  Future<void> rename(String from, String to) => _retryStale(() async {
+        final (fromDir, fromName) = _split(from);
+        final (toDir, toName) = _split(to);
+        if (fromName.isEmpty || toName.isEmpty) throw NfsStatusException.nfs(22);
+        final src = await _resolve(fromDir);
+        final dst = await _resolve(toDir);
+        try {
+          await _lookup(dst.fh, toName);
+          throw const CloudException('file already exists');
+        } on NfsStatusException catch (e) {
+          if (e.status != 2) rethrow; // NFS3ERR_NOENT：目标不存在，可以改名
+        }
+        await _call(_nfsRename, (XdrWriter()
+              ..opaque(src.fh)
+              ..string(fromName)
+              ..opaque(dst.fh)
+              ..string(toName))
+            .takeBytes(), _checkStatus);
+        _forget(from);
+        _forget(to);
+      });
+
+  @override
+  Future<void> delete(String path) => _retryStale(() async {
+        final (dir, name) = _split(path);
+        if (name.isEmpty) throw NfsStatusException.nfs(22);
+        final parent = await _resolve(dir);
+        await _call(_nfsRemove, (XdrWriter()
+              ..opaque(parent.fh)
+              ..string(name))
+            .takeBytes(), _checkStatus);
+        _forget(path);
+      });
 
   @override
   Future<void> close() async {

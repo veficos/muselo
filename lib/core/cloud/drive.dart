@@ -199,6 +199,29 @@ abstract class CloudDrive {
   /// 上传小文件；[existing] 是需要覆盖的同名已有文件。默认不支持。
   Future<void> uploadRaw(String parentId, String name, List<int> bytes, CloudFile? existing) => throw const CloudUnsupported();
 
+  // ---- 文件管理（歌曲菜单里的「重命名文件」「移动到网盘文件夹」「从网盘删除」）。
+  // 默认都不支持；支持的网盘覆写对应的 *Raw，并把能力开关改为 true，界面据此决定是否显示菜单项。
+
+  /// 是否支持 [renameRaw]。
+  bool get canRename => false;
+
+  /// 是否支持 [deleteRaw]。
+  bool get canDelete => false;
+
+  /// 是否支持 [moveRaw]。
+  bool get canMove => false;
+
+  /// 把文件改名为 [newName]（完整文件名，含扩展名），返回改名后的文件 id。
+  /// 按路径标识文件的网盘（WebDAV、网络共享等）改名后 id 会变，其余网盘通常返回原 id。
+  /// 目标文件夹里已有同名文件时应抛 [CloudException]，不要覆盖。
+  Future<String> renameRaw(String fileId, String newName) => throw const CloudUnsupported();
+
+  /// 删除文件；网盘有回收站时放进回收站。
+  Future<void> deleteRaw(String fileId) => throw const CloudUnsupported();
+
+  /// 把文件移到文件夹 [folderId]（文件名不变），返回移动后的文件 id。已在该文件夹中时直接返回原 id。
+  Future<String> moveRaw(String fileId, String folderId) => throw const CloudUnsupported();
+
   /// 刷新凭据并写回 account.auth；无法刷新时抛 [CloudAuthExpired]（默认实现即如此）。
   Future<void> refreshRaw() => throw const CloudAuthExpired();
 
@@ -261,6 +284,15 @@ abstract class CloudDrive {
     }
     await uploadRaw(parentId, name, bytes, existing);
   });
+
+  /// 重命名文件，见 [renameRaw]。
+  Future<String> rename(String fileId, String newName) => run(() => renameRaw(fileId, newName));
+
+  /// 删除文件，见 [deleteRaw]。
+  Future<void> delete(String fileId) => run(() => deleteRaw(fileId));
+
+  /// 移动文件，见 [moveRaw]。
+  Future<String> move(String fileId, String folderId) => run(() => moveRaw(fileId, folderId));
 
   /// 把整个文件下载到内存（用于备份文件、歌词等小文件）。
   Future<List<int>> readSmall(String fileId) async {

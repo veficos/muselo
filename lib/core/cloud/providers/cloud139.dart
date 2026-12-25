@@ -199,6 +199,40 @@ class Cloud139 extends CloudDrive {
   }
 
   @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 改名不改变 fileId。
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    await _post('/file/update', {'fileId': fileId, 'name': newName, 'description': ''});
+    return fileId;
+  }
+
+  /// 移入回收站，与上传覆盖时用的是同一个接口。
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    await _post('/recyclebin/batchTrash', {
+      'fileIds': [fileId],
+    });
+  }
+
+  /// 移动不改变 fileId。
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    await _post('/file/batchMove', {
+      'fileIds': [fileId],
+      'toParentFileId': folderId,
+    });
+    return fileId;
+  }
+
+  @override
   Future<String> createFolderRaw(String parentId, String name) async {
     final d = (await _post('/file/create', {
       'parentFileId': parentId,

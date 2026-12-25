@@ -191,6 +191,29 @@ Future<String?> cloudDownloadedPath(String accountId, String fileId) async {
   return null;
 }
 
+/// 网盘文件改名或移动后 id 变了：把下载记录从旧 id 挪到新 id，已下载的本地文件继续可用。
+Future<void> retargetCloudDownload(String accountId, String oldFileId, String newFileId) async {
+  if (oldFileId == newFileId) return;
+  final map = await _loadDownloads();
+  final path = map.remove(_downloadKey(accountId, oldFileId));
+  if (path == null) return;
+  map[_downloadKey(accountId, newFileId)] = path;
+  await saveData(_downloadsKey, map);
+}
+
+/// 本机文件改名后，把指向旧路径的下载记录改指新路径。
+Future<void> retargetCloudDownloadPath(String oldPath, String newPath) async {
+  final map = await _loadDownloads();
+  var changed = false;
+  for (final e in map.entries.toList()) {
+    if (e.value == oldPath) {
+      map[e.key] = newPath;
+      changed = true;
+    }
+  }
+  if (changed) await saveData(_downloadsKey, map);
+}
+
 /// 歌曲下载目录「Muselo/<子目录>」，子目录名中的非法字符会替换为下划线：
 ///
 /// * PC：设置的下载目录下（默认「音乐/Muselo」），不可写时退回应用目录；

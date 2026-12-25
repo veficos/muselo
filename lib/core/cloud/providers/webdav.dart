@@ -7,7 +7,7 @@ import '../http.dart';
 import '../models.dart';
 
 // WebDAV（Nextcloud、群晖、AList/rclone 的 WebDAV 等）。
-// PROPFIND 列目录，GET 直接下载（带 Basic 认证头），MKCOL/PUT 用于上传歌单备份。凭据只存本机。
+// PROPFIND 列目录，GET 直接下载（带 Basic 认证头），MKCOL/PUT 用于上传歌单备份，MOVE/DELETE 用于改名、移动和删除。凭据只存本机。
 // 文件 id 是相对于填写地址的路径：不带首尾 `/`，也不做 URL 编码。
 
 const _url = 'url';
@@ -161,6 +161,47 @@ class WebdavDrive extends CloudDrive {
     // MKCOL 返回 405 表示目录已存在，视为成功
     if (!r.ok && r.status != 405) throw CloudException('WebDAV: HTTP ${r.status}');
     return id;
+  }
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  String _parent(String id) => id.contains('/') ? id.substring(0, id.lastIndexOf('/')) : '';
+
+  String _name(String id) => id.substring(id.lastIndexOf('/') + 1);
+
+  /// MOVE 到新路径 [dest] 并返回它；`Overwrite: F` 让服务器在目标已存在时回 412 而不是覆盖。
+  Future<String> _moveTo(String fileId, String dest) async {
+    if (dest == fileId) return fileId;
+    final r = await cloudRequest('MOVE', webdavUrl(_base, fileId).toString(),
+        headers: {..._auth, 'Destination': webdavUrl(_base, dest).toString(), 'Overwrite': 'F'});
+    if (r.status == 401) throw const CloudAuthExpired();
+    if (r.status == 412) throw const CloudException('file already exists');
+    if (!r.ok) throw CloudException('WebDAV: HTTP ${r.status}');
+    return dest;
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    // 名字里的 `/` 会被当成路径分隔符，变成移动到子目录
+    if (newName.isEmpty || newName.contains('/') || newName == '.' || newName == '..') throw const CloudException('invalid name');
+    return _moveTo(fileId, _join(_parent(fileId), newName));
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) => _moveTo(fileId, _join(folderId, _name(fileId)));
+
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    final r = await cloudRequest('DELETE', webdavUrl(_base, fileId).toString(), headers: _auth);
+    if (r.status == 401) throw const CloudAuthExpired();
+    if (!r.ok) throw CloudException('WebDAV: HTTP ${r.status}');
   }
 
   @override

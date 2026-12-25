@@ -257,6 +257,67 @@ class Cloud115 extends CloudDrive {
         callbackVar: _ossParam(cb is Map ? cb['callback_var'] : init['callback_var']));
   }
 
+  // ---- 文件管理。115 允许同一文件夹下重名，所以改名、移动前先列出目标文件夹自行检查重名；删除进回收站。
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 查询文件名与所在文件夹 id；paths 是从根到上级的路径链，取最后一项作为上级（取不到时为空串）。
+  Future<(String, String)> _info(String fid) async {
+    final d = _data(await _req('GET', '/open/folder/get_info', query: {'file_id': fid}));
+    final paths = dig(d, ['paths']);
+    final parent = paths is List && paths.isNotEmpty ? str(dig(paths.last, ['file_id'])) : '';
+    return (str(dig(d, ['file_name'])), parent);
+  }
+
+  /// 列出文件夹 [folderId]，返回（[fid] 是否在其中, 除 [fid] 外是否已有名为 [name] 的项）。
+  Future<(bool, bool)> _scan(String folderId, String name, String fid) async {
+    var inside = false, taken = false;
+    for (final f in await listRaw(folderId)) {
+      if (f.id.split('|').first == fid) {
+        inside = true;
+      } else if (name.isNotEmpty && f.name == name) {
+        taken = true;
+      }
+    }
+    return (inside, taken);
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    final fid = fileId.split('|').first;
+    final (_, parent) = await _info(fid);
+    if (parent.isNotEmpty) {
+      // 只有确认文件确实在这个文件夹里时才按其判断重名，避免 paths 含义不符时误报。
+      final (inside, taken) = await _scan(parent, newName, fid);
+      if (inside && taken) throw CloudException('$newName already exists');
+    }
+    _data(await _req('POST', '/open/ufile/update', form: {'file_id': fid, 'file_name': newName}));
+    return fileId;
+  }
+
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    _data(await _req('POST', '/open/ufile/delete', form: {'file_ids': fileId.split('|').first}));
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    final fid = fileId.split('|').first;
+    final (name, _) = await _info(fid);
+    final (inside, taken) = await _scan(folderId, name, fid);
+    if (inside) return fileId;
+    if (taken) throw CloudException('$name already exists');
+    _data(await _req('POST', '/open/ufile/move', form: {'file_ids': fid, 'to_cid': folderId}));
+    return fileId;
+  }
+
   /// preid 只取文件前 128 KiB 计算 SHA-1。
   static const _preSize = 128 * 1024;
 

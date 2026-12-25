@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
+import '../../../../../components/song_file_actions.dart';
 import '../../../../../core/album.dart' show canOpenAlbum, openAlbumOf;
 import '../../../../../core/singer.dart' show canOpenSinger, openSingerOf;
 import '../../../../../screens/cloud_drive/actions.dart' show handleSongDownload, handleUploadSongs;
@@ -98,6 +99,7 @@ class MusicListMenuState extends State<MusicListMenu> {
       fileExists = r[0];
       hasCache = r[1];
     } catch (_) {}
+    final fileActions = songFileActionsOf(musicInfo);
     return [
       IosMenuSection([
         IosMenuItem('playLater', i18n.t('play_later'), icon: CupertinoIcons.clock),
@@ -114,6 +116,22 @@ class MusicListMenuState extends State<MusicListMenu> {
         if (!isLocal && !isCloud) IosMenuItem('musicSourceDetail', i18n.t('music_source_comment'), icon: CupertinoIcons.bubble_left),
         if (fileExists) IosMenuItem('editMetadata', i18n.t('edit_metadata'), icon: CupertinoIcons.pencil),
       ]),
+      // 文件管理：本地歌曲改歌名 / 文件名，网盘歌曲改名、移动、删除（按网盘能力显示）。
+      if (fileActions.isNotEmpty)
+        IosMenuSection([
+          for (final a in fileActions)
+            IosMenuItem(
+              a,
+              i18n.t(songFileActionLabelKey(a)),
+              icon: switch (a) {
+                'renameTitle' => CupertinoIcons.textformat,
+                'cloudMove' => CupertinoIcons.folder_badge_minus,
+                'cloudDelete' => CupertinoIcons.trash,
+                _ => CupertinoIcons.doc_text,
+              },
+              destructive: a == 'cloudDelete',
+            ),
+        ]),
       IosMenuSection([
         if (widget.onSelect != null) IosMenuItem('select', i18n.t('list_select'), icon: CupertinoIcons.checkmark_circle),
         IosMenuItem('changePosition', i18n.t('change_position'), icon: CupertinoIcons.arrow_up_arrow_down),
@@ -161,6 +179,8 @@ class MusicListMenuState extends State<MusicListMenu> {
         widget.onRemove(s);
       case 'select':
         widget.onSelect?.call(s);
+      default:
+        unawaited(handleSongFileAction(context, action, s.musicInfo));
     }
   }
 

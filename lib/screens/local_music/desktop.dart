@@ -221,8 +221,15 @@ class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
 }
 
 /// PC 单曲下拉菜单，返回所选项序号（未选为 null）；序号与手机端操作表一致：
-/// 0 播放、1 稍后播放、2 添加到、3 上传到网盘、4 复制歌名；[downloaded] 时追加 5 在文件夹中显示、6 删除文件。
-Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor, {bool downloaded = false}) => showIosPullDownMenu<int>(
+/// 0 播放、1 稍后播放、2 添加到、3 上传到网盘、4 复制歌名；[renameTitle] / [renameFile] 时追加 7 重命名歌名、
+/// 8 重命名文件；[downloaded] 时追加 5 在文件夹中显示、6 删除文件。
+Future<int?> showDesktopLocalSongMenu(
+  BuildContext context,
+  Rect? anchor, {
+  bool downloaded = false,
+  bool renameTitle = false,
+  bool renameFile = false,
+}) => showIosPullDownMenu<int>(
   context: context,
   anchor: anchor,
   sections: [
@@ -235,6 +242,11 @@ Future<int?> showDesktopLocalSongMenu(BuildContext context, Rect? anchor, {bool 
       IosMenuItem(3, i18n.t('cloud_upload_song'), icon: CupertinoIcons.cloud_upload),
       IosMenuItem(4, i18n.t('copy_name'), icon: CupertinoIcons.doc_on_doc),
     ]),
+    if (renameTitle || renameFile)
+      IosMenuSection([
+        if (renameTitle) IosMenuItem(7, i18n.t('song_rename_title'), icon: CupertinoIcons.pencil),
+        if (renameFile) IosMenuItem(8, i18n.t('song_rename_file'), icon: CupertinoIcons.doc_text),
+      ]),
     if (downloaded)
       IosMenuSection([
         IosMenuItem(5, i18n.t('desktop_show_in_folder'), icon: CupertinoIcons.folder),

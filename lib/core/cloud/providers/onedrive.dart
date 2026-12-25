@@ -145,4 +145,45 @@ class OneDrive extends CloudDrive {
         bytes: bytes, contentType: 'application/octet-stream');
     if (!r.ok) throw CloudException(_error(r));
   }
+
+  @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 改名或移动都是 PATCH 同一个条目；conflictBehavior=fail 让同名冲突返回 409 而不是覆盖或自动改名。
+  Future<String> _patch(String fileId, Map<String, Object> body) async {
+    final r = await _req('PATCH', '/me/drive/items/${Uri.encodeComponent(fileId)}?@microsoft.graph.conflictBehavior=fail', json: body);
+    if (r.status == 409) throw CloudException('file already exists: ${_error(r)}');
+    if (!r.ok) throw CloudException(_error(r));
+    final id = str(r.map['id']);
+    return id.isEmpty ? fileId : id;
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) => _patch(fileId, {'name': newName});
+
+  /// 删除后进入 OneDrive 回收站。
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    final r = await _req('DELETE', '/me/drive/items/${Uri.encodeComponent(fileId)}');
+    if (!r.ok) throw CloudException(_error(r));
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    // `root` 只是别名，parentReference 里是真实 id，所以目标文件夹也换成真实 id 再比较
+    Future<Map<String, dynamic>> item(String id) async {
+      final r = await _req('GET', '/me/drive/items/${Uri.encodeComponent(id)}?\$select=id,parentReference');
+      if (!r.ok) throw CloudException(_error(r));
+      return r.map;
+    }
+    final target = str((await item(folderId))['id']);
+    if (str(dig(await item(fileId), ['parentReference', 'id'])) == target) return fileId;
+    return _patch(fileId, {'parentReference': {'id': target}});
+  }
 }

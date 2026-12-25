@@ -15,6 +15,7 @@ const smb2Create = 0x0005;
 const smb2Close = 0x0006;
 const smb2Read = 0x0008;
 const smb2QueryDirectory = 0x000e;
+const smb2SetInfo = 0x0011;
 
 // 头部标志。
 const smb2FlagAsyncCommand = 0x00000002;
@@ -44,6 +45,7 @@ const statusNoMoreFiles = 0x80000006;
 const statusMoreProcessingRequired = 0xC0000016;
 const statusEndOfFile = 0xC0000011;
 const statusAccessDenied = 0xC0000022;
+const statusObjectNameCollision = 0xC0000035;
 const statusLogonFailure = 0xC000006D;
 
 /// 常见 NT 状态码 → 名称，用于错误信息。
@@ -64,6 +66,7 @@ const _statusNames = <int, String>{
   0xC0000022: 'STATUS_ACCESS_DENIED',
   0xC0000033: 'STATUS_OBJECT_NAME_INVALID',
   0xC0000034: 'STATUS_OBJECT_NAME_NOT_FOUND',
+  0xC0000035: 'STATUS_OBJECT_NAME_COLLISION',
   0xC000003A: 'STATUS_OBJECT_PATH_NOT_FOUND',
   0xC0000043: 'STATUS_SHARING_VIOLATION',
   0xC0000056: 'STATUS_DELETE_PENDING',

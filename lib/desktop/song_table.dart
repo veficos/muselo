@@ -992,11 +992,16 @@ class DesktopTrackRow extends StatelessWidget {
         child: columns.artist
             ? Row(children: [
                 Flexible(child: MuseloText(item['name']?.toString() ?? '', numberOfLines: 1, color: main, fontWeight: active ? MuseloType.semibold : null, style: _desktopText(13))),
+                const SizedBox(width: 6),
+                MuseloOriginBadge(item['source']?.toString()),
                 if (badges.isNotEmpty) const SizedBox(width: 6),
                 ...badges,
               ])
             : Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                MuseloText(item['name']?.toString() ?? '', numberOfLines: 1, color: main, fontWeight: active ? MuseloType.semibold : null, style: _desktopText(13)),
+                MuseloTitleWithOrigin(
+                  source: item['source']?.toString(),
+                  title: MuseloText(item['name']?.toString() ?? '', numberOfLines: 1, color: main, fontWeight: active ? MuseloType.semibold : null, style: _desktopText(13)),
+                ),
                 Row(children: [
                   ...badges,
                   Flexible(

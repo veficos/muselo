@@ -186,6 +186,48 @@ class PikPak extends CloudDrive {
   }
 
   @override
+  bool get canRename => true;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  bool get canMove => true;
+
+  /// 读取文件元信息（含 parent_id）；与取链接用同一个接口，所以同样尽量带上验证码令牌。
+  Future<Map<String, dynamic>> _info(String fileId) async {
+    final id = Uri.encodeComponent(fileId);
+    final captcha = await _captchaToken('GET:/drive/v1/files/$id');
+    return _check(await cloudRequest('GET', '$_drive/files/$id', headers: {..._h, 'X-Captcha-Token': ?captcha}));
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    // PikPak 允许同一文件夹下重名，服务端不会拦截，先在所在文件夹里查重
+    final parent = str((await _info(fileId))['parent_id']);
+    final siblings = await listRaw(parent);
+    if (siblings.any((f) => f.id != fileId && f.name == newName)) throw CloudException('file exists: $newName');
+    _check(await cloudRequest('PATCH', '$_drive/files/${Uri.encodeComponent(fileId)}', headers: _h, json: {'name': newName}));
+    return fileId;
+  }
+
+  @override
+  Future<void> deleteRaw(String fileId) async {
+    // 放进回收站，不做永久删除
+    _check(await cloudRequest('POST', '$_drive/files:batchTrash', headers: _h, json: {'ids': [fileId]}));
+  }
+
+  @override
+  Future<String> moveRaw(String fileId, String folderId) async {
+    if (str((await _info(fileId))['parent_id']) == folderId) return fileId;
+    _check(await cloudRequest('POST', '$_drive/files:batchMove', headers: _h, json: {
+      'ids': [fileId],
+      'to': {'parent_id': folderId},
+    }));
+    return fileId;
+  }
+
+  @override
   Future<String> createFolderRaw(String parentId, String name) async {
     final m = _check(await cloudRequest('POST', '$_drive/files', headers: _h, json: {
       'kind': 'drive#folder',
