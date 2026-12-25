@@ -122,11 +122,16 @@ class DesktopSearchBridge {
     final submit = _pendingSubmit;
     _pendingChange = null;
     _pendingSubmit = null;
-    if (submit != null) {
-      h.onSubmit(submit);
-    } else if (change != null) {
-      h.onChange(change);
-    }
+    if (submit == null && change == null) return;
+    // attach 在搜索页 initState（构建阶段）里调用；补发会回写顶栏输入框的 setState，推到下一帧再发
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!identical(_handlers, h)) return;
+      if (submit != null) {
+        h.onSubmit(submit);
+      } else {
+        h.onChange(change!);
+      }
+    });
   }
 
   static void detach(DesktopSearchHandlers h) {
