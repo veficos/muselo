@@ -113,8 +113,8 @@ class HeaderBarState extends State<HeaderBar> {
             KeyedSubtree(
               key: _buttonsKey,
               child: IosHeaderButtons(actions: [
-                // 搜索入口在首页右上角（手机底部标签栏只有四个标签，桌面侧栏也没有搜索）
-                IosHeaderAction(CupertinoIcons.search, context.t('nav_search'), () => setNavActiveId('nav_search')),
+                // 手机：搜索入口在首页右上角（底部标签栏只有四个标签）。桌面标题栏一直有全局搜索框，不再重复
+                if (!isDesktopPlatform) IosHeaderAction(CupertinoIcons.search, context.t('nav_search'), () => setNavActiveId('nav_search')),
                 IosHeaderAction(CupertinoIcons.ellipsis, context.t('list_more'), _showMore),
               ]),
             ),

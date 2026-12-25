@@ -30,7 +30,7 @@ class MyListState extends State<MyList> {
       _listMenuKey.currentState?.show(MyListSelectInfo(listInfo, index), anchor: anchor, preview: preview);
 
   /// 歌曲列表页右上角「⋯」：当前列表的菜单，最上面多一项「选择」。
-  void showActiveMenu(Rect? anchor, VoidCallback onSelectSongs) {
+  void showActiveMenu(Rect? anchor, VoidCallback? onSelectSongs) {
     final index = listState.allList.indexWhere((l) => legacyJsonEqual(l['id'], listState.activeListId));
     if (index < 0) return;
     _listMenuKey.currentState?.show(MyListSelectInfo(listState.allList[index], index), anchor: anchor, onSelectSongs: onSelectSongs);

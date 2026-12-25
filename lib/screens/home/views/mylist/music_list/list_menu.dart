@@ -23,7 +23,7 @@ class MusicSelectInfo {
 }
 
 /// 单首歌的菜单：轻点行尾「⋯」是下拉菜单，长按歌曲是带预览的上下文菜单，两者内容相同。
-/// 分组：〔稍后播放、添加到、移动到〕〔下载、分享、换源、评论、编辑标签〕〔调整位置、清理缓存〕〔不喜欢、移除〕；
+/// 分组：〔稍后播放、添加到、移动到〕〔下载、分享、换源、评论、编辑标签〕〔选择、调整位置、清理缓存〕〔不喜欢、移除〕；
 /// 做不了的操作直接隐藏。轻点歌曲本身就是播放，菜单里不再重复「播放」。
 class MusicListMenu extends StatefulWidget {
   final void Function(MusicSelectInfo) onPlayLater;
@@ -37,6 +37,9 @@ class MusicListMenu extends StatefulWidget {
   final void Function(MusicSelectInfo) onRemoveCache;
   final void Function(MusicSelectInfo) onDislikeMusic;
   final void Function(MusicSelectInfo) onRemove;
+
+  /// 「选择」：以这首为第一首进入多选（与在线列表的歌曲菜单一致）；为 null 时不显示（PC 用 ⌘/Ctrl、Shift 多选）。
+  final void Function(MusicSelectInfo)? onSelect;
   const MusicListMenu({
     super.key,
     required this.onPlayLater,
@@ -50,6 +53,7 @@ class MusicListMenu extends StatefulWidget {
     required this.onRemoveCache,
     required this.onDislikeMusic,
     required this.onRemove,
+    this.onSelect,
   });
   @override
   State<MusicListMenu> createState() => MusicListMenuState();
@@ -106,11 +110,12 @@ class MusicListMenuState extends State<MusicListMenu> {
         if (fileExists) IosMenuItem('editMetadata', i18n.t('edit_metadata'), icon: CupertinoIcons.pencil),
       ]),
       IosMenuSection([
+        if (widget.onSelect != null) IosMenuItem('select', i18n.t('list_select'), icon: CupertinoIcons.checkmark_circle),
         IosMenuItem('changePosition', i18n.t('change_position'), icon: CupertinoIcons.arrow_up_arrow_down),
         if (hasCache) IosMenuItem('removeCache', i18n.t('list_remove_cache'), icon: CupertinoIcons.clear),
       ]),
       IosMenuSection([
-        if (!hasDislike(musicInfo)) IosMenuItem('dislike', i18n.t('dislike'), icon: CupertinoIcons.hand_thumbsdown),
+        if (!hasDislike(musicInfo)) IosMenuItem('dislike', i18n.t('dislike'), icon: CupertinoIcons.hand_thumbsdown, destructive: true),
         IosMenuItem('remove', i18n.t('delete'), icon: CupertinoIcons.minus_circle, destructive: true),
       ]),
     ];
@@ -149,6 +154,8 @@ class MusicListMenuState extends State<MusicListMenu> {
         widget.onDislikeMusic(s);
       case 'remove':
         widget.onRemove(s);
+      case 'select':
+        widget.onSelect?.call(s);
     }
   }
 

@@ -328,6 +328,7 @@ class _EntryCard extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         onLongPress: onLongPress,
+        onSecondaryTap: onLongPress, // PC：右键复制（与长按相同）
         // 不用 IosCard：它的超椭圆裁剪、渐变描边和裁剪后的模糊投影在又高又多的日志卡片上逐帧重绘，
         // 是滑动掉帧的主因。这里只画同色圆角底与细描边，外观接近、绘制成本低得多。
         child: DecoratedBox(

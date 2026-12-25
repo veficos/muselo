@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/types.dart';
 import '../../utils/log.dart';
+import '../local_music.dart' show LocalMusicLibrary;
 import '../online_download.dart';
 import 'library.dart';
 import 'models.dart';
@@ -189,6 +190,7 @@ class CloudDownloads {
     if (!r.isCompleted) {
       if (status == DownloadStatus.done) {
         r.complete(task.path);
+        LocalMusicLibrary.instance.refreshAfterDownload();
       } else {
         r.completeError(error ?? const CloudException('download failed'));
         // 没有人等待结果时不要报未处理的异常

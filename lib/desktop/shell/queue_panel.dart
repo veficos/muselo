@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../../components/common/my_list_icon.dart' show myListName;
+import '../../core/common.dart' show setNavActiveId;
 import '../../core/player/play_info.dart' show getList;
 import '../../core/player/player.dart' show playList;
 import '../../lang/i18n.dart';
+import '../../navigation/navigation.dart' show popToHomeScreen;
+import '../../screens/home/views/mylist/index.dart' show requestOpenMyList;
 import '../../store/list/state.dart';
 import '../../store/player/hook.dart';
 import '../../store/player/state.dart';
@@ -90,6 +95,13 @@ class _PanelState extends State<_Panel> {
     super.dispose();
   }
 
+  void _showList(dynamic listId) {
+    desktopQueueVisible.value = false;
+    unawaited(popToHomeScreen());
+    setNavActiveId('nav_love');
+    requestOpenMyList(listId, skipGrid: true);
+  }
+
   String _listName(BuildContext context, dynamic id) {
     for (final l in [...listState.allList, ...listState.userList, listState.tempList]) {
       if (l['id'] == id) return myListName(context, l);
@@ -125,6 +137,16 @@ class _PanelState extends State<_Panel> {
                       child: DesktopText(context.t('player_queue'), size: 15, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
                     ),
                   ),
+                  // 正在播放的是收藏里的列表（通常就是「播放列表」）：在列表页里打开它，
+                  // 抽屉只是快速查看，排序、多选、批量操作都在列表页。
+                  if (listState.allList.any((l) => l['id'] == listId)) ...[
+                    DesktopIconButton(
+                      label: context.t('player_show_in_list'),
+                      onTap: () => _showList(listId),
+                      child: Icon(CupertinoIcons.arrow_up_right_square, size: 16, color: tokens.labelSecondary),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   if (!desktopCloseLeading) DesktopCloseButton(onTap: () => desktopQueueVisible.value = false),
                 ]),
               ),

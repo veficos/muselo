@@ -21,7 +21,11 @@ class SonglistDetailMusicList extends StatefulWidget {
 class SonglistDetailMusicListState extends State<SonglistDetailMusicList> {
   final _listKey = GlobalKey<OnlineListState>();
   final _headerKey = GlobalKey<SonglistDetailHeaderState>();
-  late final Widget _header = SonglistDetailHeader(key: _headerKey, componentId: widget.componentId);
+  late final Widget _header = SonglistDetailHeader(
+    key: _headerKey,
+    componentId: widget.componentId,
+    onSelect: () => _listKey.currentState?.enterSelectMode(),
+  );
 
   /// 每次加载递增。歌单详情状态是全局共享的：旧歌单或被下拉刷新取代的请求晚到时，
   /// 不能再写入或清空当前歌单，否则后续分页会用错歌单 id、列表停在加载失败。

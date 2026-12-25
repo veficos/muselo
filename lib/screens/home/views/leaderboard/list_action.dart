@@ -40,11 +40,15 @@ Future<void> handlePlay(
   }
 }
 
-Future<void> handleCollect(String id, String name, String source) async {
+/// 已收藏为列表的榜单（按 sourceListId = board__id 认）
+Map<String, dynamic>? findCollectedBoard(String id, [List<Map<String, dynamic>>? lists]) {
   final listId = _getListId(id);
-  final targetList = listState.userList
-      .where((l) => legacyJsonEqual(l['sourceListId'], listId))
-      .firstOrNull;
+  return (lists ?? listState.userList).where((l) => legacyJsonEqual(l['sourceListId'], listId)).firstOrNull;
+}
+
+Future<void> handleCollect(String id, String name, String source) async {
+  final targetList = findCollectedBoard(id);
+  final listId = _getListId(id);
   if (targetList != null) {
     final confirm = await confirmDialog(
       message: i18n.t('duplicate_list_tip', {'name': targetList['name']}),

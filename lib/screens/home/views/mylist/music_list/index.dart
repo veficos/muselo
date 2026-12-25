@@ -29,7 +29,7 @@ class MusicList extends StatefulWidget {
   final VoidCallback? onBack;
 
   /// 右上角「⋯」：打开当前列表的菜单（[onSelectSongs] 为其中「选择」一项的回调）。
-  final void Function(Rect? anchor, VoidCallback onSelectSongs) onShowListMenu;
+  final void Function(Rect? anchor, VoidCallback? onSelectSongs) onShowListMenu;
   const MusicList({super.key, required this.onShowListMenu, this.onBack});
   @override
   State<MusicList> createState() => MusicListState();
@@ -177,8 +177,8 @@ class MusicListState extends State<MusicList> {
     );
   }
 
-  /// 桌面：右键多行高亮选中时的菜单，只列能批量执行的操作（与多选工具栏相同）：
-  /// 稍后播放、添加到、移动到、下载（跳过本地歌曲）、上传到网盘、移除。
+  /// 桌面：右键多行高亮选中时的菜单，只列能批量执行的操作（PC 上取代多选工具栏）：
+  /// 稍后播放、添加到、移动到、调整位置、下载（跳过本地歌曲）、上传到网盘、移除。
   Future<void> _showSelectionMenu(List<MusicInfo> selection, Rect anchor) async {
     if (selection.isEmpty) return;
     final id = await showIosPullDownMenu<String>(
@@ -189,6 +189,7 @@ class MusicListState extends State<MusicList> {
           IosMenuItem('playLater', context.t('play_later'), icon: CupertinoIcons.clock),
           IosMenuItem('add', context.t('add_to'), icon: CupertinoIcons.folder_badge_plus),
           IosMenuItem('move', context.t('move_to'), icon: CupertinoIcons.folder),
+          IosMenuItem('position', context.t('change_position'), icon: CupertinoIcons.arrow_up_to_line),
         ]),
         IosMenuSection([
           if (selection.any((s) => s.source != 'local')) IosMenuItem('download', context.t('cloud_download_song'), icon: CupertinoIcons.arrow_down_circle),
@@ -208,6 +209,8 @@ class MusicListState extends State<MusicList> {
         _handleAddMusic(info, false);
       case 'move':
         _handleAddMusic(info, true);
+      case 'position':
+        _musicPositionKey.currentState?.show(info);
       case 'download':
         handleSongsDownload(selection);
       case 'upload':
@@ -273,7 +276,8 @@ class MusicListState extends State<MusicList> {
             key: _activeListKey,
             onShowSearchBar: _handleShowSearch,
             onScrollToTop: () => _listKey.currentState?.scrollToTop(),
-            onShowMenu: (anchor) => widget.onShowListMenu(anchor, () => _listKey.currentState?.enterSelectMode()),
+            // PC 用 ⌘/Ctrl、Shift 单击高亮多选，右键批量操作；不再提供勾选式的「选择」模式
+            onShowMenu: (anchor) => widget.onShowListMenu(anchor, isDesktopPlatform ? null : () => _listKey.currentState?.enterSelectMode()),
             onBack: widget.onBack,
           )),
           // 桌面：多选栏与列表内搜索栏只盖住头部底部的按钮行。
@@ -317,6 +321,7 @@ class MusicListState extends State<MusicList> {
               key: _listMenuKey,
               onPlayLater: (info) => handlePlayLater(info.listId, info.musicInfo, info.selectedList, _handleExitSelect),
               onRemove: (info) => handleRemove(info.listId, info.musicInfo, info.selectedList, _handleExitSelect),
+              onSelect: isDesktopPlatform ? null : (info) => _listKey.currentState?.enterSelectMode(info.musicInfo),
               onDislikeMusic: (info) => handleDislikeMusic(info.musicInfo),
               onCopyName: (info) => handleShare(info.musicInfo),
               onMusicSourceDetail: (info) => handleShowMusicComment(info.musicInfo),

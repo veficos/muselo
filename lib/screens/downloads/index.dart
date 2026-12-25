@@ -1,12 +1,13 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
-import '../../components/common/button.dart';
 import '../../components/common/text.dart';
 import '../../components/glass/glass.dart';
 import '../../components/glass/glass_segmented.dart';
+import '../../components/ios/ios_list.dart';
 import '../../components/ios/ios_nav_bar.dart';
 import '../../components/ios/ios_states.dart';
 import '../../components/ios/ios_theme.dart';
@@ -14,7 +15,7 @@ import '../../components/ios/ios_swipe_actions.dart';
 import '../../components/page_content.dart';
 import '../../core/cloud/downloads.dart';
 import '../../core/cloud/uploads.dart';
-import '../../core/player/play_queue.dart';
+import '../../core/local_music.dart' show LocalMusicLibrary;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' as navigations;
 import '../../theme/theme.dart';
@@ -50,13 +51,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     super.initState();
     final uploading = CloudUploads.instance.activeCount.value > 0 && CloudDownloads.instance.activeCount.value == 0;
     _tab = widget.initialTab ?? (uploading ? 'uploads' : _lastTab);
-  }
-
-  static Future<void> _play(List<DownloadTask> tasks, DownloadTask task) async {
-    final done = [for (final t in tasks) if (t.status == DownloadStatus.done) t];
-    final index = done.indexOf(task);
-    if (index < 0) return;
-    await playWholeList([for (final t in done) t.musicInfo], index, key: 'downloads');
   }
 
   Widget _clearButton() {
@@ -97,16 +91,24 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               expand: true,
             ),
           ),
-          Expanded(child: _tab == 'uploads' ? const _UploadsBody() : const _DownloadsBody(onPlay: _play)),
+          Expanded(child: _tab == 'uploads' ? const _UploadsBody() : _DownloadsBody(componentId: widget.componentId)),
         ]),
       ),
     );
   }
 }
 
+/// 下载分页只管任务：进行中、等待、失败的任务各一张卡片；已下载完成的歌不再在这里列一遍，
+/// 摘要下方一行「已下载 N 首 · 在本地音乐中查看」，去本地音乐里播放、加入列表、分享。
 class _DownloadsBody extends StatelessWidget {
-  final Future<void> Function(List<DownloadTask> tasks, DownloadTask task) onPlay;
-  const _DownloadsBody({required this.onPlay});
+  final String componentId;
+  const _DownloadsBody({required this.componentId});
+
+  void _openLocal() {
+    final library = LocalMusicLibrary.instance;
+    if (library.loaded) unawaited(library.scan());
+    navigations.pushLocalMusicScreen(componentId);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,33 +118,51 @@ class _DownloadsBody extends StatelessWidget {
       builder: (context, tasks, _) => ListenableBuilder(
         // 任务状态变化（完成、失败）时刷新顶部摘要
         listenable: Listenable.merge([downloads.activeCount, ...tasks]),
-        builder: (context, _) => tasks.isEmpty
-            ? IosEmptyState(
-                icon: CupertinoIcons.arrow_down_circle,
-                title: context.t('downloads_empty'),
-                message: context.t('downloads_empty_tip'),
-              )
-            : ListView.builder(
-                padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, scaleSizeH(8), IosMetrics.groupInset, scaleSizeH(40) + floatingMiniPlayerInset(context)),
-                itemCount: tasks.length + 1,
-                // 卡片按任务保持身份：新任务插到最前时，已有卡片（及其原生文字）跟着任务移动而不是被复用
-                findChildIndexCallback: (key) {
-                  final k = (key as ValueKey<String>).value;
-                  final i = tasks.indexWhere((t) => t.key == k);
-                  return i < 0 ? null : i + 1;
-                },
-                itemBuilder: (context, i) => i == 0
-                    ? Padding(
-                        key: const ValueKey('\u0000summary'),
-                        padding: EdgeInsets.only(bottom: MuseloSpace.lg),
-                        child: _Summary(tasks: tasks),
-                      )
-                    : Padding(
-                        key: ValueKey(tasks[i - 1].key),
-                        padding: EdgeInsets.only(bottom: MuseloSpace.sm + 2),
-                        child: _TaskCard(task: tasks[i - 1], onPlay: () => onPlay(tasks, tasks[i - 1])),
-                      ),
-              ),
+        builder: (context, _) {
+          if (tasks.isEmpty) {
+            return IosEmptyState(
+              icon: CupertinoIcons.arrow_down_circle,
+              title: context.t('downloads_empty'),
+              message: context.t('downloads_empty_tip'),
+            );
+          }
+          final pending = [for (final t in tasks) if (t.status != DownloadStatus.done) t];
+          final done = tasks.length - pending.length;
+          return ListView.builder(
+            padding: EdgeInsetsDirectional.fromSTEB(IosMetrics.groupInset, scaleSizeH(8), IosMetrics.groupInset, scaleSizeH(40) + floatingMiniPlayerInset(context)),
+            itemCount: pending.length + 1,
+            // 卡片按任务保持身份：新任务插到最前时，已有卡片（及其原生文字）跟着任务移动而不是被复用
+            findChildIndexCallback: (key) {
+              final k = (key as ValueKey<String>).value;
+              final i = pending.indexWhere((t) => t.key == k);
+              return i < 0 ? null : i + 1;
+            },
+            itemBuilder: (context, i) => i == 0
+                ? Padding(
+                    key: const ValueKey('\u0000summary'),
+                    padding: EdgeInsets.only(bottom: MuseloSpace.lg),
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      _Summary(tasks: tasks),
+                      if (done > 0) ...[
+                        SizedBox(height: MuseloSpace.sm),
+                        IosSection(children: [
+                          IosRow(
+                            title: context.t('downloads_done_in_local', {'count': '$done'}),
+                            leading: const IosIconTile(CupertinoIcons.music_albums_fill),
+                            chevron: true,
+                            onTap: _openLocal,
+                          ),
+                        ]),
+                      ],
+                    ]),
+                  )
+                : Padding(
+                    key: ValueKey(pending[i - 1].key),
+                    padding: EdgeInsets.only(bottom: MuseloSpace.sm + 2),
+                    child: _TaskCard(task: pending[i - 1]),
+                  ),
+          );
+        },
       ),
     );
   }
@@ -395,9 +415,7 @@ class _Summary extends StatelessWidget {
 class _TaskCard extends StatelessWidget {
   final DownloadTask task;
 
-  /// 已下载完成时轻点卡片播放
-  final VoidCallback onPlay;
-  const _TaskCard({required this.task, required this.onPlay});
+  const _TaskCard({required this.task});
 
   String _detail(BuildContext context) {
     switch (task.status) {
@@ -505,7 +523,6 @@ class _TaskCard extends StatelessWidget {
             ]),
           ),
         );
-        final done = status == DownloadStatus.done;
         final active = status == DownloadStatus.waiting || status == DownloadStatus.downloading;
         // 行尾左滑：进行中的任务取消，其余从下载列表移除（与卡片右侧按钮一致）
         return IosSwipeActions(
@@ -514,8 +531,7 @@ class _TaskCard extends StatelessWidget {
               : IosSwipeAction(label: context.t('downloads_remove'), onPress: () => downloads.remove(task)),
           child: Semantics(
             label: '${task.name}, ${_detail(context)}',
-            button: done,
-            child: done ? MuseloTouchableOpacity(activeOpacity: 0.7, onPress: onPlay, child: card) : card,
+            child: card,
           ),
         );
       },

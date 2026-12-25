@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
+import '../../utils/platform_features.dart' show isDesktopPlatform;
+
 import '../../core/dislike_list.dart';
 import '../../core/album.dart' show canOpenAlbum, openAlbumOf;
 import '../../core/singer.dart' show canOpenSinger, openSingerOf;
@@ -90,7 +92,8 @@ class OnlineListMenuState extends State<OnlineListMenu> {
         if (!isLocal) IosMenuItem('musicSourceDetail', i18n.t('music_source_comment'), icon: CupertinoIcons.bubble_left),
       ]),
       IosMenuSection([
-        IosMenuItem('select', i18n.t('list_select'), icon: CupertinoIcons.checkmark_circle),
+        // PC 用 ⌘/Ctrl、Shift 单击高亮多选，右键批量操作；不再提供勾选式的「选择」模式
+        if (!isDesktopPlatform) IosMenuItem('select', i18n.t('list_select'), icon: CupertinoIcons.checkmark_circle),
         if (hasCache) IosMenuItem('removeCache', i18n.t('list_remove_cache'), icon: CupertinoIcons.clear),
       ]),
       IosMenuSection([

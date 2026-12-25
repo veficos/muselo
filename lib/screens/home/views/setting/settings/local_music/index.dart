@@ -12,7 +12,7 @@ import '../../../../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../components/section.dart';
 import 'desktop_dirs.dart';
 
-/// 设置 › 本地音乐：本机音乐的总数与所在文件夹。点「全部歌曲」或某个文件夹进入歌曲列表。
+/// 设置 › 本地音乐：本机音乐的总数与所在文件夹。点「全部歌曲」（仅手机；PC 走侧边栏）或某个文件夹进入歌曲列表。
 /// PC 上另有音乐文件夹与下载目录的管理（desktop_dirs.dart）。首次进入时自动扫描；Android 没有「所有文件访问」权限时只列出应用内下载的歌曲，并提供授权入口。
 class LocalMusic extends StatefulWidget {
   const LocalMusic({super.key});
@@ -55,8 +55,9 @@ class _LocalMusicState extends State<LocalMusic> {
             title: context.t('local_music_all'),
             value: _status(context),
             leading: const IosIconTile(CupertinoIcons.music_note_list),
-            chevron: true,
-            onTap: ready && _library.songCount > 0 ? () => navigations.pushLocalMusicScreen(_homeId) : null,
+            // PC：歌曲表格在侧边栏「本地音乐」里，这里只显示数量，不再是第二个入口
+            chevron: !isDesktopPlatform,
+            onTap: !isDesktopPlatform && ready && _library.songCount > 0 ? () => navigations.pushLocalMusicScreen(_homeId) : null,
           ),
           IosRow(
             title: context.t('local_music_rescan'),

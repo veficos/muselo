@@ -102,6 +102,16 @@ class LocalMusicLibrary extends ChangeNotifier {
   /// 重新扫描（正在扫描时复用同一次扫描）
   Future<void> scan() => _running ??= _scan().whenComplete(() => _running = null);
 
+  Timer? _downloadRescan;
+
+  /// 一首歌下载完成（手机）：已扫描过时稍后重新扫描，下载的歌随即出现在「本地音乐」里
+  /// （下载页不再列出已下载的歌，统一在本地音乐里看）。连续下载完成时只扫一次。PC 有目录监视，不用这里。
+  void refreshAfterDownload() {
+    if (isDesktopPlatform || !loaded) return;
+    _downloadRescan?.cancel();
+    _downloadRescan = Timer(const Duration(seconds: 2), () => unawaited(scan()));
+  }
+
   Future<List<LocalMusicRoot>> _roots() async {
     final roots = <LocalMusicRoot>[];
     if (isDesktopPlatform) {

@@ -291,7 +291,7 @@ class _LoveButtonState extends State<_LoveButton> {
   Widget build(BuildContext context) {
     final tokens = context.theme.tokens;
     return DesktopIconButton(
-      label: context.t(_loved ? 'desktop_unlove' : 'desktop_love'),
+      label: context.t(_loved ? 'player_unlove' : 'player_love'),
       size: 24,
       onTap: () {
         _loved ? uncollectMusic() : collectMusic();

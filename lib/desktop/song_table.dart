@@ -914,7 +914,15 @@ class DesktopTrackRow extends StatelessWidget {
         ),
       ),
     );
-    return SizedBox(height: desktopTrackRowHeight, child: dimmed ? Opacity(opacity: 0.5, child: row) : row);
+    if (!dimmed) return SizedBox(height: desktopTrackRowHeight, child: row);
+    // 当前音乐源都不支持这首歌的平台：半透明显示，悬停说明原因（否则看起来像是坏掉或加载中）
+    return SizedBox(
+      height: desktopTrackRowHeight,
+      child: DesktopTooltip(
+        message: context.t('desktop_song_unsupported_tip'),
+        child: Opacity(opacity: 0.5, child: row),
+      ),
+    );
   }
 
   Widget _content(BuildContext context, bool hover, bool selected, bool active) {
@@ -937,7 +945,8 @@ class DesktopTrackRow extends StatelessWidget {
       );
     } else if (hover) {
       indexCell = DesktopIconButton(
-        label: context.t('play'),
+        // 顺带告诉用户：双击整行或按回车也能播放（单击只是选中）
+        label: context.t('desktop_row_play_hint'),
         size: 26,
         onTap: onActivate,
         child: Icon(CupertinoIcons.play_fill, size: 13, color: main),

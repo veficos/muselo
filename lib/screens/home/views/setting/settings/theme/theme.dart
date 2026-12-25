@@ -200,7 +200,7 @@ class _ThemePickerState extends State<ThemePicker> with SettingWatcher {
 }
 
 /// 一个主题：缩略图 + 名称；选中时外圈描边并在角上打勾，导入的主题名称前带标记。
-/// 长按弹出带缩略图预览的上下文菜单：〔使用此主题〕〔主题设置〕。
+/// 轻点直接使用；长按弹出带缩略图预览的上下文菜单（PC 上右键在指针处弹出）：〔使用此主题〕〔主题设置〕。
 class _ThemeTile extends StatelessWidget {
   final ThemeEntry entry;
   final double width;
@@ -211,19 +211,17 @@ class _ThemeTile extends StatelessWidget {
   final VoidCallback? onSettings;
   const _ThemeTile({super.key, required this.entry, required this.width, required this.active, required this.onPress, this.onSettings});
 
-  Future<void> _showMenu(BuildContext context, Widget face) async {
-    final rect = iosMenuAnchorOf(context);
-    final id = await showIosContextMenu<String>(
-      context: context,
-      anchor: rect,
-      preview: face,
-      sections: [
-        IosMenuSection([
-          IosMenuItem('use', context.t('appearance_theme_use'), icon: CupertinoIcons.checkmark_circle, disabled: active),
-          IosMenuItem('settings', context.t('appearance_theme_settings'), icon: CupertinoIcons.slider_horizontal_3),
-        ]),
-      ],
-    );
+  /// [at] 为右键位置（PC）：菜单在指针处弹出，不带预览；长按时以主题为锚点并带缩略图预览。
+  Future<void> _showMenu(BuildContext context, Widget face, {Offset? at}) async {
+    final sections = [
+      IosMenuSection([
+        IosMenuItem('use', context.t('appearance_theme_use'), icon: CupertinoIcons.checkmark_circle, disabled: active),
+        IosMenuItem('settings', context.t('appearance_theme_settings'), icon: CupertinoIcons.slider_horizontal_3),
+      ]),
+    ];
+    final id = at == null
+        ? await showIosContextMenu<String>(context: context, anchor: iosMenuAnchorOf(context), preview: face, sections: sections)
+        : await showIosPullDownMenu<String>(context: context, anchor: at & Size.zero, sections: sections);
     switch (id) {
       case 'use':
         onPress();
@@ -258,6 +256,7 @@ class _ThemeTile extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onLongPress: onSettings == null ? null : () => _showMenu(context, face),
+        onSecondaryTapUp: onSettings == null ? null : (d) => _showMenu(context, face, at: d.globalPosition),
         child: MuseloTouchableOpacity(
           activeOpacity: 0.7,
           onPress: onPress,

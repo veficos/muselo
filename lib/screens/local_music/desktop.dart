@@ -8,12 +8,15 @@ import '../../components/ios/ios_pull_down_menu.dart';
 import '../../components/ios/ios_states.dart';
 import '../../components/common/keyed_rows.dart';
 import '../../components/glass/chrome_inset.dart';
+import '../../config/constant.dart' show ComponentIds;
 import '../../core/local_music.dart';
 import '../../desktop/shell/controls.dart' show DesktopButton, DesktopSegmented;
 import '../../desktop/shell/settings_window.dart' show openDesktopSettings;
 import '../../desktop/song_table.dart';
 import '../../lang/i18n.dart';
 import '../../models/types.dart';
+import '../../navigation/navigation.dart' show localMusicScreenActive, showLocalMusicScreen;
+import '../../store/common/state.dart' show commonState;
 import '../../theme/theme.dart';
 import '../../theme/tokens/tokens.dart';
 import 'desktop_downloads.dart';
@@ -53,6 +56,20 @@ enum DesktopLocalTab { songs, downloads, uploads }
 
 /// 本地音乐页当前分页；关闭页面后保留，下次打开回到同一分页。
 final ValueNotifier<DesktopLocalTab> desktopLocalTab = ValueNotifier(DesktopLocalTab.songs);
+
+/// 打开（或回到）本地音乐页；[tab] 不为空时切到该分页。侧边栏「本地音乐」与收藏页的「下载/上传」入口共用，
+/// PC 上下载与上传只在这一个页面里管理。
+Future<void> openDesktopLocalMusic([DesktopLocalTab? tab]) async {
+  if (tab != null) desktopLocalTab.value = tab;
+  // 高亮跟随路由：页面出栈（返回、切到其它分区或歌单）时就取消，不等页面 dispose——
+  // 页面在退出转场后才释放，期间侧边栏会误显示「本地音乐」仍被选中。
+  desktopLocalMusicOpen.value = true;
+  try {
+    await showLocalMusicScreen(commonState.componentIds[ComponentIds.home]);
+  } finally {
+    desktopLocalMusicOpen.value = localMusicScreenActive;
+  }
+}
 
 class _DesktopLocalMusicViewState extends State<DesktopLocalMusicView> {
   static const _sortKey = 'local';

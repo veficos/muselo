@@ -98,10 +98,15 @@ class MusicListViewState extends State<MusicListView>
     }
   }
 
-  /// 从「⋯ › 选择」进入多选（一首都没选）。
-  void enterSelectMode() {
+  /// 进入多选：从列表「⋯ › 选择」进入时一首都没选；从歌曲菜单「选择」进入时 [item] 就是第一首已选歌曲。
+  void enterSelectMode([MusicInfo? item]) {
     if (_isMultiSelectMode) return;
     widget.onMuiltSelectMode();
+    if (item == null) return;
+    final index = _list.indexOf(item);
+    if (index < 0) return;
+    _prevSelectIndex = index;
+    _handleUpdateSelectedList([item]);
   }
 
   void setSelectMode(SelectMode mode) => _selectMode = mode;

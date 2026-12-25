@@ -9,15 +9,13 @@ import '../../components/common/drag_reorder.dart';
 import '../../components/common/my_list_icon.dart' show isSystemListId, myListIcon, myListName;
 import '../../core/list.dart' show moveUserList;
 import '../../components/common/user_list_prompt.dart' show promptCreateUserList;
-import '../../config/constant.dart';
 import '../../core/common.dart' show setNavActiveId;
 import '../../lang/i18n.dart';
-import '../../navigation/navigation.dart' show localMusicScreenActive, popToHomeScreen, showLocalMusicScreen;
-import '../../screens/local_music/desktop.dart' show desktopLocalMusicOpen;
+import '../../navigation/navigation.dart' show popToHomeScreen;
+import '../../screens/local_music/desktop.dart' show DesktopLocalTab, desktopLocalMusicOpen, openDesktopLocalMusic;
 import '../../screens/home/views/mylist/my_list/index.dart' show MyList, MyListState;
 import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
 import '../../store/common/hook.dart';
-import '../../store/common/state.dart' show commonState;
 import '../../store/list/hook.dart';
 import '../../store/list/state.dart' show listState;
 import '../../theme/theme.dart';
@@ -75,7 +73,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
               : () {
                   unawaited(popToHomeScreen());
                   setNavActiveId('nav_love');
-                  requestOpenMyList(id);
+                  requestOpenMyList(id, skipGrid: !widget.collapsed);
                 },
           // 右键：与列表页「⋯」相同的菜单（重命名、导入、导出、删除列表等）。
           onSecondaryTap: !interactive
@@ -143,14 +141,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                       label: context.t('local_music_nav'),
                       active: localOpen,
                       collapsed: collapsed,
-                      onTap: () {
-                        // 高亮跟随路由：页面出栈（返回、切到其它分区或歌单）时就取消，不等页面 dispose——
-                        // 页面在退出转场后才释放，期间侧边栏会误显示「本地音乐」仍被选中。
-                        desktopLocalMusicOpen.value = true;
-                        unawaited(showLocalMusicScreen(commonState.componentIds[ComponentIds.home]).whenComplete(() {
-                          desktopLocalMusicOpen.value = localMusicScreenActive;
-                        }));
-                      },
+                      onTap: () => unawaited(openDesktopLocalMusic(DesktopLocalTab.songs)),
                     ),
                     if (!collapsed)
                       MyListsBuilder(

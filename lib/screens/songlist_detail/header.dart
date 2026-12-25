@@ -155,7 +155,10 @@ class _PicState extends State<_Pic> {
 
 class SonglistDetailHeader extends StatefulWidget {
   final String componentId;
-  const SonglistDetailHeader({super.key, required this.componentId});
+
+  /// 导航栏右侧「选择」：进入多选（与排行榜「⋯ › 选择」、歌曲菜单「选择」相同）。
+  final VoidCallback? onSelect;
+  const SonglistDetailHeader({super.key, required this.componentId, this.onSelect});
   @override
   State<SonglistDetailHeader> createState() => SonglistDetailHeaderState();
 }
@@ -204,6 +207,7 @@ class SonglistDetailHeaderState extends State<SonglistDetailHeader> {
         IosNavBar(
           title: context.t(_kindTitleKey(useListInfo(context)['id']?.toString() ?? '')),
           onBack: () => navigations.pop(commonState.componentIds['songlistDetail']),
+          trailing: widget.onSelect == null ? null : IosBarTextButton(context.t('list_select'), onPress: widget.onSelect),
         ),
         SizedBox(height: MuseloSpace.md),
         Center(

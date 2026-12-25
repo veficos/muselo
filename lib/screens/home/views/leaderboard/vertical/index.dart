@@ -117,7 +117,7 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
         onCollect: (info) => handleCollect(info.listId, info.name, _source),
       );
 
-  /// 顶栏「⋯」：〔全部榜单〕〔选择歌曲〕〔收藏为列表〕。播放已经是旁边的 ▶ 按钮，不在这里重复。
+  /// 顶栏「⋯」：〔全部榜单〕〔选择歌曲〕。播放、收藏为列表已经是旁边的 ▶ 与 ♡ 按钮，不在这里重复。
   Future<void> _showHeaderMenu(Rect? anchor) async {
     final id = await showIosPullDownMenu<String>(
       context: context,
@@ -126,7 +126,6 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
         IosMenuSection([IosMenuItem('boards', context.t('leaderboard_all_boards'), icon: CupertinoIcons.list_bullet)]),
         IosMenuSection([
           IosMenuItem('select', context.t('list_select_title'), icon: CupertinoIcons.checkmark_circle),
-          if (_boardId.isNotEmpty) IosMenuItem('collect', context.t('leaderboard_save_as_list'), icon: CupertinoIcons.folder_badge_plus),
         ]),
       ],
     );
@@ -136,8 +135,6 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
         _openSheet();
       case 'select':
         _musicListKey.currentState?.enterSelectMode();
-      case 'collect':
-        handleCollect(_boardId, _nameOf(_boardId), _source);
     }
   }
 
@@ -167,6 +164,9 @@ class _LeaderboardVerticalState extends State<LeaderboardVertical> {
             onSourceChange: _onSourceChange,
             onPlay: () {
               if (_boardId.isNotEmpty) playBoard(_boardId);
+            },
+            onCollect: () {
+              if (_boardId.isNotEmpty) handleCollect(_boardId, _nameOf(_boardId), _source);
             },
             onMore: _showHeaderMenu,
           )),

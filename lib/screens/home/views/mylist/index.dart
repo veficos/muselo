@@ -12,8 +12,8 @@ import 'music_list/index.dart';
 import 'my_list/index.dart';
 
 /// 桌面侧边栏点某个列表时发出的请求：收藏页收到后直接打开该列表（收藏页尚未显示时，显示后再打开）。
-/// 值为 (列表 id, 序号)，序号保证同一个列表连点两次也会触发。
-final ValueNotifier<(Object?, int)?> myListOpenRequest = ValueNotifier(null);
+/// 值为 (列表 id, 序号, 是否跳过网格)，序号保证同一个列表连点两次也会触发。
+final ValueNotifier<(Object?, int, bool)?> myListOpenRequest = ValueNotifier(null);
 
 /// 收藏页当前打开的列表 id；显示网格或收藏页不在屏幕上时为 null。桌面侧边栏用它高亮对应的列表。
 final ValueNotifier<Object?> myListOpenedId = ValueNotifier(null);
@@ -21,7 +21,8 @@ final ValueNotifier<Object?> myListOpenedId = ValueNotifier(null);
 int _openSeq = 0;
 
 /// 打开收藏页里的某个列表（桌面侧边栏用）。调用方负责先切到收藏页。
-void requestOpenMyList(Object? id) => myListOpenRequest.value = (id, ++_openSeq);
+/// [skipGrid]：侧边栏展开时列表都在侧边栏里，网格是多余的一层——返回时直接回到上一个页面，不经过网格。
+void requestOpenMyList(Object? id, {bool skipGrid = false}) => myListOpenRequest.value = (id, ++_openSeq, skipGrid);
 
 /// 回到「我的列表」网格（桌面侧边栏在列表打开时点「收藏」）。
 void requestCloseMyList() => requestOpenMyList(null);
@@ -41,7 +42,11 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
   late final AnimationController _push = AnimationController(vsync: this, duration: MuseloMotion.standard);
   bool _detail = false;
 
+  /// 当前列表是从展开的侧边栏打开的：返回时交给桌面导航回到上一个页面，不退回网格。
+  bool _skipGrid = false;
+
   void _open(Map<String, dynamic> listInfo) {
+    _skipGrid = false;
     setActiveList(listInfo['id']);
     _show(true);
   }
@@ -53,6 +58,7 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
   }
 
   void _show(bool detail) {
+    if (!detail) _skipGrid = false;
     if (_detail != detail) setState(() => _detail = detail);
     myListOpenedId.value = detail ? listState.activeListId : null;
     final reduce = MuseloMotion.reduceMotion(context);
@@ -104,9 +110,27 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
     }
     final info = listState.allList.where((l) => l['id'] == request.$1).firstOrNull;
     if (info == null) return;
-    if (_detail && listState.activeListId == info['id']) return;
+    if (_detail && listState.activeListId == info['id']) {
+      _skipGrid = request.$3;
+      return;
+    }
     _musicListKey.currentState?.reset();
     _open(info);
+    _skipGrid = request.$3;
+  }
+
+  // 停用（切走收藏页）后不再接收打开请求：否则同一帧里新挂上的收藏页拿不到请求，
+  // 旧实例又在已停用的 context 上打开列表而抛错。
+  @override
+  void deactivate() {
+    myListOpenRequest.removeListener(_handleOpenRequest);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    myListOpenRequest.addListener(_handleOpenRequest);
   }
 
   @override
@@ -126,6 +150,7 @@ class _MylistState extends State<Mylist> with SingleTickerProviderStateMixin {
       onBack: () {
         if (!_detail || appEvent.getNavActiveId?.call() != 'nav_love') return false;
         if (_musicListKey.currentState?.handleBack() ?? false) return true;
+        if (_skipGrid) return false;
         _close();
         return true;
       },

@@ -22,7 +22,6 @@ Map<String, dynamic> _build() {
     'common.isAgreePact': false,
     // 启动时检查更新并提示；默认关闭，可在「设置 › Muselo」打开
     'common.checkUpdate': false,
-    'common.autoHidePlayBar': true,
     'common.drawerLayoutPosition': 'left',
     // 手机竖屏左右滑动切换标签页（Android ViewPager 式），iOS 标签栏不这样做，默认关闭
     'common.homePageScroll': false,

@@ -20,11 +20,13 @@ import '../../../../core/common.dart' show updateSetting;
 import '../../../../store/setting/hook.dart' show SettingValueBuilder;
 import '../../../../components/ios/ios_tab_header.dart';
 import '../../../../config/constant.dart';
+import '../../../../core/local_music.dart' show LocalMusicLibrary;
 import '../../../../core/list_cover.dart';
 import '../../../../lang/i18n.dart';
 import '../../../../models/types.dart';
 import '../../../../navigation/navigation.dart' as navigations;
 import '../../../../screens/downloads/index.dart' show DownloadsBadge;
+import '../../../../screens/local_music/desktop.dart' show DesktopLocalTab, openDesktopLocalMusic;
 import '../../../../store/common/state.dart';
 import '../../../../store/list/hook.dart';
 import '../../../../theme/theme.dart';
@@ -97,7 +99,10 @@ class _MyListGridState extends State<MyListGrid> {
           IosHeaderAction(
             CupertinoIcons.arrow_up_arrow_down,
             context.t('transfers_title'),
-            () => navigations.pushDownloadsScreen(commonState.componentIds[ComponentIds.home]),
+            // PC：下载与上传在「本地音乐」页的分页里管理，不再另开一个传输页
+            () => isDesktopPlatform
+                ? openDesktopLocalMusic(DesktopLocalTab.downloads)
+                : navigations.pushDownloadsScreen(commonState.componentIds[ComponentIds.home]),
             badge: const DownloadsBadge(),
           ),
           if (!isDesktopPlatform)
@@ -113,14 +118,23 @@ class _MyListGridState extends State<MyListGrid> {
         child: ScrollEdgeBody(controller: _edge, child: MyListsBuilder(
           builder: (context, allLists) => ListenableBuilder(listenable: _reorder, builder: (context, _) => LayoutBuilder(builder: (context, constraints) {
             final lists = _ordered(allLists);
+            // 手机：本地音乐排在系统列表之后（PC 在侧边栏里）；不参与拖动排序
+            final entries = <Map<String, dynamic>?>[
+              for (final l in lists) if (isSystemListId(l['id'])) l,
+              if (!isDesktopPlatform) null,
+              for (final l in lists) if (!isSystemListId(l['id'])) l,
+            ];
+            Widget entry(Map<String, dynamic>? info, double width, {required bool asList}) => info == null
+                ? KeyedSubtree(key: const ValueKey('local_music'), child: LocalMusicEntry(width: width, asList: asList))
+                : _item(info, allLists.indexOf(info), width, asList: asList);
             if (asList) {
               return ValueListenableBuilder<int>(
                 valueListenable: listCoverRevision,
                 builder: (context, _, _) => ListView.builder(
                   controller: _scroll,
                   padding: EdgeInsets.only(bottom: ChromeInset.bottomOf(context)),
-                  itemCount: lists.length,
-                  itemBuilder: (context, i) => _item(lists[i], allLists.indexOf(lists[i]), constraints.maxWidth, asList: true),
+                  itemCount: entries.length,
+                  itemBuilder: (context, i) => entry(entries[i], constraints.maxWidth, asList: true),
                 ),
               );
             }
@@ -136,11 +150,11 @@ class _MyListGridState extends State<MyListGrid> {
               builder: (context, _, _) => ListView.builder(
                 controller: _scroll,
                 padding: EdgeInsetsDirectional.only(start: gap / 2, end: gap / 2, bottom: ChromeInset.bottomOf(context)),
-                itemCount: (lists.length / columns).ceil(),
+                itemCount: (entries.length / columns).ceil(),
                 itemBuilder: (context, row) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (var c = 0; c < columns; c++)
-                    if (row * columns + c < lists.length)
-                      _item(lists[row * columns + c], allLists.indexOf(lists[row * columns + c]), itemWidth, asList: false)
+                    if (row * columns + c < entries.length)
+                      entry(entries[row * columns + c], itemWidth, asList: false)
                     else
                       SizedBox(width: itemWidth),
                 ]),
@@ -198,6 +212,95 @@ class _MyListGridState extends State<MyListGrid> {
         showMenu(rect, MyListCover(listId: info['id'], musics: getListMusicSync(info['id']), size: rect.width));
       },
       child: card(longPressMenu: false, coverKey: coverKey),
+    );
+  }
+}
+
+/// 收藏页里的「本地音乐」入口（手机）：样式与列表卡片 / 列表行一致，封面是音乐图标，点了打开本地音乐页。
+/// 以前要走「设置 › 本地音乐 › 全部歌曲」。歌曲数在本地音乐扫描过之后才显示（这里不主动扫描、不申请权限）。
+class LocalMusicEntry extends StatelessWidget {
+  final double width;
+  final bool asList;
+  const LocalMusicEntry({super.key, required this.width, required this.asList});
+
+  void _open() => navigations.pushLocalMusicScreen(commonState.componentIds[ComponentIds.home]);
+
+  Widget _cover(BuildContext context, double size) {
+    final tokens = context.theme.tokens;
+    return Container(
+      width: size,
+      height: size,
+      color: tokens.accent.withValues(alpha: 0.14),
+      alignment: Alignment.center,
+      child: Icon(CupertinoIcons.folder_fill, size: size * 0.42, color: tokens.accent),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final library = LocalMusicLibrary.instance;
+    final name = context.t('local_music_nav');
+    return ListenableBuilder(
+      listenable: library,
+      builder: (context, _) {
+        final count = library.loaded ? context.t('mylist_song_count', {'count': library.songCount}) : '';
+        if (asList) {
+          final coverSize = scaleSizeW(56);
+          final gutter = MuseloSpace.gutter;
+          return Semantics(
+            button: true,
+            label: name,
+            child: MuseloTouchableOpacity(
+              activeOpacity: 0.7,
+              onPress: _open,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: gutter, end: gutter, top: scaleSizeH(8), bottom: scaleSizeH(8)),
+                  child: Row(children: [
+                    ClipRSuperellipse(borderRadius: BorderRadius.circular(MuseloRadius.scaled(scaleSizeW(8))), child: _cover(context, coverSize)),
+                    SizedBox(width: MuseloSpace.md),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        MuseloText(name, size: MuseloType.ptBody, color: theme.tokens.label, numberOfLines: 1),
+                        if (count.isNotEmpty) ...[
+                          SizedBox(height: scaleSizeH(2)),
+                          MuseloText(count, size: MuseloType.ptSubhead, color: theme.tokens.labelSecondary, numberOfLines: 1),
+                        ],
+                      ]),
+                    ),
+                    Icon(CupertinoIcons.chevron_right, size: scaleSizeW(14), color: theme.tokens.labelTertiary),
+                  ]),
+                ),
+                IosSeparator(indent: gutter + coverSize + MuseloSpace.md),
+              ]),
+            ),
+          );
+        }
+        final coverSize = width - scaleSizeW(15);
+        final radius = BorderRadius.circular(MuseloRadius.scaled(scaleSizeW(10)));
+        return SizedBox(
+          width: width,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: scaleSizeW(7.5), vertical: scaleSizeH(10)),
+            child: Semantics(
+              button: true,
+              label: name,
+              child: MuseloTouchableOpacity(
+                activeOpacity: 0.7,
+                onPress: _open,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                  ClipRSuperellipse(borderRadius: radius, child: _cover(context, coverSize)),
+                  SizedBox(height: MuseloSpace.sm),
+                  MuseloText(name, size: MuseloType.ptLabel, color: theme.tokens.label, numberOfLines: 2),
+                  SizedBox(height: scaleSizeH(2)),
+                  MuseloText(count, size: MuseloType.ptCaption2, color: theme.tokens.labelSecondary, numberOfLines: 1),
+                ]),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

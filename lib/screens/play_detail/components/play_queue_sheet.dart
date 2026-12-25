@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../../components/common/badge.dart';
@@ -7,10 +9,14 @@ import '../../../components/common/popup.dart';
 import '../../../components/common/song_artwork.dart';
 import '../../../components/common/text.dart';
 import '../../../components/ios/ios_list.dart';
+import '../../../components/ios/ios_swipe_actions.dart';
 import '../../../components/ios/ios_theme.dart';
 import '../../../components/online_list/list_item.dart' show qualityTag;
 import '../../../core/player/play_info.dart' show getList;
+import '../../../core/list.dart' show removeListMusics;
 import '../../../core/player/player.dart' show playList;
+import '../../../core/player/temp_play_list.dart' show clearTempPlayeList, removeTempPlayList;
+import '../../../event/app_event.dart';
 import '../../../lang/i18n.dart';
 import '../../../store/list/state.dart';
 import '../../../store/player/hook.dart';
@@ -18,8 +24,10 @@ import '../../../store/player/state.dart';
 import '../../../theme/theme.dart';
 import '../../../theme/tokens/tokens.dart';
 import '../../../utils/pixel_ratio.dart';
+import 'jump_to_list.dart';
 
-/// 播放队列面板：上面是「稍后播放」，下面是正在播放的列表，当前歌曲高亮；轻点列表里的歌直接播放。
+/// 播放队列面板：上面是「稍后播放」（可一键清空），下面是正在播放的列表，当前歌曲高亮；轻点列表里的歌直接播放，
+/// 左滑移除（正在播放的那首除外）。列表来自收藏时标题旁有「在列表中查看」，排序、多选等去列表页做。
 /// 每行显示封面（当前歌曲叠播放标记）、歌名、音质与来源徽标、歌手和时长。
 /// 打开时把当前歌曲滚到可见位置。
 class PlayQueueSheet extends StatefulWidget {
@@ -47,9 +55,26 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    appEvent.on('myListMusicUpdate', _onListUpdate);
+  }
+
+  @override
   void dispose() {
+    appEvent.off('myListMusicUpdate', _onListUpdate);
     _scroll?.dispose();
     super.dispose();
+  }
+
+  /// 列表里的歌被移除（这里左滑或别处）后刷新。
+  void _onListUpdate(dynamic _) {
+    if (mounted && _open) setState(() {});
+  }
+
+  void _showInList() {
+    _popupKey.currentState?.setVisible(false);
+    unawaited(showPlayingInList());
   }
 
   String _listName(BuildContext context, dynamic id) {
@@ -77,6 +102,7 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
                   builder: (context, playMusicInfo) {
                     final listId = playerState.playerListId;
                     final list = getList(listId);
+                    final editable = listState.allList.any((l) => l['id'] == listId);
                     final current = (playMusicInfo['musicInfo'] as Map?)?['id'];
                     if (list.isEmpty && temp.isEmpty) {
                       return Center(
@@ -85,13 +111,22 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
                     }
                     return CustomScrollView(controller: _scroll, slivers: [
                       if (temp.isNotEmpty) ...[
-                        _Header(title: context.t('play_later'), detail: context.t('player_queue_count', {'num': temp.length})),
+                        _Header(
+                          title: context.t('play_later'),
+                          detail: context.t('player_queue_count', {'num': temp.length}),
+                          action: context.t('play_later_clear'),
+                          onAction: clearTempPlayeList,
+                        ),
                         SliverList.builder(
                           itemCount: temp.length,
-                          itemBuilder: (context, i) => _Row(
-                            height: _rowHeight,
-                            info: (temp[i]['musicInfo'] as Map?)?.cast<String, dynamic>() ?? const {},
-                            current: false,
+                          itemBuilder: (context, i) => IosSwipeActions(
+                            key: ObjectKey(temp[i]),
+                            action: IosSwipeAction(label: context.t('list_remove'), onPress: () => removeTempPlayList(i)),
+                            child: _Row(
+                              height: _rowHeight,
+                              info: (temp[i]['musicInfo'] as Map?)?.cast<String, dynamic>() ?? const {},
+                              current: false,
+                            ),
                           ),
                         ),
                       ],
@@ -99,19 +134,34 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
                         _Header(
                           title: context.t('player_queue_from', {'name': _listName(context, listId)}),
                           detail: context.t('player_queue_count', {'num': list.length}),
+                          action: canShowPlayingInList() ? context.t('player_show_in_list') : null,
+                          onAction: _showInList,
                         ),
                         SliverFixedExtentList.builder(
                           itemExtent: _rowHeight,
                           itemCount: list.length,
-                          itemBuilder: (context, i) => _Row(
-                            height: _rowHeight,
-                            info: list[i],
-                            current: list[i]['id'] == current,
-                            onTap: () {
-                              if (list[i]['id'] == current) return;
-                              playList(listId, i);
-                            },
-                          ),
+                          itemBuilder: (context, i) {
+                            final playing = list[i]['id'] == current;
+                            final row = _Row(
+                              height: _rowHeight,
+                              info: list[i],
+                              current: playing,
+                              onTap: () {
+                                if (playing) return;
+                                playList(listId, i);
+                              },
+                            );
+                            // 收藏里的列表才能移除（歌单、榜单的临时列表不改）；正在播放的这首不能左滑移除
+                            if (!editable || playing) return KeyedSubtree(key: ValueKey(list[i]['id']), child: row);
+                            return IosSwipeActions(
+                              key: ValueKey(list[i]['id']),
+                              action: IosSwipeAction(
+                                label: context.t('list_remove'),
+                                onPress: () => unawaited(removeListMusics(listId, [list[i]['id']])),
+                              ),
+                              child: row,
+                            );
+                          },
                         ),
                       ],
                     ]);
@@ -126,7 +176,11 @@ class PlayQueueSheetState extends State<PlayQueueSheet> {
 class _Header extends StatelessWidget {
   final String title;
   final String detail;
-  const _Header({required this.title, required this.detail});
+
+  /// 标题行尾部的文字按钮（清空稍后播放、在列表中查看）；为 null 时显示 [detail]。
+  final String? action;
+  final VoidCallback? onAction;
+  const _Header({required this.title, required this.detail, this.action, this.onAction});
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -138,6 +192,20 @@ class _Header extends StatelessWidget {
             child: MuseloText(title, size: IosType.ptSubhead, fontWeight: MuseloType.semibold, color: theme.tokens.label, numberOfLines: 1),
           ),
           MuseloText(detail, size: IosType.ptFootnote, color: theme.tokens.labelSecondary),
+          if (action != null) ...[
+            SizedBox(width: MuseloSpace.sm),
+            Semantics(
+              button: true,
+              child: MuseloTouchableOpacity(
+                activeOpacity: 0.5,
+                onPress: onAction,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: MuseloSpace.xs),
+                  child: MuseloText(action!, size: IosType.ptFootnote, color: theme.tokens.accent),
+                ),
+              ),
+            ),
+          ],
         ]),
       ),
     );

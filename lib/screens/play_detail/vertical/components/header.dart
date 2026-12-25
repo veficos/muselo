@@ -10,6 +10,8 @@ import '../../../../store/common/hook.dart';
 import '../../../../store/common/state.dart';
 import '../../../../store/player/hook.dart';
 import '../../../../theme/theme.dart';
+import '../../components/love_btn.dart';
+import '../../components/playing_name_link.dart';
 import '../../components/setting_popup/index.dart';
 import 'btn.dart';
 import '../../components/icon_btn.dart' show PlayDetailGlassBtn;
@@ -32,11 +34,8 @@ class _Title extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            MuseloText(
-              musicInfo['name']?.toString() ?? '',
-              numberOfLines: 1,
-              fontWeight: FontWeight.w600,
-            ),
+            // 歌名：来自收藏里的列表时可点（尾部带 ›），在列表中查看并定位到这首（迷你播放器长按也是它）
+            PlayingNameLink(name: musicInfo['name']?.toString() ?? ''),
             // 歌手 · 专辑：两段分别可点（歌手页 / 专辑页），没有专辑时只有歌手。
             Row(children: [
               Flexible(
@@ -103,6 +102,7 @@ class _HeaderState extends State<Header> {
               children: [
                 PlayDetailGlassBtn.dismiss(onPress: _back),
                 const Expanded(child: _Title()),
+                const PlayingLoveButton(),
                 const TimeoutExitBtn(),
                 Btn(icon: 'slider', onPress: _showSetting),
                 SettingPopup(key: _popupKey, direction: 'vertical'),

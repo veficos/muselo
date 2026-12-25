@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import '../../config/constant.dart';
+import '../../lang/i18n.dart';
 import '../../models/types.dart';
 import '../../store/player/state.dart';
 import '../../store/setting/state.dart';
 import '../../utils/list_manage.dart' show getListMusicSync, getListMusics;
+import '../../utils/tools.dart' show toastWithAction;
 import '../list.dart';
 import 'played_list.dart' show clearPlayedList;
 import 'player.dart';
@@ -34,12 +38,28 @@ Future<void> playWholeList(List<MusicInfo> list, int index, {String? key}) async
   // 在播放列表本身里点歌：原地播放，不重写列表。
   final current = getListMusicSync(ListIds.defaultList);
   final same = current.length == list.length && [for (var i = 0; i < list.length; i++) _idOf(current[i]) == _idOf(list[i])].every((b) => b);
+  final previous = [...current];
+  final previousPlaying = playerState.playerListId == ListIds.defaultList ? playerState.playMusicInfoMusicInfo : null;
   if (!same) {
     await overwriteListMusics(ListIds.defaultList, _dedupe(list));
     clearPlayedList();
   }
   clearTempPlayeList();
   final i = getListMusicSync(ListIds.defaultList).indexWhere((m) => _idOf(m) == target);
+  if (i >= 0) await playList(ListIds.defaultList, i);
+  // 替换掉的播放列表可能是精心排过的几百首，点一下就没了；提示 5 秒，可「撤销」换回原来的列表
+  if (!same && previous.isNotEmpty) {
+    toastWithAction(i18n.t('play_queue_replaced_tip'), i18n.t('undo'), () => unawaited(_restore(previous, previousPlaying)));
+  }
+}
+
+/// 撤销整单替换：放回原来的播放列表，原来正在播放的歌还在里面时接着播它。
+Future<void> _restore(List<MusicInfo> previous, Map<String, dynamic>? playing) async {
+  _replacedBy = null;
+  await overwriteListMusics(ListIds.defaultList, previous);
+  clearPlayedList();
+  final id = playing == null ? null : _idOf(playing);
+  final i = id == null ? -1 : previous.indexWhere((m) => _idOf(m) == id);
   if (i >= 0) await playList(ListIds.defaultList, i);
 }
 

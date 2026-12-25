@@ -280,6 +280,10 @@ class _DesktopSliderState extends State<DesktopSlider> {
       slider: true,
       label: widget.semanticLabel,
       value: '${(v * 100).round()}%',
+      // 带 onIncrease/onDecrease 时必须同时给出调整后的读数，否则 debug 构建每帧都在语义断言上中断，
+      // drawFrame 走不到 finalizeTree，切走的页面永远不会被销毁（见 Mylist 打开请求被旧实例抢走）
+      increasedValue: widget.enabled ? '${((v + widget.keyStep).clamp(0.0, 1.0) * 100).round()}%' : null,
+      decreasedValue: widget.enabled ? '${((v - widget.keyStep).clamp(0.0, 1.0) * 100).round()}%' : null,
       enabled: widget.enabled,
       onIncrease: widget.enabled ? () => _step(widget.keyStep) : null,
       onDecrease: widget.enabled ? () => _step(-widget.keyStep) : null,

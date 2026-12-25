@@ -8,7 +8,6 @@ import 'close_action.dart';
 import 'font_size.dart';
 import 'is_allow_progress_bar_seek.dart';
 import 'is_always_keep_statusbar_height.dart';
-import 'is_auto_hide_play_bar.dart';
 import 'is_haptics.dart';
 import 'is_home_page_scroll.dart';
 import 'is_show_back_btn.dart';
@@ -25,9 +24,9 @@ class Basic extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Section(title: context.t('setting_basic_group_startup'), children: const [IsStartupAutoPlay(), IsStartupPushPlayDetailScreen()]),
-      // 键盘弹出隐藏播放栏、竖屏首页横滑、拖动迷你播放器调进度：都是手机触屏布局的选项，桌面版没有
+      // 竖屏首页横滑、拖动迷你播放器调进度：都是手机触屏布局的选项，桌面版没有（键盘弹出时底栏总是让开）
       if (showsTouchLayoutSettings)
-        Section(title: context.t('setting_basic_group_home'), children: const [IsAutoHidePlayBar(), IsHomePageScroll(), IsAllowProgressBarSeek()]),
+        Section(title: context.t('setting_basic_group_home'), children: const [IsAllowProgressBarSeek(), IsHomePageScroll()]),
       // 返回桌面、系统文件选择器、状态栏高度只在 Android 上有意义
       if (showsAndroidOnlySettings)
         Section(title: context.t('setting_basic_group_system'), children: const [IsShowBackBtn(), IsUseSystemFileSelector(), IsAlwaysKeepStatusbarHeight()]),

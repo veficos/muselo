@@ -8,12 +8,14 @@ class LeaderboardHeaderBar extends StatefulWidget {
   final void Function(String source) onSourceChange;
   final VoidCallback onPlay;
   final void Function(Rect? anchor) onMore;
+  final VoidCallback onCollect;
   const LeaderboardHeaderBar({
     super.key,
     required this.onShowBound,
     required this.onSourceChange,
     required this.onPlay,
     required this.onMore,
+    required this.onCollect,
   });
   @override
   State<LeaderboardHeaderBar> createState() => LeaderboardHeaderBarState();
@@ -31,7 +33,7 @@ class LeaderboardHeaderBarState extends State<LeaderboardHeaderBar> {
   @override
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      ActiveListName(key: _nameKey, onShowBound: widget.onShowBound, onPlay: widget.onPlay, onMore: widget.onMore),
+      ActiveListName(key: _nameKey, onShowBound: widget.onShowBound, onPlay: widget.onPlay, onMore: widget.onMore, onCollect: widget.onCollect),
       LeaderboardSourceSelector(key: _sourceKey, onSourceChange: widget.onSourceChange),
     ]);
   }

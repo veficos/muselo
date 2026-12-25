@@ -19,6 +19,8 @@ import 'btn.dart';
 import '../../components/icon_btn.dart';
 import '../../../../theme/tokens/tokens.dart';
 import '../../../../components/common/album_link.dart';
+import '../../components/love_btn.dart';
+import '../../components/playing_name_link.dart';
 import '../../../../components/common/singer_link.dart';
 
 double get headerHeight => scaleSizeH(constant.headerHeight);
@@ -33,11 +35,7 @@ class _Title extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          MuseloText(
-            musicInfo['name']?.toString() ?? '',
-            numberOfLines: 1,
-            size: MuseloType.ptText,
-          ),
+          PlayingNameLink(name: musicInfo['name']?.toString() ?? '', size: MuseloType.ptText, fontWeight: null),
           // 歌手 · 专辑：两段分别可点（歌手页 / 专辑页），没有专辑时只有歌手。
           Row(children: [
             Flexible(
@@ -96,6 +94,7 @@ class _HeaderState extends State<Header> {
           children: [
             PlayDetailGlassBtn.dismiss(onPress: _back),
             const Expanded(child: _Title()),
+            const PlayingLoveButton(),
             if (supportsDesktopLyric) const actions.DesktopLyricBtn(btn: Btn.build_),
             if (supportsRoutePicker) RoutePickerButton(color: context.theme.tokens.labelSecondary, activeColor: context.theme.tokens.accent),
             const actions.CommentBtn(btn: Btn.build_),

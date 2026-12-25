@@ -23,11 +23,13 @@ import '../../../event/app_event.dart';
 import '../../../event/state_event.dart';
 import '../../../lang/i18n.dart';
 import '../../../navigation/navigation.dart';
+import '../../play_detail/components/jump_to_list.dart' show showPlayingInList;
 import '../../play_detail/index.dart' show requestPlayDetailLyricPage;
 import '../../../utils/platform_features.dart' show isDesktopPlatform;
 import '../../../store/common/hook.dart';
 import '../../../store/common/state.dart';
 import '../../../store/player/state.dart';
+import '../../../store/setting/hook.dart' show SettingValueBuilder;
 import '../../../theme/theme.dart';
 import '../../../utils/hooks/use_keyboard.dart';
 import '../../../utils/common.dart' show formatPlayTime2;
@@ -295,17 +297,20 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
     pushPlayDetailScreen(commonState.componentIds['home']);
   }
 
-  void _jumpToList() {
-    final listId = (playerState.playMusicInfo as Map)['listId'];
-    if (listId == null || listId == ListIds.download) return;
-    appEvent.jumpListPosition();
-  }
+  /// 长按：在列表中查看（播放详情页歌名、播放队列面板里也有同样的入口）。
+  void _jumpToList() => showPlayingInList();
 
   /// 框架文字：系统文字大小与用户字号叠加后封顶 kChromeScaleCap（见 ChromeTextScaling）。
   @override
-  Widget build(BuildContext context) => ChromeTextScaling(child: Builder(builder: _build));
+  Widget build(BuildContext context) => ChromeTextScaling(
+        // 设置 › 基本 ›「允许通过底栏进度条调整播放进度」：关掉后左右拖动迷你播放器不再调进度（防误触）
+        child: SettingValueBuilder<dynamic>(
+          settingKey: 'common.allowProgressBarSeek',
+          builder: (context, seek) => _build(context, seek != false),
+        ),
+      );
 
-  Widget _build(BuildContext context) {
+  Widget _build(BuildContext context, bool seekable) {
     final theme = context.theme;
     final h = widget.height == null ? HomeChromeMetrics.nav : HomeChromeMetrics.player;
     final pic = h - scaleChromeH(16);
@@ -322,12 +327,13 @@ class _GlassMiniPlayerState extends State<GlassMiniPlayer> with PageVisibleListe
           final subtitle = drag != null
               ? '${formatPlayTime2(drag * _maxPlayTime)} / ${formatPlayTime2(_maxPlayTime)}'
               : hasMusic ? (singer.isNotEmpty ? singer : '-') : context.t('player__idle');
+          final drags = hasMusic && seekable;
           return GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: hasMusic ? _onDragStart : null,
-            onHorizontalDragUpdate: hasMusic ? _onDragUpdate : null,
-            onHorizontalDragEnd: hasMusic ? _onDragEnd : null,
-            onHorizontalDragCancel: hasMusic ? _onDragEnd : null,
+            onHorizontalDragStart: drags ? _onDragStart : null,
+            onHorizontalDragUpdate: drags ? _onDragUpdate : null,
+            onHorizontalDragEnd: drags ? _onDragEnd : null,
+            onHorizontalDragCancel: drags ? _onDragEnd : null,
             child: GlassSurface(
               grouped: true,
               radius: h / 2,
@@ -576,7 +582,8 @@ class GlassNavCapsule extends StatelessWidget {
 const _navIcons = <String, (IconData, IconData)>{
   'nav_songlist': (CupertinoIcons.house, CupertinoIcons.house_fill),
   'nav_top': (CupertinoIcons.chart_bar, CupertinoIcons.chart_bar_fill),
-  'nav_love': (CupertinoIcons.heart, CupertinoIcons.heart_fill),
+  // 收藏是「列表库」，与里面红心的「我的收藏」列表区分开（同 PC 侧边栏）
+  'nav_love': (CupertinoIcons.square_stack, CupertinoIcons.square_stack_fill),
   'nav_setting': (CupertinoIcons.gear_alt, CupertinoIcons.gear_alt_fill),
 };
 

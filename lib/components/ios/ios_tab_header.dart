@@ -19,7 +19,10 @@ class IosHeaderAction {
 
   /// 按钮右上角的角标（如下载数量）；自身负责显隐
   final Widget? badge;
-  const IosHeaderAction(this.icon, this.label, this.onPress, {this.badge});
+
+  /// 图标颜色（如已收藏的红心）；不传用各样式的默认色
+  final Color? color;
+  const IosHeaderAction(this.icon, this.label, this.onPress, {this.badge, this.color});
 }
 
 /// 一级页面（搜索、排行榜、我的列表、设置等）共用的顶栏：左侧大标题（传 [onTitlePress] 时带下拉箭头、轻点切换），右侧一组操作按钮。
@@ -192,7 +195,7 @@ class IosHeaderButtons extends StatelessWidget {
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 4),
             child: Stack(clipBehavior: Clip.none, children: [
-              DesktopIconButton(label: a.label, size: 30, onTap: a.onPress, child: Icon(a.icon, size: 16, color: theme.tokens.labelSecondary)),
+              DesktopIconButton(label: a.label, size: 30, onTap: a.onPress, child: Icon(a.icon, size: 16, color: a.color ?? theme.tokens.labelSecondary)),
               if (a.badge != null) PositionedDirectional(top: 0, end: 0, child: IgnorePointer(child: a.badge!)),
             ]),
           ),
@@ -218,7 +221,7 @@ class IosHeaderButtons extends StatelessWidget {
               child: MuseloTouchableOpacity(
                 activeOpacity: 0.4,
                 onPress: () => press(a),
-                child: SizedBox.square(dimension: hit, child: Center(child: Icon(a.icon, size: scaleSizeW(19), color: IosColors.tint(theme)))),
+                child: SizedBox.square(dimension: hit, child: Center(child: Icon(a.icon, size: scaleSizeW(19), color: a.color ?? IosColors.tint(theme)))),
               ),
             ),
           ),
@@ -227,7 +230,7 @@ class IosHeaderButtons extends StatelessWidget {
     return GlassLayer(
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         for (final a in actions)
-          badged(a, GlassIconButton('', iconData: a.icon, size: 34, iconSize: 14, shadow: false, semanticLabel: a.label, onPress: () => press(a))),
+          badged(a, GlassIconButton('', iconData: a.icon, size: 34, iconSize: 14, color: a.color, shadow: false, semanticLabel: a.label, onPress: () => press(a))),
       ]),
     );
   }
