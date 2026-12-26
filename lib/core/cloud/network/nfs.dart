@@ -17,7 +17,9 @@ const int _nfsGetattr = 1;
 const int _nfsLookup = 3;
 const int _nfsReadlink = 5;
 const int _nfsRead = 6;
+const int _nfsMkdir = 9;
 const int _nfsRemove = 12;
+const int _nfsRmdir = 13;
 const int _nfsRename = 14;
 const int _nfsReaddir = 16;
 const int _nfsReaddirplus = 17;
@@ -219,7 +221,7 @@ class _ReadResult {
   const _ReadResult(this.data, this.eof);
 }
 
-/// NFSv3 客户端（TCP，AUTH_SYS），路径相对于导出目录；支持读取、改名移动（RENAME）与删除（REMOVE）。
+/// NFSv3 客户端（TCP，AUTH_SYS），路径相对于导出目录；支持读取、改名移动（RENAME）、删除（REMOVE）与目录增删（MKDIR / RMDIR）。
 ///
 /// 写操作是否被允许取决于导出选项与 AUTH_SYS 身份（默认 uid/gid 65534）。
 ///
@@ -509,6 +511,7 @@ class NfsClient implements ShareClient {
           if (e.name == '.' || e.name == '..' || e.name.isEmpty || e.name.contains('/')) continue;
           final childPath = joinSharePath(base, e.name);
           var a = e.attr;
+          var link = false;
           final fh = e.handle;
           if (fh != null && a != null) {
             _cache[childPath] = _Node(fh, a);
@@ -519,7 +522,8 @@ class NfsClient implements ShareClient {
               _cache[childPath] = node;
               a = node.attr!;
             }
-            if (a.isLink) a = (await _resolve(childPath)).attr!;
+            link = a.isLink;
+            if (link) a = (await _resolve(childPath)).attr!;
           } on CloudException catch (err) {
             // 无法访问的条目、悬空链接或越出导出的链接直接略过；连接级错误继续上抛。
             if (err is NfsStatusException) continue;
@@ -527,7 +531,7 @@ class NfsClient implements ShareClient {
             rethrow;
           }
           if (a.type != nf3Dir && a.type != nf3Reg) continue;
-          out.add(ShareEntry(e.name, isDir: a.isDir, size: a.isDir ? 0 : a.size));
+          out.add(ShareEntry(e.name, isDir: a.isDir, size: a.isDir ? 0 : a.size, link: link));
         }
         return out;
       });
@@ -618,7 +622,7 @@ class NfsClient implements ShareClient {
 
   // NFS 的 RENAME 会直接替换已有目标，所以先 LOOKUP 确认目标不存在。
   @override
-  Future<void> rename(String from, String to) => _retryStale(() async {
+  Future<void> rename(String from, String to, {bool dir = false}) => _retryStale(() async {
         final (fromDir, fromName) = _split(from);
         final (toDir, toName) = _split(to);
         if (fromName.isEmpty || toName.isEmpty) throw NfsStatusException.nfs(22);
@@ -641,14 +645,53 @@ class NfsClient implements ShareClient {
       });
 
   @override
-  Future<void> delete(String path) => _retryStale(() async {
+  Future<void> delete(String path) => _remove(path, _nfsRemove);
+
+  // RMDIR 只删空目录，非空时服务器返回 NFS3ERR_NOTEMPTY。
+  @override
+  Future<void> rmdir(String path) => _remove(path, _nfsRmdir);
+
+  /// REMOVE / RMDIR：两者参数相同（父目录句柄 + 名称）。
+  Future<void> _remove(String path, int proc) => _retryStale(() async {
         final (dir, name) = _split(path);
         if (name.isEmpty) throw NfsStatusException.nfs(22);
         final parent = await _resolve(dir);
-        await _call(_nfsRemove, (XdrWriter()
+        await _call(proc, (XdrWriter()
               ..opaque(parent.fh)
               ..string(name))
             .takeBytes(), _checkStatus);
+        _forget(path);
+      });
+
+  // MKDIR 的 sattr3 只设置权限 0755，属主等交给服务器按 AUTH_SYS 身份决定。
+  // 部分用户态服务器（如 rclone）对已存在的同名文件也返回成功，所以先 LOOKUP 确认不存在。
+  @override
+  Future<void> mkdir(String path) => _retryStale(() async {
+        final (dir, name) = _split(path);
+        if (name.isEmpty) throw NfsStatusException.nfs(22);
+        final parent = await _resolve(dir);
+        try {
+          await _lookup(parent.fh, name);
+          throw const CloudException('folder already exists');
+        } on NfsStatusException catch (e) {
+          if (e.status != 2) rethrow; // NFS3ERR_NOENT
+        }
+        try {
+          await _call(_nfsMkdir, (XdrWriter()
+                ..opaque(parent.fh)
+                ..string(name)
+                ..boolean(true) // set_mode
+                ..uint32(0x1ed) // 0755
+                ..boolean(false) // set_uid
+                ..boolean(false) // set_gid
+                ..boolean(false) // set_size
+                ..uint32(0) // set_atime: DONT_CHANGE
+                ..uint32(0)) // set_mtime: DONT_CHANGE
+              .takeBytes(), _checkStatus);
+        } on NfsStatusException catch (e) {
+          if (e.status == 17) throw const CloudException('folder already exists'); // NFS3ERR_EXIST
+          rethrow;
+        }
         _forget(path);
       });
 

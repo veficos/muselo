@@ -199,6 +199,9 @@ class Cloud139 extends CloudDrive {
   }
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override

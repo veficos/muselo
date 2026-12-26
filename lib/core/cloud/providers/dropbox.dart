@@ -143,6 +143,9 @@ class Dropbox extends CloudDrive {
   }
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override

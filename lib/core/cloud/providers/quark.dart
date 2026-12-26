@@ -128,6 +128,9 @@ class QuarkDrive extends CloudDrive {
   // ---- 文件管理。删除进回收站；移动、删除是服务端异步任务，提交后短暂轮询任务状态。
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override

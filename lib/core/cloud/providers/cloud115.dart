@@ -260,6 +260,9 @@ class Cloud115 extends CloudDrive {
   // ---- 文件管理。115 允许同一文件夹下重名，所以改名、移动前先列出目标文件夹自行检查重名；删除进回收站。
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override

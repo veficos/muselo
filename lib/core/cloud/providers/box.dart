@@ -150,6 +150,9 @@ class BoxDrive extends CloudDrive {
   }
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override
@@ -159,8 +162,8 @@ class BoxDrive extends CloudDrive {
   bool get canMove => true;
 
   /// 更新文件信息；同名冲突时 Box 返回 409（item_name_in_use），不会覆盖。改名和移动后 id 不变。
-  Future<String> _update(String fileId, Map<String, Object> body) async {
-    final r = await cloudRequest('PUT', '$_api/files/$fileId', headers: _auth, query: {'fields': 'id'}, json: body);
+  Future<String> _update(String fileId, Map<String, Object> body, {String kind = 'files'}) async {
+    final r = await cloudRequest('PUT', '$_api/$kind/$fileId', headers: _auth, query: {'fields': 'id'}, json: body);
     if (r.status == 409) throw CloudException('file already exists: ${_error(r)}');
     final id = str(_check(r).map['id']);
     return id.isEmpty ? fileId : id;
@@ -168,6 +171,22 @@ class BoxDrive extends CloudDrive {
 
   @override
   Future<String> renameRaw(String fileId, String newName) => _update(fileId, {'name': newName});
+
+  // 文件夹走 /folders 接口；删除时 recursive=true 连同内容一起删（进回收站）。
+  @override
+  Future<String> renameFolderRaw(String folderId, String newName) => _update(folderId, {'name': newName}, kind: 'folders');
+
+  @override
+  Future<void> deleteFolderRaw(String folderId) async {
+    _check(await cloudRequest('DELETE', '$_api/folders/$folderId', headers: _auth, query: {'recursive': 'true'}));
+  }
+
+  @override
+  Future<String> moveFolderRaw(String folderId, String parentId) async {
+    final m = _check(await cloudRequest('GET', '$_api/folders/$folderId', headers: _auth, query: {'fields': 'parent'})).map;
+    if (str(dig(m, ['parent', 'id'])) == parentId) return folderId;
+    return _update(folderId, {'parent': {'id': parentId}}, kind: 'folders');
+  }
 
   /// 删除后进入 Box 回收站。
   @override

@@ -11,7 +11,7 @@ import '../network/smb.dart';
 // 在 设置 › 网络存储 中填写服务器地址和账号，直接用 Socket 连接，不经 HTTP。凭据只存本机。
 // 文件 id 是共享内的相对路径：SMB 不含共享名，NFS 相对导出目录，FTP 相对登录后的目录。
 // 播放、下载、读歌词都经本机中转（CloudStreamDrive）按字节区间读取。
-// 改名、移动与删除走浏览会话；三种协议都不会覆盖已有同名文件，改名或移动后 id 随路径变化。
+// 改名、移动、删除与新建文件夹走浏览会话；三种协议都不会覆盖已有同名文件，改名或移动后 id 随路径变化。
 
 const _host = 'host';
 const _path = 'path';
@@ -211,7 +211,7 @@ final ftpProvider = CloudProviderInfo(
   create: (account) => ShareDrive(account, 'ftp'),
 );
 
-/// SMB、NFS、FTP 共用的 [CloudDrive]：浏览、读取、改名、移动与删除，不支持上传。
+/// SMB、NFS、FTP 共用的 [CloudDrive]：浏览、读取、改名、移动、删除与文件夹管理，不支持上传。
 ///
 /// 浏览目录复用同一个会话，空闲 20 秒后断开；每次打开文件读取都单独建连接，互不干扰。
 class ShareDrive extends CloudDrive with CloudStreamDrive {
@@ -268,26 +268,81 @@ class ShareDrive extends CloudDrive with CloudStreamDrive {
   bool get canMove => true;
 
   @override
-  Future<String> renameRaw(String fileId, String newName) async {
-    if (newName.isEmpty || newName.contains(RegExp(r'[/\\\x00-\x1f]')) || newName == '.' || newName == '..') {
+  bool get canCreateFolder => true;
+
+  /// 校验新名称：不能为空、`.`、`..`，不能含路径分隔符或控制字符。
+  static void _checkName(String name) {
+    if (name.isEmpty || name.contains(RegExp(r'[/\\\x00-\x1f]')) || name == '.' || name == '..') {
       throw const CloudException('invalid name');
     }
-    final i = fileId.lastIndexOf('/');
-    return _moveTo(fileId, joinSharePath(i < 0 ? '' : fileId.substring(0, i), newName));
+  }
+
+  static String _parentOf(String id) {
+    final i = id.lastIndexOf('/');
+    return i < 0 ? '' : id.substring(0, i);
+  }
+
+  @override
+  Future<String> renameRaw(String fileId, String newName) async {
+    _checkName(newName);
+    return _moveTo(fileId, joinSharePath(_parentOf(fileId), newName));
   }
 
   @override
   Future<String> moveRaw(String fileId, String folderId) =>
       _moveTo(fileId, joinSharePath(folderId, fileId.substring(fileId.lastIndexOf('/') + 1)));
 
-  Future<String> _moveTo(String fileId, String to) async {
+  Future<String> _moveTo(String fileId, String to, {bool dir = false}) async {
     if (to == fileId) return fileId;
-    await _withBrowse((c) => c.rename(fileId, to));
+    await _withBrowse((c) => c.rename(fileId, to, dir: dir));
     return to;
   }
 
   @override
   Future<void> deleteRaw(String fileId) => _withBrowse((c) => c.delete(fileId));
+
+  @override
+  Future<String> createFolderRaw(String parentId, String name) async {
+    _checkName(name);
+    final id = joinSharePath(parentId, name);
+    await _withBrowse((c) => c.mkdir(id));
+    return id;
+  }
+
+  @override
+  Future<String> renameFolderRaw(String folderId, String newName) async {
+    _checkName(newName);
+    if (folderId.isEmpty) throw const CloudException('invalid path');
+    return _moveTo(folderId, joinSharePath(_parentOf(folderId), newName), dir: true);
+  }
+
+  // 不能移到自身或自己的子孙目录下。
+  @override
+  Future<String> moveFolderRaw(String folderId, String parentId) async {
+    if (folderId.isEmpty || parentId == folderId || parentId.startsWith('$folderId/')) {
+      throw const CloudException('cannot move a folder into itself');
+    }
+    return _moveTo(folderId, joinSharePath(parentId, folderId.substring(folderId.lastIndexOf('/') + 1)), dir: true);
+  }
+
+  // 协议只能删空目录，所以先递归删光内容再删目录本身；指向目录的符号链接只删链接。
+  @override
+  Future<void> deleteFolderRaw(String folderId) async {
+    if (folderId.isEmpty) throw const CloudException('invalid path');
+    await _withBrowse((c) => _deleteTree(c, folderId));
+  }
+
+  static Future<void> _deleteTree(ShareClient c, String dir) async {
+    for (final e in await c.list(dir)) {
+      final p = joinSharePath(dir, e.name);
+      if (e.isDir && !e.link) {
+        await _deleteTree(c, p);
+      } else {
+        await c.delete(p);
+      }
+    }
+    await c.rmdir(dir);
+  }
 
   /// 新建连接读取文件；返回的 [CloudStream] 关闭时一并关闭连接。
   @override

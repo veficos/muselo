@@ -22,17 +22,18 @@ typedef _PathItem = ({String id, String name});
 ///
 /// 从上次上传选的文件夹开始；没有记录或已失效时沿「Muselo/Music」走到能到达的最深一层。可进入子文件夹、
 /// 点路径返回上级、新建文件夹。确认后返回所选文件夹，[remember] 时记作下次上传的默认位置；
-/// 取消或仍在加载时返回 null。
+/// 取消或仍在加载时返回 null。[excludeId] 是正在移动的文件夹：不列出它，也就进不了它的子文件夹。
 Future<CloudUploadTarget?> showCloudFolderPicker(
   BuildContext context,
   CloudAccount account, {
   String? title,
   String? confirmLabel,
   bool remember = true,
+  String? excludeId,
 }) async {
   final drive = cloudDriveFor(account);
   if (drive == null) return null;
-  final state = _PickerState(drive);
+  final state = _PickerState(drive, excludeId);
   unawaited(state.start(account));
   final r = await showIosAlert(
     context: context,
@@ -44,7 +45,7 @@ Future<CloudUploadTarget?> showCloudFolderPicker(
       IosAlertAction(confirmLabel ?? i18n.t('cloud_upload_here'), preferred: true),
     ],
   );
-  final target = r == 1 && !state.loading ? state.target : null;
+  final target = r == 1 && !state.loading && !state.insideExcluded ? state.target : null;
   state.dispose();
   if (target != null && remember) unawaited(saveCloudUploadTarget(account, target));
   return target;
@@ -52,8 +53,9 @@ Future<CloudUploadTarget?> showCloudFolderPicker(
 
 // 选择器的导航状态。_gen 标识最新一次加载，过期的加载结果直接丢弃。
 class _PickerState extends ChangeNotifier {
-  _PickerState(this.drive);
+  _PickerState(this.drive, this.excludeId);
   final CloudDrive drive;
+  final String? excludeId;
 
   List<_PathItem> path = [];
   List<CloudFile> folders = const [];
@@ -64,6 +66,9 @@ class _PickerState extends ChangeNotifier {
 
   String get currentId => path.isEmpty ? drive.rootId : path.last.id;
   CloudUploadTarget get target => CloudUploadTarget(currentId, List.of(path));
+
+  /// 当前路径是否在被排除的文件夹里（只可能来自上次记住的位置）。
+  bool get insideExcluded => excludeId != null && path.any((p) => p.id == excludeId);
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -80,6 +85,7 @@ class _PickerState extends ChangeNotifier {
     final saved = await lastCloudUploadTarget(account, drive.rootId);
     if (saved != null) {
       path = List.of(saved.path);
+      if (insideExcluded) path = [];
       if (await _load()) return;
       path = [];
     }
@@ -101,7 +107,7 @@ class _PickerState extends ChangeNotifier {
     try {
       final list = await drive.list(currentId);
       if (gen != _gen) return false;
-      folders = [for (final f in list) if (f.isDir) f]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      folders = [for (final f in list) if (f.isDir && f.id != excludeId) f]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       loading = false;
       _notify();
       return true;

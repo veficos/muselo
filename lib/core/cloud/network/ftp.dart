@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import '../models.dart';
 import 'share_client.dart';
 
-/// FTP 客户端（RFC 959，以及 RFC 3659 的 MLSD/SIZE/REST、RFC 2428 的 EPSV）：读取、改名移动（RNFR/RNTO）与删除（DELE）。
+/// FTP 客户端（RFC 959，以及 RFC 3659 的 MLSD/SIZE/REST、RFC 2428 的 EPSV）：读取、改名移动（RNFR/RNTO）、删除（DELE）与目录增删（MKD/RMD）。
 ///
 /// 被动模式、二进制传输，文件名按 UTF-8 处理；路径相对于登录后的初始目录。
 /// 每个 [FtpClient] 只有一条控制连接，命令串行执行；播放流单独建立客户端，读完或取消时直接断开。
@@ -126,7 +126,10 @@ class FtpClient implements ShareClient {
   static String _arg(String path) => path.isEmpty ? '.' : path;
 
   @override
-  Future<List<ShareEntry>> list(String path) => _locked(() async {
+  Future<List<ShareEntry>> list(String path) => _locked(() => _list(path));
+
+  /// [list] 的实际实现；调用方负责串行化。
+  Future<List<ShareEntry>> _list(String path) async {
     final mlsd = _mlsd ?? false;
     final data = await _data();
     final r = await _cmd(mlsd ? 'MLSD ${_arg(path)}' : (path.isEmpty ? 'LIST -a' : 'LIST -a $path'));
@@ -146,7 +149,7 @@ class FtpClient implements ShareClient {
       out.add(e);
     }
     return out;
-  });
+  }
 
   @override
   Future<int> size(String path) => _locked(() async {
@@ -167,15 +170,22 @@ class FtpClient implements ShareClient {
     throw CloudException('FTP: ${r.text}');
   });
 
-  /// [path] 是否已存在：支持 MLST 时以其 250 应答为准，否则看 SIZE 是否成功（这种情况下查不出同名目录）。
+  /// [path] 是否已存在：支持 MLST 时以其 250 应答为准；否则 SIZE 成功即存在，失败再列出父目录查找同名项（SIZE 查不出目录）。
   Future<bool> _exists(String path) async {
     if (_mlsd ?? false) return (await _cmd('MLST $path')).code == 250;
-    return (await _cmd('SIZE $path')).code == 213;
+    if ((await _cmd('SIZE $path')).code == 213) return true;
+    final i = path.lastIndexOf('/');
+    final name = path.substring(i + 1);
+    try {
+      return (await _list(i < 0 ? '' : path.substring(0, i))).any((e) => e.name == name);
+    } on CloudException {
+      return false; // 父目录不存在：随后的命令会报出真正的错误
+    }
   }
 
-  // RNTO 在多数服务器上会直接覆盖已有文件，所以先检查目标是否存在。
+  // RNTO 在多数服务器上会直接覆盖已有文件，所以先检查目标是否存在。文件与目录走同一组命令。
   @override
-  Future<void> rename(String from, String to) => _locked(() async {
+  Future<void> rename(String from, String to, {bool dir = false}) => _locked(() async {
     if (await _exists(to)) throw const CloudException('file already exists');
     final r1 = await _cmd('RNFR $from');
     if (r1.code != 350) throw CloudException('FTP: ${r1.text}');
@@ -186,6 +196,19 @@ class FtpClient implements ShareClient {
   @override
   Future<void> delete(String path) => _locked(() async {
     final r = await _cmd('DELE $path');
+    if (r.code ~/ 100 != 2) throw CloudException('FTP: ${r.text}');
+  });
+
+  @override
+  Future<void> mkdir(String path) => _locked(() async {
+    if (await _exists(path)) throw const CloudException('folder already exists');
+    final r = await _cmd('MKD $path');
+    if (r.code ~/ 100 != 2) throw CloudException('FTP: ${r.text}');
+  });
+
+  @override
+  Future<void> rmdir(String path) => _locked(() async {
+    final r = await _cmd('RMD $path');
     if (r.code ~/ 100 != 2) throw CloudException('FTP: ${r.text}');
   });
 

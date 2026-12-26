@@ -116,6 +116,24 @@ class Cloud189 extends CloudDrive {
     return fileId;
   }
 
+  /// 文件夹改名走单独的接口，folderId 不变。
+  @override
+  Future<String> renameFolderRaw(String folderId, String newName) async {
+    await _post('/api/open/file/renameFolder.action', {'folderId': folderId, 'destFolderName': newName});
+    return folderId;
+  }
+
+  @override
+  bool get canCreateFolder => true;
+
+  @override
+  Future<String> createFolderRaw(String parentId, String name) async {
+    final m = await _post('/api/open/file/createFolder.action', {'parentFolderId': parentId, 'folderName': name});
+    final id = str(m['id'] ?? dig(m, ['folder', 'id']));
+    if (id.isEmpty) throw const CloudException('no folder id');
+    return id;
+  }
+
   @override
   Future<CloudLink> linkRaw(String fileId) async {
     final m = await _get('/api/open/file/getFileDownloadUrl.action', {'fileId': fileId});

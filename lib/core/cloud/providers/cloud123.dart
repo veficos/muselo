@@ -213,6 +213,9 @@ class Cloud123 extends CloudDrive {
   // ---- 文件管理。改名、移动前先列出目标文件夹检查重名；删除进回收站。接口要求数字 id。
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override

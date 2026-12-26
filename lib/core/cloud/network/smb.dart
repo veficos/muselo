@@ -8,7 +8,7 @@ import 'share_client.dart';
 import 'smb_ntlm.dart';
 import 'smb_proto.dart';
 
-/// SMB2/3 客户端（纯 Dart），支持读取、改名移动与删除：直连 TCP 445，NTLMv2 认证（SPNEGO 包装），
+/// SMB2/3 客户端（纯 Dart），支持读取、改名移动、删除与新建目录：直连 TCP 445，NTLMv2 认证（SPNEGO 包装），
 /// 支持方言 2.0.2 / 2.1 / 3.0 / 3.0.2，服务器要求时对请求签名；不支持 SMB1 与加密。
 ///
 /// 同一连接上的请求由内部队列串行执行；播放时调用方为每个流单独建立连接。
@@ -345,8 +345,9 @@ class SmbClient implements ShareClient {
   // ---- 文件操作 ----
 
   /// CREATE 打开已有路径，返回文件 id、文件大小与属性。[dir] 为 true 要求是目录，为 false 要求不是目录。
-  /// 默认只读；[access] 与 [options] 用于申请删除权限或附加 FILE_DELETE_ON_CLOSE 等创建选项。
-  Future<_Handle> _open(String path, {required bool dir, int access = _readAccess, int options = 0}) async {
+  /// 默认只读；[access] 与 [options] 用于申请删除权限或附加 FILE_DELETE_ON_CLOSE 等创建选项；
+  /// [disposition] 默认 FILE_OPEN（1），新建时传 FILE_CREATE（2，已存在则失败）。
+  Future<_Handle> _open(String path, {required bool dir, int access = _readAccess, int options = 0, int disposition = 1}) async {
     final name = utf16le(path.replaceAll('/', '\\'));
     final w = LeWriter()
       ..u16(57)
@@ -358,7 +359,7 @@ class SmbClient implements ShareClient {
       ..u32(access)
       ..u32(0) // FileAttributes
       ..u32(7) // ShareAccess: read|write|delete
-      ..u32(1) // CreateDisposition: FILE_OPEN
+      ..u32(disposition) // CreateDisposition
       ..u32((dir ? 0x00000001 : 0x00000040) | options) // FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE
       ..u16(smb2HeaderSize + 56)
       ..u16(name.length)
@@ -488,11 +489,11 @@ class SmbClient implements ShareClient {
   }
 
   @override
-  // 带 DELETE 权限打开源文件，再 SET_INFO FileRenameInformation；ReplaceIfExists 为 0，目标已存在时服务器返回 NAME_COLLISION。
-  Future<void> rename(String from, String to) async {
+  // 带 DELETE 权限打开源文件或目录，再 SET_INFO FileRenameInformation；ReplaceIfExists 为 0，目标已存在时服务器返回 NAME_COLLISION。
+  Future<void> rename(String from, String to, {bool dir = false}) async {
     final _Handle h;
     try {
-      h = await _open(from, dir: false, access: _deleteAccess);
+      h = await _open(from, dir: dir, access: _deleteAccess);
     } on _StatusException catch (e) {
       throw CloudException(e.message);
     }
@@ -537,6 +538,46 @@ class SmbClient implements ShareClient {
       if (r.status != statusSuccess) throw _StatusException('SMB delete "$path"', r.status);
     } on _StatusException catch (e) {
       throw CloudException(e.message);
+    }
+  }
+
+  @override
+  // CREATE 目录，处置方式 FILE_CREATE：同名项已存在时服务器返回 NAME_COLLISION。
+  Future<void> mkdir(String path) async {
+    try {
+      final h = await _open(path, dir: true, disposition: 2);
+      await _closeQuietly(h);
+    } on _StatusException catch (e) {
+      if (e.status == statusObjectNameCollision) throw const CloudException('folder already exists');
+      throw CloudException(e.message);
+    }
+  }
+
+  @override
+  // 打开目录后 SET_INFO FileDispositionInformation 标记删除，关闭句柄时生效。
+  // 不用 FILE_DELETE_ON_CLOSE：Samba 对非空目录会静默忽略它，而标记删除时会明确返回 DIRECTORY_NOT_EMPTY。
+  Future<void> rmdir(String path) async {
+    final _Handle h;
+    try {
+      h = await _open(path, dir: true, access: _deleteAccess);
+    } on _StatusException catch (e) {
+      throw CloudException(e.message);
+    }
+    try {
+      final w = LeWriter()
+        ..u16(33)
+        ..u8(1) // InfoType: SMB2_0_INFO_FILE
+        ..u8(13) // FileInfoClass: FileDispositionInformation
+        ..u32(1)
+        ..u16(smb2HeaderSize + 32)
+        ..u16(0)
+        ..u32(0) // AdditionalInformation
+        ..bytes(h.fileId)
+        ..u8(1); // DeletePending
+      final r = await _call(smb2SetInfo, w.take());
+      if (r.status != statusSuccess) throw CloudException(_StatusException('SMB delete "$path"', r.status).message);
+    } finally {
+      await _closeQuietly(h);
     }
   }
 

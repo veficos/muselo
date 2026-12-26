@@ -222,6 +222,9 @@ class BaiduDrive extends CloudDrive {
   // ---- 文件管理：filemanager 接口按路径操作，文件 id（fs_id）在改名、移动后保持不变。
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override
@@ -261,6 +264,34 @@ class BaiduDrive extends CloudDrive {
   // 百度删除默认进回收站。
   @override
   Future<void> deleteRaw(String fileId) async => _manage('delete', [await _pathOf(fileId)]);
+
+  // 文件夹 id 就是完整路径，改名、移动后 id 随之改变。
+  @override
+  Future<String> renameFolderRaw(String folderId, String newName) async {
+    final slash = folderId.lastIndexOf('/');
+    final dir = slash <= 0 ? '/' : folderId.substring(0, slash);
+    if (folderId.substring(slash + 1) == newName) return folderId;
+    await _manage('rename', [
+      {'path': folderId, 'newname': newName},
+    ]);
+    return _join(dir, newName);
+  }
+
+  @override
+  Future<void> deleteFolderRaw(String folderId) => _manage('delete', [folderId]);
+
+  @override
+  Future<String> moveFolderRaw(String folderId, String parentId) async {
+    final slash = folderId.lastIndexOf('/');
+    final dir = slash <= 0 ? '/' : folderId.substring(0, slash);
+    final name = folderId.substring(slash + 1);
+    final target = parentId.length > 1 && parentId.endsWith('/') ? parentId.substring(0, parentId.length - 1) : parentId;
+    if (dir == target) return folderId;
+    await _manage('move', [
+      {'path': folderId, 'dest': target, 'newname': name},
+    ]);
+    return _join(target, name);
+  }
 
   @override
   Future<String> moveRaw(String fileId, String folderId) async {

@@ -264,6 +264,9 @@ class AliyunWebDrive extends CloudDrive {
   // ---- 文件管理。阿里云盘允许同一文件夹下重名，所以改名、移动前先列出目标文件夹自行检查重名。
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override

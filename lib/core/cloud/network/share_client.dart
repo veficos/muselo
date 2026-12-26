@@ -1,11 +1,13 @@
 import '../models.dart';
 
 /// 网络共享（SMB、NFS、FTP）目录中的一项；[size] 为字节数，目录为 0。
+/// [link] 表示该项是已解析为目标类型的符号链接，递归删除时只删链接本身、不进入其目标。
 class ShareEntry {
   final String name;
   final bool isDir;
   final int size;
-  const ShareEntry(this.name, {required this.isDir, this.size = 0});
+  final bool link;
+  const ShareEntry(this.name, {required this.isDir, this.size = 0, this.link = false});
 }
 
 /// 一个已连接的网络共享会话。路径一律相对于共享根目录，以 `/` 分隔、不带首尾 `/`，根目录为空串。
@@ -24,11 +26,17 @@ abstract class ShareClient {
   /// 按块读取 [start, end) 区间的字节；取消订阅时停止读取。
   Stream<List<int>> read(String path, int start, int end);
 
-  /// 改名或移动文件：[from] → [to]，两者都是完整相对路径。[to] 已存在时抛 [CloudException]，不覆盖。
-  Future<void> rename(String from, String to);
+  /// 改名或移动文件（[dir] 为 true 时是目录）：[from] → [to]，两者都是完整相对路径。[to] 已存在时抛 [CloudException]，不覆盖。
+  Future<void> rename(String from, String to, {bool dir = false});
 
   /// 删除文件。
   Future<void> delete(String path);
+
+  /// 新建目录（父目录须已存在）；同名项已存在时抛 [CloudException]。
+  Future<void> mkdir(String path);
+
+  /// 删除空目录；目录非空时由服务器拒绝并抛 [CloudException]。
+  Future<void> rmdir(String path);
 
   /// 断开连接；可重复调用。
   Future<void> close();

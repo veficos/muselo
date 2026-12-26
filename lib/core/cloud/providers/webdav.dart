@@ -164,6 +164,9 @@ class WebdavDrive extends CloudDrive {
   }
 
   @override
+  bool get canCreateFolder => true;
+
+  @override
   bool get canRename => true;
 
   @override
@@ -177,10 +180,11 @@ class WebdavDrive extends CloudDrive {
   String _name(String id) => id.substring(id.lastIndexOf('/') + 1);
 
   /// MOVE 到新路径 [dest] 并返回它；`Overwrite: F` 让服务器在目标已存在时回 412 而不是覆盖。
-  Future<String> _moveTo(String fileId, String dest) async {
+  // 目录的地址带结尾 `/`，部分服务器（如 nginx）对不带 `/` 的目录 MOVE/DELETE 返回 409 或重定向。
+  Future<String> _moveTo(String fileId, String dest, {bool dir = false}) async {
     if (dest == fileId) return fileId;
-    final r = await cloudRequest('MOVE', webdavUrl(_base, fileId).toString(),
-        headers: {..._auth, 'Destination': webdavUrl(_base, dest).toString(), 'Overwrite': 'F'});
+    final r = await cloudRequest('MOVE', webdavUrl(_base, fileId, dir: dir).toString(),
+        headers: {..._auth, 'Destination': webdavUrl(_base, dest, dir: dir).toString(), 'Overwrite': 'F'});
     if (r.status == 401) throw const CloudAuthExpired();
     if (r.status == 412) throw const CloudException('file already exists');
     if (!r.ok) throw CloudException('WebDAV: HTTP ${r.status}');
@@ -198,8 +202,22 @@ class WebdavDrive extends CloudDrive {
   Future<String> moveRaw(String fileId, String folderId) => _moveTo(fileId, _join(folderId, _name(fileId)));
 
   @override
-  Future<void> deleteRaw(String fileId) async {
-    final r = await cloudRequest('DELETE', webdavUrl(_base, fileId).toString(), headers: _auth);
+  Future<void> deleteRaw(String fileId) => _delete(fileId);
+
+  @override
+  Future<void> deleteFolderRaw(String folderId) => _delete(folderId, dir: true);
+
+  @override
+  Future<String> renameFolderRaw(String folderId, String newName) async {
+    if (newName.isEmpty || newName.contains('/') || newName == '.' || newName == '..') throw const CloudException('invalid name');
+    return _moveTo(folderId, _join(_parent(folderId), newName), dir: true);
+  }
+
+  @override
+  Future<String> moveFolderRaw(String folderId, String parentId) => _moveTo(folderId, _join(parentId, _name(folderId)), dir: true);
+
+  Future<void> _delete(String fileId, {bool dir = false}) async {
+    final r = await cloudRequest('DELETE', webdavUrl(_base, fileId, dir: dir).toString(), headers: _auth);
     if (r.status == 401) throw const CloudAuthExpired();
     if (!r.ok) throw CloudException('WebDAV: HTTP ${r.status}');
   }

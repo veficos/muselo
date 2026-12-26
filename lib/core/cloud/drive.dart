@@ -222,6 +222,30 @@ abstract class CloudDrive {
   /// 把文件移到文件夹 [folderId]（文件名不变），返回移动后的文件 id。已在该文件夹中时直接返回原 id。
   Future<String> moveRaw(String fileId, String folderId) => throw const CloudUnsupported();
 
+  /// 是否支持 [createFolderRaw]（文件浏览页的「新建文件夹」）。
+  bool get canCreateFolder => false;
+
+  // ---- 文件夹管理（文件浏览页的文件夹菜单）。默认与文件共用同一套接口；
+  // 文件夹需要不同接口或递归处理的网盘覆写对应的 *FolderRaw。
+
+  /// 是否支持 [renameFolderRaw]。
+  bool get canRenameFolder => canRename;
+
+  /// 是否支持 [deleteFolderRaw]。
+  bool get canDeleteFolder => canDelete;
+
+  /// 是否支持 [moveFolderRaw]。
+  bool get canMoveFolder => canMove;
+
+  /// 把文件夹改名为 [newName]，返回改名后的文件夹 id；约定同 [renameRaw]。
+  Future<String> renameFolderRaw(String folderId, String newName) => renameRaw(folderId, newName);
+
+  /// 删除文件夹及其中全部内容；网盘有回收站时放进回收站。
+  Future<void> deleteFolderRaw(String folderId) => deleteRaw(folderId);
+
+  /// 把文件夹移到 [parentId] 下，返回移动后的文件夹 id；约定同 [moveRaw]。
+  Future<String> moveFolderRaw(String folderId, String parentId) => moveRaw(folderId, parentId);
+
   /// 刷新凭据并写回 account.auth；无法刷新时抛 [CloudAuthExpired]（默认实现即如此）。
   Future<void> refreshRaw() => throw const CloudAuthExpired();
 
@@ -293,6 +317,18 @@ abstract class CloudDrive {
 
   /// 移动文件，见 [moveRaw]。
   Future<String> move(String fileId, String folderId) => run(() => moveRaw(fileId, folderId));
+
+  /// 新建子文件夹 [name]，返回其 id。调用方应先确认没有同名项（部分网盘把已存在视为成功）。
+  Future<String> createFolder(String parentId, String name) => run(() => createFolderRaw(parentId, name));
+
+  /// 重命名文件夹，见 [renameFolderRaw]。
+  Future<String> renameFolder(String folderId, String newName) => run(() => renameFolderRaw(folderId, newName));
+
+  /// 删除文件夹，见 [deleteFolderRaw]。
+  Future<void> deleteFolder(String folderId) => run(() => deleteFolderRaw(folderId));
+
+  /// 移动文件夹，见 [moveFolderRaw]。
+  Future<String> moveFolder(String folderId, String parentId) => run(() => moveFolderRaw(folderId, parentId));
 
   /// 把整个文件下载到内存（用于备份文件、歌词等小文件）。
   Future<List<int>> readSmall(String fileId) async {
