@@ -162,6 +162,14 @@ void removeTempPlayList(dynamic index) {
   stateEvent.playTempPlayListChanged(_listEventValue(state.tempPlayList));
 }
 
+/// 把稍后播放的第 [from] 项移到第 [to] 位（下标以移动后的顺序计）。
+void moveTempPlayList(int from, int to) {
+  final list = state.tempPlayList;
+  if (from < 0 || from >= list.length || to < 0 || to >= list.length || from == to) return;
+  list.insert(to, list.removeAt(from));
+  stateEvent.playTempPlayListChanged(_listEventValue(list));
+}
+
 void clearTempPlayeList() {
   state.tempPlayList = [];
   stateEvent.playTempPlayListChanged(_listEventValue(state.tempPlayList));

@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/widgets.dart';
 
 import '../../../../../components/ios/ios_states.dart';
@@ -641,7 +642,8 @@ extension _DesktopTable on MusicListViewState {
                     builder: (context, isSupported) => rowView(isSupported),
                   ),
                 );
-                if (!canDrag) return row;
+                // 表头排序时不能拖动：拖了就提示原因，并可一键恢复原顺序。
+                if (!canDrag) return order != null && !_isMultiSelectMode ? _SortedDragHint(onRestore: () => _setDesktopSort(null), child: row) : row;
                 final id = '${item['id']}';
                 return DragReorderItem(
                   key: ValueKey('drag:$id'),
@@ -666,6 +668,36 @@ extension _DesktopTable on MusicListViewState {
     // 用当前显示顺序替换播放队列；队列本身排序后再点歌也遵循新顺序。
     playWholeList(view, index, key: 'sorted__${listState.activeListId}');
   }
+}
+
+/// 按表头排序时包在每行外面：按住主键拖动超过一小段距离就提示「排序中不能拖动」，提示带「恢复原顺序」按钮。
+/// 用 [Listener] 观察指针，不参与手势竞争，单击、双击、右键照常。
+class _SortedDragHint extends StatefulWidget {
+  const _SortedDragHint({required this.onRestore, required this.child});
+
+  final VoidCallback onRestore;
+  final Widget child;
+
+  @override
+  State<_SortedDragHint> createState() => _SortedDragHintState();
+}
+
+class _SortedDragHintState extends State<_SortedDragHint> {
+  Offset? _down;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (e) => _down = e.buttons == kPrimaryButton ? e.position : null,
+        onPointerMove: (e) {
+          final down = _down;
+          if (down == null || (e.position - down).distance < 12) return;
+          _down = null;
+          toastWithAction(context.t('list_sorted_drag_tip'), context.t('desktop_sort_default'), widget.onRestore);
+        },
+        onPointerUp: (_) => _down = null,
+        onPointerCancel: (_) => _down = null,
+        child: widget.child,
+      );
 }
 
 /// 列表为空时的占位：图标 + 标题 + 一行说明（iOS 空状态版式）。

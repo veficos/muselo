@@ -3,10 +3,15 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
+import '../../components/common/drag_reorder.dart';
 import '../../components/common/my_list_icon.dart' show myListName;
+import '../../config/constant.dart' show ListIds;
 import '../../core/common.dart' show setNavActiveId;
+import '../../core/list.dart' show updateListMusicPosition;
 import '../../core/player/play_info.dart' show getList;
 import '../../core/player/player.dart' show playList;
+import '../../core/player/temp_play_list.dart' show moveTempPlayList;
+import '../../event/app_event.dart' show appEvent;
 import '../../lang/i18n.dart';
 import '../../navigation/navigation.dart' show popToHomeScreen;
 import '../../screens/home/views/mylist/index.dart' show requestOpenMyList;
@@ -27,7 +32,7 @@ void toggleDesktopQueue() => desktopQueueVisible.value = !desktopQueueVisible.va
 const double _rowHeight = 40;
 
 /// 桌面播放队列：从窗口右侧滑出的抽屉（类似网易云音乐的「播放列表」面板），夹在顶栏与底部播放条之间，不遮挡播放控制。
-/// 上方是「稍后播放」，下方是正在播放的列表，当前歌曲用强调色标出；双击播放。
+/// 上方是「稍后播放」，下方是正在播放的列表，当前歌曲用强调色标出；双击播放，按住拖动调整顺序。
 /// 点抽屉外、再点队列按钮、Esc 或 ⇧⌘P / Ctrl+Shift+P 关闭。[top]/[bottom] 为抽屉上下边距。
 class DesktopQueuePanel extends StatelessWidget {
   final double top;
@@ -79,6 +84,20 @@ class _Panel extends StatefulWidget {
 class _PanelState extends State<_Panel> {
   late final ScrollController _scroll;
 
+  /// 正在播放的列表：拖动排序直接改列表本身（与在列表页里拖动相同）。
+  late final _listReorder = DragReorderGroup(onReorder: (id, index) {
+    final listId = playerState.playerListId;
+    if (listId != null && listId != ListIds.download) updateListMusicPosition(listId, index, [id]);
+  });
+
+  /// 稍后播放：同一首歌可能加入多次，按下标作为 id。
+  late final _tempReorder = DragReorderGroup(onReorder: (id, index) => moveTempPlayList(int.parse(id), index));
+
+  /// 列表歌曲变化（在这里或别处排序、增删）后重建。
+  void _handleListChange([dynamic _]) {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -89,10 +108,14 @@ class _PanelState extends State<_Panel> {
     final temp = playerState.tempPlayList.length;
     final before = temp > 0 ? 32.0 + temp * _rowHeight : 0.0;
     _scroll = ScrollController(initialScrollOffset: index > 2 ? before + 32 + (index - 2) * _rowHeight : 0);
+    appEvent.on('myListMusicUpdate', _handleListChange);
   }
 
   @override
   void dispose() {
+    appEvent.off('myListMusicUpdate', _handleListChange);
+    _listReorder.dispose();
+    _tempReorder.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -122,78 +145,131 @@ class _PanelState extends State<_Panel> {
       ),
       child: TempPlayListBuilder(
         builder: (context, temp) => PlayMusicInfoBuilder(
-          builder: (context, playMusicInfo) {
-            final listId = playerState.playerListId;
-            final list = getList(listId);
-            final current = (playMusicInfo['musicInfo'] as Map?)?['id'];
-            final total = list.length + temp.length;
-            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(desktopCloseLeading ? 10 : 18, 16, desktopCloseLeading ? 18 : 10, 10),
-                // 关闭按钮与窗口关闭按钮同侧（见 controls.dart 的 desktopCloseLeading）。
-                child: Row(children: [
-                  if (desktopCloseLeading) ...[DesktopCloseButton(onTap: () => desktopQueueVisible.value = false), const SizedBox(width: 6)],
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: DesktopText(context.t('player_queue'), size: 15, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
-                    ),
-                  ),
-                  // 正在播放的是收藏中的列表（通常就是「播放列表」）时提供「在列表中显示」：
-                  // 抽屉只用于快速查看，排序、多选和批量操作都在列表页里做。
-                  if (listState.allList.any((l) => l['id'] == listId)) ...[
-                    DesktopIconButton(
-                      label: context.t('player_show_in_list'),
-                      onTap: () => _showList(listId),
-                      child: Icon(CupertinoIcons.arrow_up_right_square, size: 16, color: tokens.labelSecondary),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  if (!desktopCloseLeading) DesktopCloseButton(onTap: () => desktopQueueVisible.value = false),
-                ]),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-                child: DesktopText(context.t('player_queue_count', {'num': total}), size: 11, color: tokens.labelTertiary),
-              ),
-              Container(height: 0.5, color: tokens.separator),
-              Expanded(
-                child: total == 0
-                    ? Center(child: DesktopText(context.t('player__idle'), size: 13, color: tokens.labelSecondary))
-                    : CustomScrollView(controller: _scroll, slivers: [
-                        if (temp.isNotEmpty) ...[
-                          SliverToBoxAdapter(child: _Section(title: context.t('play_later'))),
-                          SliverFixedExtentList.builder(
-                            itemExtent: _rowHeight,
-                            itemCount: temp.length,
-                            itemBuilder: (context, i) => _Row(
-                              info: (temp[i]['musicInfo'] as Map?)?.cast<String, dynamic>() ?? const {},
-                              current: false,
-                            ),
-                          ),
-                        ],
-                        if (list.isNotEmpty) ...[
-                          SliverToBoxAdapter(child: _Section(title: context.t('player_queue_from', {'name': _listName(context, listId)}))),
-                          SliverFixedExtentList.builder(
-                            itemExtent: _rowHeight,
-                            itemCount: list.length,
-                            itemBuilder: (context, i) => _Row(
-                              info: list[i],
-                              current: list[i]['id'] == current,
-                              onActivate: () {
-                                if (list[i]['id'] != current) playList(listId, i);
-                              },
-                            ),
-                          ),
-                        ],
-                        const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                      ]),
-              ),
-            ]);
-          },
+          builder: (context, playMusicInfo) => ListenableBuilder(
+            listenable: Listenable.merge([_listReorder, _tempReorder]),
+            builder: (context, _) => _buildContent(context, temp, playMusicInfo),
+          ),
         ),
       ),
     );
+  }
+
+  /// 拖动时跟随指针的行：不透明底色加阴影，与列表页的拖动样式一致。
+  Widget _feedback(Widget row) {
+    final tokens = context.theme.tokens;
+    return Container(
+      width: DesktopMetrics.queuePanel - 16,
+      height: _rowHeight,
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(tokens.surface, tokens.background.withValues(alpha: 1)),
+        borderRadius: BorderRadius.circular(6),
+        boxShadow: [BoxShadow(color: tokens.shadow, blurRadius: 16, offset: const Offset(0, 4))],
+      ),
+      child: row,
+    );
+  }
+
+  Widget _draggable(DragReorderGroup group, String id, Widget row, Widget feedback) => DragReorderItem(
+        key: ValueKey('drag:$id'),
+        group: group,
+        id: id,
+        axis: Axis.vertical,
+        feedback: _feedback(feedback),
+        child: row,
+      );
+
+  Widget _buildContent(BuildContext context, List<Map<String, dynamic>> temp, Map<String, dynamic> playMusicInfo) {
+    final tokens = context.theme.tokens;
+    final listId = playerState.playerListId;
+    final current = (playMusicInfo['musicInfo'] as Map?)?['id'];
+    // 拖动中按预览顺序显示。
+    final rawList = getList(listId);
+    final byId = {for (final m in rawList) '${m['id']}': m};
+    final list = [
+      for (final id in _listReorder.order([for (final m in rawList) '${m['id']}']))
+        if (byId[id] != null) byId[id]!,
+    ];
+    final tempOrder = _tempReorder.order([for (var i = 0; i < temp.length; i++) '$i']);
+    final canSortList = listId != null && listId != ListIds.download;
+    final total = list.length + temp.length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: EdgeInsets.fromLTRB(desktopCloseLeading ? 10 : 18, 16, desktopCloseLeading ? 18 : 10, 10),
+        // 关闭按钮与窗口关闭按钮同侧（见 controls.dart 的 desktopCloseLeading）。
+        child: Row(children: [
+          if (desktopCloseLeading) ...[DesktopCloseButton(onTap: () => desktopQueueVisible.value = false), const SizedBox(width: 6)],
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: DesktopText(context.t('player_queue'), size: 15, fontWeight: MuseloType.bold, color: tokens.label, numberOfLines: 1),
+            ),
+          ),
+          // 正在播放的是收藏中的列表（通常就是「播放列表」）时提供「在列表中显示」：
+          // 拖动排序可在抽屉里直接做，多选和批量操作在列表页里做。
+          if (listState.allList.any((l) => l['id'] == listId)) ...[
+            DesktopIconButton(
+              label: context.t('player_show_in_list'),
+              onTap: () => _showList(listId),
+              child: Icon(CupertinoIcons.arrow_up_right_square, size: 16, color: tokens.labelSecondary),
+            ),
+            const SizedBox(width: 4),
+          ],
+          if (!desktopCloseLeading) DesktopCloseButton(onTap: () => desktopQueueVisible.value = false),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+        child: DesktopText(context.t('player_queue_count', {'num': total}), size: 11, color: tokens.labelTertiary),
+      ),
+      Container(height: 0.5, color: tokens.separator),
+      Expanded(
+        child: total == 0
+            ? Center(child: DesktopText(context.t('player__idle'), size: 13, color: tokens.labelSecondary))
+            : CustomScrollView(controller: _scroll, slivers: [
+                if (temp.isNotEmpty) ...[
+                  SliverToBoxAdapter(child: _Section(title: context.t('play_later'))),
+                  SliverFixedExtentList.builder(
+                    itemExtent: _rowHeight,
+                    itemCount: tempOrder.length,
+                    itemBuilder: (context, i) {
+                      final id = tempOrder[i];
+                      final info = (temp[int.parse(id)]['musicInfo'] as Map?)?.cast<String, dynamic>() ?? const {};
+                      return _draggable(
+                        _tempReorder,
+                        id,
+                        _Row(info: info, current: false),
+                        _Row(info: info, current: false),
+                      );
+                    },
+                  ),
+                ],
+                if (list.isNotEmpty) ...[
+                  SliverToBoxAdapter(child: _Section(title: context.t('player_queue_from', {'name': _listName(context, listId)}))),
+                  SliverFixedExtentList.builder(
+                    itemExtent: _rowHeight,
+                    itemCount: list.length,
+                    itemBuilder: (context, i) {
+                      final info = list[i];
+                      final isCurrent = info['id'] == current;
+                      final row = _Row(
+                        info: info,
+                        current: isCurrent,
+                        onActivate: () {
+                          if (isCurrent) return;
+                          // 按 id 取真实下标：拖动预览中 i 不等于列表里的位置。
+                          final index = getList(listId).indexWhere((m) => m['id'] == info['id']);
+                          if (index >= 0) playList(listId, index);
+                        },
+                      );
+                      if (!canSortList) return row;
+                      return _draggable(_listReorder, '${info['id']}', row, _Row(info: info, current: isCurrent));
+                    },
+                  ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 12)),
+              ]),
+      ),
+    ]);
   }
 }
 

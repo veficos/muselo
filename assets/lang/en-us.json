@@ -1343,5 +1343,6 @@
   "cloud_folder_created": "Folder created",
   "cloud_folder_exists": "An item with this name already exists",
   "list_sort_modal_by_file": "File Name",
+  "list_sorted_drag_tip": "Sorted by a column, so songs can't be dragged",
   "setting_play_prebuffer": "Pre-buffer Next Two Songs"
 }

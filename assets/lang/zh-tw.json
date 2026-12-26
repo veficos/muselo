@@ -1342,5 +1342,6 @@
   "cloud_folder_created": "已新增資料夾",
   "cloud_folder_exists": "已有同名檔案或資料夾",
   "list_sort_modal_by_file": "檔案名稱",
+  "list_sorted_drag_tip": "已依表頭排序，無法拖曳調整順序",
   "setting_play_prebuffer": "預先緩衝接下來的兩首歌"
 }

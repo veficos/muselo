@@ -14,5 +14,8 @@ void addTempPlayList(List<Map<String, dynamic>> list) {
 /// 从稍后播放队列移除第 [index] 项。
 void removeTempPlayList(int index) => player_actions.removeTempPlayList(index);
 
+/// 把稍后播放的第 [from] 项移到第 [to] 位。
+void moveTempPlayList(int from, int to) => player_actions.moveTempPlayList(from, to);
+
 /// 清空稍后播放队列。
 void clearTempPlayeList() => player_actions.clearTempPlayeList();

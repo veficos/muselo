@@ -1342,5 +1342,6 @@
   "cloud_folder_created": "已新建文件夹",
   "cloud_folder_exists": "已有同名文件或文件夹",
   "list_sort_modal_by_file": "文件名",
+  "list_sorted_drag_tip": "已按表头排序，不能拖动调整顺序",
   "setting_play_prebuffer": "预缓冲接下来的两首歌"
 }
