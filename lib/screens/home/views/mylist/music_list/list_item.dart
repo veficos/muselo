@@ -47,6 +47,9 @@ class MusicListItem extends StatefulWidget {
 
   /// 点击行尾「⋯」；参数为按钮的屏幕矩形。
   final void Function(MusicInfo item, int index, Rect? anchor) onShowMenu;
+
+  /// 是否由本行自己处理长按弹菜单。可拖拽排序的行由 [DragReorderItem] 处理长按（没拖动就松手时弹菜单），需关掉。
+  final bool longPressMenu;
   const MusicListItem({
     super.key,
     required this.item,
@@ -61,6 +64,7 @@ class MusicListItem extends StatefulWidget {
     required this.onShowMenu,
     this.selectMode = false,
     this.showSource = true,
+    this.longPressMenu = true,
   });
   @override
   State<MusicListItem> createState() => _MusicListItemState();
@@ -89,7 +93,8 @@ class _MusicListItemState extends State<MusicListItem> {
         widget.active ||
         _rendered.isSelected != widget.isSelected ||
         _rendered.selectMode != widget.selectMode ||
-        _rendered.showSource != widget.showSource) {
+        _rendered.showSource != widget.showSource ||
+        _rendered.longPressMenu != widget.longPressMenu) {
       _rendered = widget;
       _child = null;
     }
@@ -119,7 +124,7 @@ class _MusicListItemState extends State<MusicListItem> {
     }
     return MuseloButton(
       onPress: () => props.onPress(item, props.index),
-      onLongPress: props.selectMode
+      onLongPress: props.selectMode || !props.longPressMenu
           ? null
           : () => props.onLongPress(item, props.index, _rowKey.currentContext == null ? null : iosMenuAnchorOf(_rowKey.currentContext!)),
       child: child,

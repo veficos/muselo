@@ -2,9 +2,20 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show mergeSort;
 import '../../../../../config/legacy_values.dart';
 
+import '../../../../../core/online_download.dart' show onlineSongBaseName;
 import '../../../../../models/types.dart';
 import '../../../../../utils/common.dart';
 import '../../../../../utils/native_modules/locale.dart';
+
+/// 排序用的文件名：本地歌曲取文件名，网盘歌曲取网盘里的文件名；
+/// 在线歌曲没有文件，按「下载文件名」设置生成的名字排序（与下载后的文件名一致）。
+String songSortFileName(MusicInfo m) {
+  final path = m.meta['filePath']?.toString() ?? '';
+  if (path.isNotEmpty) return path.split(RegExp(r'[\\/]')).last;
+  final cloud = m.meta['cloud'];
+  if (cloud is Map && (cloud['name']?.toString() ?? '').isNotEmpty) return cloud['name'].toString();
+  return onlineSongBaseName(m);
+}
 
 // 把「mm:ss」或「hh:mm:ss」形式的时长换算为秒。
 num _getIntv(MusicInfo musicInfo) {
@@ -20,7 +31,7 @@ num _getIntv(MusicInfo musicInfo) {
   return intv;
 }
 
-/// 排序歌曲。[sortType] 取 up / down / random；[fieldName] 取 name / singer / album / time / source（随机时忽略）。
+/// 排序歌曲。[sortType] 取 up / down / random；[fieldName] 取 name / singer / album / file / time / source（随机时忽略）。
 ///
 /// 原地修改 [list] 并返回它。按时长排序同步完成，没有时长的歌排在升序最前、降序最后；
 /// 按文本字段排序需按 [localeId] 做本地化比较，异步返回。
@@ -49,9 +60,11 @@ FutureOr<List<MusicInfo>> sortListMusicInfo(
         final order = sortOrder(
           list
               .map(
-                (m) => fieldName == 'album'
-                    ? m.meta['albumName']?.toString()
-                    : m[fieldName]?.toString(),
+                (m) => switch (fieldName) {
+                  'album' => m.meta['albumName']?.toString(),
+                  'file' => songSortFileName(m),
+                  _ => m[fieldName]?.toString(),
+                },
               )
               .toList(),
           locale: localeId,

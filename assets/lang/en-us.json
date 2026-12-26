@@ -899,7 +899,7 @@
   "setting_storage_cache_dir_open": "Open in File Manager",
   "setting_storage_cache_dir_reset": "Restore Default Location",
   "setting_storage_cache_dir_tip": "Cached songs are stored in a MuseloCache folder inside the folder you choose. Changing the location moves songs that are already cached.",
-  "setting_storage_cache_tip": "Changes to the cache limit take effect after you restart the app.",
+  "setting_storage_cache_tip": "Changes to the cache limit take effect after restarting the app. With pre-buffering on, once the current song has downloaded, the next two songs are downloaded in the background so they start instantly (requires the cache; uses extra data).",
   "setting_summary_off": "Off",
   "setting_summary_on": "On",
   "setting_sync": "Sync",
@@ -1341,5 +1341,7 @@
   "cloud_folder_delete_title": "Delete this folder?",
   "cloud_folder_delete_tip": "“{name}” and everything in it will be deleted from the drive (moved to the trash if the drive has one).",
   "cloud_folder_created": "Folder created",
-  "cloud_folder_exists": "An item with this name already exists"
+  "cloud_folder_exists": "An item with this name already exists",
+  "list_sort_modal_by_file": "File Name",
+  "setting_play_prebuffer": "Pre-buffer Next Two Songs"
 }

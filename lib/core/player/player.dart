@@ -382,7 +382,7 @@ Future<void> _handlePlay() async {
   }
 
   if (muselo.isPlayedStop) muselo.isPlayedStop = false;
-  resetRandomNextMusicInfo();
+  _advanceRandomUpcoming();
 
   final restorePlayInfo = muselo.restorePlayInfo;
   if (restorePlayInfo != null) {
@@ -446,8 +446,26 @@ Future<void> _handleToggleStop() async {
   Timer.run(() => setPlayMusicInfo(null, null));
 }
 
-/// 随机类模式下预先选定的下一首，保证预加载的与实际播放的是同一首。
-Map<String, dynamic>? _randomNextMusicInfo;
+/// 随机类模式下预先选定的接下来几首（按播放顺序），保证预加载、预缓冲的与实际播放的是同一首。
+final List<Map<String, dynamic>> _randomUpcoming = [];
+
+/// 预先选定的随机下一首。
+Map<String, dynamic>? get _randomNextMusicInfo => _randomUpcoming.isEmpty ? null : _randomUpcoming.first;
+
+/// 开始播放一首歌时调用：正是预选的第一首就把它移出（后面预选的顺延）；播的是稍后播放的歌时保持不变；
+/// 其他情况（手动点歌、回溯、换列表）作废全部预选。
+void _advanceRandomUpcoming() {
+  if (_randomUpcoming.isEmpty) return;
+  final playing = playerState.playMusicInfo;
+  if (legacyTruthy(legacyProperty(playing, 'isTempPlay'))) return;
+  final first = _randomUpcoming.first;
+  if (legacyJsonEqual(legacyProperty(first, 'listId'), legacyProperty(playing, 'listId')) &&
+      legacyJsonEqual(legacyProperty(first['musicInfo'], 'id'), legacyProperty(playing['musicInfo'], 'id'))) {
+    _randomUpcoming.removeAt(0);
+  } else {
+    _randomUpcoming.clear();
+  }
+}
 
 /// 随机类模式下记录已播放：已播放列表用于上一首/下一首回溯；假随机还会按列表记入本轮已播放。临时播放不记录。
 void _recordPlayed(Map<String, dynamic> playMusicInfo) {
@@ -464,9 +482,7 @@ Future<int> _pickShuffle(dynamic listId, List<Map<String, dynamic>> list) =>
     ShuffleRounds.instance.pick(listId, list, currentId: legacyProperty(playerState.playMusicInfo['musicInfo'], 'id'));
 
 /// 作废预先选定的随机下一首。
-void resetRandomNextMusicInfo() {
-  if (_randomNextMusicInfo != null) _randomNextMusicInfo = null;
-}
+void resetRandomNextMusicInfo() => _randomUpcoming.clear();
 
 /// 在已播放列表中找当前歌曲的下一首（或上一首）的下标，顺带移除已从原列表删除的歌曲。
 ///
@@ -568,8 +584,74 @@ Future<Map<String, dynamic>?> getNextPlayMusicInfo() async {
     'listId': currentListId,
     'isTempPlay': false,
   };
-  if (isRandomToggleMode(togglePlayMethod)) _randomNextMusicInfo = nextPlayMusicInfo;
+  if (isRandomToggleMode(togglePlayMethod)) {
+    _randomUpcoming
+      ..clear()
+      ..add(nextPlayMusicInfo);
+  }
   return nextPlayMusicInfo;
+}
+
+/// 预测接下来自动播放的 [count] 首（供预缓冲），不切歌。
+///
+/// 顺序同 [playNext]：先是稍后播放，再是已播放列表的回溯，之后按播放模式往后数；随机类模式会预先选定并记住，
+/// 实际切歌时按记住的顺序播放。列表顺序播完、单曲循环、不切换或回溯中时可能不足 [count] 首。
+Future<List<Map<String, dynamic>>> getUpcomingPlayMusicInfos([int count = 2]) async {
+  final out = <Map<String, dynamic>>[...playerState.tempPlayList.take(count)];
+  if (out.length >= count || _curPlayMusic == null) return out;
+  final currentListId = playerState.playerListId;
+  if (!legacyTruthy(currentListId)) return out;
+  final currentList = getList(currentListId);
+
+  final playedList = playerState.playedList;
+  if (playedList.isNotEmpty) {
+    var index = _findPlayedIndex(currentList, currentListId, true);
+    if (index < playedList.length) {
+      // 回溯完之后接哪首要到时候才知道，只给出回溯中的歌。
+      while (index < playedList.length && out.length < count) {
+        out.add(playedList[index++]);
+      }
+      return out;
+    }
+  }
+
+  final need = count - out.length;
+  final togglePlayMethod = settingState.setting['player.togglePlayMethod'];
+  final r = await filterList(
+    listId: currentListId,
+    list: currentList,
+    playedList: playedList,
+    playerMusicInfo: _playerMusicInfoIn(currentList),
+    isNext: true,
+  );
+  final filteredList = r.filteredList;
+  if (filteredList.isEmpty) return out;
+
+  if (isRandomToggleMode(togglePlayMethod)) {
+    while (_randomUpcoming.length < need) {
+      final taken = {for (final m in _randomUpcoming) '${legacyProperty(m['musicInfo'], 'id')}'};
+      final candidates = [for (final m in filteredList) if (!taken.contains('${legacyProperty(m, 'id')}')) m];
+      if (candidates.isEmpty) break;
+      final i = togglePlayMethod == MusicToggleMode.shuffle ? await _pickShuffle(currentListId, candidates) : getRandom(0, candidates.length);
+      if (i < 0 || i >= candidates.length) break;
+      _randomUpcoming.add({'musicInfo': candidates[i], 'listId': currentListId, 'isTempPlay': false});
+    }
+    out.addAll(_randomUpcoming.take(need));
+    return out;
+  }
+
+  var playerIndex = r.playerIndex;
+  if (playerIndex == -1) playerIndex = 0;
+  for (var k = 1; k <= need; k++) {
+    final idx = switch (togglePlayMethod) {
+      'listLoop' => (playerIndex + k) % filteredList.length,
+      'list' => playerIndex + k < filteredList.length ? playerIndex + k : -1,
+      _ => -1,
+    };
+    if (idx < 0) break;
+    out.add({'musicInfo': filteredList[idx], 'listId': currentListId, 'isTempPlay': false});
+  }
+  return out;
 }
 
 /// 切到指定播放项并开始播放。

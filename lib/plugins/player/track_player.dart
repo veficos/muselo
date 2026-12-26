@@ -11,6 +11,7 @@ import '../../utils/log.dart' show log;
 import '../../config/legacy_values.dart' show legacyTruthy;
 import '../../utils/native_text.dart';
 import 'mpv_engine.dart';
+import 'song_prefetcher.dart';
 import '../../utils/portable_storage.dart' show portableLayout;
 
 /// 播放状态，与原 RN TrackPlayer 的 State 一一对应。
@@ -708,6 +709,19 @@ class TrackPlayerImpl {
   }
 
   File _cacheFile(String url) => File('$cacheDir/${MpvPlaybackEngine.cacheName(url)}');
+
+  late final SongPrefetcher _prefetcher = SongPrefetcher(
+    cacheFile: _cacheFile,
+    enabled: () => _maxCacheSize > 0,
+    onCached: () => unawaited(_trimCache()),
+    log: playLog,
+  );
+
+  /// 预缓冲 [items]（按优先顺序，见 [SongPrefetcher]）；传空列表取消。歌曲缓存关闭时不做任何事。
+  void prefetchSongs(List<PrefetchItem> items) => _prefetcher.sync(items);
+
+  /// 当前曲目的数据是否已全部在本机；预缓冲等它下完再开始，避免抢带宽。
+  bool get currentSourceLoaded => _engine?.sourceLoaded ?? false;
 
   /// [url] 是否已有完整的缓存文件。
   Future<bool> isCached(String url) async {

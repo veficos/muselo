@@ -898,7 +898,7 @@
   "setting_storage_cache_dir_open": "在文件管理器中打开",
   "setting_storage_cache_dir_reset": "恢复默认位置",
   "setting_storage_cache_dir_tip": "歌曲缓存保存在所选文件夹下的 MuseloCache 文件夹里；更改位置时，已缓存的歌曲会一起移过去。",
-  "setting_storage_cache_tip": "修改缓存上限后，重启应用生效。",
+  "setting_storage_cache_tip": "修改缓存上限后，重启应用生效。开启预缓冲后，当前歌曲下载完会在后台提前下载接下来的两首，切歌时直接播放（需开启缓存，会额外占用流量）。",
   "setting_summary_off": "已关闭",
   "setting_summary_on": "已开启",
   "setting_sync": "数据同步",
@@ -1340,5 +1340,7 @@
   "cloud_folder_delete_title": "删除这个文件夹？",
   "cloud_folder_delete_tip": "「{name}」及其中的全部文件都会从网盘中删除（网盘有回收站时放进回收站）。",
   "cloud_folder_created": "已新建文件夹",
-  "cloud_folder_exists": "已有同名文件或文件夹"
+  "cloud_folder_exists": "已有同名文件或文件夹",
+  "list_sort_modal_by_file": "文件名",
+  "setting_play_prebuffer": "预缓冲接下来的两首歌"
 }

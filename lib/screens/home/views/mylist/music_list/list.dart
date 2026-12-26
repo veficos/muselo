@@ -34,10 +34,14 @@ import '../../../../../utils/frame.dart';
 import '../../../../../components/glass/chrome_inset.dart';
 import '../../../../../theme/tokens/tokens.dart';
 import '../../../../../components/common/scroll_to_top_button.dart';
+import '../../../../../components/common/drag_reorder.dart';
+import '../../../../../components/ios/ios_pull_down_menu.dart' show iosMenuAnchorOf;
+import '../../../../../theme/theme.dart';
 
 /// 「我的列表」中当前打开列表的歌曲视图。
 ///
-/// 移动端为可左滑移除的多列列表，桌面为可排序的表格。负责恢复/保存滚动位置、定位播放中歌曲和多选状态；
+/// 移动端为可左滑移除的多列列表，桌面为可排序的表格；两端都可拖动歌曲调整顺序（手机长按后拖动，PC 按住直接拖，
+/// 多选模式与 PC 表头排序时不可拖）。负责恢复/保存滚动位置、定位播放中歌曲和多选状态；
 /// 监听列表切换、播放信息变化与列表歌曲更新事件。
 class MusicListView extends StatefulWidget {
   /// 打开歌曲菜单；[anchor] 为触发控件的屏幕矩形，长按时带 [preview] 以上下文菜单形式弹出。
@@ -92,6 +96,33 @@ class MusicListViewState extends State<MusicListView>
 
   /// 列表中是否混有多个来源；只有混合时每行才显示来源徽标。
   bool _mixedSources = false;
+
+  /// 拖动排序：松手时先在本地挪好（避免等写入时闪回原顺序），再写入列表。
+  late final _reorder = DragReorderGroup(onReorder: _handleReorder);
+
+  /// 手机行的 GlobalKey（按歌曲 id），长按没拖动就松手时用来取整行矩形弹菜单。
+  final Map<String, GlobalKey> _rowKeys = {};
+
+  void _handleReorder(String id, int index) {
+    final from = _list.indexWhere((m) => '${m['id']}' == id);
+    if (from < 0) return;
+    final item = _list[from];
+    setState(() {
+      _list = [..._list]
+        ..removeAt(from)
+        ..insert(index, item);
+    });
+    updateListMusicPosition(_currentListId, index, [item['id']]);
+  }
+
+  /// 拖动中按预览顺序排列的歌曲；未拖动时就是 [_list]。
+  List<MusicInfo> _orderedList() {
+    final ids = [for (final m in _list) '${m['id']}'];
+    final order = _reorder.order(ids);
+    if (identical(order, ids)) return _list;
+    final byId = {for (final m in _list) '${m['id']}': m};
+    return [for (final id in order) if (byId[id] != null) byId[id]!];
+  }
 
   void setIsMultiSelectMode(bool v) {
     setState(() => _isMultiSelectMode = v);
@@ -181,6 +212,7 @@ class MusicListViewState extends State<MusicListView>
       _loaded = false;
     });
     _currentListId = id;
+    _rowKeys.clear();
     Future.wait([getListMusics(id), getListPosition(id)]).then((r) {
       final list = r[0] as List<MusicInfo>;
       final position = r[1] as double;
@@ -297,6 +329,7 @@ class MusicListViewState extends State<MusicListView>
     appEvent.off('jumpListPosition', _handleJumpPosition);
     _controller.dispose();
     _multiSelectNotifier.dispose();
+    _reorder.dispose();
     super.dispose();
   }
 
@@ -420,7 +453,12 @@ class MusicListViewState extends State<MusicListView>
     final onShowMenu = widget.onShowMenu;
     if (_loaded && _list.isEmpty) return const _EmptyList();
     return Stack(children: [
-      Positioned.fill(child: _buildList(context, renderList, onSelectAll, onMultiSelect, onShowMenu, isShowAlbumName, isShowInterval, selectedSet)),
+      Positioned.fill(
+        child: ListenableBuilder(
+          listenable: _reorder,
+          builder: (context, _) => _buildList(context, renderList, onSelectAll, onMultiSelect, onShowMenu, isShowAlbumName, isShowInterval, selectedSet),
+        ),
+      ),
       ValueListenableBuilder<bool>(
         valueListenable: _multiSelectNotifier,
         builder: (context, multi, _) => ScrollToTopButton(controller: _controller, hidden: multi),
@@ -444,46 +482,98 @@ class MusicListViewState extends State<MusicListView>
         final itemWidth = constraints.maxWidth * _rowInfo.rowWidth;
         // 「左右滑动切换标签页」默认关闭；打开后横向手势归分页，行左滑删除随之关闭
         final swipeEnabled = !_isMultiSelectMode && settingState.setting['common.homePageScroll'] != true;
+        final canDrag = !_isMultiSelectMode;
+        final view = _orderedList();
+        final theme = context.theme;
         return KeyedRowsListView(
             padding: EdgeInsets.only(bottom: ChromeInset.bottomOf(context)),
             controller: _controller,
-            rowKeys: rowKeysOf(_list, _rowNum),
+            rowKeys: rowKeysOf(view, _rowNum),
             extent: musicItemHeight,
             itemBuilder: (context, row) => Row(
               children: [
                 for (
                   var i = row * _rowNum;
-                  i < row * _rowNum + _rowNum && i < _list.length;
+                  i < row * _rowNum + _rowNum && i < view.length;
                   i++
                 )
-                  // 行尾左滑「移除」：多选模式或首页开启左右滑动分页时禁用，避免与分页抢横向手势。
-                  IosSwipeActions(
-                      key: ValueKey(_list[i]['id']),
-                      enabled: swipeEnabled,
-                      action: IosSwipeAction(
-                        label: i18n.t('list_remove'),
-                        onPress: () => music_action.handleRemove(_currentListId, _list[i], const [], () {}),
-                      ),
-                      child: MusicListItem(
-                      item: _list[i],
-                      index: i,
-                      active: legacyJsonEqual(_activeIndex, i),
-                      isSelected: selectedSet.contains(_list[i]),
-                      width: itemWidth,
-                      isShowAlbumName: isShowAlbumName,
-                      isShowInterval: isShowInterval,
-                      onPress: (item, index) =>
-                          _handlePress(item, index, renderList, onSelectAll),
-                      selectMode: _isMultiSelectMode,
-                      showSource: _mixedSources,
-                      onLongPress: (item, index, rect) => _handleLongPress(item, index, rect, isShowAlbumName),
-                      onShowMenu: (item, index, anchor) => onShowMenu(item, index, anchor, null),
-                    ),
-                  ),
+                  _mobileRow(view[i], i, itemWidth, canDrag, swipeEnabled, theme, renderList, onSelectAll, onShowMenu, isShowAlbumName, isShowInterval, selectedSet),
               ],
             ),
           );
       },
+    );
+  }
+
+  Widget _mobileRow(
+    MusicInfo item,
+    int i,
+    double itemWidth,
+    bool canDrag,
+    bool swipeEnabled,
+    MuseloTheme theme,
+    List<MusicInfo> renderList,
+    void Function(bool) onSelectAll,
+    dynamic onShowMenu,
+    bool isShowAlbumName,
+    bool isShowInterval,
+    Set<MusicInfo> selectedSet,
+  ) {
+    final id = '${item['id']}';
+    MusicListItem itemView({bool interactive = true}) => MusicListItem(
+          item: item,
+          index: i,
+          active: interactive && legacyJsonEqual(_activeIndex, i),
+          isSelected: selectedSet.contains(item),
+          width: itemWidth,
+          isShowAlbumName: isShowAlbumName,
+          isShowInterval: isShowInterval,
+          onPress: interactive ? (item, index) => _handlePress(item, index, renderList, onSelectAll) : (_, _) {},
+          selectMode: _isMultiSelectMode,
+          showSource: _mixedSources,
+          longPressMenu: !canDrag,
+          onLongPress: (item, index, rect) => _handleLongPress(item, index, rect, isShowAlbumName),
+          onShowMenu: interactive ? (item, index, anchor) => onShowMenu(item, index, anchor, null) : (_, _, _) {},
+        );
+    // 行尾左滑「移除」：多选模式或首页开启左右滑动分页时禁用，避免与分页抢横向手势。
+    final swipe = IosSwipeActions(
+      key: ValueKey(item['id']),
+      enabled: swipeEnabled && _reorder.dragging == null,
+      action: IosSwipeAction(
+        label: i18n.t('list_remove'),
+        onPress: () => music_action.handleRemove(_currentListId, item, const [], () {}),
+      ),
+      child: itemView(),
+    );
+    if (!canDrag) return swipe;
+    final rowKey = _rowKeys.putIfAbsent(id, GlobalKey.new);
+    return DragReorderItem(
+      key: ValueKey('drag:$id'),
+      group: _reorder,
+      id: id,
+      axis: _rowNum == 1 ? Axis.vertical : null,
+      feedback: _dragFeedback(theme, itemWidth, itemView(interactive: false)),
+      // 长按后没拖动就松手：弹出原来的长按菜单（带预览）。
+      onLongPress: () {
+        final ctx = rowKey.currentContext;
+        _handleLongPress(item, i, ctx == null ? null : iosMenuAnchorOf(ctx), isShowAlbumName);
+      },
+      child: KeyedSubtree(key: rowKey, child: swipe),
+    );
+  }
+
+  /// 拖动时跟随指针的行：不透明底色加阴影，浮在列表上方。
+  Widget _dragFeedback(MuseloTheme theme, double width, Widget child) {
+    final tokens = theme.tokens;
+    return Container(
+      width: width,
+      height: musicItemHeight,
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(tokens.surface, tokens.background.withValues(alpha: 1)),
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: [BoxShadow(color: tokens.shadow, blurRadius: 16, offset: const Offset(0, 4))],
+      ),
+      child: child,
     );
   }
 }
@@ -504,7 +594,9 @@ extension _DesktopTable on MusicListViewState {
   ) {
     final sort = desktopTrackSortOf(_sortKey);
     final order = sort == null ? null : desktopTrackOrder(_list, sort);
-    final view = order == null ? _list : [for (final i in order) _list[i]];
+    // 表头排序只改显示顺序，此时不能拖动（拖到的位置对不上列表里的真实顺序）。
+    final canDrag = order == null && !_isMultiSelectMode;
+    final view = order == null ? (canDrag ? _orderedList() : _list) : [for (final i in order) _list[i]];
     return LayoutBuilder(builder: (context, constraints) => DesktopTrackColumnsBuilder(builder: (context) {
       final columns = DesktopTrackColumns.of(constraints.maxWidth - desktopTableInset * 2, time: isShowInterval, table: 'mylist');
       return Column(children: [
@@ -522,29 +614,42 @@ extension _DesktopTable on MusicListViewState {
               itemBuilder: (context, i) {
                 final item = view[i];
                 final original = order == null ? i : order[i];
-                return KeyedSubtree(
-                  key: ValueKey(item['id']),
-                  child: AssertApiSupportBuilder(
-                    source: item.source,
-                    builder: (context, isSupported) => DesktopTrackRow(
+                DesktopTrackRow rowView(bool isSupported, {bool interactive = true}) => DesktopTrackRow(
                       item: item,
                       index: i,
                       columns: columns,
-                      active: order == null ? legacyJsonEqual(_activeIndex, i) : null,
+                      active: order == null && interactive ? legacyJsonEqual(_activeIndex, i) : null,
                       showSource: _mixedSources,
                       dimmed: !isSupported,
                       selectMode: _isMultiSelectMode,
-                      isSelected: selectedSet.contains(item),
-                      onActivate: () => order == null
-                          ? _handlePress(item, i, renderList, onSelectAll)
-                          : _playSorted(item, i, view, onSelectAll),
-                      onContextMenu: (anchor) => onShowMenu(item, original, anchor, null),
-                      onMore: (anchor) => onShowMenu(item, original, anchor, null),
-                      onModifierTap: (range) => _handleModifierTap(item, i, range, view),
-                      rows: view,
-                      onSelectionContextMenu: widget.onShowSelectionMenu,
-                    ),
+                      isSelected: interactive && selectedSet.contains(item),
+                      onActivate: !interactive
+                          ? () {}
+                          : () => order == null
+                              ? _handlePress(item, i, renderList, onSelectAll)
+                              : _playSorted(item, i, view, onSelectAll),
+                      onContextMenu: interactive ? (anchor) => onShowMenu(item, original, anchor, null) : (_) {},
+                      onMore: interactive ? (anchor) => onShowMenu(item, original, anchor, null) : (_) {},
+                      onModifierTap: interactive ? (range) => _handleModifierTap(item, i, range, view) : null,
+                      rows: interactive ? view : null,
+                      onSelectionContextMenu: interactive ? widget.onShowSelectionMenu : null,
+                    );
+                final row = KeyedSubtree(
+                  key: ValueKey(item['id']),
+                  child: AssertApiSupportBuilder(
+                    source: item.source,
+                    builder: (context, isSupported) => rowView(isSupported),
                   ),
+                );
+                if (!canDrag) return row;
+                final id = '${item['id']}';
+                return DragReorderItem(
+                  key: ValueKey('drag:$id'),
+                  group: _reorder,
+                  id: id,
+                  axis: Axis.vertical,
+                  feedback: _dragFeedback(context.theme, constraints.maxWidth - desktopTableInset * 2, rowView(true, interactive: false)),
+                  child: row,
                 );
               },
             ),

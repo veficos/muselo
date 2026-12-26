@@ -898,7 +898,7 @@
   "setting_storage_cache_dir_open": "在檔案管理員中開啟",
   "setting_storage_cache_dir_reset": "恢復預設位置",
   "setting_storage_cache_dir_tip": "歌曲快取儲存在所選資料夾下的 MuseloCache 資料夾裡；更改位置時，已快取的歌曲會一起移過去。",
-  "setting_storage_cache_tip": "修改快取上限後，重新啟動 App 後生效。",
+  "setting_storage_cache_tip": "修改快取上限後，重新啟動應用程式生效。開啟預先緩衝後，目前歌曲下載完會在背景提前下載接下來的兩首，切歌時直接播放（需開啟快取，會額外使用流量）。",
   "setting_summary_off": "已關閉",
   "setting_summary_on": "已開啟",
   "setting_sync": "資料同步",
@@ -1340,5 +1340,7 @@
   "cloud_folder_delete_title": "刪除這個資料夾？",
   "cloud_folder_delete_tip": "「{name}」及其中的全部檔案都會從雲端硬碟中刪除（有資源回收筒時放進資源回收筒）。",
   "cloud_folder_created": "已新增資料夾",
-  "cloud_folder_exists": "已有同名檔案或資料夾"
+  "cloud_folder_exists": "已有同名檔案或資料夾",
+  "list_sort_modal_by_file": "檔案名稱",
+  "setting_play_prebuffer": "預先緩衝接下來的兩首歌"
 }

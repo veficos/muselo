@@ -126,6 +126,9 @@ class AudioCacheSession {
   Completer<void> _progress = Completer<void>();
   bool _downloading = false;
   bool _complete = false;
+
+  /// 整首歌是否已下载完。
+  bool get complete => _complete;
   bool _renamed = false;
   bool _failed = false;
   int _downloaded = 0;

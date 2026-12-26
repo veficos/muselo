@@ -11,7 +11,7 @@ import '../../../../../utils/pixel_ratio.dart';
 import 'utils.dart';
 import '../../../../../utils/frame.dart';
 
-const _fieldNames = ['name', 'singer', 'album', 'time', 'source'];
+const _fieldNames = ['name', 'singer', 'album', 'file', 'time', 'source'];
 const _fieldTypes = ['up', 'down', 'random'];
 
 class _SortForm extends StatefulWidget {
@@ -83,7 +83,7 @@ class _SortFormState extends State<_SortForm> {
   }
 }
 
-/// 「排序歌曲」：选择字段（歌名/歌手/专辑/时长/来源）与方式（升序/降序/随机），永久改写列表顺序。
+/// 「排序歌曲」：选择字段（歌名/歌手/专辑/文件名/时长/来源）与方式（升序/降序/随机），永久改写列表顺序。
 class ListMusicSort extends StatefulWidget {
   const ListMusicSort({super.key});
   @override

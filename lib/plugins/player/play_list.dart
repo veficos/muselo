@@ -59,6 +59,13 @@ dynamic _getCurrentFullLyric(dynamic targetId) {
       legacyTruthy(lyric) ? lyric : legacyUndefined;
 }
 
+/// 播放 [source] 平台的歌曲时 mpv 发出的请求头（User-Agent 加平台要求的额外请求头），预缓冲时照此请求，
+/// 拿到的数据与播放时一致。
+Map<String, String> mediaRequestHeaders(dynamic source) => {
+      'User-Agent': _defaultUserAgent,
+      ...?sourceMediaHeaders(source),
+    };
+
 // 生成 [真实曲目, 静音占位轨]；url 为空时只有占位轨。id 里拼随机数，保证同一首歌重复加入时也不重复。
 List<Track> _buildTracks(Map<String, dynamic> musicInfo, [dynamic url, dynamic duration = legacyUndefined]) {
   final mInfo = _formatMusicInfo(musicInfo);

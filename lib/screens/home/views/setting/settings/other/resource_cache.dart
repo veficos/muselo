@@ -25,6 +25,7 @@ import '../../../../../../utils/data.dart' show clearMusicUrl;
 import '../../../../../../utils/native_modules/cache.dart';
 import '../../../../../../utils/tools.dart';
 import '../../components/button.dart' as setting;
+import '../../components/setting_switch.dart';
 import '../player/max_cache.dart';
 import '_rows.dart';
 
@@ -164,6 +165,7 @@ class _ResourceCacheState extends State<ResourceCache> {
               settingLabel(context.t('setting_other_cache_getting')),
         ),
         const MaxCache(),
+        const SettingSwitch('player.preBuffer', 'setting_play_prebuffer'),
         setting.Button(
           context.t('setting_other_cache_clear_btn'),
           destructive: true,

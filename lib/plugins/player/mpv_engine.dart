@@ -64,6 +64,9 @@ class MpvPlaybackEngine {
   /// 当前曲目是否为本地文件（含缓存命中），此时缓冲进度直接视为时长。
   bool _localSource = true;
 
+  /// 当前曲目的数据是否已全部在本机（本地文件、命中缓存或边下边播已下完）；直连播放时为 false。
+  bool get sourceLoaded => _localSource || (_session?.complete ?? false);
+
   /// 装载代数，每次 [skip] 加一。异步回来的装载结果或结束事件发现代数已变就丢弃。
   int _generation = 0;
 
