@@ -14,6 +14,7 @@
 <p align="center">
   <a href="https://github.com/veficos/muselo/releases/latest">下载最新版</a> ·
   <a href="https://github.com/veficos/muselo/releases">更新日志</a> ·
+  <a href="./docs/source-runtime.md">源开发</a> ·
   <a href="./docs/theme-plugin.md">主题开发</a> ·
   <a href="https://github.com/veficos/muselo/issues">问题反馈</a>
 </p>
@@ -68,6 +69,8 @@ Muselo 本身不提供音乐内容。在线搜索和播放分别由两类脚本�
 源管理兼容[洛雪音乐](https://github.com/lyswhut/lx-music-desktop)的自定义源：洛雪音乐的音乐源脚本可以直接导入，无需修改，Muselo 会自动把它归为音乐源。
 
 如果能搜到歌曲却无法播放，先检查当前音乐源是否支持该平台，再尝试更新或切换音乐源。
+
+想自己编写源脚本，可以参考[源脚本运行环境](./docs/source-runtime.md)，以及[音乐源](./docs/music-source.md)、[音频源](./docs/audio-source.md)、[平台源](./docs/platform-source.md)的编写说明。
 
 ## 桌面操作
 
