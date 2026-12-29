@@ -115,8 +115,11 @@ const docSections = <DocSection>[
       DocItem('`globalThis.muselo.utils.crypto.md5`：MD5 加密 `md5(str)`。'),
       DocItem('`globalThis.muselo.utils.crypto.randomBytes`：生成随机字符串 `randomBytes(size)`。'),
       DocItem('`globalThis.muselo.utils.crypto.rsaEncrypt`：RSA 加密 `rsaEncrypt(buffer, key)`。'),
-      DocItem('`globalThis.muselo.utils.zlib.inflate`：解压 `inflate(buffer: Buffer) => Promise<Buffer>`。移动版环境目前未实现。'),
-      DocItem('`globalThis.muselo.utils.zlib.deflate`：压缩 `deflate(buffer: Buffer) => Promise<Buffer>`。移动版环境目前未实现。'),
+      DocItem(
+        '`globalThis.muselo.utils.zlib.inflate`：解压 `inflate(buffer, mode) => Uint8Array`，`mode` 为 `zlib`（默认）、`raw` 或 `gzip`，'
+        '能容忍尾部不完整的压缩流，失败时抛出错误。直接返回结果而不是 `Promise`，按桌面版写法 `await` 它也能正常工作。',
+      ),
+      DocItem('`globalThis.muselo.utils.zlib.deflate`：压缩 `deflate(buffer, mode) => Uint8Array`，`mode` 同上，失败时抛出错误。'),
     ]),
   ]),
   DocSection('host', '可用宿主环境 API', [
