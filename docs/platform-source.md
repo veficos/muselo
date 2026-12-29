@@ -99,7 +99,7 @@ send(EVENT_NAMES.inited, {
 | `singer.find` | `{ name }` | `{ id, name, img }`，找不到时返回 `null` |
 | `singer.songs` | `{ id, page }` | `{ list: [musicInfo], total }` |
 | `album.songs` | `{ id, page }` | `{ list: [musicInfo], total, info: { name, img, singer, desc } }` |
-| `music.lyric` | `{ musicInfo }` | `{ lyric, tlyric, rlyric, muselolyric }`，LRC 文本，没有的给 `null` 或空串 |
+| `music.lyric` | `{ musicInfo }` | `{ lyric, tlyric, rlyric, muselolyric }`，LRC 文本，没有的给 `null` 或空串；逐字歌词也可以用 `lxlyric` 字段 |
 | `music.pic` | `{ musicInfo }` | 封面链接字符串 |
 
 `page` 都从 1 开始。

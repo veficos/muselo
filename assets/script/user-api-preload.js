@@ -199,14 +199,17 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
     local: ['musicUrl', 'lyric', 'pic'],
   }
 
+  // 逐字歌词字段：Muselo 用 muselolyric；洛雪音乐的脚本返回 lxlyric（格式相同），没有 muselolyric 时取它。
+  const wordLyricOf = (info) => (typeof info.muselolyric == 'string' && info.muselolyric) ? info.muselolyric : info.lxlyric
   const verifyLyricInfo = (info) => {
     if (typeof info != 'object' || typeof info.lyric != 'string') throw new Error('failed')
     if (info.lyric.length > 51200) throw new Error('failed')
+    const muselolyric = wordLyricOf(info)
     return {
       lyric: info.lyric,
       tlyric: (typeof info.tlyric == 'string' && info.tlyric.length < 5120) ? info.tlyric : null,
       rlyric: (typeof info.rlyric == 'string' && info.rlyric.length < 5120) ? info.rlyric : null,
-      muselolyric: (typeof info.muselolyric == 'string' && info.muselolyric.length < 8192) ? info.muselolyric : null,
+      muselolyric: (typeof muselolyric == 'string' && muselolyric.length < 8192) ? muselolyric : null,
     }
   }
 
@@ -247,6 +250,11 @@ globalThis.muselo_setup = (key, id, name, description, version, author, homepage
         if (platformActions.includes(data.action)) {
           if (response === undefined) throw new Error('failed')
           result = { source: data.source, action: data.action, data: JSON.parse(JSON.stringify(response)) }
+          if (data.action === 'music.lyric' && result.data && typeof result.data == 'object') {
+            const muselolyric = wordLyricOf(result.data)
+            if (muselolyric != null) result.data.muselolyric = muselolyric
+            delete result.data.lxlyric
+          }
           nativeCall(NATIVE_EVENTS_NAMES.response, { requestKey, status: true, result })
           return
         }

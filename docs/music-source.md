@@ -95,7 +95,7 @@ local: { type: 'music', actions: ['musicUrl', 'lyric', 'pic'], qualitys: [] },
 `info` 是 `{ musicInfo }`。返回 `{ lyric, tlyric, rlyric, muselolyric }`：
 
 - `lyric`：LRC 歌词，必须是字符串，不超过 51200 个字符。
-- `tlyric`：翻译，`rlyric`：罗马音，`muselolyric`：逐字歌词。都是可选字段，没有时给 `null`。`tlyric`、`rlyric` 不能超过 5120 个字符，`muselolyric` 不能超过 8192 个字符，超长的会被丢弃。
+- `tlyric`：翻译，`rlyric`：罗马音，`muselolyric`：逐字歌词。都是可选字段，没有时给 `null`。`tlyric`、`rlyric` 不能超过 5120 个字符，`muselolyric` 不能超过 8192 个字符，超长的会被丢弃。洛雪音乐脚本返回的 `lxlyric` 也能识别，没有 `muselolyric` 时用它。
 
 ### pic（仅 `local`）
 

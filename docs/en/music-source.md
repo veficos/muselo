@@ -95,7 +95,7 @@ The app caches the links it gets. If a link carries an expiry time (for example 
 `info` is `{ musicInfo }`. Return `{ lyric, tlyric, rlyric, muselolyric }`:
 
 - `lyric`: LRC lyrics. Must be a string of at most 51200 characters.
-- `tlyric`: translation, `rlyric`: romanization, `muselolyric`: word-by-word lyrics. All optional; use `null` when missing. `tlyric` and `rlyric` can't exceed 5120 characters and `muselolyric` can't exceed 8192; longer ones are dropped.
+- `tlyric`: translation, `rlyric`: romanization, `muselolyric`: word-by-word lyrics. All optional; use `null` when missing. `tlyric` and `rlyric` can't exceed 5120 characters and `muselolyric` can't exceed 8192; longer ones are dropped. `lxlyric` returned by LX Music scripts is also accepted and used when `muselolyric` is missing.
 
 ### pic (`local` only)
 

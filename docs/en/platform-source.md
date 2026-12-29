@@ -99,7 +99,7 @@ The handler returns a Promise. The result must be JSON-serializable and is passe
 | `singer.find` | `{ name }` | `{ id, name, img }`, or `null` if not found |
 | `singer.songs` | `{ id, page }` | `{ list: [musicInfo], total }` |
 | `album.songs` | `{ id, page }` | `{ list: [musicInfo], total, info: { name, img, singer, desc } }` |
-| `music.lyric` | `{ musicInfo }` | `{ lyric, tlyric, rlyric, muselolyric }`, LRC text; use `null` or an empty string when missing |
+| `music.lyric` | `{ musicInfo }` | `{ lyric, tlyric, rlyric, muselolyric }`, LRC text; use `null` or an empty string when missing. The word-by-word lyrics can also be in `lxlyric` |
 | `music.pic` | `{ musicInfo }` | Cover link as a string |
 
 `page` always starts at 1.

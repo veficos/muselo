@@ -77,7 +77,7 @@ const docSections = <DocSection>[
       DocItem('`info.musicInfo`：音乐信息对象，里面有音乐 ID、名字等信息，该操作需要在 Promise 返回 HTTP 形式的歌曲 URL', 2),
       DocItem(
         '当为 `lyric` 时，表示获取音乐歌词，`info` 的结构：`{ musicInfo }`，该操作需要在 Promise 返回歌曲的歌词信息'
-            '（结构为 `{ lyric, tlyric, rlyric, muselolyric }`，例如：`{ lyric: \'..\', tlyric: \'..\' }`）',
+            '（结构为 `{ lyric, tlyric, rlyric, muselolyric }`，例如：`{ lyric: \'..\', tlyric: \'..\' }`；逐字歌词也可以按洛雪音乐的写法放在 `lxlyric` 里）',
         1,
       ),
       DocItem('当为 `pic` 时，表示获取音乐封面图片，`info` 的结构：`{ musicInfo }`，该操作需要在 Promise 返回 HTTP 形式的歌曲封面图片 URL', 1),

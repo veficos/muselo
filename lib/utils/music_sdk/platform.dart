@@ -69,7 +69,7 @@ class ScriptMusicSource extends MusicSource {
   // 平台源存在但不提供歌词（如音频类平台）时返回空歌词，与原内置实现一致，不视为失败。
   Future<Map<String, dynamic>> _lyric(Map<String, dynamic> songInfo) async {
     await waitPlatformSources();
-    if (def != null && !has('music.lyric')) return {'lyric': '', 'tlyric': '', 'rlyric': '', 'lxlyric': ''};
+    if (def != null && !has('music.lyric')) return {'lyric': '', 'tlyric': '', 'rlyric': '', 'muselolyric': ''};
     return callMap('music.lyric', {'musicInfo': songInfo});
   }
 
