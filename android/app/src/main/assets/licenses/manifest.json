@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "scope": "explicitCopiedSourceAndAndroidRuntimeNotices",
+  "entries": [
+    {
+      "name": "flutter",
+      "document": "android/app/src/main/assets/licenses/flutter.txt",
+      "asset": "assets/licenses/flutter.txt",
+      "sha256": "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20",
+      "bytes": 1519,
+      "source": {
+        "kind": "existingAuditedLicense",
+        "review": "docs/RELEASE_VALIDATION_GATE_REVIEW_2026-11-15.md"
+      }
+    },
+    {
+      "name": "lrc-file-parser",
+      "document": "android/app/src/main/assets/licenses/lrc-file-parser.txt",
+      "asset": "assets/licenses/lrc-file-parser.txt",
+      "sha256": "99feaa133d4339c951c559c16b657c47d8afe7f84c3c53c89146530d7ac8a096",
+      "bytes": 1064,
+      "source": {
+        "kind": "lockedPackageDartPortAttribution",
+        "package": "lrc-file-parser",
+        "version": "2.4.2",
+        "url": "https://registry.npmjs.org/lrc-file-parser/-/lrc-file-parser-2.4.2.tgz",
+        "lockIntegrity": "sha512-XfIDWn94NpgLhDHN2Zi8J7NvSzDTdd4MbT/+2NLgbduFa+TzdjrHhp/AoSR+QUEIMY7UBNuzigShOYgcmLIo7Q==",
+        "tarballIntegrityVerified": true,
+        "tarballSha256": "25b97cd1bf15fca8cbd0c1aee80b98801f14273b5d754968da9280746d6854c2",
+        "licenseEntry": "package/LICENSE",
+        "licenseSha256": "99feaa133d4339c951c559c16b657c47d8afe7f84c3c53c89146530d7ac8a096",
+        "originalSource": "package/dist/lrc-file-parser.esm.js",
+        "originalSourceSha256": "70ceb1abcad61061318ddb656833267033cd9e8be1829f04755245bf307e4088",
+        "portedSource": "lib/plugins/lrc_file_parser.dart",
+        "portedSourceSha256": "b65de2f8a03f028d2064d8085c20ac4282e40f319f7eddf7003debe43f8d5dd4",
+        "scope": "Exact original full MIT text and 2018 lyswhut copyright for the Dart port; attribution only, not complete dependency behavior"
+      }
+    },
+    {
+      "name": "message2call",
+      "document": "android/app/src/main/assets/licenses/message2call.txt",
+      "asset": "assets/licenses/message2call.txt",
+      "sha256": "99feaa133d4339c951c559c16b657c47d8afe7f84c3c53c89146530d7ac8a096",
+      "bytes": 1064,
+      "source": {
+        "kind": "lockedPackageDartPortAttribution",
+        "package": "message2call",
+        "version": "0.1.3",
+        "url": "https://registry.npmjs.org/message2call/-/message2call-0.1.3.tgz",
+        "lockIntegrity": "sha512-jOOPKWTE5LMfuxz8D1o186ex+kJl7FgRz033Z371kvyfZDyCn+qhtrsIvgf4kPUf4zYAWM2SU4GFWbA7F2U+Ag==",
+        "tarballIntegrityVerified": true,
+        "tarballSha256": "d8480b0b39983b6cea4fe8415464346317616027306a9106b2a2622cbe3f034b",
+        "licenseEntry": "package/LICENSE",
+        "licenseSha256": "99feaa133d4339c951c559c16b657c47d8afe7f84c3c53c89146530d7ac8a096",
+        "originalSource": "package/dist/message2call.esm.js",
+        "originalSourceSha256": "cb629613d4a42a0410fe5c384bfa2128e9e6eedf30e693b49b00076d3a495e07",
+        "portedSource": "lib/plugins/sync/message2call.dart",
+        "portedSourceSha256": "25d451cf9f6054370d37b77db428acb83da02d217a3ad6a1e2bef756cc0b484d",
+        "scope": "Exact original full MIT text and 2018 lyswhut copyright for the Dart port; attribution only, not complete dependency behavior"
+      }
+    },
+    {
+      "name": "react-native-file-system",
+      "document": "android/app/src/main/assets/licenses/react-native-file-system.txt",
+      "asset": "assets/licenses/react-native-file-system.txt",
+      "sha256": "2c2ff96179b7bcd99e80bf1199c0a93bf7ac9dbaf72ff830bb1cc4658e0b49e0",
+      "bytes": 1063,
+      "source": {
+        "kind": "existingAuditedLicense",
+        "review": "docs/RELEASE_VALIDATION_GATE_REVIEW_2026-11-15.md"
+      }
+    },
+    {
+      "name": "quickjs",
+      "document": "android/app/src/main/assets/licenses/quickjs.txt",
+      "asset": "assets/licenses/quickjs.txt",
+      "sha256": "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d",
+      "bytes": 1130,
+      "source": {
+        "submoduleCommit": "c46516996da53eaf2f9aca516264870e25719d76",
+        "licenseGitBlob": "2cf449dd3eea4291da7470bd322211b61981ccd8",
+        "licenseSha256": "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d",
+        "wrapperTag": "2.4.0",
+        "wrapperCommit": "d561f7b99a09bbf9ff5017a4152eca5359eccfa3",
+        "scope": "source tag to submodule license; not proof Maven binary is reproducibly built from tag"
+      }
+    },
+    {
+      "name": "quickjs-wrapper",
+      "document": "android/app/src/main/assets/licenses/quickjs-wrapper.txt",
+      "asset": "assets/licenses/quickjs-wrapper.txt",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357,
+      "source": {
+        "kind": "taggedSourceLicense",
+        "version": "2.4.0",
+        "commit": "d561f7b99a09bbf9ff5017a4152eca5359eccfa3",
+        "repository": "https://github.com/HarlonWang/quickjs-wrapper",
+        "gitBlob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+      }
+    },
+    {
+      "name": "android-runtime-attribution",
+      "document": "android/app/src/main/assets/licenses/android-runtime-attribution.txt",
+      "asset": "assets/licenses/android-runtime-attribution.txt",
+      "sha256": "aee418212f2df5bfbcbd787c26005bbf53983d5f51d43fead73ace0bd444d3f7",
+      "bytes": 10925,
+      "source": {
+        "kind": "resolvedRuntimePomInventory",
+        "components": 81,
+        "resolvedReportSha256": "9ee5e97bd8ff58da61123706d53ae456baca1fd5c545b0dc1825043e5ae33d36",
+        "unresolvedComponents": []
+      }
+    }
+  ],
+  "originalApplication": {
+    "repository": "https://github.com/lyswhut/lx-music-mobile",
+    "revision": "0669d1b6d419967822ff52ec06e50b9613bfd136",
+    "licenseSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "licenseAsset": "assets/licenses/quickjs-wrapper.txt"
+  },
+  "dependencyDeclarations": {
+    "pubspec.lock": "ab5543763fdb801d16117728ce7a45b3fc3337b9f89cad47a674bc8bd9366b41",
+    "android/app/build.gradle.kts": "93efc3e6a55932453380e230e7d4f15b30f35cc71a9d7f2f57e8c12c4879c6c1"
+  },
+  "existingAdditionalNotices": [
+    {
+      "component": "React Native 0.73.11",
+      "asset": "assets/react-native-websocket-LICENSE.txt",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+    },
+    {
+      "component": "React Native Buffer",
+      "asset": "assets/react-native-buffer-LICENSE.txt",
+      "sha256": "ed2e878b5cbcda860c7640ce99838e3d83d7cf5e8ad31fc57c11f313b685ae00"
+    },
+    {
+      "component": "Hermes sort",
+      "asset": "assets/hermes-sort-LICENSE.txt",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+    }
+  ],
+  "limitations": [
+    "This notice inventory is not a complete legal compliance or source-distribution certification.",
+    "LGPL corresponding-source delivery and relinking/rebuild arrangements require release review.",
+    "Original application/assets attribution and the source-file responsibility matrix remain separate work."
+  ]
+}

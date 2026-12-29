@@ -1,0 +1,96 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Widget Preview related
+.widget_preview/
+
+# ---------------------------------------------------------------------------
+# muselo: keep only source / implementation / tests / their data.
+# ---------------------------------------------------------------------------
+
+# Android build outputs and caches (anchored: source packages named `build`
+# exist under android/buildSrc/src and android/app/src and must stay tracked)
+/android/build/
+/android/app/build/
+/android/buildSrc/build/
+/android/buildSrc/.gradle/
+/android/.gradle/
+/android/.kotlin/
+/android/app/.cxx/
+
+# Secrets and machine-local configuration (never commit)
+/android/key.properties
+/android/local.properties
+*.jks
+*.keystore
+*.p12
+
+# Python bytecode from tool/ scripts
+__pycache__/
+*.py[cod]
+
+# Node tooling installs (generators run against external toolchains)
+node_modules/
+
+# Runtime captures, logs and scratch output
+*.log
+*.tmp
+/captures/
+/tmp/
+
+# Stray empty working directory
+/muselo/
+
+# Preserved release APK + symbolication files (moved out of build/)
+/release-artifacts/
+
+# Cloud-drive developer-app credentials — never commit
+/secret.md
+/muselo.secret
+
+# Local agent tooling — vendored skills, agent config (not part of muselo)
+/.claude/
+/skills-lock.json

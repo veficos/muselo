@@ -1,0 +1,88 @@
+import 'dart:async';
+import 'dart:ui' show FlutterView;
+
+import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver;
+
+/// 由窗口 insets 推算出的软键盘显示 / 隐藏事件。
+/// 与原版 RN Keyboard 的事件发射器一样，新监听者不会收到注册前的状态。
+class NativeKeyboard {
+  final _listeners = <void Function(bool shown, double height)>[];
+  _InsetKeyboardObserver? _insetObserver;
+
+  void _dispatch(bool shown, double height) {
+    for (final registration in List<void Function(bool, double)>.of(_listeners)) {
+      registration(shown, height);
+    }
+  }
+
+  /// 监听键盘变化（高度为逻辑像素），返回取消监听的函数；首次注册时才开始观察窗口。
+  void Function() addListener(
+    void Function(bool shown, double height) listener,
+  ) {
+    _insetObserver ??= _InsetKeyboardObserver(_dispatch)..start();
+    void registration(bool shown, double height) => listener(shown, height);
+    _listeners.add(registration);
+    return () => _listeners.remove(registration);
+  }
+}
+
+/// 全局实例。
+final nativeKeyboard = NativeKeyboard();
+
+// 键盘高度 = 底部 viewInsets − 底部安全区（Android 即 imeBottom − barsBottom），单位为逻辑像素，不足 1 视为 0。
+// 键盘一出现就立即发「显示」事件（底部胶囊能马上让开）；键盘动画期间 viewInsets 逐帧变化，
+// 之后的高度变化合并为停止变化 120ms 后的一次更新；高度回到 0 时发「隐藏」事件。
+class _InsetKeyboardObserver with WidgetsBindingObserver {
+  _InsetKeyboardObserver(this._emit);
+  final void Function(bool shown, double height) _emit;
+  bool _shown = false;
+  double _height = 0;
+  Timer? _settle;
+
+  void start() {
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  FlutterView? get _view {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    return views.isEmpty ? null : views.first;
+  }
+
+  double _currentHeight() {
+    final view = _view;
+    if (view == null) return 0;
+    final h = (view.viewInsets.bottom - view.viewPadding.bottom) / view.devicePixelRatio;
+    return h > 1 ? h : 0;
+  }
+
+  @override
+  void didChangeMetrics() => _check();
+
+  void _check() {
+    final h = _currentHeight();
+    if (h == 0) {
+      _settle?.cancel();
+      if (_shown) {
+        _shown = false;
+        _height = 0;
+        _emit(false, 0);
+      }
+      return;
+    }
+    if (!_shown) {
+      _shown = true;
+      _height = h;
+      _emit(true, h);
+      return;
+    }
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 120), () {
+      final settled = _currentHeight();
+      if (settled > 0 && (settled - _height).abs() >= 1) {
+        _height = settled;
+        _emit(true, settled);
+      }
+    });
+  }
+}

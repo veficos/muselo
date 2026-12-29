@@ -1,0 +1,394 @@
+import '../../core/platform_availability.dart' show platformSourceInstalled, desktopNavMenus;
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/widgets.dart';
+
+import '../../components/common/icon.dart' show styledIcon;
+import '../../components/common/drag_reorder.dart';
+import '../../components/common/my_list_icon.dart' show myListIcon, myListName;
+import '../../core/my_list_layout.dart';
+import '../../components/common/user_list_prompt.dart' show promptCreateUserList;
+import '../../core/common.dart' show setNavActiveId;
+import '../../lang/i18n.dart';
+import '../../navigation/navigation.dart' show popToHomeScreen;
+import '../../screens/local_music/desktop.dart' show desktopLocalMusicOpen;
+import '../../screens/home/views/mylist/my_list/index.dart' show MyList, MyListState;
+import '../../screens/home/views/mylist/index.dart' show myListOpenedId, requestOpenMyList, requestCloseMyList;
+import '../../store/common/hook.dart';
+import '../../store/list/hook.dart';
+import '../../store/list/state.dart' show listState;
+import '../../theme/theme.dart';
+import '../../theme/tokens/tokens.dart';
+import '../window.dart';
+import 'controls.dart';
+
+/// 侧边栏页面入口的图标（常规, 选中）。
+const _navIcons = <String, (IconData, IconData)>{
+  'nav_songlist': (CupertinoIcons.house, CupertinoIcons.house_fill),
+  'nav_top': (CupertinoIcons.chart_bar, CupertinoIcons.chart_bar_fill),
+  'nav_love': (CupertinoIcons.square_stack, CupertinoIcons.square_stack_fill),
+};
+
+/// 桌面侧边栏：贴着窗口左缘、从顶部一直到播放条的整列（网易云音乐 / Apple Music 的侧栏布局）。
+///
+/// 自上而下：与顶栏同高的拖动区（macOS 留给红绿灯按钮，Windows / Linux 放应用图标与名称）、
+/// 页面入口（首页、排行榜、收藏）、「我的列表」分组（标题右侧「＋」新建列表，可折叠；点按列表直接打开）。
+/// 本地音乐、下载与上传的入口在「收藏」页顶栏，不在侧边栏单独占一行。
+/// 搜索框与设置在顶栏，播放控制在底部播放条；侧边栏底部不放关键操作（sidebars.md › Best practices）。
+/// 收起时变成只有图标的窄栏，不显示列表，名称由悬停提示给出；窗口变窄时自动收起。
+class DesktopSidebar extends StatefulWidget {
+  final bool collapsed;
+  final VoidCallback onToggle;
+  const DesktopSidebar({super.key, required this.collapsed, required this.onToggle});
+
+  @override
+  State<DesktopSidebar> createState() => _DesktopSidebarState();
+}
+
+class _DesktopSidebarState extends State<DesktopSidebar> {
+  bool _listsExpanded = true;
+
+  /// 承载侧边栏列表的右键菜单及其弹窗（导入、导出、重命名、删除等）的隐藏 [MyList]；弹窗画在根 Overlay 上，自身不占位置。
+  final _listMenuHost = GlobalKey<MyListState>();
+
+  /// 全部列表（含「播放列表」「我的收藏」）可按住拖动调整顺序，与收藏页共用同一顺序（core/my_list_layout.dart）。
+  final _reorder = DragReorderGroup(onReorder: (id, index) => unawaited(reorderMyList(listState.allList, id, index)));
+  final _rowKeys = <String, GlobalKey>{};
+
+  @override
+  void dispose() {
+    _reorder.dispose();
+    super.dispose();
+  }
+
+  /// 侧边栏中的一个可拖动排序的列表行，拖动预览用不可交互的副本。
+  Widget _listRow(BuildContext context, Map<String, dynamic> list, {required bool active}) {
+    final String id = list['id'];
+    Widget row({required bool interactive}) => _SidebarRow(
+          icon: (myListIcon(context, id).$1, myListIcon(context, id).$1),
+          iconColor: myListIcon(context, id).$2,
+          label: myListName(context, list),
+          active: active,
+          collapsed: false,
+          onTap: !interactive
+              ? () {}
+              : () {
+                  unawaited(popToHomeScreen());
+                  setNavActiveId('nav_love');
+                  requestOpenMyList(id, skipGrid: !widget.collapsed);
+                },
+          // 右键：弹出与列表页「⋯」相同的菜单（重命名、导入、导出、删除列表等）。
+          onSecondaryTap: !interactive
+              ? null
+              : (pos) {
+                  final index = listState.allList.indexWhere((l) => l['id'] == id);
+                  if (index >= 0) _listMenuHost.currentState?.showMenu(list, index, anchor: pos & Size.zero);
+                },
+        );
+    return LayoutBuilder(
+      key: _rowKeys.putIfAbsent(id, GlobalKey.new),
+      builder: (context, constraints) => DragReorderItem(
+        group: _reorder,
+        id: id,
+        axis: Axis.vertical,
+        feedback: SizedBox(width: constraints.maxWidth, child: row(interactive: false)),
+        child: row(interactive: true),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final collapsed = widget.collapsed;
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.tokens.fill,
+        border: Border(right: BorderSide(color: theme.tokens.separator, width: 0.5)),
+      ),
+      child: NavActiveIdBuilder(
+        builder: (context, activeId) => ListenableBuilder(
+          listenable: Listenable.merge([myListOpenedId, desktopLocalMusicOpen, platformSourceInstalled]),
+          builder: (context, _) {
+            final openedListId = myListOpenedId.value;
+            final localOpen = desktopLocalMusicOpen.value;
+            final listOpen = activeId == 'nav_love' && openedListId != null;
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox.shrink(child: MyList(key: _listMenuHost, popup: false)),
+              _TopStrip(collapsed: collapsed, onToggle: widget.onToggle),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(collapsed ? 10 : 12, 4, collapsed ? 10 : 12, 16),
+                  children: [
+                    for (final (i, m) in desktopNavMenus.indexed)
+                      _SidebarRow(
+                        icon: _navIcons[m.id]!,
+                        label: context.t(m.id),
+                        shortcut: shortcutLabel('${i + 1}'),
+                        // 本地音乐页是从「收藏」页打开的，盖在上面时仍高亮「收藏」。
+                        active: m.id == 'nav_love' ? (localOpen || (activeId == 'nav_love' && !listOpen)) : !localOpen && m.id == activeId,
+                        collapsed: collapsed,
+                        onTap: () {
+                          // 本地音乐页盖在上面时先关闭它。
+                          unawaited(popToHomeScreen());
+                          // 列表已打开时再点「收藏」：回到列表网格。
+                          if (m.id == 'nav_love' && listOpen) requestCloseMyList();
+                          setNavActiveId(m.id);
+                        },
+                      ),
+                    if (!collapsed)
+                      MyListsBuilder(
+                        builder: (context, lists) => MyListLayoutBuilder(builder: (context, hidden, positions) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          _SectionHeader(
+                            title: context.t('desktop_sidebar_lists'),
+                            expanded: _listsExpanded,
+                            onToggle: () => setState(() => _listsExpanded = !_listsExpanded),
+                            onAdd: () => unawaited(promptCreateUserList(context, listState.userList.length)),
+                          ),
+                          if (_listsExpanded)
+                            ListenableBuilder(
+                              listenable: _reorder,
+                              builder: (context, _) {
+                                // 隐藏的系统列表不显示，可在「收藏」页末尾恢复。
+                                final visible = visibleMyLists(lists, hidden: hidden.join(','), positions: positions);
+                                final byId = {for (final l in visible) l['id'] as String: l};
+                                bool active(Map<String, dynamic> l) => !localOpen && listOpen && openedListId == l['id'];
+                                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                  for (final id in _reorder.order(byId.keys.toList())) _listRow(context, byId[id]!, active: active(byId[id]!)),
+                                ]);
+                              },
+                            ),
+                        ])),
+                      ),
+                  ],
+                ),
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// 「我的列表」分组标题：点标题折叠 / 展开（箭头在悬停或折叠时显示），右侧「＋」新建列表（仿 Finder / Music 侧栏）。
+class _SectionHeader extends StatefulWidget {
+  final String title;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final VoidCallback onAdd;
+  const _SectionHeader({required this.title, required this.expanded, required this.onToggle, required this.onAdd});
+  @override
+  State<_SectionHeader> createState() => _SectionHeaderState();
+}
+
+class _SectionHeaderState extends State<_SectionHeader> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.theme.tokens;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 18, 2, 4),
+        child: Row(children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              expanded: widget.expanded,
+              label: widget.title,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onToggle,
+                child: Row(children: [
+                  Flexible(
+                    child: DesktopText(widget.title, size: 11, fontWeight: MuseloType.semibold, color: tokens.labelTertiary, numberOfLines: 1),
+                  ),
+                  const SizedBox(width: 4),
+                  AnimatedOpacity(
+                    opacity: _hover || !widget.expanded ? 1 : 0,
+                    duration: const Duration(milliseconds: 120),
+                    child: Icon(widget.expanded ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_right, size: 10, color: tokens.labelTertiary),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+          DesktopIconButton(
+            label: context.t('list_create'),
+            size: 24,
+            onTap: widget.onAdd,
+            child: Icon(CupertinoIcons.add, size: 13, color: tokens.labelSecondary),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 侧边栏顶部与标题栏同高的一条：可拖动窗口，含侧边栏开关；Windows / Linux 展开时还显示应用图标与名称。
+class _TopStrip extends StatelessWidget {
+  final bool collapsed;
+  final VoidCallback onToggle;
+  const _TopStrip({required this.collapsed, required this.onToggle});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final toggle = DesktopIconButton(
+      label: context.t(collapsed ? 'desktop_sidebar_show' : 'desktop_sidebar_hide'),
+      shortcut: isMacDesktop ? shortcutLabel('S', control: true) : shortcutLabel('S', alt: true),
+      onTap: onToggle,
+      child: Icon(CupertinoIcons.sidebar_left, size: 17, color: theme.tokens.labelSecondary),
+    );
+    // macOS 红绿灯按钮位于窗口左上角（约 78pt 宽），收起时会占满窄栏顶部，所以切换按钮移到下一行。
+    final Widget content;
+    if (isMacDesktop) {
+      content = collapsed
+          ? const SizedBox.shrink()
+          : Align(alignment: AlignmentDirectional.centerEnd, child: Padding(padding: const EdgeInsetsDirectional.only(end: 10), child: toggle));
+    } else if (collapsed) {
+      content = Center(child: toggle);
+    } else {
+      content = Padding(
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 10),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: Image.asset('assets/images/muselo-logo.png', width: 20, height: 20, fit: BoxFit.cover),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: DesktopText('Muselo', size: 13, fontWeight: MuseloType.semibold, color: theme.tokens.label, numberOfLines: 1)),
+          toggle,
+        ]),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: DesktopMetrics.titleBar,
+        child: Stack(children: [
+          Positioned.fill(child: DesktopDragArea(child: const SizedBox.expand())),
+          Positioned.fill(child: content),
+        ]),
+      ),
+      if (isMacDesktop && collapsed) Padding(padding: const EdgeInsets.only(bottom: 8), child: Center(child: toggle)),
+    ]);
+  }
+}
+
+/// 窗口拖动区：按住拖动移动窗口，双击最大化 / 还原，右键弹出系统窗口菜单（仅 Windows / Linux）。
+class DesktopDragArea extends StatelessWidget {
+  final Widget child;
+  const DesktopDragArea({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onPanStart: (_) => DesktopWindow.instance.startDragging(),
+        onDoubleTap: () => DesktopWindow.instance.toggleMaximize(),
+        onSecondaryTap: isMacDesktop ? null : DesktopWindow.instance.popUpWindowMenu,
+        child: child,
+      );
+}
+
+/// 侧边栏中的一行（页面入口或列表）；收起时只显示图标，名称和快捷键改由悬停提示给出。
+class _SidebarRow extends StatefulWidget {
+  final (IconData, IconData) icon;
+  final Color? iconColor;
+  final String label;
+  final String? shortcut;
+  final bool active;
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  /// 右键回调，参数为指针的全局位置（列表行用它弹出列表菜单）。
+  final void Function(Offset position)? onSecondaryTap;
+  const _SidebarRow({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.collapsed,
+    required this.onTap,
+    this.iconColor,
+    this.shortcut,
+    this.onSecondaryTap,
+  });
+  @override
+  State<_SidebarRow> createState() => _SidebarRowState();
+}
+
+class _SidebarRowState extends State<_SidebarRow> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.theme;
+    final active = widget.active;
+    final accent = theme.tokens.accent;
+    // 按 macOS 侧边栏的样式：选中行是浅色底，文字仍用标签色，只有图标用强调色。
+    final textColor = theme.tokens.label;
+    final iconColor = active ? accent : widget.iconColor ?? theme.tokens.labelSecondary;
+    final background = active
+        ? theme.tokens.glassSelection
+        : _hover
+            ? theme.tokens.highlight
+            : const Color(0x00000000);
+    final radius = BorderRadius.circular(8);
+    final row = Semantics(
+      button: true,
+      selected: active,
+      label: widget.label,
+      hint: widget.shortcut,
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        mouseCursor: MouseCursor.defer, // 侧边栏行用箭头指针，手形只用于链接（HIG › Pointers）。
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            widget.onTap();
+            return null;
+          }),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onSecondaryTapUp: widget.onSecondaryTap == null ? null : (d) => widget.onSecondaryTap!(d.globalPosition),
+          child: DesktopFocusRing(
+            visible: _focus,
+            radius: radius,
+            child: AnimatedContainer(
+              duration: MuseloMotion.of(context, MuseloMotion.fast),
+              height: widget.collapsed ? 40 : 32,
+              margin: const EdgeInsets.only(bottom: 2),
+              padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : 10),
+              decoration: BoxDecoration(color: background, borderRadius: radius),
+              alignment: widget.collapsed ? Alignment.center : AlignmentDirectional.centerStart,
+              child: widget.collapsed
+                  ? Icon(styledIcon(widget.icon, active), size: 19, color: iconColor)
+                  : Row(children: [
+                      SizedBox(width: 20, child: Icon(styledIcon(widget.icon, active), size: 16, color: iconColor)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DesktopText(
+                          widget.label,
+                          size: 13,
+                          color: textColor,
+                          numberOfLines: 1,
+                          fontWeight: active ? MuseloType.semibold : MuseloType.regular,
+                        ),
+                      ),
+                    ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    return widget.collapsed ? DesktopTooltip(message: widget.label, shortcut: widget.shortcut, child: row) : row;
+  }
+}
