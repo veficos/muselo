@@ -1,5 +1,7 @@
 # 源脚本运行环境
 
+简体中文 | [English](./en/source-runtime.md)
+
 Muselo 的在线音乐靠三类 JavaScript 脚本提供，它们共用同一套运行环境和脚本格式：
 
 | 种类 | 脚本头 | 负责什么 | 运行方式 | 编写说明 |

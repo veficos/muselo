@@ -1,5 +1,7 @@
 # 平台源编写说明
 
+简体中文 | [English](./en/platform-source.md)
+
 平台源提供在线平台的内容：搜索、歌单、排行榜、评论、歌手、专辑、歌词和封面。应用本身不内置任何平台接口，没有平台源时，首页歌单、排行榜和在线搜索都不显示，只保留收藏、本地音乐和网盘。
 
 - 脚本头必须写 `@type platform`。
@@ -70,7 +72,7 @@ send(EVENT_NAMES.inited, {
 | --- | --- |
 | `type` | 固定为 `platform` |
 | `name` | 平台名称 |
-| `actions` | 实现了的接口，见下文。没有列出的功能不会在应用里显示，例如没有 `comment.*` 时评论页显示「没有评论」，没有 `album.songs` 时不显示专辑入口 |
+| `actions` | 实现了的接口，见下文。没有列出的功能不会在应用里显示，例如没有 `comment.*` 时评论页显示「还没有评论」，没有 `album.songs` 时不显示专辑入口 |
 | `songList.sortList` | 歌单的排序方式 `[{ name, tid, id }]` |
 | `songList.multiSelectTagGroups` | 可选，允许多选的歌单分类分组，见[多选分类](#多选分类) |
 | `singer.limit` | `singer.songs` 每页的歌曲数 |

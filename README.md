@@ -12,6 +12,10 @@
 </p>
 
 <p align="center">
+  简体中文 | <a href="./README.en.md">English</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/veficos/muselo/releases/latest">下载最新版</a> ·
   <a href="https://github.com/veficos/muselo/releases">更新日志</a> ·
   <a href="./docs/source-runtime.md">源开发</a> ·

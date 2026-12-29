@@ -1,5 +1,7 @@
 # Muselo 主题插件（API v1）
 
+简体中文 | [English](./en/theme-plugin.md)
+
 Muselo 的每个外观主题都是一个 JavaScript 脚本。脚本只负责「由用户选项算出主题数据」，界面由 Muselo 统一绘制。内置的 15 个主题在 `assets/themes/`，可以直接拿来当模板。
 
 ## 运行方式
@@ -129,7 +131,7 @@ muselo.defineTheme({
 
 颜色可以写成 `#rgb`、`#rrggbb`、`#rrggbbaa`、`rgb()`、`rgba()`、`hsl()`、`hsla()`，或 `{r,g,b,a}` 对象。
 
-Muselo 会在主题之上再算一层语义颜色，见 `docs/DESIGN_SYSTEM.md`。文字与底色对比度不足时，会自动调整到 WCAG 标准，所以主题不会把文字配成看不清的颜色。
+Muselo 会在主题之上再算一层语义颜色。文字与底色对比度不足时，会自动调整到 WCAG 标准，所以主题不会把文字配成看不清的颜色。
 
 ## 工具函数
 
