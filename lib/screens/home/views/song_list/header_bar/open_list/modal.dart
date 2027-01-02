@@ -30,6 +30,7 @@ const _hostSources = <(String, String)>[
   ('migu.cn', 'mg'),
   ('bilibili.com', 'bi'),
   ('b23.tv', 'bi'),
+  ('tingyouba.com', 'ty'),
   ('tingyoufm.com', 'ty'),
   ('tingyou.fm', 'ty'),
   ('yuetingba.cn', 'yt'),
