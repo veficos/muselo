@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 /// 应用版本名（显示用）。
-const appVersionName = '1.0.1';
+const appVersionName = '1.0.2';
 
 /// 播放器服务的初始化状态标记。
 class PlayerStatus {
